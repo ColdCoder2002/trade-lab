@@ -105,3 +105,19 @@ def test_angel_down_during_sync(logged_in: TestClient, fake_angel: FakeAngel) ->
     fake_angel.down = True
     res = logged_in.post("/api/candles/sync", json={"symbol": "RELIANCE"})
     assert res.status_code == 502
+
+
+def test_resync_refreshes_last_stored_day(
+    logged_in: TestClient, fake_angel: FakeAngel, session_factory: sessionmaker[Session]
+) -> None:
+    """A partial candle stored during market hours must be corrected on the next sync."""
+    today = date.today()
+    days = trading_days(today - timedelta(days=20), today)
+    fake_angel.candles = [row(d) for d in days]
+    logged_in.post("/api/candles/sync", json={"symbol": "RELIANCE"})
+    fake_angel.candles[-1] = row(days[-1], close=222.22)
+    res = logged_in.post("/api/candles/sync", json={"symbol": "RELIANCE"})
+    assert res.json()["fetched"] == 1
+    with session_factory() as s:
+        last = s.scalars(select(Candle).order_by(Candle.day.desc())).first()
+        assert last is not None and last.close == Decimal("222.22")

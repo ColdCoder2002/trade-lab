@@ -74,8 +74,10 @@ class FakeAngel:
             if self.reject_candles:
                 return httpx.Response(200, json={"status": False, "errorcode": "AG8001"})
             body = json.loads(req.content)
-            start, end = body["fromdate"][:10], body["todate"][:10]
-            rows = [r for r in self.candles if start <= str(r[0])[:10] <= end]
+            # Like Angel: compare full timestamps; daily candles are stamped 00:00 IST.
+            start = body["fromdate"].replace(" ", "T")
+            end = body["todate"].replace(" ", "T")
+            rows = [r for r in self.candles if start <= str(r[0])[:16] <= end]
             return httpx.Response(200, json={"status": True, "data": rows})
         if req.url.path == angel.QUOTE:
             assert req.headers["Authorization"].startswith("Bearer ")

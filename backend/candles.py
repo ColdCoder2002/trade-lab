@@ -81,8 +81,9 @@ def sync(db: Session, client: AngelClient, inst: Instrument, today: date) -> Syn
             inst.exchange,
             inst.symbol_token,
             "ONE_DAY",
-            f"{a:%Y-%m-%d} 09:00",
-            f"{b:%Y-%m-%d} 15:30",
+            # daily candles are stamped 00:00 IST, so ask for whole days
+            f"{a:%Y-%m-%d} 00:00",
+            f"{b:%Y-%m-%d} 23:59",
         )
         rows = [parse_row(r) for r in raw]
         upsert(db, inst, rows)
