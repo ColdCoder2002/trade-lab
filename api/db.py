@@ -1,8 +1,4 @@
-"""Database engine (Neon Postgres).
-
-Serverless functions are short-lived, so we use NullPool and let Neon's
-pooled endpoint (DATABASE_URL) handle connection pooling.
-"""
+"""Neon Postgres connection."""
 
 import os
 from functools import lru_cache
@@ -13,7 +9,7 @@ from sqlalchemy.pool import NullPool
 
 
 def _sqlalchemy_url(raw: str) -> str:
-    # Neon gives postgres:// or postgresql://; SQLAlchemy needs the psycopg3 driver name.
+    # SQLAlchemy needs the psycopg driver prefix
     for prefix in ("postgres://", "postgresql://"):
         if raw.startswith(prefix):
             return "postgresql+psycopg://" + raw[len(prefix) :]
@@ -32,7 +28,7 @@ DbStatus = Literal["ok", "not_configured", "error"]
 
 
 def ping() -> DbStatus:
-    """Return 'ok', 'not_configured' or 'error'. Never raises, never leaks details."""
+    """Check DB connection without raising."""
     engine = get_engine()
     if engine is None:
         return "not_configured"

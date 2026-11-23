@@ -13,8 +13,7 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // Local dev only: proxy /api/* to the FastAPI dev server (uvicorn on :8000).
-  // In production Vercel routes /api/* to the Python function via vercel.json.
+  // dev: proxy /api to local uvicorn
   async rewrites() {
     return isDev
       ? [{ source: "/api/:path*", destination: "http://127.0.0.1:8000/api/:path*" }]

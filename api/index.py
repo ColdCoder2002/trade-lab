@@ -1,7 +1,4 @@
-"""Trade-Lab API entrypoint (Vercel Python function).
-
-All /api/* requests are rewritten to this single FastAPI app (see vercel.json).
-"""
+"""Trade-Lab API."""
 
 from datetime import datetime
 from typing import Literal

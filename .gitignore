@@ -26,7 +26,6 @@ backups/
 .DS_Store
 Thumbs.db
 .vscode/
-.claude/settings.local.json
 
 # next.js / vercel
 /out/

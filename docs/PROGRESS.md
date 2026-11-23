@@ -16,7 +16,7 @@
 - `gh` logged in as GitHub user `ColdCoder2002` (scopes: repo, workflow) ✅
 - `vercel` logged in as `coldcoder2002` ✅
 - Angel: MPIN reset ✅, TOTP enabled (owner saved the secret offline) ✅
-- Setup complete 2026-11-23 → next chat: "Phase 0 shuru karo" (demo)
+- Setup complete 2026-11-23
 
 ## Accounts / config decided
 - Vercel project name: `trade-lab-nse` → https://trade-lab-nse.vercel.app (subdomain was free on 2026-11-23)
@@ -26,5 +26,5 @@
 ## Pending reminders
 - Owner to enable 2FA on GitHub + Vercel (deferred by the owner; remind before Phase 4 hardening).
 
-## Notes for next chat
-- Never ask for credentials in chat. The user puts them in `.env` / Vercel / GitHub Secrets.
+## Security notes
+- Credentials go only in `.env` (local), Vercel env or GitHub Secrets.

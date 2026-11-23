@@ -1,4 +1,4 @@
-# Runtime deps only (bundled into the Vercel Python function). Keep lean.
+# runtime deps
 fastapi==0.121.*
 pydantic==2.*
 tzdata
