@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend import config, ratelimit, sessions
-from backend.angel import AngelClient, AngelError, RejectedError
+from backend.angel import AngelClient, AngelError, RateLimitedError, RejectedError
 from backend.db import get_db
 from backend.errors import ApiError
 from backend.models import AuthSession, User
@@ -83,6 +83,10 @@ def login(
     client = angel(api_key, "")
     try:
         tokens = client.login(code, body.mpin, body.totp)
+    except RateLimitedError as exc:
+        raise ApiError(
+            429, "angel_busy", "Angel is busy (too many requests). Try again in a minute."
+        ) from exc
     except RejectedError as exc:
         ratelimit.record_failure(db, code, ip)
         log.warning("login_rejected", extra={"client_code": code, "angel_code": str(exc)})

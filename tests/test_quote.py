@@ -57,3 +57,12 @@ def test_quote_bad_number(logged_in: TestClient, fake_angel: FakeAngel) -> None:
 def test_quote_angel_down(logged_in: TestClient, fake_angel: FakeAngel) -> None:
     fake_angel.down = True
     assert logged_in.get("/api/quote", params={"symbol": "RELIANCE"}).status_code == 502
+
+
+def test_quote_angel_busy_keeps_session(logged_in: TestClient, fake_angel: FakeAngel) -> None:
+    fake_angel.busy = True
+    res = logged_in.get("/api/quote", params={"symbol": "RELIANCE"})
+    assert res.status_code == 429
+    assert res.json()["error"]["code"] == "angel_busy"
+    fake_angel.busy = False
+    assert logged_in.get("/api/auth/me").status_code == 200

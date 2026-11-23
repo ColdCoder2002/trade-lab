@@ -34,6 +34,7 @@ class FakeAngel:
     accounts: dict[str, tuple[str, str, str]] = field(default_factory=dict)
     calls: list[httpx.Request] = field(default_factory=list)
     down: bool = False
+    busy: bool = False  # answer every call with AB1021 "Too many requests"
     # rows returned by getCandleData, filtered by the requested date range
     candles: list[list[object]] = field(default_factory=list)
     reject_candles: bool = False
@@ -52,6 +53,10 @@ class FakeAngel:
         assert req.headers["X-PrivateKey"] == API_KEY
         if self.down:
             return httpx.Response(503)
+        if self.busy:
+            return httpx.Response(
+                200, json={"status": False, "errorcode": "AB1021", "message": "Too many requests"}
+            )
         if req.url.path == angel.LOGIN:
             body = json.loads(req.content)
             acc = self.accounts.get(body["clientcode"])

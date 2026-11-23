@@ -32,6 +32,14 @@ class RejectedError(AngelError):
     """Angel answered but said no (e.g. wrong MPIN/TOTP)."""
 
 
+class RateLimitedError(AngelError):
+    """Angel kept saying "too many requests" after all retries."""
+
+
+# AB1021 "Too many requests" can also come as a false positive, so it is retried.
+_RATE_LIMIT_CODES = {"AB1021"}
+
+
 @dataclass(frozen=True)
 class Profile:
     client_code: str
@@ -79,17 +87,25 @@ class AngelClient:
         if path not in ALLOWED_PATHS:
             raise BlockedEndpointError(path)
         for attempt in range(self._retries):
+            last = attempt == self._retries - 1
             try:
                 res = self._http.request(method, path, headers=self._headers(), json=json)
             except httpx.TransportError as exc:
-                if attempt == self._retries - 1:
+                if last:
                     raise AngelError("network error") from exc
-            else:
-                if res.status_code not in _RETRY_STATUSES:
-                    break
-                if attempt == self._retries - 1:
+                self._sleep(0.5 * 2**attempt)
+                continue
+            if _rate_limited(res):
+                if last:
+                    raise RateLimitedError("too many requests")
+                self._sleep(1.0 * 2**attempt)
+                continue
+            if res.status_code in _RETRY_STATUSES:
+                if last:
                     raise AngelError(f"http {res.status_code}")
-            self._sleep(0.5 * 2**attempt)
+                self._sleep(0.5 * 2**attempt)
+                continue
+            break
         if res.status_code != 200:
             raise AngelError(f"http {res.status_code}")
         body: dict[str, Any] = res.json()
@@ -139,3 +155,18 @@ class AngelClient:
         if not code:
             raise AngelError("profile without client code")
         return Profile(client_code=code.upper(), name=str(data.get("name", "")).strip())
+
+
+def _rate_limited(res: httpx.Response) -> bool:
+    """Angel signals rate limits as 429, as 403 "exceeding access rate", or as AB1021."""
+    if res.status_code == 429:
+        return True
+    if res.status_code == 403 and "access rate" in res.text.lower():
+        return True
+    if res.status_code != 200:
+        return False
+    try:
+        body = res.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and str(body.get("errorcode", "")) in _RATE_LIMIT_CODES

@@ -46,14 +46,14 @@ Goal: prove every risky piece works before building the full app.
 - **Done when:** owner + friend can log in from their phones, see the chart, live price and backtest, with the PC off. Then go to Phase 1.
 
 ## Phase 1: Foundation + Data + Live feed (full)
-- [ ] CI-gated deploys: deploy from GitHub Actions only after CI is green (Vercel token in GitHub Secrets), so a failing build never reaches production
+- [x] CI-gated deploys: deploy from GitHub Actions only after CI is green (Vercel token in GitHub Secrets), so a failing build never reaches production
 - [ ] Production project structure, Alembic, encryption, audit log, rate limits, full test setup (Playwright)
-- [ ] Upgrade ESLint 9 → current; treat Angel `AB1021` as retryable
+- [x] Upgrade ESLint 9 → current; treat Angel `AB1021` as retryable
 - [ ] Instrument master sync + stock search; NSE holiday calendar
 - [ ] Ticker tape (requested 2026-11-23): scrolling strip under the navbar with live prices of the user's recently searched stocks (saved per user in DB), batched quote call
 - [ ] Watchlists; 5y 1D downloader for Nifty 50 / custom lists (chunked, resumable), nightly cron
 - [ ] Live watchlist ticker; full chart page (indicators overlay, timeframes)
-- [ ] Animated home page + navbar (requested 2026-11-23): landing/dashboard with nav to Watchlist, Charts, Backtest, Paper (later phases shown as "soon"); built early so new pages plug into it
+- [x] Animated home page + navbar (requested 2026-11-23): landing/dashboard with nav to Watchlist, Charts, Backtest, Paper (later phases shown as "soon"); built early so new pages plug into it
 - [ ] Polished animated UI shell (dark/light, responsive, mobile-friendly). User wants the real UI work only after data, indicators and default backtests exist; keep UI minimal until then.
 - Data design (decided 2026-11-23, built for backtesting up to ~2000 stocks on the free tier):
   - Instrument master (all NSE symbols + tokens) stored up front for search.

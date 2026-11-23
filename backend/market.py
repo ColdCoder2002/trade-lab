@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from backend import candles, config, sessions
-from backend.angel import AngelClient, AngelError, RejectedError
+from backend.angel import AngelClient, AngelError, RateLimitedError, RejectedError
 from backend.auth import (
     AngelFactory,
     config_or_503,
@@ -109,6 +109,10 @@ def get_quote(
         q = client.quote_ohlc(inst.exchange, inst.symbol_token)
         ltp, prev = _dec(q.get("ltp")), _dec(q.get("close"))
         o, h, low = _dec(q.get("open")), _dec(q.get("high")), _dec(q.get("low"))
+    except RateLimitedError as exc:
+        raise ApiError(
+            429, "angel_busy", "Angel is busy (too many requests). Try again in a minute."
+        ) from exc
     except RejectedError as exc:
         raise _expired(user, exc) from exc
     except AngelError as exc:
@@ -163,6 +167,10 @@ def sync_candles(
     client = _client(angel, session)
     try:
         result = candles.sync(db, client, inst, datetime.now(IST).date())
+    except RateLimitedError as exc:
+        raise ApiError(
+            429, "angel_busy", "Angel is busy (too many requests). Try again in a minute."
+        ) from exc
     except RejectedError as exc:
         raise _expired(user, exc) from exc
     except AngelError as exc:

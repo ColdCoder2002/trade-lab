@@ -63,6 +63,16 @@ def test_angel_down(client: TestClient, fake_angel: FakeAngel) -> None:
     assert res.json()["error"]["code"] == "angel_unavailable"
 
 
+def test_angel_busy_is_not_a_failed_login(client: TestClient, fake_angel: FakeAngel) -> None:
+    fake_angel.busy = True
+    for _ in range(ratelimit.MAX_PER_CLIENT + 1):
+        res = login(client, OWNER)
+        assert res.status_code == 429
+        assert res.json()["error"]["code"] == "angel_busy"
+    fake_angel.busy = False
+    assert login(client, OWNER).status_code == 200
+
+
 @pytest.mark.parametrize(
     "bad",
     [

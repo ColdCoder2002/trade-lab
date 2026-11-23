@@ -2,7 +2,13 @@ import httpx
 import pytest
 
 from backend import angel
-from backend.angel import AngelClient, AngelError, BlockedEndpointError
+from backend.angel import (
+    AngelClient,
+    AngelError,
+    BlockedEndpointError,
+    RateLimitedError,
+    RejectedError,
+)
 
 ORDER_PATHS = [
     "/rest/secure/angelbroking/order/v1/placeOrder",
@@ -91,3 +97,47 @@ def test_login_rejected() -> None:
     t = httpx.MockTransport(lambda r: httpx.Response(200, json={"status": False}))
     with pytest.raises(angel.RejectedError):
         _client(t).login("AB1", "1234", "123456")
+
+
+BUSY = {"status": False, "errorcode": "AB1021", "message": "Too many requests"}
+PROFILE_OK = {"status": True, "data": {"clientcode": "ab12", "name": "A"}}
+
+
+def test_ab1021_is_retried_with_backoff() -> None:
+    replies = iter([BUSY, BUSY, PROFILE_OK])
+    sleeps: list[float] = []
+    t = httpx.MockTransport(lambda r: httpx.Response(200, json=next(replies)))
+    http = httpx.Client(base_url="https://angel.test", transport=t)
+    c = AngelClient("key", "jwt", http=http, sleep=sleeps.append)
+    assert c.profile() == angel.Profile("AB12", "A")
+    assert sleeps == [1.0, 2.0]
+
+
+def test_ab1021_gives_up_as_rate_limited_not_rejected() -> None:
+    t = httpx.MockTransport(lambda r: httpx.Response(200, json=BUSY))
+    with pytest.raises(RateLimitedError) as info:
+        _client(t).profile()
+    assert not isinstance(info.value, RejectedError)
+
+
+def test_403_access_rate_is_retried() -> None:
+    replies = iter(
+        [
+            httpx.Response(403, text="Access denied because of exceeding access rate"),
+            httpx.Response(200, json=PROFILE_OK),
+        ]
+    )
+    t = httpx.MockTransport(lambda r: next(replies))
+    assert _client(t).profile().client_code == "AB12"
+
+
+def test_other_403_is_not_retried() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(req)
+        return httpx.Response(403, text="Forbidden")
+
+    with pytest.raises(AngelError):
+        _client(httpx.MockTransport(handler)).profile()
+    assert len(calls) == 1
