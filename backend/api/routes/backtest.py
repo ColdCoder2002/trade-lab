@@ -8,12 +8,12 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend import backtest, candles
-from backend.auth import require_user
-from backend.db import get_db
-from backend.errors import ApiError
-from backend.market import instrument
-from backend.models import User
+from backend.analytics import backtest
+from backend.api.deps import instrument, require_user
+from backend.core.errors import ApiError
+from backend.db.models import User
+from backend.db.session import get_db
+from backend.services import candles
 
 router = APIRouter(prefix="/api/backtest")
 

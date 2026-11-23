@@ -6,7 +6,7 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine
 
-from backend.models import Base
+from backend.db.models import Base
 
 
 def test_migrations_match_models(tmp_path: Path) -> None:

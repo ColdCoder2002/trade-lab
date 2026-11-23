@@ -8,10 +8,10 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend import series
-from backend.angel import AngelClient
-from backend.models import CandleSeries, utcnow
-from backend.series import Bar
+from backend.db.models import CandleSeries, utcnow
+from backend.integrations.angel import AngelClient
+from backend.services import series
+from backend.services.series import Bar
 
 IST = ZoneInfo("Asia/Kolkata")
 

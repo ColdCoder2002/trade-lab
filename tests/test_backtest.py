@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import backtest as bt
+from backend.analytics import backtest as bt
 from tests.conftest import FakeAngel
 
 OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}

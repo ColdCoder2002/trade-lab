@@ -3,7 +3,7 @@ import os
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from backend import config, crypto
+from backend.core import config, crypto
 
 
 def test_roundtrip_and_random_nonce() -> None:

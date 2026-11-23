@@ -11,11 +11,12 @@ from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend import candles, config, holidays, instruments, sessions
-from backend.angel import AngelError, RateLimitedError, RejectedError
-from backend.auth import AngelFactory, config_or_503, get_angel_factory
-from backend.db import get_db
-from backend.errors import ApiError
+from backend.api.deps import AngelFactory, config_or_503, get_angel_factory
+from backend.core import config
+from backend.core.errors import ApiError
+from backend.db.session import get_db
+from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
+from backend.services import candles, holidays, instruments, sessions
 
 log = logging.getLogger("trade_lab.cron")
 IST = ZoneInfo("Asia/Kolkata")

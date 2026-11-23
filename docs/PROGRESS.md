@@ -56,7 +56,9 @@
 - `components/`: `layout/` (navbar, providers, theme, search palette, ticker, mobile tabs), `auth/`, `markets/`, `instrument/`, `watchlist/`, `common/` (price, colour picker), `chart/` (terminal shell `pro-chart.tsx`, `chart-cell.tsx`, side panels, symbol search, `drawings/` engine + rail + settings, `studies/` indicator dialog, legend, settings, hook).
 - `lib/`: pure logic with unit tests next to it: `api.ts`, `format.ts`, `market.ts`, `color.ts`, `indicators/` (maths, catalogue, storage), `drawings/` (types, coordinates, primitives, 85 tools in `tools-*.ts`).
 - `hooks/`: `live.ts`, `use-market-clock.ts`.
-- `backend/` (FastAPI), `api/index.py` (Vercel entry), `migrations/`, `tests/` (pytest), `e2e/` (Playwright), `scripts/`, `data/`.
+- `backend/`: `main.py` (app factory), `api/deps.py` + `api/routes/` (HTTP only), `core/` (config, crypto, errors, logs, rate limit), `db/` (session, models), `integrations/angel.py`, `services/` (business logic), `analytics/` (indicators, backtest maths).
+- `api/index.py` (Vercel entry), `migrations/`, `tests/` (pytest), `e2e/` (Playwright), `scripts/`, `data/`.
+- Repo hygiene: `README.md`, locked Python deps (`requirements*.in` → `pip-compile` → `requirements*.txt`), Dependabot, `.editorconfig`, optional pre-commit hooks.
 - Imports use the `@/` alias.
 
 ## Decisions made in Phase 0
@@ -79,13 +81,13 @@
 
 ## Known limits / follow-ups
 - Data updates need the owner's Angel login that day (nightly job skips otherwise; it catches up on the next run).
-- Holiday list covers 2026 only: add 2027 when NSE publishes it (backend/holidays.py + lib/nse-holidays.json).
+- Holiday list covers 2026 only: add 2027 when NSE publishes it (backend/services/holidays.py + lib/nse-holidays.json).
 - Angel data quirk seen: a 15m low can be below the daily low (bad tick on Angel's side); charts show Angel's data as is.
 - GitHub disables scheduled workflows after 60 days without commits.
 - Vercel Hobby keeps runtime logs only ~30 min.
 
 ## Pending reminders
-- Heatmap weights: full Nifty 50 list as of 2026-11-18 in `backend/weights.py`; refresh after NSE rebalancing (March / September). Sector heatmaps use equal weights.
+- Heatmap weights: full Nifty 50 list as of 2026-11-18 in `backend/services/weights.py`; refresh after NSE rebalancing (March / September). Sector heatmaps use equal weights.
 - Owner will send a bull-bear logo file; current SVG mark is a placeholder.
 - Owner to enable 2FA on GitHub + Vercel (secrets live there now; do it soon, at the latest before Phase 4).
 

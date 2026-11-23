@@ -7,7 +7,7 @@ from fastapi import Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from backend.models import AuditEvent, User, utcnow
+from backend.db.models import AuditEvent, User, utcnow
 
 RETENTION = timedelta(days=90)
 

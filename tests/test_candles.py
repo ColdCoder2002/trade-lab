@@ -6,8 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend import candles, series
-from backend.models import CandleSeries
+from backend.db.models import CandleSeries
+from backend.services import candles, series
 from tests.conftest import FakeAngel
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -128,7 +128,7 @@ def test_one_day_range_uses_live_5m(logged_in: TestClient, fake_angel: FakeAngel
 def test_sync_is_incremental_and_corrects_last_day(
     fake_angel: FakeAngel, session_factory: sessionmaker[Session], client: TestClient
 ) -> None:
-    from backend.angel import AngelClient
+    from backend.integrations.angel import AngelClient
 
     today = date.today()
     days = fill(fake_angel, today, days_back=20)
@@ -156,7 +156,7 @@ def test_old_intraday_is_trimmed(
 ) -> None:
     import httpx
 
-    from backend.angel import AngelClient
+    from backend.integrations.angel import AngelClient
 
     today = date.today()
     old = trading_days(today - timedelta(days=400), today - timedelta(days=380))

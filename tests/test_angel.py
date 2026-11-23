@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-from backend import angel
-from backend.angel import (
+from backend.integrations import angel
+from backend.integrations.angel import (
     AngelClient,
     AngelError,
     BlockedEndpointError,

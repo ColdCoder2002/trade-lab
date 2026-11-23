@@ -2,7 +2,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from backend import holidays
+from backend.services import holidays
 
 
 def test_matches_frontend_calendar() -> None:

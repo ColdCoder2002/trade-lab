@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
-from backend import instruments
-from backend.auth import require_user
-from backend.db import get_db
-from backend.errors import ApiError
-from backend.models import Drawing, User, utcnow
+from backend.api.deps import require_user
+from backend.core.errors import ApiError
+from backend.db.models import Drawing, User, utcnow
+from backend.db.session import get_db
+from backend.services import instruments
 
 router = APIRouter(prefix="/api/drawings")
 

@@ -17,7 +17,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backend.indices import INDICES  # noqa: E402
+from backend.services.indices import INDICES  # noqa: E402
 
 MASTER_URL = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
 CSV_DIR = ROOT / "data" / "indices"

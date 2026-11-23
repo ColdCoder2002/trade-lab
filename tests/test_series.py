@@ -3,8 +3,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from backend import series
-from backend.series import Bar
+from backend.services import series
+from backend.services.series import Bar
 
 IST = ZoneInfo("Asia/Kolkata")
 

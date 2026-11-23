@@ -86,7 +86,7 @@ class IndexMember(Base):
 
 
 class CandleSeries(Base):
-    """One compressed OHLCV series per instrument and interval (see backend/series.py)."""
+    """One compressed OHLCV series per instrument and interval (see backend/services/series.py)."""
 
     __tablename__ = "candle_series"
 

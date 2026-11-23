@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from backend import indicators as ind
+from backend.analytics import indicators as ind
 
 
 def approx(values: ind.Series, digits: int = 6) -> list[float | None]:

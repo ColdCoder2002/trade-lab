@@ -1,4 +1,4 @@
-/** Chart drawings: same shape as backend/drawings.py. */
+/** Chart drawings: same shape as backend/api/routes/drawings.py. */
 
 import type { Timeframes } from "@/lib/indicators/studies";
 

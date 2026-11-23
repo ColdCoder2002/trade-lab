@@ -7,8 +7,9 @@ from httpx import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend import ratelimit, sessions
-from backend.models import AuthSession, LoginFailure, User
+from backend.core import ratelimit
+from backend.db.models import AuthSession, LoginFailure, User
+from backend.services import sessions
 from tests.conftest import FakeAngel
 
 OWNER = {"client_code": "owner1", "mpin": "1111", "totp": "123456"}

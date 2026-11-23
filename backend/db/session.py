@@ -9,7 +9,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
-from backend.errors import ApiError
+from backend.core.errors import ApiError
 
 DbStatus = Literal["ok", "not_configured", "error"]
 

@@ -58,7 +58,7 @@ Goal: prove every risky piece works before building the full app.
   - [x] 10. Sector + index pages, ticker tape (recently searched stocks), UI polish (Groww + Angel + Zerodha + TradingView feel)
 - [x] Watchlists (10 lists x 50 symbols, live prices, reorder, star on stock pages); ticker tape of recent views
 - [x] Dark/light toggle, final responsive pass (mobile bottom tabs, compact navbar, phone-friendly pro chart toolbar)
-- [x] Weighted Nifty 50 heatmap (treemap by index weight, grouped by industry; requested 2026-11-23). Full 50-stock free-float weights (as of 2026-11-18, provided by the owner) in `backend/weights.py`; live weights drift with price
+- [x] Weighted Nifty 50 heatmap (treemap by index weight, grouped by industry; requested 2026-11-23). Full 50-stock free-float weights (as of 2026-11-18, provided by the owner) in `backend/services/weights.py`; live weights drift with price
 - [x] Pro chart: TradingView-style layout (left drawing rail, interval bar, bottom bar with IST clock and %/log/auto price scale, go-to-latest); every candle size loads its full stored history (no range buttons)
 - [x] Chart tools (from backlog): horizontal + trend lines saved per user and symbol; "TradingView ↗" link in the pro chart (TradingView's free embed widget refuses NSE symbols: "only available on TradingView", so we link out)
 - Data design (updated 2026-11-23):

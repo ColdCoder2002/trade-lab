@@ -4,8 +4,8 @@ from alembic import context
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
-from backend.db import sqlalchemy_url
-from backend.models import Base
+from backend.db.models import Base
+from backend.db.session import sqlalchemy_url
 
 try:
     from dotenv import load_dotenv

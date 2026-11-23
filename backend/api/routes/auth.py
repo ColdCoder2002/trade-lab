@@ -4,7 +4,6 @@ MPIN and TOTP are passed straight to Angel and never stored or logged.
 """
 
 import logging
-from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated
 
@@ -12,38 +11,24 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend import audit, config, ratelimit, sessions
-from backend.angel import AngelClient, AngelError, RateLimitedError, RejectedError
-from backend.db import get_db
-from backend.errors import ApiError
-from backend.models import AuthSession, User
+from backend.api.deps import (
+    SESSION_COOKIE,
+    AngelFactory,
+    client_ip,
+    config_or_503,
+    get_angel_factory,
+    require_user,
+)
+from backend.core import config, ratelimit
+from backend.core.errors import ApiError
+from backend.db.models import User
+from backend.db.session import get_db
+from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
+from backend.services import audit, sessions
 
 log = logging.getLogger("trade_lab.auth")
 
 router = APIRouter(prefix="/api/auth")
-
-SESSION_COOKIE = "tl_session"
-
-AngelFactory = Callable[[str, str], AngelClient]
-
-
-def get_angel_factory() -> AngelFactory:
-    return AngelClient
-
-
-def config_or_503[T](fn: Callable[[], T]) -> T:
-    try:
-        return fn()
-    except config.ConfigError as exc:
-        log.error("config_error", extra={"var": exc.name})
-        raise ApiError(503, "not_configured", "This feature is not set up yet.") from exc
-
-
-def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.headers.get("x-real-ip") or (request.client.host if request.client else "")
 
 
 class LoginIn(BaseModel):
@@ -113,20 +98,6 @@ def login(
         SESSION_COOKIE, raw, expires=expires, httponly=True, secure=True, samesite="lax", path="/"
     )
     return Me(client_code=user.client_code, name=user.name)
-
-
-def require_session(
-    db: Annotated[Session, Depends(get_db)],
-    token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
-) -> tuple[User, AuthSession]:
-    found = sessions.current(db, token)
-    if found is None:
-        raise ApiError(401, "not_logged_in", "Please log in with your Angel account.")
-    return found
-
-
-def require_user(found: Annotated[tuple[User, AuthSession], Depends(require_session)]) -> User:
-    return found[0]
 
 
 @router.get("/me", response_model=Me)

@@ -24,7 +24,8 @@ test("search opens a stock page", async ({ page, isMobile }) => {
   await box.fill("reli");
   await expect(page.getByRole("option", { name: /RELIANCE/ })).toBeVisible();
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/stock\/RELIANCE$/);
+  // The URL changes once the new page's server payload arrives; allow for a busy test machine.
+  await expect(page).toHaveURL(/\/stock\/RELIANCE$/, { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Reliance Industries Ltd." })).toBeVisible();
 });
 

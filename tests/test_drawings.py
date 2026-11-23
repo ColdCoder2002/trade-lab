@@ -3,7 +3,7 @@ import json
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.models import Drawing, User
+from backend.db.models import Drawing, User
 
 OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
 FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}

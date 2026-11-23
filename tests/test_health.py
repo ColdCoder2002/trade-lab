@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.index import app
-from backend import db
+from backend.db import session as db
 
 client = TestClient(app)
 

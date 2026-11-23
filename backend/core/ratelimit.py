@@ -6,7 +6,7 @@ from datetime import timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from backend.models import LoginFailure, utcnow
+from backend.db.models import LoginFailure, utcnow
 
 WINDOW = timedelta(minutes=15)
 MAX_PER_CLIENT = 5

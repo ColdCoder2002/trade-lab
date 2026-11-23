@@ -8,8 +8,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from backend.indices import INDICES
-from backend.models import IndexMember, Instrument, utcnow
+from backend.db.models import IndexMember, Instrument, utcnow
+from backend.services.indices import INDICES
 
 EXCHANGE = "NSE"
 

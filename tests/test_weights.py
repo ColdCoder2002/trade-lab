@@ -1,6 +1,6 @@
 import pytest
 
-from backend import weights
+from backend.services import weights
 
 
 def test_known_and_approx_weights_sum_to_100() -> None:

@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend import candles, instruments
+from backend.services import candles, instruments
 from tests.conftest import FakeAngel
 
 SECRET = "s" * 40

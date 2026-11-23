@@ -7,11 +7,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from backend import instruments
-from backend.auth import require_user
-from backend.db import get_db
-from backend.errors import ApiError
-from backend.models import Instrument, User, Watchlist, WatchlistItem
+from backend.api.deps import require_user
+from backend.core.errors import ApiError
+from backend.db.models import Instrument, User, Watchlist, WatchlistItem
+from backend.db.session import get_db
+from backend.services import instruments
 
 router = APIRouter(prefix="/api/watchlists")
 

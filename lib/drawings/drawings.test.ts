@@ -106,7 +106,7 @@ describe("tools", () => {
   });
 
   it("matches the backend point counts", () => {
-    const py = readFileSync(resolve(__dirname, "../../backend/drawings.py"), "utf8");
+    const py = readFileSync(resolve(__dirname, "../../backend/api/routes/drawings.py"), "utf8");
     const block = py.slice(py.indexOf("POINTS: dict"), py.indexOf("}  # fmt: skip"));
     const backend = Object.fromEntries([...block.matchAll(/"(\w+)": (\d+|None)/g)].map((m) => [m[1], m[2] === "None" ? null : Number(m[2])]));
     const front = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, typeof v === "number" ? v : null]));

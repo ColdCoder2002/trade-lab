@@ -12,9 +12,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from api.index import app
-from backend import angel, auth, db
-from backend.angel import AngelClient
-from backend.models import Base
+from backend.api import deps
+from backend.db import session as db
+from backend.db.models import Base
+from backend.integrations import angel
+from backend.integrations.angel import AngelClient
 
 API_KEY = "test-api-key"
 KEY_B64 = base64.b64encode(b"k" * 32).decode()
@@ -152,7 +154,7 @@ def client(session_factory: sessionmaker[Session], fake_angel: FakeAngel) -> Ite
 
     seed_instruments(session_factory)
     app.dependency_overrides[db.get_db] = get_db
-    app.dependency_overrides[auth.get_angel_factory] = get_factory
+    app.dependency_overrides[deps.get_angel_factory] = get_factory
     with TestClient(app, base_url="https://testserver") as c:
         yield c
     app.dependency_overrides.clear()
@@ -160,7 +162,7 @@ def client(session_factory: sessionmaker[Session], fake_angel: FakeAngel) -> Ite
 
 def seed_instruments(factory: sessionmaker[Session]) -> None:
     """A tiny instrument master: 3 stocks, 2 indices, Nifty 50 = RELIANCE + TCS."""
-    from backend import instruments
+    from backend.services import instruments
 
     items = [
         instruments.MasterItem("2885", "RELIANCE", "Reliance Industries Ltd.", "EQ", "Oil Gas"),

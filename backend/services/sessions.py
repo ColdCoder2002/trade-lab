@@ -9,9 +9,9 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from backend import crypto
-from backend.angel import LoginTokens
-from backend.models import AuthSession, User, utcnow
+from backend.core import crypto
+from backend.db.models import AuthSession, User, utcnow
+from backend.integrations.angel import LoginTokens
 
 MAX_AGE = timedelta(hours=24)
 FALLBACK_AGE = timedelta(hours=6)

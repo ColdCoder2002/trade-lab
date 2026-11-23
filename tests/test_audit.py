@@ -2,8 +2,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend import audit
-from backend.models import AuditEvent
+from backend.db.models import AuditEvent
+from backend.services import audit
 
 OWNER = {"client_code": "owner1", "mpin": "1111", "totp": "123456"}
 FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}

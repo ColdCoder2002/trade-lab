@@ -1,26 +1,27 @@
 """Market data API: search, instruments, indices, candles (all timeframes), quotes, overview."""
 
 import logging
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend import candles, config, holidays, instruments, series, sessions, weights
-from backend.angel import QUOTE_BATCH, AngelClient, AngelError, RateLimitedError, RejectedError
-from backend.auth import AngelFactory, config_or_503, get_angel_factory, require_session
-from backend.db import get_db
-from backend.errors import ApiError
-from backend.indices import BY_SYMBOL as INDEX_DEFS
-from backend.indices import INDICES
-from backend.models import AuthSession, Instrument, User
-from backend.series import Bar
+from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instrument
+from backend.core.errors import ApiError
+from backend.db.models import Instrument
+from backend.integrations.angel import (
+    QUOTE_BATCH,
+    AngelClient,
+    AngelError,
+)
+from backend.services import candles, holidays, instruments, series, weights
+from backend.services.indices import BY_SYMBOL as INDEX_DEFS
+from backend.services.indices import INDICES
+from backend.services.series import Bar
 
 log = logging.getLogger("trade_lab.market")
 IST = ZoneInfo("Asia/Kolkata")
@@ -48,45 +49,6 @@ BASE: dict[str, str] = {
     "1mo": "1d",
 }
 ON_DEMAND_THROTTLE = 0.35  # seconds between Angel calls when filling a stock on first view
-
-Found = Annotated[tuple[User, AuthSession], Depends(require_session)]
-Db = Annotated[Session, Depends(get_db)]
-Angel = Annotated[AngelFactory, Depends(get_angel_factory)]
-
-
-def instrument(db: Session, symbol: str) -> Instrument:
-    inst = instruments.by_symbol(db, symbol[:40])
-    if inst is None:
-        raise ApiError(404, "unknown_symbol", f"Unknown symbol: {symbol[:20]}")
-    return inst
-
-
-def angel_client(angel: AngelFactory, session: AuthSession) -> AngelClient:
-    api_key = config_or_503(config.angel_api_key)
-    key = config_or_503(config.session_key)
-    return angel(api_key, sessions.angel_jwt(session, key))
-
-
-@contextmanager
-def angel_errors(user: User, what: str) -> Iterator[None]:
-    """Map Angel failures to friendly API errors."""
-    try:
-        yield
-    except RateLimitedError as exc:
-        raise ApiError(
-            429, "angel_busy", "Angel is busy (too many requests). Try again in a minute."
-        ) from exc
-    except RejectedError as exc:
-        log.warning("angel_rejected", extra={"user_id": user.id, "angel_code": str(exc)})
-        raise ApiError(
-            401, "angel_session_expired", "Angel session expired. Please log in again."
-        ) from exc
-    except AngelError as exc:
-        log.error(f"{what}_failed", extra={"user_id": user.id, "error": str(exc)})
-        raise ApiError(502, "angel_unavailable", "Angel is not responding. Try again.") from exc
-
-
-# ---------- instruments ----------
 
 
 class InstrumentOut(BaseModel):

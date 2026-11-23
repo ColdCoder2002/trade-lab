@@ -3,64 +3,33 @@
 /** One chart in the terminal: candles, indicators, drawings and its own header and scale bar. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AreaSeries,
-  BaselineSeries,
-  CandlestickSeries,
-  createChart,
-  HistogramSeries,
-  LineSeries,
-  LineStyle,
-  LineType,
-  PriceScaleMode,
-  type LineWidth,
-  type IChartApi,
-  type ISeriesApi,
-  type MouseEventParams,
-  type SeriesType,
-} from "lightweight-charts";
-import { motion } from "motion/react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createChart, PriceScaleMode, type IChartApi, type ISeriesApi, type MouseEventParams, type SeriesType } from "lightweight-charts";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ChartHeader } from "@/components/chart/chart-header";
+import { ChartLegend } from "@/components/chart/chart-legend";
+import { baseOptions, istLabel, toOhlcv, type Ohlcv } from "@/components/chart/chart-theme";
+import { DrawingSettings, DrawingToolbar } from "@/components/chart/drawings/drawing-settings";
+import { DrawingEngine } from "@/components/chart/drawings/engine";
+import { INTERVALS } from "@/components/chart/intervals";
+import { addPriceSeries, barUp, plotStudies, type PriceStyle } from "@/components/chart/series";
+import { IndicatorsDialog } from "@/components/chart/studies/indicators-dialog";
+import { StudyLegend, type LegendValue } from "@/components/chart/studies/study-legend";
+import { StudySettings } from "@/components/chart/studies/study-settings";
+import { useChartStudies } from "@/components/chart/studies/use-chart-studies";
+import { SymbolSearch } from "@/components/chart/symbol-search";
 import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
-
-import { money } from "@/lib/format";
-import { endpoints, type Interval, type Kind, type Range } from "@/lib/api";
+import { useTheme } from "@/components/layout/theme";
+import { useLiveWindow } from "@/hooks/live";
+import { endpoints, type Interval, type Kind } from "@/lib/api";
 import { lastStyle, rememberStyle } from "@/lib/drawings/style-memory";
 import { toolByKind, toolForShortcut } from "@/lib/drawings/tools";
 import { normalize, type Drawing } from "@/lib/drawings/types";
 import type { Bar, Num } from "@/lib/indicators/indicators";
-import { loadDefaults, saveDefault } from "@/lib/indicators/study-store";
 import { defById, intervalGroup, newInstance, studyTitle, type StudyInstance } from "@/lib/indicators/studies";
-import { useChartStudies } from "@/components/chart/studies/use-chart-studies";
-import { tradingViewSymbol } from "@/lib/tv";
-import { DOWN, UP, baseOptions, istLabel, toOhlcv, type Ohlcv } from "@/components/chart/chart-theme";
-import { useLiveWindow } from "@/hooks/live";
-import { Change, LivePrice } from "@/components/common/price";
-import { DrawingSheetButton, Icon } from "@/components/chart/drawings/drawing-rail";
-import { DrawingSettings, DrawingToolbar } from "@/components/chart/drawings/drawing-settings";
-import { DrawingEngine } from "@/components/chart/drawings/engine";
-import { IndicatorsDialog } from "@/components/chart/studies/indicators-dialog";
-import { StudyLegend, type LegendValue } from "@/components/chart/studies/study-legend";
-import { StudySettings } from "@/components/chart/studies/study-settings";
-import { SymbolSearch } from "@/components/chart/symbol-search";
-import { useTheme } from "@/components/layout/theme";
+import { loadDefaults, saveDefault } from "@/lib/indicators/study-store";
 
-// Each candle size always loads all the history we keep for it.
-export const INTERVALS: { id: Interval; label: string; range: Range; history: string }[] = [
-  { id: "15m", label: "15m", range: "6m", history: "6 months" },
-  { id: "1h", label: "1h", range: "all", history: "2 years" },
-  { id: "2h", label: "2h", range: "all", history: "2 years" },
-  { id: "4h", label: "4h", range: "all", history: "2 years" },
-  { id: "1d", label: "1D", range: "5y", history: "5 years" },
-  { id: "1w", label: "1W", range: "5y", history: "5 years" },
-  { id: "1mo", label: "1M", range: "all", history: "5 years" },
-];
 
-const LINE_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted } as const;
-const CLEAR = "rgba(0,0,0,0)";
-const LEGEND_KEY = "tl.chart.legend-open";
-const LEGEND_ROWS = 3;
 const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 2 });
 
 function fmt(v: Num | undefined): string {
@@ -68,14 +37,6 @@ function fmt(v: Num | undefined): string {
   return Math.abs(v) >= 100000 ? compact.format(v) : v.toFixed(2);
 }
 
-/** Histogram bar colour: up/down candle, rising/falling, or sign. */
-function barUp(by: "sign" | "candle" | "rising" | undefined, vals: Num[], i: number, bar: Ohlcv): boolean {
-  const v = vals[i] ?? 0;
-  if (by === "candle") return bar.close >= bar.open;
-  if (by === "rising") return i === 0 || vals[i - 1] === null || v >= (vals[i - 1] as number);
-  return v >= 0;
-}
-type Style = "candles" | "line" | "area";
 
 type CellProps = {
   symbol: string;
@@ -98,36 +59,16 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   const qc = useQueryClient();
   const { theme } = useTheme();
   const { tool, setTool, cursor, setCursor, magnet, setMagnet, stay, setStay, lockAll, setLockAll, hideAll, setHideAll, emoji, setEmoji } = g;
-  const cellId = useId();
   const spec = INTERVALS.find((i) => i.id === interval) ?? INTERVALS[4];
   const range = spec.range;
   const [scale, setScale] = useState<"normal" | "log" | "pct">("normal");
   const [autoScale, setAutoScale] = useState(true);
   const [clock, setClock] = useState("");
-  const [style, setStyle] = useState<Style>("candles");
+  const [style, setStyle] = useState<PriceStyle>("candles");
   const [picker, setPicker] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [paneTops, setPaneTops] = useState<number[]>([]);
   const [symSearch, setSymSearch] = useState<string | null>(null);
-  // Indicator legend on the price pane: first 3 rows, "+N" for the rest, chevron hides all (remembered).
-  const [legendOpen, setLegendOpen] = useState(() => {
-    try {
-      return localStorage.getItem(LEGEND_KEY) !== "0";
-    } catch {
-      return true;
-    }
-  });
-  const [legendAll, setLegendAll] = useState(false);
-  const toggleLegend = () => {
-    const next = !legendOpen;
-    setLegendOpen(next);
-    setLegendAll(false);
-    try {
-      localStorage.setItem(LEGEND_KEY, next ? "1" : "0");
-    } catch {
-      // Not remembered in private mode.
-    }
-  };
   const [editTab, setEditTab] = useState<"style" | "text">("style");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawEdit, setDrawEdit] = useState<string | null>(null);
@@ -352,128 +293,12 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
 
     const byTime = new Map(bars.map((b) => [b.time as number, b]));
 
-    let main: ISeriesApi<SeriesType>;
-    if (style === "candles") {
-      main = c.addSeries(CandlestickSeries, {
-        upColor: UP,
-        downColor: DOWN,
-        borderVisible: false,
-        wickUpColor: UP,
-        wickDownColor: DOWN,
-      });
-      main.setData(bars);
-    } else {
-      main = c.addSeries(style === "line" ? LineSeries : AreaSeries, {
-        color: "#38bdf8",
-        lineColor: "#38bdf8",
-        topColor: "rgba(56,189,248,0.25)",
-        bottomColor: "rgba(56,189,248,0)",
-        lineWidth: 2,
-      });
-      main.setData(bars.map((b) => ({ time: b.time, value: b.close })));
-    }
+    const main = addPriceSeries(c, bars, style);
     added.current.push(main);
     mainRef.current = main;
     engine.current?.attachTo(c, main);
 
-    for (const inst of studies) {
-      const def = defById(inst.def);
-      const out = outputs.get(inst.uid);
-      const pane = paneOf.get(inst.uid);
-      if (!def || !out || pane === undefined) continue;
-      const isVol = def.id === "volume";
-      const scale = isVol ? { priceScaleId: "vol" } : {};
-      const levels = (def.levels ?? []).map((l) => inst.levels[l.key]);
-
-      // Background between the outer levels (e.g. RSI 30-70), drawn first so lines sit on top.
-      if (inst.band?.visible && !inst.hidden && levels.length >= 2) {
-        const vals = levels.map((l) => l.value);
-        const hi = Math.max(...vals);
-        const lo = Math.min(...vals);
-        const band = c.addSeries(
-          BaselineSeries,
-          {
-            baseValue: { type: "price", price: lo },
-            topFillColor1: inst.band.color,
-            topFillColor2: inst.band.color,
-            topLineColor: CLEAR,
-            bottomFillColor1: CLEAR,
-            bottomFillColor2: CLEAR,
-            bottomLineColor: CLEAR,
-            priceLineVisible: false,
-            lastValueVisible: false,
-            crosshairMarkerVisible: false,
-          },
-          pane,
-        );
-        band.setData(bars.map((b) => ({ time: b.time, value: hi })));
-        added.current.push(band);
-      }
-
-      let anchor: ISeriesApi<SeriesType> | null = null;
-      for (const pd of def.plots) {
-        const st = inst.plots[pd.key];
-        const vals = out[pd.key] ?? [];
-        const visible = !inst.hidden && st.visible;
-        let series: ISeriesApi<SeriesType>;
-        if (pd.kind === "histogram") {
-          series = c.addSeries(
-            HistogramSeries,
-            { priceLineVisible: false, lastValueVisible: false, visible, ...scale, ...(isVol ? { priceFormat: { type: "volume" as const } } : {}) },
-            pane,
-          );
-          if (isVol) series.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-          series.setData(
-            bars.map((b, i) => {
-              const v = vals[i];
-              if (v === null || v === undefined) return { time: b.time };
-              return { time: b.time, value: v, color: barUp(pd.colorBy, vals, i, b) ? st.color : (st.color2 ?? st.color) };
-            }),
-          );
-        } else {
-          const dots = pd.kind === "dots";
-          series = c.addSeries(
-            LineSeries,
-            {
-              color: st.color,
-              lineWidth: st.width as LineWidth,
-              lineStyle: LINE_STYLE[st.line],
-              lineType: pd.kind === "step" ? LineType.WithSteps : LineType.Simple,
-              lineVisible: !dots,
-              pointMarkersVisible: dots,
-              ...(dots ? { pointMarkersRadius: st.width + 0.5 } : {}),
-              priceLineVisible: false,
-              lastValueVisible: !isVol,
-              crosshairMarkerVisible: false,
-              visible,
-              ...scale,
-            },
-            pane,
-          );
-          // A segment takes the colour of its first point, so the last point before a gap is made
-          // transparent; otherwise the chart would join across the gap (e.g. Supertrend flips).
-          const ok = (v: Num | undefined): v is number => v !== null && v !== undefined && Number.isFinite(v);
-          series.setData(
-            bars.map((b, i) => {
-              const v = vals[i];
-              if (!ok(v)) return { time: b.time };
-              return i + 1 < vals.length && !ok(vals[i + 1]) ? { time: b.time, value: v, color: CLEAR } : { time: b.time, value: v };
-            }),
-          );
-        }
-        added.current.push(series);
-        if (visible && !anchor) anchor = series;
-      }
-      if (anchor) {
-        for (const l of levels) {
-          if (!l.visible) continue;
-          anchor.createPriceLine({ price: l.value, color: l.color, lineWidth: l.width as LineWidth, lineStyle: LINE_STYLE[l.line], axisLabelVisible: false });
-        }
-      }
-    }
-    // Price pane gets ~3x the space of each indicator pane.
-    const panes = c.panes();
-    panes.forEach((pn, i) => pn.setStretchFactor(i === 0 ? Math.max(3, panes.length) : 1));
+    added.current.push(...plotStudies(c, bars, studies, outputs, paneOf));
 
     const onMove = (p: MouseEventParams) => setHover(p.time ? (byTime.get(Number(p.time)) ?? null) : null);
     c.subscribeCrosshairMove(onMove);
@@ -597,10 +422,6 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     );
   }
 
-  const legendUp = legend ? legend.close >= legend.open : true;
-  const legendIdx = legend ? bars.indexOf(legend) : -1;
-  const prevClose = legendIdx > 0 ? bars[legendIdx - 1].close : null;
-  const legendChange = legend && prevClose ? legend.close - prevClose : null;
   const toolDef = tool ? toolByKind(tool) : null;
   const hint = toolDef
     ? toolDef.clicks === "free"
@@ -639,23 +460,6 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     setEmoji,
     count: drawings.length,
   };
-  const histButton = (label: string, d: string, onClick: () => void, disabled: boolean) => (
-    <button
-      key={label}
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-      className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
-    >
-      <Icon d={d} className="h-5 w-5" />
-    </button>
-  );
-  const historyButtons = [
-    histButton("Undo", "M10 17L5 12l5-5M5 12h12a5 5 0 0 1 0 10h-3", undo, !hist.past.length),
-    histButton("Redo", "M18 17l5-5-5-5M23 12H11a5 5 0 0 0 0 10h3", redo, !hist.future.length),
-  ];
   const cursorClass = tool
     ? "cursor-crosshair"
     : cursor === "arrow"
@@ -672,101 +476,25 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
       aria-label={`${symbol} chart`}
       className={`relative flex min-h-0 min-w-0 flex-col bg-zinc-950 ${compact && active ? "outline outline-1 -outline-offset-1 outline-sky-500/70" : ""}`}
     >
-      {/* Top toolbar */}
-      <div className="flex h-12 items-center border-b border-zinc-800">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2">
-          <button
-            type="button"
-            onClick={() => setSymSearch("")}
-            aria-label={`Symbol search (${symbol})`}
-            title="Change symbol (or just start typing)"
-            className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold hover:bg-zinc-800"
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </svg>
-            {symbol}
-          </button>
-          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
-          <div className="isolate flex shrink-0 items-center" role="tablist" aria-label="Interval">
-            {INTERVALS.map((i) => (
-              <button
-                key={i.id}
-                role="tab"
-                aria-selected={i.id === interval}
-                title={`${i.label} candles · ${i.history}`}
-                onClick={() => pickInterval(i.id)}
-                className={`relative shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${i.id === interval ? "text-white" : "text-zinc-500 hover:text-zinc-200"}`}
-              >
-                {i.id === interval && <motion.span layoutId={`${cellId}-interval`} className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />}
-                {i.label}
-              </button>
-            ))}
-          </div>
-          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
-          {(
-            [
-              ["candles", "Candles", "M8 4v16M6 8h4v8H6zM16 4v16M14 6h4v6h-4z"],
-              ["line", "Line", "M3 17l6-6 4 4 8-8"],
-              ["area", "Area", "M3 17l6-6 4 4 8-8v13H3z"],
-            ] as [Style, string, string][]
-          ).map(([id, label, icon]) => (
-            <button
-              key={id}
-              onClick={() => setStyle(id)}
-              aria-pressed={style === id}
-              aria-label={label}
-              title={label}
-              className={`grid h-8 w-8 shrink-0 place-items-center rounded-md ${style === id ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`}
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-                <path d={icon} />
-              </svg>
-            </button>
-          ))}
-          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
-          <button
-            onClick={() => setPicker(true)}
-            aria-haspopup="dialog"
-            title="Indicators ( / )"
-            className="flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
-          >
-            <span className="font-serif italic">ƒx</span> Indicators
-          </button>
-          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
-          {historyButtons}
-          <DrawingSheetButton {...railProps} />
-          <button
-            type="button"
-            onClick={onPanel}
-            aria-label="Open watchlist"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 md:hidden"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-              <path d="M7 3h10v18l-5-3.5L7 21z" />
-            </svg>
-          </button>
-        </div>
-        {!compact && <a
-          href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol(symbol, kind))}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open this chart on tradingview.com (their data and tools)"
-          className="mx-2 hidden shrink-0 rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 transition-colors hover:border-sky-500/60 hover:text-sky-300 sm:block"
-        >
-          TradingView ↗
-        </a>}
-        {first && (
-          <button
-            onClick={onClose}
-            aria-label="Close chart"
-            className="mr-2 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
-          >
-            ✕
-          </button>
-        )}
-      </div>
+      <ChartHeader
+        symbol={symbol}
+        kind={kind}
+        interval={interval}
+        onInterval={pickInterval}
+        style={style}
+        onStyle={setStyle}
+        compact={compact}
+        first={first}
+        onSymbolSearch={() => setSymSearch("")}
+        onIndicators={() => setPicker(true)}
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={hist.past.length > 0}
+        canRedo={hist.future.length > 0}
+        railProps={railProps}
+        onPanel={onPanel}
+        onClose={onClose}
+      />
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           <div ref={box} className={`absolute inset-0 ${cursorClass}`} />
@@ -787,73 +515,18 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
               onRemove={() => removeDrawing(selected.id)}
             />
           )}
-          <div className="pointer-events-none absolute left-3 top-2 z-10 text-xs tabular-nums">
-            <p className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-sm text-zinc-300">{name}</span>
-              <span className="text-zinc-500">· {spec.label} · NSE</span>
-              {ltp && <LivePrice value={ltp} className="text-sm font-medium" />}
-              {pct && <Change change={change} pct={pct} />}
-            </p>
-            {legend && (
-              <p className="mt-0.5 flex flex-wrap gap-x-3">
-                <span className="text-zinc-500">{istLabel(legend.raw, intraday)}</span>
-                {(["open", "high", "low", "close"] as const).map((k) => (
-                  <span key={k}>
-                    <span className="text-zinc-500">{k[0].toUpperCase()}</span>{" "}
-                    <span className={legendUp ? "text-emerald-400" : "text-red-400"}>{money(legend[k])}</span>
-                  </span>
-                ))}
-                {legendChange !== null && prevClose && (
-                  <span className={legendChange >= 0 ? "text-emerald-400" : "text-red-400"}>
-                    {legendChange >= 0 ? "+" : ""}
-                    {money(legendChange)} ({((legendChange / prevClose) * 100).toFixed(2)}%)
-                  </span>
-                )}
-                {legend.volume > 0 && (
-                  <span>
-                    <span className="text-zinc-500">Vol</span> {legend.volume.toLocaleString("en-IN")}
-                  </span>
-                )}
-              </p>
-            )}
-            {isFetching && <p className="text-zinc-500">Loading…</p>}
-            {(() => {
-              const overlays = studies.filter((x) => !paneOf.get(x.uid));
-              if (!overlays.length) return null;
-              const rows = legendOpen ? (legendAll ? overlays : overlays.slice(0, LEGEND_ROWS)) : [];
-              const more = overlays.length - LEGEND_ROWS;
-              return (
-                <div className="mt-1 flex flex-col gap-0.5">
-                  {rows.map((x) => legendRow(x))}
-                  <div className="pointer-events-auto flex items-center gap-1.5">
-                    {legendOpen && !legendAll && more > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setLegendAll(true)}
-                        aria-label={`Show ${more} more indicators`}
-                        className="rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                      >
-                        +{more}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={toggleLegend}
-                      aria-label={legendOpen ? "Hide indicator legend" : "Show indicator legend"}
-                      aria-expanded={legendOpen}
-                      title={legendOpen ? "Hide indicators legend" : "Show indicators legend"}
-                      className="grid h-6 w-6 place-items-center rounded-md border border-zinc-700 bg-zinc-950/80 text-zinc-400 hover:text-zinc-100"
-                    >
-                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                        <path d={legendOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
-                      </svg>
-                    </button>
-                    {!legendOpen && <span className="text-xs text-zinc-500">{overlays.length} indicator{overlays.length > 1 ? "s" : ""}</span>}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
+          <ChartLegend
+            name={name}
+            label={spec.label}
+            ltp={ltp}
+            change={change}
+            pct={pct}
+            bars={bars}
+            bar={legend}
+            intraday={intraday}
+            loading={isFetching}
+            rows={studies.filter((x) => !paneOf.get(x.uid)).map((x) => legendRow(x))}
+          />
           {studies.map((x) => {
             const idx = paneOf.get(x.uid);
             if (!idx || paneTops[idx] === undefined) return null;
