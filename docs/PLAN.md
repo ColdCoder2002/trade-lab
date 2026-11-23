@@ -1,0 +1,92 @@
+# Trade-Lab: Master Plan
+
+## Goal
+A free, secure, automated web app (works even when the owner's PC is off) where 2 users can: view NSE live + historical data, backtest strategies (default + no-code custom), paper-trade stocks, scan candlestick patterns, and paper-trade F&O/index. Animated, dynamic UI.
+
+## Architecture
+```
+User/Friend browser ──► Vercel (Next.js UI + Python API) ──► Neon Postgres
+        │                                                      ▲
+        └── live ticks: browser ◄── Angel WebSocket            │
+                                                               │
+        GitHub Actions (cron) ─────────────────────────────────┘
+          daily 1D data · paper-order reconciliation (1-min candles) · patterns · alerts
+```
+- Login = Angel's official login page (publisher login); only allowlisted client codes are accepted.
+- Each user's data comes via **their own** Angel session.
+- Paper orders placed while the app is closed are filled after market by replaying that day's 1-min candles.
+
+## Additions beyond the user's ask (what / why / use case)
+| Added | Why | Use case |
+|---|---|---|
+| Vercel | Free hosting, no card, zero server upkeep | App online 24x7 even with the PC off |
+| Neon Postgres | Free managed DB | Stores data, trades and strategies safely |
+| GitHub Actions cron | Free scheduler | Daily updates, alerts, order checks run automatically |
+| Login with Angel One | No separate passwords; Angel 2FA | Each person signs in with their own Angel account |
+| Client-code allowlist | Otherwise any Angel user could sign in | Only owner + friend get in |
+| Encrypted session tokens | Tokens can trade on Angel | A DB leak exposes nothing usable |
+| Order-endpoint blocklist | App is paper-only | Even a bug can't place a real order |
+| 1-min candle reconciliation | No always-on server | SL/target fills are correct even if the app was closed |
+| Audit log | Accountability | See who did what, and when |
+| CI (GitHub Actions) | Catch bugs before users do | Deploy only when tests pass |
+| Alembic migrations | Safe schema changes | Add features later without data loss |
+| Telegram alerts | Notifications outside the app | Pattern found / SL hit while away |
+| No-code strategy builder | User Python on a server is unsafe | Build rule-based strategies safely |
+| NSE holiday calendar | Market-aware jobs | Jobs skip holidays |
+
+## Phase 0: DEMO (single stock, end to end, deployed)
+Goal: prove every risky piece works before building the full app.
+- [ ] GitHub private repo + Vercel project + Neon DB connected
+- [ ] Login with Angel One (publisher login) + allowlist, deployed on Vercel
+- [ ] One stock (RELIANCE): 5y 1D candles from Angel → Neon → chart in the UI
+- [ ] Live price for that stock via browser WebSocket (verify; else plan B relay)
+- [ ] One backtest: EMA 20/50 crossover with a basic result card
+- [ ] One GitHub Actions cron job: daily candle update for that stock
+- [ ] Basic CI (lint + tests) and a small animated UI to judge the look and feel
+- **Done when:** owner + friend can log in from their phones, see the chart, live price and backtest, with the PC off. Then go to Phase 1.
+
+## Phase 1: Foundation + Data + Live feed (full)
+- [ ] Production project structure, Alembic, encryption, audit log, rate limits, full test setup
+- [ ] Instrument master sync; NSE holiday calendar
+- [ ] Watchlists; 5y 1D downloader for Nifty 50 / custom lists (chunked, resumable), nightly cron
+- [ ] Live watchlist ticker; full chart page (indicators overlay, timeframes)
+- [ ] Polished animated UI shell (dark/light, responsive, mobile-friendly)
+- **Done when:** both users browse many stocks with live prices and 5y charts; CI green.
+
+## Phase 2: Backtesting
+- [ ] Indicators (EMA, SMA, RSI, MACD, Supertrend, Bollinger, ATR, VWAP)
+- [ ] Default strategies: EMA crossover, RSI reversal, MACD, Supertrend, Bollinger breakout
+- [ ] No-code strategy builder (JSON rules); save/edit/clone per user
+- [ ] Engine: capital, sizing, charges, SL/target; multi-stock; compare runs
+- [ ] Animated report: equity curve, drawdown, win rate, CAGR, Sharpe, trades on chart
+- **Done when:** results match hand-checked samples.
+
+## Phase 3: Stocks paper trading
+- [ ] Virtual wallet per user (reset option)
+- [ ] Orders: market, limit, SL, SL-M, target/bracket; intraday vs delivery
+- [ ] Live fills while the app is open; after-market 1-min reconciliation via cron
+- [ ] Positions, holdings, order/trade book, live P&L, charges
+- [ ] 1D strategy auto paper-trade (daily cron) with a kill switch; Telegram notifications
+- **Done when:** manual and strategy trades fill correctly; P&L reconciles.
+
+## Phase 4: Hardening + Candlestick patterns
+- [ ] Security review, dependency audit, backups (Neon branch/pg_dump via cron), health page
+- [ ] Pattern scanner (~60 patterns) on 1D candles, nightly cron + on demand
+- [ ] Screener UI, patterns on charts, alerts; patterns as strategy conditions
+- **Done when:** pattern alerts fire daily; security checklist passes.
+
+## Phase 5: F&O + Index paper trading
+- [ ] Index live data; option chain (LTP, OI where available), expiries, lot sizes
+- [ ] Futures/options paper orders, approximate margin, expiry settlement
+- [ ] Greeks/IV, payoff diagram, multi-leg builder
+- **Done when:** multi-leg F&O paper trades work end to end, including expiry.
+
+## Phase 6: Backlog (user's future ideas; don't build early)
+- Intraday auto-strategies with the app closed (needs a paid/always-on server)
+- _(add ideas here)_
+
+## Known limits
+- Zero-bug guarantees are impossible; the tests and CI gate keep bugs low.
+- Live prices stream only while the app is open. Intraday auto-trading with the app closed isn't possible on free tiers.
+- Each user logs in via Angel once a day (sessions expire daily).
+- F&O margin is approximate (not exact SPAN).

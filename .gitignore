@@ -1,0 +1,38 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+.next/
+
+# data / backups
+data/
+backups/
+*.db
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.claude/settings.local.json
+
+# next.js / vercel
+/out/
+/build
+/coverage
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+npm-debug.log*

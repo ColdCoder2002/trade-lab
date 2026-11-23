@@ -1,0 +1,9 @@
+target-version = "py312"
+line-length = 100
+extend-exclude = ["node_modules", ".next"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF"]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101"]
