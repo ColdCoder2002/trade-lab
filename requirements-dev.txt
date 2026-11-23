@@ -1,6 +1,7 @@
 -r requirements.txt
 uvicorn[standard]
-httpx
+alembic
+python-dotenv
 pytest
 ruff
 mypy

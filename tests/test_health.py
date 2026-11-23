@@ -1,8 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from api import db
 from api.index import app
+from backend import db
 
 client = TestClient(app)
 
@@ -39,4 +39,4 @@ def test_health_db_error_does_not_leak(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_sqlalchemy_url(raw: str, expected: str) -> None:
-    assert db._sqlalchemy_url(raw) == expected
+    assert db.sqlalchemy_url(raw) == expected
