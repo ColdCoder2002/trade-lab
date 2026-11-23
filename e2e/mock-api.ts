@@ -55,7 +55,6 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
   let recent: string[] = [];
   let lists = [{ id: 1, name: "My watchlist", symbols: [] as string[] }];
   let drawings: unknown[] = [];
-  await page.route("**/s3.tradingview.com/**", (route) => route.abort());
   const calls: Request[] = [];
   await page.route("**/api/**", async (route) => {
     const req = route.request();

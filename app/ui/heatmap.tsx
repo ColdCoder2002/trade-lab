@@ -17,12 +17,35 @@ export type HeatCell = {
   approx: boolean;
 };
 
-/** TradingView-like palette: deep red .. grey .. deep green over -3% .. +3%. */
+// Light -> dark as the move gets bigger (0% .. 3%+), like Groww / TradingView heatmaps.
+const RED = { light: [252, 165, 165], dark: [127, 29, 29] }; // red-300 -> red-900
+const GREEN = { light: [134, 239, 172], dark: [20, 83, 45] }; // green-300 -> green-900
+const FLAT = "#52525b";
+const FULL_AT = 3;
+
+function mix(a: number[], b: number[], t: number): number[] {
+  return a.map((x, i) => Math.round(x + (b[i] - x) * t));
+}
+
+function shade(pct: number): number[] | null {
+  if (Math.abs(pct) < 0.05) return null;
+  const t = Math.min(1, Math.abs(pct) / FULL_AT);
+  const s = pct > 0 ? GREEN : RED;
+  return mix(s.light, s.dark, t);
+}
+
+/** Tile colour: small moves light, big moves dark; flat is grey. */
 export function heatColor(pct: number): string {
-  const t = Math.max(-1, Math.min(1, pct / 3));
-  if (Math.abs(t) < 0.03) return "#3f3f46";
-  const a = 0.35 + Math.abs(t) * 0.65;
-  return t > 0 ? `rgba(22,163,74,${a})` : `rgba(220,38,38,${a})`;
+  const c = shade(pct);
+  return c ? `rgb(${c[0]},${c[1]},${c[2]})` : FLAT;
+}
+
+/** Dark text on light tiles, white text on dark tiles. */
+export function heatText(pct: number): string {
+  const c = shade(pct);
+  if (!c) return "#fff";
+  const lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+  return lum > 0.55 ? "#0b0b0d" : "#fff";
 }
 
 function useSize<T extends HTMLElement>() {
@@ -83,14 +106,14 @@ export function Heatmap({ cells, grouped = true }: { cells: HeatCell[]; grouped?
                   onMouseEnter={() => setHover(c)}
                   onFocus={() => setHover(c)}
                   aria-label={`${c.symbol} ${pct.toFixed(2)}%`}
-                  className="absolute flex flex-col items-center justify-center overflow-hidden text-center outline-none transition-[filter] hover:brightness-125 focus-visible:ring-2 focus-visible:ring-white"
+                  className="absolute flex flex-col items-center justify-center overflow-hidden text-center outline-none transition-[filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white"
                   style={{
                     left: t.x + 1,
                     top: t.y + 1,
                     width: Math.max(0, t.w - 2),
                     height: Math.max(0, t.h - 2),
                     background: heatColor(pct),
-                    color: "#fff",
+                    color: heatText(pct),
                     transition: "background-color 600ms ease",
                   }}
                 >
@@ -139,7 +162,7 @@ export function Heatmap({ cells, grouped = true }: { cells: HeatCell[]; grouped?
       )}
       <div className="mt-2 flex items-center justify-center gap-1 text-[10px] text-zinc-500">
         <span>-3%</span>
-        {[-3, -2, -1, 0, 1, 2, 3].map((p) => (
+        {[-3, -2, -1, -0.3, 0, 0.3, 1, 2, 3].map((p) => (
           <span key={p} className="h-2.5 w-6 rounded-sm" style={{ background: heatColor(p) }} />
         ))}
         <span>+3%</span>

@@ -25,7 +25,6 @@ import { DOWN, UP, baseOptions, istLabel, toOhlcv, type Ohlcv } from "./chart-th
 import { useLiveWindow } from "./live";
 import { Change, LivePrice } from "./price";
 import { useTheme } from "./theme";
-import { TradingViewChart } from "./tradingview";
 
 export const INTERVALS: { id: Interval; label: string; ranges: Range[]; def: Range }[] = [
   { id: "15m", label: "15m", ranges: ["1w", "1m", "3m", "6m"], def: "1m" },
@@ -89,11 +88,10 @@ function snap(bars: Ohlcv[], epoch: number): number | null {
   return best;
 }
 
-/** Full-screen chart: our candles + indicators + drawings, or TradingView's own chart. */
+/** Full-screen chart: candles, indicators and drawings on our Angel data. */
 export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Props) {
   const qc = useQueryClient();
   const { theme } = useTheme();
-  const [engine, setEngine] = useState<"ours" | "tv">("ours");
   const [interval, setTf] = useState<Interval>("1d");
   const spec = INTERVALS.find((i) => i.id === interval) ?? INTERVALS[4];
   const [range, setRange] = useState<Range>(spec.def);
@@ -109,7 +107,6 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     queryKey: ["candles", symbol, interval, range],
     queryFn: () => endpoints.candles(symbol, interval, range),
     refetchInterval: live ? (intraday ? 30_000 : 60_000) : false,
-    enabled: engine === "ours",
   });
   const drawingsQ = useQuery({ queryKey: ["drawings", symbol], queryFn: () => endpoints.drawings(symbol) });
   const drawings = useMemo(() => drawingsQ.data?.items ?? [], [drawingsQ.data]);
@@ -143,9 +140,9 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     };
   }, [onClose, tool]);
 
-  // Create / destroy the chart with the "ours" engine.
+  // Create / destroy the chart.
   useEffect(() => {
-    if (engine !== "ours" || !box.current) return;
+    if (!box.current) return;
     const c = createChart(box.current, baseOptions(true));
     chart.current = c;
     return () => {
@@ -154,7 +151,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       mainRef.current = null;
       added.current = [];
     };
-  }, [engine]);
+  }, []);
 
   // Theme colours.
   useEffect(() => {
@@ -166,7 +163,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
         horzLines: { color: light ? "rgba(0,0,0,0.06)" : "rgba(63,63,70,0.25)" },
       },
     });
-  }, [theme, engine]);
+  }, [theme]);
 
   // Series, indicators and drawings.
   useEffect(() => {
@@ -345,7 +342,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.2 }}
     >
-      {/* Row 1: symbol, price, engine switch, close */}
+      {/* Row 1: symbol, price, TradingView link, close */}
       <div className="flex items-center gap-3 border-b border-zinc-800 px-3 py-2">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="font-semibold">{symbol}</span>
@@ -353,20 +350,15 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
           {ltp && <LivePrice value={ltp} className="text-sm font-medium" />}
           {pct && <Change change={change} pct={pct} className="hidden text-xs sm:inline" />}
         </div>
-        <div className="isolate ml-auto flex rounded-lg border border-zinc-800 p-0.5 text-xs" role="tablist" aria-label="Chart engine">
-          {(["ours", "tv"] as const).map((e) => (
-            <button
-              key={e}
-              role="tab"
-              aria-selected={engine === e}
-              onClick={() => setEngine(e)}
-              className={`relative rounded-md px-2.5 py-1 ${engine === e ? "text-white" : "text-zinc-500 hover:text-zinc-200"}`}
-            >
-              {engine === e && <motion.span layoutId="engine" className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />}
-              {e === "ours" ? "Trade-Lab" : "TradingView"}
-            </button>
-          ))}
-        </div>
+        <a
+          href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol(symbol, kind))}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open this chart on tradingview.com (their data and tools)"
+          className="ml-auto shrink-0 rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 transition-colors hover:border-sky-500/60 hover:text-sky-300"
+        >
+          TradingView ↗
+        </a>
         <button
           onClick={onClose}
           aria-label="Close chart"
@@ -376,8 +368,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
         </button>
       </div>
 
-      {engine === "ours" && (
-        <>
+      <>
           {/* Row 2: scrollable controls (fits phones) */}
           <div className="flex items-center gap-1 overflow-x-auto border-b border-zinc-800 px-2 py-1.5">
             <div className="isolate flex shrink-0 items-center" role="tablist" aria-label="Interval">
@@ -467,11 +458,9 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
               ))}
             </div>
           )}
-        </>
-      )}
+      </>
 
       <div className="relative flex-1">
-        {engine === "ours" ? (
           <>
             <div ref={box} className={`absolute inset-0 ${tool !== "none" ? "cursor-crosshair" : ""}`} />
             <div className="pointer-events-none absolute left-3 top-2 z-10 flex flex-wrap gap-x-3 text-xs tabular-nums">
@@ -500,9 +489,6 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
             )}
             {error && <p className="absolute inset-0 grid place-items-center text-sm text-red-400">{(error as Error).message}</p>}
           </>
-        ) : (
-          <TradingViewChart symbol={tradingViewSymbol(symbol, kind)} theme={theme} />
-        )}
       </div>
     </motion.div>
   );

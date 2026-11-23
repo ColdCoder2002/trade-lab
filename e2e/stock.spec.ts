@@ -62,9 +62,11 @@ test("stock page: ranges, live price, advanced chart", async ({ page }) => {
     .poll(() => calls.some((c) => c.url().includes("/api/drawings/RELIANCE") && c.method() === "PUT"))
     .toBe(true);
 
-  await pro.getByRole("tab", { name: "TradingView" }).click();
-  await expect(pro.getByTestId("tradingview")).toBeAttached();
-  await pro.getByRole("tab", { name: "Trade-Lab" }).click();
+  // NSE data is not allowed in TradingView's embed widget, so we link out instead.
+  await expect(pro.getByRole("link", { name: /TradingView/ })).toHaveAttribute(
+    "href",
+    "https://www.tradingview.com/chart/?symbol=NSE%3ARELIANCE",
+  );
 
   await page.keyboard.press("Escape");
   await expect(pro).toHaveCount(0);

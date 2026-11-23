@@ -36,8 +36,8 @@
 - Candles: compact zlib series per (token, interval) in `candle_series`, integer paise. Stored 1D 5y, 1h 2y, 15m 6mo; 2h/4h/1W/1M derived; 1D chart range uses live 5m. Preload set ~528 (index members + indices); other stocks fill on first view. Checked on real data: 15m→1h aggregation matches Angel's 1h exactly.
 - Batched quotes (50 per Angel call), market overview (indices, Nifty 50 movers, heatmap), search, instrument detail, index members, recent views (ticker tape).
 - UI: markets home, sectors page, stock + index pages (Groww-style simple chart with 1D-5Y ranges; [⛶] full-screen pro chart with 15m/1h/2h/4h/1D/1W/1M, candles/line/area, Volume, EMA 20/50, SMA 200, Bollinger, VWAP, RSI pane, OHLC legend), Ctrl+K or "/" search, ticker tape, constituents table with industry filter.
-- Watchlists (`/watchlist`, star button), chart drawings (H-line, trend line, saved per user/symbol), TradingView tab in the pro chart, weighted Nifty 50 treemap heatmap (also on index pages up to 100 members), dark/light theme (pre-paint, remembered), mobile bottom tabs.
-- Tests: pytest 137, vitest 31, Playwright 36 (desktop + mobile).
+- Watchlists (`/watchlist`, star button), chart drawings (H-line, trend line, saved per user/symbol), "TradingView ↗" link in the pro chart (embed widget does not allow NSE symbols), weighted Nifty 50 treemap heatmap (light → dark shades by size of move) (also on index pages up to 100 members), dark/light theme (pre-paint, remembered), mobile bottom tabs.
+- Tests: pytest 137, vitest 35, Playwright 36 (desktop + mobile).
 - Not in Phase 1 (by design): friend login needs per-user Angel API keys (Phase 6 backlog item, needed before the friend joins).
 
 ## Decisions made in Phase 0

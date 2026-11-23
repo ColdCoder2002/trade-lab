@@ -59,7 +59,7 @@ Goal: prove every risky piece works before building the full app.
 - [x] Watchlists (10 lists x 50 symbols, live prices, reorder, star on stock pages); ticker tape of recent views
 - [x] Dark/light toggle, final responsive pass (mobile bottom tabs, compact navbar, phone-friendly pro chart toolbar)
 - [x] Weighted Nifty 50 heatmap (treemap by index weight, grouped by industry; requested 2026-11-23). Full 50-stock free-float weights (as of 2026-11-18, provided by the owner) in `backend/weights.py`; live weights drift with price
-- [x] Chart tools (from backlog): horizontal + trend lines saved per user and symbol; TradingView tab in the pro chart (their free widget and data)
+- [x] Chart tools (from backlog): horizontal + trend lines saved per user and symbol; "TradingView ↗" link in the pro chart (TradingView's free embed widget refuses NSE symbols: "only available on TradingView", so we link out)
 - Data design (updated 2026-11-23):
   - Preload set: Nifty 500 ∪ sector/broad index members (~510 stocks) + ~20 indices. Everything else is fetched the first time it is opened.
   - History kept: 1D 5y; 1h 2y; 15m 6 months. Derived on the fly: 2h/4h from 1h, 1W/1M from 1D. 8h dropped (NSE session is 6h15m, so 8h = 1D). 1Y/3Y/5Y are chart ranges, not candle sizes.
@@ -99,6 +99,7 @@ Goal: prove every risky piece works before building the full app.
 
 ## Phase 6: Backlog (user's future ideas; don't build early)
 - Intraday auto-strategies with the app closed (needs a paid/always-on server)
+- TradingView Advanced Charts library (free, needs an application to TradingView): full TradingView UI on our own Angel data via a datafeed. Only if approved; until then our Lightweight Charts pro chart + link-out.
 - Sector index weights for their heatmaps (currently equal weight), if a reliable source is found.
 - Tick-by-tick live prices via a small WebSocket relay (e.g. Cloudflare Workers free) if 3s polling is not enough. Discussed 2026-11-23, not approved yet.
 - Per-user Angel API keys ("2 lock-key"), needed before the friend joins (decided 2026-11-23: owner-only until then):
