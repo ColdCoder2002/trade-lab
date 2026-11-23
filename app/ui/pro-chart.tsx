@@ -18,7 +18,9 @@ import {
   type SeriesType,
 } from "lightweight-charts";
 import { motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+
+import { LAYOUTS, ObjectTree, RightStrip, WatchlistPanel, type LayoutId, type SidePanel, type TreeApi } from "./chart-side";
 
 import { money } from "../format";
 import { endpoints, type Interval, type Kind, type Range } from "../lib/api";
@@ -104,11 +106,48 @@ function rememberStyle(kind: ToolKind, s: DrawStyle) {
   }
 }
 
-/** Full-screen chart: candles, indicators and drawings on our Angel data. */
-export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Props) {
+type GlobalDraw = {
+  tool: ToolKind | null;
+  setTool: (k: ToolKind | null) => void;
+  cursor: CursorMode;
+  setCursor: (c: CursorMode) => void;
+  magnet: Magnet;
+  setMagnet: (m: Magnet) => void;
+  stay: boolean;
+  setStay: (v: boolean) => void;
+  lockAll: boolean;
+  setLockAll: (v: boolean) => void;
+  hideAll: boolean;
+  setHideAll: (v: boolean) => void;
+  emoji: string;
+  setEmoji: (e: string) => void;
+};
+
+/** What the shell (left rail, object tree) can do with the active chart. */
+export type CellApi = TreeApi & { count: number; removeAll: () => void; zoomOut: () => void };
+
+type Meta = { name: string; kind: Kind; ltp?: string; change?: string; pct?: string };
+
+type CellProps = {
+  symbol: string;
+  meta?: Meta;
+  interval: Interval;
+  setTf: (i: Interval) => void;
+  active: boolean;
+  onActivate: () => void;
+  compact: boolean;
+  first: boolean;
+  onClose: () => void;
+  g: GlobalDraw;
+  register: (api: CellApi) => void;
+};
+
+/** One chart: candles, indicators and drawings on our Angel data. */
+function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register }: CellProps) {
   const qc = useQueryClient();
   const { theme } = useTheme();
-  const [interval, setTf] = useState<Interval>("1d");
+  const { tool, setTool, cursor, setCursor, magnet, setMagnet, stay, setStay, lockAll, setLockAll, hideAll, setHideAll, emoji, setEmoji } = g;
+  const cellId = useId();
   const spec = INTERVALS.find((i) => i.id === interval) ?? INTERVALS[4];
   const range = spec.range;
   const [scale, setScale] = useState<"normal" | "log" | "pct">("normal");
@@ -119,19 +158,26 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const [picker, setPicker] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [paneTops, setPaneTops] = useState<number[]>([]);
-  const [tool, setTool] = useState<ToolKind | null>(null);
-  const [emoji, setEmoji] = useState("😀");
   const [editTab, setEditTab] = useState<"style" | "text">("style");
-  const [cursor, setCursor] = useState<CursorMode>("cross");
-  const [magnet, setMagnet] = useState<Magnet>("off");
-  const [stay, setStay] = useState(false);
-  const [lockAll, setLockAll] = useState(false);
-  const [hideAll, setHideAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawEdit, setDrawEdit] = useState<string | null>(null);
   const [placed, setPlaced] = useState(0);
   const [hist, setHist] = useState<{ past: Drawing[][]; future: Drawing[][] }>({ past: [], future: [] });
   const live = useLiveWindow();
+  // Name and live price: from the stock page for its own symbol, fetched for others.
+  const instQ = useQuery({ queryKey: ["instrument", symbol], queryFn: () => endpoints.instrument(symbol), enabled: !meta });
+  const quoteQ = useQuery({
+    queryKey: ["quotes", symbol],
+    queryFn: () => endpoints.quotes([symbol]),
+    enabled: !meta,
+    refetchInterval: live ? 5000 : false,
+  });
+  const q0 = quoteQ.data?.quotes[0];
+  const name = meta?.name ?? instQ.data?.name ?? symbol;
+  const kind: Kind = meta?.kind ?? instQ.data?.kind ?? "EQ";
+  const ltp = meta?.ltp ?? q0?.ltp;
+  const change = meta?.change ?? q0?.change;
+  const pct = meta?.pct ?? q0?.change_pct;
   const intraday = !["1d", "1w", "1mo"].includes(interval);
   const group = intervalGroup(interval);
 
@@ -208,9 +254,11 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   };
   const commitRef = useRef(commit);
   const stayRef = useRef(stay);
+  const setToolRef = useRef(setTool);
   useEffect(() => {
     commitRef.current = commit;
     stayRef.current = stay;
+    setToolRef.current = setTool;
   });
   const selected = drawings.find((d) => d.id === selectedId) ?? null;
   const updateDrawing = (d: Drawing) => commit(drawings.map((x) => (x.id === d.id ? d : x)));
@@ -218,10 +266,42 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     commit(drawings.filter((x) => x.id !== id));
     setSelectedId(null);
   };
+  const zoomOut = () => {
+    const ts = chart.current?.timeScale();
+    const r = ts?.getVisibleLogicalRange();
+    if (!ts || !r) return;
+    const span = r.to - r.from;
+    ts.setVisibleLogicalRange({ from: r.from - span / 2, to: r.to + span / 2 });
+  };
+  const drawingsRef = useRef(drawings);
+  const zoomRef = useRef(zoomOut);
+  useEffect(() => {
+    drawingsRef.current = drawings;
+    zoomRef.current = zoomOut;
+  });
+  useEffect(() => {
+    if (!active) return;
+    register({
+      drawings,
+      selectedId,
+      count: drawings.length,
+      update: (d) => commitRef.current(drawingsRef.current.map((x) => (x.id === d.id ? d : x))),
+      remove: (id) => {
+        commitRef.current(drawingsRef.current.filter((x) => x.id !== id));
+        setSelectedId(null);
+      },
+      select: setSelectedId,
+      removeAll: () => {
+        commitRef.current([]);
+        setSelectedId(null);
+      },
+      zoomOut: () => zoomRef.current(),
+    });
+  }, [active, drawings, selectedId, register]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (picker || editing || drawEdit) return;
+      if (!active || picker || editing || drawEdit) return;
       const typing = (e.target as HTMLElement | null)?.closest("input, textarea, select");
       const shortcut = typing ? null : toolForShortcut(e);
       if (shortcut) {
@@ -256,25 +336,21 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       else onClose();
     };
     window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
+    return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, tool, picker, editing, drawEdit, selectedId, selected, lockAll, drawings, hist]);
+  }, [active, onClose, tool, picker, editing, drawEdit, selectedId, selected, lockAll, drawings, hist]);
 
   // "/" opens the indicator picker here (instead of the app-wide search).
   useEffect(() => {
     const onSlash = (e: KeyboardEvent) => {
-      if (e.key !== "/" || (e.target as HTMLElement | null)?.closest("input, textarea, select")) return;
+      if (!active || e.key !== "/" || (e.target as HTMLElement | null)?.closest("input, textarea, select")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       setPicker(true);
     };
     window.addEventListener("keydown", onSlash, true);
     return () => window.removeEventListener("keydown", onSlash, true);
-  }, []);
+  }, [active]);
 
   // Create / destroy the chart.
   useEffect(() => {
@@ -285,7 +361,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       commit: (list) => commitRef.current(list),
       select: setSelectedId,
       progress: setPlaced,
-      toolDone: () => !stayRef.current && setTool(null),
+      toolDone: () => !stayRef.current && setToolRef.current(null),
       created: (d) => {
         setEditTab("text");
         setDrawEdit(d.id);
@@ -629,13 +705,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       commit([]);
       setSelectedId(null);
     },
-    onZoomOut: () => {
-      const ts = chart.current?.timeScale();
-      const r = ts?.getVisibleLogicalRange();
-      if (!ts || !r) return;
-      const span = r.to - r.from;
-      ts.setVisibleLogicalRange({ from: r.from - span / 2, to: r.to + span / 2 });
-    },
+    onZoomOut: zoomOut,
     emoji,
     setEmoji,
     count: drawings.length,
@@ -668,14 +738,10 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
           : "";
 
   return (
-    <motion.div
-      role="dialog"
-      aria-label={`${symbol} advanced chart`}
-      className="fixed inset-0 z-[80] flex flex-col bg-zinc-950"
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.98 }}
-      transition={{ duration: 0.2 }}
+    <div
+      onPointerDownCapture={onActivate}
+      aria-label={`${symbol} chart`}
+      className={`relative flex min-h-0 min-w-0 flex-col bg-zinc-950 ${compact && active ? "outline outline-1 -outline-offset-1 outline-sky-500/70" : ""}`}
     >
       {/* Top toolbar */}
       <div className="flex h-12 items-center border-b border-zinc-800">
@@ -692,7 +758,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
                 onClick={() => pickInterval(i.id)}
                 className={`relative shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${i.id === interval ? "text-white" : "text-zinc-500 hover:text-zinc-200"}`}
               >
-                {i.id === interval && <motion.span layoutId="pro-interval" className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />}
+                {i.id === interval && <motion.span layoutId={`${cellId}-interval`} className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />}
                 {i.label}
               </button>
             ))}
@@ -731,7 +797,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
           {historyButtons}
           <DrawingSheetButton {...railProps} />
         </div>
-        <a
+        {!compact && <a
           href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol(symbol, kind))}`}
           target="_blank"
           rel="noopener noreferrer"
@@ -739,18 +805,18 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
           className="mx-2 hidden shrink-0 rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 transition-colors hover:border-sky-500/60 hover:text-sky-300 sm:block"
         >
           TradingView ↗
-        </a>
-        <button
-          onClick={onClose}
-          aria-label="Close chart"
-          className="mr-2 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
-        >
-          ✕
-        </button>
+        </a>}
+        {first && (
+          <button
+            onClick={onClose}
+            aria-label="Close chart"
+            className="mr-2 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          >
+            ✕
+          </button>
+        )}
       </div>
       <div className="flex min-h-0 flex-1">
-        <DrawingRail {...railProps} />
-
         <div className="relative min-w-0 flex-1">
           <div ref={box} className={`absolute inset-0 ${cursorClass}`} />
           {selected && !drawEdit && (
@@ -874,6 +940,99 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
         <button onClick={() => setAutoScale((a) => !a)} aria-pressed={autoScale} className={autoScale ? "text-sky-300" : "hover:text-zinc-100"}>
           auto
         </button>
+      </div>
+    </div>
+  );
+}
+
+const LAYOUT_KEY = "tl.chart.layout.v1";
+
+/** Full-screen chart terminal: drawing rail, one to four charts, watchlist / object tree panels. */
+export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Props) {
+  const [tool, setTool] = useState<ToolKind | null>(null);
+  const [cursor, setCursor] = useState<CursorMode>("cross");
+  const [magnet, setMagnet] = useState<Magnet>("off");
+  const [stay, setStay] = useState(false);
+  const [lockAll, setLockAll] = useState(false);
+  const [hideAll, setHideAll] = useState(false);
+  const [emoji, setEmoji] = useState("😀");
+  const [layout, setLayoutState] = useState<LayoutId>(() => {
+    try {
+      const v = localStorage.getItem(LAYOUT_KEY);
+      return v && v in LAYOUTS ? (v as LayoutId) : "1";
+    } catch {
+      return "1";
+    }
+  });
+  const [cells, setCells] = useState<{ symbol: string; interval: Interval }[]>([{ symbol, interval: "1d" }]);
+  const [active, setActive] = useState(0);
+  const [panel, setPanel] = useState<SidePanel>(null);
+  const [api, setApi] = useState<CellApi | null>(null);
+  const n = LAYOUTS[layout].n;
+  const shown = Array.from({ length: n }, (_, i) => cells[i] ?? cells[0]);
+  const activeIdx = Math.min(active, n - 1);
+
+  useEffect(() => {
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, []);
+
+  const setLayout = (l: LayoutId) => {
+    setLayoutState(l);
+    try {
+      localStorage.setItem(LAYOUT_KEY, l);
+    } catch {
+      // Not remembered in private mode.
+    }
+  };
+  const patchCell = (i: number, p: Partial<{ symbol: string; interval: Interval }>) =>
+    setCells((prev) => {
+      const next = Array.from({ length: Math.max(prev.length, n) }, (_, k) => prev[k] ?? prev[0]);
+      next[i] = { ...next[i], ...p };
+      return next;
+    });
+
+  const g: GlobalDraw = { tool, setTool, cursor, setCursor, magnet, setMagnet, stay, setStay, lockAll, setLockAll, hideAll, setHideAll, emoji, setEmoji };
+  const railProps = { ...g, onRemoveAll: () => api?.removeAll(), onZoomOut: () => api?.zoomOut(), count: api?.count ?? 0 };
+
+  return (
+    <motion.div
+      role="dialog"
+      aria-label={`${symbol} advanced chart`}
+      className="fixed inset-0 z-[80] flex flex-col bg-zinc-950"
+      initial={{ opacity: 0, scale: 0.98 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.2 }}
+    >
+      <div className="flex min-h-0 flex-1">
+        <DrawingRail {...railProps} />
+        <div className={`grid min-h-0 min-w-0 flex-1 gap-px bg-zinc-800 ${LAYOUTS[layout].grid}`}>
+          {shown.map((c, i) => (
+            <ChartCell
+              key={`${i}:${c.symbol}`}
+              symbol={c.symbol}
+              meta={c.symbol === symbol ? { name, kind, ltp, change, pct } : undefined}
+              interval={c.interval}
+              setTf={(iv) => patchCell(i, { interval: iv })}
+              active={i === activeIdx}
+              onActivate={() => setActive(i)}
+              compact={n > 1}
+              first={i === 0}
+              onClose={onClose}
+              g={g}
+              register={setApi}
+            />
+          ))}
+        </div>
+        {panel && (
+          <aside className="hidden w-72 shrink-0 border-l border-zinc-800 lg:block">
+            {panel === "watchlist" ? <WatchlistPanel active={shown[activeIdx].symbol} onPick={(s) => patchCell(activeIdx, { symbol: s })} /> : <ObjectTree api={api} />}
+          </aside>
+        )}
+        <RightStrip panel={panel} setPanel={setPanel} layout={layout} setLayout={setLayout} />
       </div>
     </motion.div>
   );

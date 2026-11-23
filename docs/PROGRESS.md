@@ -5,7 +5,8 @@
 | Planning | ✅ Done (2026-11-23) |
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
-| 2 Backtesting | ⏳ Next |
+| Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
+| 2 Backtesting | ⏳ In progress (step 1 done) |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
@@ -40,6 +41,15 @@
 - Pro chart polished to a TradingView-style layout; each candle size shows its full history.
 - Tests: pytest 137, vitest 35, Playwright 36 (desktop + mobile).
 - Not in Phase 1 (by design): friend login needs per-user Angel API keys (Phase 6 backlog item, needed before the friend joins).
+
+## Chart terminal delivered (2026-11-24)
+- Indicators: "ƒx Indicators" dialog (search with initials, "/" key), 33 indicators, each with Inputs / Style / Visibility settings, defaults, legend with values and hide / settings / remove / move pane. Python indicators (EMA, SMA, RSI, MACD, Supertrend, Bollinger, ATR, VWAP) for backtests match the chart (same hand-checked tests).
+- Drawing engine on Lightweight Charts (one series primitive): place, select, drag handles, move, magnet (weak/strong), eraser, lock/hide/remove all, stay in drawing mode, undo/redo (Ctrl+Z/Y), Alt shortcuts, Delete/Esc, floating toolbar, settings (Style / Text / Coordinates / Visibility, levels editor, background, labels, reverse, quantity, arrows).
+- 85 tools: Lines (9), Channels (4), Pitchforks (4), Fibonacci (11), Gann (4), Patterns + Elliott (11), Cycles (3), Projection incl. Long/Short Position (6), Anchored VWAP + Fixed Range Volume Profile, Measurer (3) + ruler, zoom in/out, Brush/Highlighter, Arrows (4), Shapes (10), Text & notes (10), emoji (40). TradingView-only content tools (Tweet, Idea, Image) skipped.
+- TradingView-style colour picker (palette, custom, opacity, thickness, line style), shared by drawings and indicators.
+- Right panel (desktop): Watchlist (live, search loads a symbol into the active chart), Object tree, Layout (1, 2 side by side, 2 stacked, 3, 4 charts). Orders / Holdings / Chain / Depth come with Phases 3 and 5.
+- Drawings: generic schema (kind + points + style), Pydantic-validated allowlist of kinds and point counts (kept equal to the frontend by a test), 300 per chart, old saves upgraded on read.
+- Tests: pytest 153, vitest 191, Playwright 37.
 
 ## Decisions made in Phase 0
 - Angel publisher login (redirect) works only for old API keys → switched to MPIN + TOTP login (CLAUDE.md updated).

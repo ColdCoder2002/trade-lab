@@ -172,3 +172,35 @@ test("stock page has no horizontal scroll", async ({ page }) => {
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("chart terminal: layouts, watchlist panel and object tree", async ({ page, isMobile }) => {
+  test.skip(isMobile, "side panels are for large screens");
+  await mockApi(page, { user: OWNER });
+  await page.goto("/stock/RELIANCE");
+  await page.getByRole("button", { name: "Open advanced chart" }).click();
+  const pro = page.getByRole("dialog", { name: /advanced chart/ });
+
+  // Four charts; the watchlist search loads TCS into the active (second) one.
+  await pro.getByRole("button", { name: "Layout" }).click();
+  await page.getByRole("menuitemradio", { name: "4 charts" }).click();
+  await expect(pro.getByLabel(/^[A-Z0-9&_-]+ chart$/)).toHaveCount(4);
+  await pro.getByLabel(/^[A-Z0-9&_-]+ chart$/).nth(1).click({ position: { x: 300, y: 200 } });
+  await pro.getByRole("button", { name: "Watchlist" }).click();
+  await pro.getByLabel("Search symbol for this chart").fill("tcs");
+  await pro.getByRole("button", { name: /^TCS/ }).click();
+  await expect(pro.getByLabel("TCS chart")).toBeVisible();
+  await expect(pro.getByLabel("RELIANCE chart")).toHaveCount(3);
+
+  // Back to one chart; draw and manage it from the object tree.
+  await pro.getByRole("button", { name: "Layout" }).click();
+  await page.getByRole("menuitemradio", { name: "1 chart" }).click();
+  await expect(pro.getByLabel(/^[A-Z0-9&_-]+ chart$/)).toHaveCount(1);
+  await page.keyboard.press("Alt+KeyH");
+  const box = (await pro.locator(".cursor-crosshair").boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.3);
+  await pro.getByRole("button", { name: "Objects" }).click();
+  const tree = pro.getByLabel("Object tree");
+  await expect(tree.getByText("1 drawing on this chart")).toBeVisible();
+  await tree.getByRole("button", { name: "Remove Horizontal Line" }).click();
+  await expect(tree.getByText("0 drawings on this chart")).toBeVisible();
+});

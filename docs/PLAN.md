@@ -70,13 +70,13 @@ Goal: prove every risky piece works before building the full app.
   - Data needs the owner's Angel session of the day (owner logs in once a day).
 - **Done when:** both users browse many stocks with live prices and 5y charts; CI green.
 
-### Chart terminal (added 2026-11-24, done before Phase 2 steps 2-6)
+### Chart terminal ✅ done 2026-11-24 (added before Phase 2 steps 2-6)
 Owner's request: every chart feature now, TradingView-like. Lightweight Charts has no drawing tools, so we build our own engine (canvas primitive, hit-testing, drag handles, per-drawing settings) and a generic drawings schema (kind + points + style + text, Pydantic-validated). Deploy after each batch. TradingView-only content tools (Tweet, Idea, Image) are skipped.
-- [ ] Batch 1 (engine, colour picker, toolbar, all 9 Lines tools, undo/redo, Alt shortcuts: done 2026-11-24; right panel pending): drawing engine (select, drag handles, magnet, lock/hide/remove all, undo, stay-in-drawing mode, keyboard shortcuts) + TradingView-style colour picker (palette, opacity, thickness, line style) + floating style toolbar + Lines (Trend Line, Ray, Info Line, Extended Line, Trend Angle, Horizontal Line, Horizontal Ray, Vertical Line, Cross Line) + right panel (Watchlist, Layout)
+- [x] Batch 1 (done 2026-11-24): drawing engine (select, drag handles, magnet, lock/hide/remove all, undo, stay-in-drawing mode, keyboard shortcuts) + TradingView-style colour picker (palette, opacity, thickness, line style) + floating style toolbar + Lines (Trend Line, Ray, Info Line, Extended Line, Trend Angle, Horizontal Line, Horizontal Ray, Vertical Line, Cross Line) + right panel (Watchlist, Layout)
 - [x] Batch 2 (done 2026-11-24): Channels (Parallel, Regression Trend, Flat Top/Bottom, Disjoint) + Pitchforks (Pitchfork, Schiff, Modified Schiff, Inside) + Fibonacci (Retracement, Trend-Based Extension, Channel, Time Zone, Speed Resistance Fan, Trend-Based Time, Circles, Spiral, Speed Resistance Arcs, Wedge, Pitchfan)
 - [x] Batch 3 (done 2026-11-24): Shapes (Rectangle, Rotated Rectangle, Path, Circle, Ellipse, Polyline, Triangle, Arc, Curve, Double Curve) + Brush, Highlighter + Arrows + Text, Anchored Text, Note, Price Note, Callout, Price Label, Signpost, Flag + emoji/icons
 - [x] Batch 4 (done 2026-11-24): Projection (Long Position, Short Position with R:R, Forecast, Bars Pattern, Ghost Feed, Projection) + Measurer (Price Range, Date Range, Date and Price Range) + ruler + zoom tool
-- [ ] Batch 5 (tools done 2026-11-24; object tree pending): Volume-based (Anchored VWAP, Fixed Range Volume Profile) + Gann (Box, Square Fixed, Square, Fan) + Patterns (XABCD, Cypher, Head and Shoulders, ABCD, Triangle, Three Drives, Elliott waves) + Cycles (Cyclic Lines, Time Cycles, Sine Line) + object tree
+- [x] Batch 5 (done 2026-11-24): Volume-based (Anchored VWAP, Fixed Range Volume Profile) + Gann (Box, Square Fixed, Square, Fan) + Patterns (XABCD, Cypher, Head and Shoulders, ABCD, Triangle, Three Drives, Elliott waves) + Cycles (Cyclic Lines, Time Cycles, Sine Line) + object tree
 
 ## Phase 2: Backtesting
 Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, Decimal-exact money, hand-checkable); timeframes 1D, 1W, 1h, 15m (1h/15m = intraday mode, square-off 15:15, intraday charges); shorting only in intraday mode (delivery is long only, like NSE cash).
@@ -120,6 +120,7 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
   - Each user creates their own SmartAPI app/key; asked once on first login (POST body), stored AES-256-GCM encrypted per user; "Change API key" option.
   - Daily login stays client code + MPIN + TOTP. Owner's key moves from Vercel env to the DB; cron uses the owner's stored key.
   - Never share Angel credentials between users.
+- Chart terminal follow-ups: per-cell indicator layouts in multi-chart mode (now one shared layout), watchlist/object tree panels on phones, chart layout synced across devices.
 - More chart indicators (Ichimoku, pivots, ZigZag, Connors RSI, etc.) and syncing the chart indicator layout across devices (now saved per browser).
 - _(add ideas here)_
 
