@@ -8,6 +8,7 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
+  PriceScaleMode,
   type IChartApi,
   type ISeriesApi,
   type MouseEventParams,
@@ -26,27 +27,16 @@ import { useLiveWindow } from "./live";
 import { Change, LivePrice } from "./price";
 import { useTheme } from "./theme";
 
-export const INTERVALS: { id: Interval; label: string; ranges: Range[]; def: Range }[] = [
-  { id: "15m", label: "15m", ranges: ["1w", "1m", "3m", "6m"], def: "1m" },
-  { id: "1h", label: "1h", ranges: ["1m", "3m", "6m", "1y", "all"], def: "3m" },
-  { id: "2h", label: "2h", ranges: ["1m", "3m", "6m", "1y", "all"], def: "6m" },
-  { id: "4h", label: "4h", ranges: ["3m", "6m", "1y", "all"], def: "1y" },
-  { id: "1d", label: "1D", ranges: ["3m", "6m", "1y", "3y", "5y"], def: "1y" },
-  { id: "1w", label: "1W", ranges: ["1y", "3y", "5y"], def: "5y" },
-  { id: "1mo", label: "1M", ranges: ["5y"], def: "5y" },
+// Each candle size always loads all the history we keep for it.
+export const INTERVALS: { id: Interval; label: string; range: Range; history: string }[] = [
+  { id: "15m", label: "15m", range: "6m", history: "6 months" },
+  { id: "1h", label: "1h", range: "all", history: "2 years" },
+  { id: "2h", label: "2h", range: "all", history: "2 years" },
+  { id: "4h", label: "4h", range: "all", history: "2 years" },
+  { id: "1d", label: "1D", range: "5y", history: "5 years" },
+  { id: "1w", label: "1W", range: "5y", history: "5 years" },
+  { id: "1mo", label: "1M", range: "all", history: "5 years" },
 ];
-
-const RANGE_LABEL: Record<Range, string> = {
-  "1d": "1D",
-  "1w": "1W",
-  "1m": "1M",
-  "3m": "3M",
-  "6m": "6M",
-  "1y": "1Y",
-  "3y": "3Y",
-  "5y": "5Y",
-  all: "All",
-};
 
 type Study = "volume" | "ema20" | "ema50" | "sma200" | "bb" | "vwap" | "rsi";
 const STUDIES: { id: Study; label: string; color: string }[] = [
@@ -94,7 +84,11 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const { theme } = useTheme();
   const [interval, setTf] = useState<Interval>("1d");
   const spec = INTERVALS.find((i) => i.id === interval) ?? INTERVALS[4];
-  const [range, setRange] = useState<Range>(spec.def);
+  const range = spec.range;
+  const [scale, setScale] = useState<"normal" | "log" | "pct">("normal");
+  const [autoScale, setAutoScale] = useState(true);
+  const [showDrawings, setShowDrawings] = useState(true);
+  const [clock, setClock] = useState("");
   const [style, setStyle] = useState<Style>("candles");
   const [studies, setStudies] = useState<Set<Study>>(new Set(["volume", "ema20", "ema50"]));
   const [panel, setPanel] = useState(false);
@@ -248,7 +242,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     }
 
     // Saved drawings.
-    for (const d of drawings) {
+    for (const d of showDrawings ? drawings : []) {
       if (d.kind === "hline") {
         main.createPriceLine({ price: d.price, color: d.color, lineWidth: 2, lineStyle: LineStyle.Solid, axisLabelVisible: true });
       } else {
@@ -274,7 +268,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     const onMove = (p: MouseEventParams) => setHover(p.time ? (byTime.get(Number(p.time)) ?? null) : null);
     c.subscribeCrosshairMove(onMove);
     return () => c.unsubscribeCrosshairMove(onMove);
-  }, [bars, style, studies, intraday, drawings]);
+  }, [bars, style, studies, intraday, drawings, showDrawings]);
 
   // Keep the visible window when only drawings change; reset it when the data changes.
   useEffect(() => {
@@ -313,10 +307,28 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   }, [tool, pending, drawings, save]);
 
   function pickInterval(id: Interval) {
-    const next = INTERVALS.find((i) => i.id === id);
-    if (!next) return;
     setTf(id);
-    if (!next.ranges.includes(range)) setRange(next.def);
+  }
+
+  // Price scale: normal / log / percent, auto-fit on or off.
+  useEffect(() => {
+    const mode =
+      scale === "log" ? PriceScaleMode.Logarithmic : scale === "pct" ? PriceScaleMode.Percentage : PriceScaleMode.Normal;
+    chart.current?.priceScale("right").applyOptions({ mode, autoScale });
+  }, [scale, autoScale, bars]);
+
+  // IST clock in the bottom bar.
+  useEffect(() => {
+    const tick = () =>
+      setClock(new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  function pickTool(t: Tool) {
+    setTool(tool === t ? "none" : t);
+    setPending(null);
   }
 
   function toggle(id: Study) {
@@ -329,8 +341,61 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   }
 
   const legendUp = legend ? legend.close >= legend.open : true;
+  const legendIdx = legend ? bars.indexOf(legend) : -1;
+  const prevClose = legendIdx > 0 ? bars[legendIdx - 1].close : null;
+  const legendChange = legend && prevClose ? legend.close - prevClose : null;
   const hint =
     tool === "hline" ? "Click on the chart to place a horizontal line" : tool === "trend" ? (pending ? "Click the second point" : "Click the first point") : "";
+
+  const tools: { id: Tool; label: string; icon: string }[] = [
+    { id: "none", label: "Cursor", icon: "M5 3l14 8-6 2-2 6z" },
+    { id: "trend", label: "Trend line", icon: "M4 20L20 4M4 20h.01M20 4h.01" },
+    { id: "hline", label: "Horizontal line", icon: "M3 12h18M7 12h.01M17 12h.01" },
+  ];
+  const toolButton = (t: (typeof tools)[number]) => (
+    <button
+      key={t.id}
+      onClick={() => (t.id === "none" ? pickTool("none") : pickTool(t.id))}
+      aria-pressed={tool === t.id}
+      aria-label={t.label}
+      title={t.label}
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg transition-colors ${
+        tool === t.id ? "bg-sky-500/15 text-sky-300" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+      }`}
+    >
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d={t.icon} />
+      </svg>
+    </button>
+  );
+  const iconButton = (label: string, icon: string, onClick: () => void, disabled = false, active = false) => (
+    <button
+      key={label}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg transition-colors disabled:opacity-30 ${
+        active ? "text-amber-300" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+      }`}
+    >
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d={icon} />
+      </svg>
+    </button>
+  );
+  const editButtons = [
+    iconButton("Undo last drawing", "M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3", () => save.mutate(drawings.slice(0, -1)), !drawings.length),
+    iconButton("Remove all drawings", "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", () => save.mutate([]), !drawings.length),
+    iconButton(
+      showDrawings ? "Hide drawings" : "Show drawings",
+      showDrawings ? "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" : "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6",
+      () => setShowDrawings((v) => !v),
+      !drawings.length,
+      !showDrawings,
+    ),
+  ];
 
   return (
     <motion.div
@@ -342,153 +407,166 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.2 }}
     >
-      {/* Row 1: symbol, price, TradingView link, close */}
-      <div className="flex items-center gap-3 border-b border-zinc-800 px-3 py-2">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="font-semibold">{symbol}</span>
-          <span className="hidden max-w-48 truncate text-xs text-zinc-500 md:inline">{name}</span>
-          {ltp && <LivePrice value={ltp} className="text-sm font-medium" />}
-          {pct && <Change change={change} pct={pct} className="hidden text-xs sm:inline" />}
+      {/* Top toolbar */}
+      <div className="flex h-12 items-center border-b border-zinc-800">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2">
+          <span className="shrink-0 px-1 text-sm font-semibold">{symbol}</span>
+          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
+          <div className="isolate flex shrink-0 items-center" role="tablist" aria-label="Interval">
+            {INTERVALS.map((i) => (
+              <button
+                key={i.id}
+                role="tab"
+                aria-selected={i.id === interval}
+                title={`${i.label} candles · ${i.history}`}
+                onClick={() => pickInterval(i.id)}
+                className={`relative shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${i.id === interval ? "text-white" : "text-zinc-500 hover:text-zinc-200"}`}
+              >
+                {i.id === interval && <motion.span layoutId="pro-interval" className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />}
+                {i.label}
+              </button>
+            ))}
+          </div>
+          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
+          {(
+            [
+              ["candles", "Candles", "M8 4v16M6 8h4v8H6zM16 4v16M14 6h4v6h-4z"],
+              ["line", "Line", "M3 17l6-6 4 4 8-8"],
+              ["area", "Area", "M3 17l6-6 4 4 8-8v13H3z"],
+            ] as [Style, string, string][]
+          ).map(([id, label, icon]) => (
+            <button
+              key={id}
+              onClick={() => setStyle(id)}
+              aria-pressed={style === id}
+              aria-label={label}
+              title={label}
+              className={`grid h-8 w-8 shrink-0 place-items-center rounded-md ${style === id ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`}
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                <path d={icon} />
+              </svg>
+            </button>
+          ))}
+          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
+          <button onClick={() => setPanel((p) => !p)} aria-expanded={panel} className={chip(panel)}>
+            ƒx Indicators ({studies.size})
+          </button>
+          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800 sm:hidden" />
+          <div className="flex shrink-0 items-center sm:hidden">
+            {tools.slice(1).map(toolButton)}
+            {editButtons}
+          </div>
         </div>
         <a
           href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol(symbol, kind))}`}
           target="_blank"
           rel="noopener noreferrer"
           title="Open this chart on tradingview.com (their data and tools)"
-          className="ml-auto shrink-0 rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 transition-colors hover:border-sky-500/60 hover:text-sky-300"
+          className="mx-2 hidden shrink-0 rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 transition-colors hover:border-sky-500/60 hover:text-sky-300 sm:block"
         >
           TradingView ↗
         </a>
         <button
           onClick={onClose}
           aria-label="Close chart"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          className="mr-2 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
         >
           ✕
         </button>
       </div>
+      {panel && (
+        <div className="flex flex-wrap gap-1 border-b border-zinc-800 px-2 py-2">
+          {STUDIES.map((s) => (
+            <label
+              key={s.id}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
+                studies.has(s.id) ? "border-zinc-600 bg-zinc-800" : "border-zinc-800 text-zinc-500"
+              }`}
+            >
+              <input type="checkbox" checked={studies.has(s.id)} onChange={() => toggle(s.id)} className="sr-only" />
+              <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
+              {s.label}
+              {s.id === "vwap" && !intraday && <span className="text-[10px] text-zinc-500">(intraday)</span>}
+            </label>
+          ))}
+        </div>
+      )}
 
-      <>
-          {/* Row 2: scrollable controls (fits phones) */}
-          <div className="flex items-center gap-1 overflow-x-auto border-b border-zinc-800 px-2 py-1.5">
-            <div className="isolate flex shrink-0 items-center" role="tablist" aria-label="Interval">
-              {INTERVALS.map((i) => (
-                <button
-                  key={i.id}
-                  role="tab"
-                  aria-selected={i.id === interval}
-                  onClick={() => pickInterval(i.id)}
-                  className={`relative shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${i.id === interval ? "text-white" : "text-zinc-500 hover:text-zinc-200"}`}
-                >
-                  {i.id === interval && <motion.span layoutId="pro-interval" className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />}
-                  {i.label}
-                </button>
-              ))}
-            </div>
-            <span className="mx-1 h-4 w-px shrink-0 bg-zinc-800" />
-            {spec.ranges.map((r) => (
-              <button key={r} onClick={() => setRange(r)} aria-pressed={r === range} className={chip(r === range)}>
-                {RANGE_LABEL[r]}
-              </button>
-            ))}
-            <span className="mx-1 h-4 w-px shrink-0 bg-zinc-800" />
-            {(["candles", "line", "area"] as Style[]).map((s) => (
-              <button key={s} onClick={() => setStyle(s)} aria-pressed={s === style} className={`${chip(s === style)} capitalize`}>
-                {s}
-              </button>
-            ))}
-            <span className="mx-1 h-4 w-px shrink-0 bg-zinc-800" />
-            <button onClick={() => setPanel((p) => !p)} aria-expanded={panel} className={chip(panel)}>
-              ƒx Indicators ({studies.size})
-            </button>
-            <span className="mx-1 h-4 w-px shrink-0 bg-zinc-800" />
-            <button
-              onClick={() => {
-                setTool(tool === "hline" ? "none" : "hline");
-                setPending(null);
-              }}
-              aria-pressed={tool === "hline"}
-              title="Horizontal line"
-              className={chip(tool === "hline")}
-            >
-              ─ H-line
-            </button>
-            <button
-              onClick={() => {
-                setTool(tool === "trend" ? "none" : "trend");
-                setPending(null);
-              }}
-              aria-pressed={tool === "trend"}
-              title="Trend line"
-              className={chip(tool === "trend")}
-            >
-              ╱ Trend
-            </button>
-            <button
-              onClick={() => save.mutate(drawings.slice(0, -1))}
-              disabled={!drawings.length}
-              title="Undo last drawing"
-              className={`${chip(false)} disabled:opacity-30`}
-            >
-              ↶ Undo
-            </button>
-            <button
-              onClick={() => save.mutate([])}
-              disabled={!drawings.length}
-              title="Remove all drawings"
-              className={`${chip(false)} disabled:opacity-30`}
-            >
-              Clear
-            </button>
-          </div>
-          {panel && (
-            <div className="flex flex-wrap gap-1 border-b border-zinc-800 px-2 py-2">
-              {STUDIES.map((s) => (
-                <label
-                  key={s.id}
-                  className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
-                    studies.has(s.id) ? "border-zinc-600 bg-zinc-800" : "border-zinc-800 text-zinc-500"
-                  }`}
-                >
-                  <input type="checkbox" checked={studies.has(s.id)} onChange={() => toggle(s.id)} className="sr-only" />
-                  <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
-                  {s.label}
-                  {s.id === "vwap" && !intraday && <span className="text-[10px] text-zinc-500">(intraday)</span>}
-                </label>
-              ))}
-            </div>
-          )}
-      </>
+      <div className="flex min-h-0 flex-1">
+        {/* Left drawing rail (desktop / tablet) */}
+        <div className="hidden w-12 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 py-2 sm:flex" aria-label="Drawing tools">
+          {tools.map(toolButton)}
+          <span className="my-1 h-px w-6 bg-zinc-800" />
+          {editButtons}
+        </div>
 
-      <div className="relative flex-1">
-          <>
-            <div ref={box} className={`absolute inset-0 ${tool !== "none" ? "cursor-crosshair" : ""}`} />
-            <div className="pointer-events-none absolute left-3 top-2 z-10 flex flex-wrap gap-x-3 text-xs tabular-nums">
-              {legend && (
-                <>
-                  <span className="text-zinc-500">{istLabel(legend.raw, intraday)}</span>
-                  {(["open", "high", "low", "close"] as const).map((k) => (
-                    <span key={k}>
-                      <span className="text-zinc-500">{k[0].toUpperCase()}</span>{" "}
-                      <span className={legendUp ? "text-emerald-400" : "text-red-400"}>{money(legend[k])}</span>
-                    </span>
-                  ))}
-                  {legend.volume > 0 && (
-                    <span>
-                      <span className="text-zinc-500">Vol</span> {legend.volume.toLocaleString("en-IN")}
-                    </span>
-                  )}
-                </>
-              )}
-              {isFetching && <span className="text-zinc-500">Loading…</span>}
-            </div>
-            {hint && (
-              <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-800/90 px-3 py-1 text-xs text-zinc-200">
-                {hint} · Esc to cancel
+        <div className="relative min-w-0 flex-1">
+          <div ref={box} className={`absolute inset-0 ${tool !== "none" ? "cursor-crosshair" : ""}`} />
+          <div className="pointer-events-none absolute left-3 top-2 z-10 text-xs tabular-nums">
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-sm text-zinc-300">{name}</span>
+              <span className="text-zinc-500">· {spec.label} · NSE</span>
+              {ltp && <LivePrice value={ltp} className="text-sm font-medium" />}
+              {pct && <Change change={change} pct={pct} />}
+            </p>
+            {legend && (
+              <p className="mt-0.5 flex flex-wrap gap-x-3">
+                <span className="text-zinc-500">{istLabel(legend.raw, intraday)}</span>
+                {(["open", "high", "low", "close"] as const).map((k) => (
+                  <span key={k}>
+                    <span className="text-zinc-500">{k[0].toUpperCase()}</span>{" "}
+                    <span className={legendUp ? "text-emerald-400" : "text-red-400"}>{money(legend[k])}</span>
+                  </span>
+                ))}
+                {legendChange !== null && prevClose && (
+                  <span className={legendChange >= 0 ? "text-emerald-400" : "text-red-400"}>
+                    {legendChange >= 0 ? "+" : ""}
+                    {money(legendChange)} ({((legendChange / prevClose) * 100).toFixed(2)}%)
+                  </span>
+                )}
+                {legend.volume > 0 && (
+                  <span>
+                    <span className="text-zinc-500">Vol</span> {legend.volume.toLocaleString("en-IN")}
+                  </span>
+                )}
               </p>
             )}
-            {error && <p className="absolute inset-0 grid place-items-center text-sm text-red-400">{(error as Error).message}</p>}
-          </>
+            {isFetching && <p className="text-zinc-500">Loading…</p>}
+          </div>
+          <button
+            onClick={() => chart.current?.timeScale().scrollToRealTime()}
+            aria-label="Go to latest"
+            title="Go to latest"
+            className="absolute bottom-10 right-20 z-10 grid h-8 w-8 place-items-center rounded-full border border-zinc-700 bg-zinc-900/90 text-zinc-300 hover:text-white"
+          >
+            »
+          </button>
+          {hint && (
+            <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-800/90 px-3 py-1 text-xs text-zinc-200">
+              {hint} · Esc to cancel
+            </p>
+          )}
+          {error && <p className="absolute inset-0 grid place-items-center text-sm text-red-400">{(error as Error).message}</p>}
+        </div>
+      </div>
+
+      {/* Bottom bar */}
+      <div className="flex h-9 items-center gap-2 border-t border-zinc-800 px-3 text-xs text-zinc-400">
+        <span className="hidden sm:inline">{spec.label} candles · {spec.history} of history</span>
+        <span className="ml-auto tabular-nums" aria-label="Time in IST">
+          {clock} IST
+        </span>
+        <span className="h-4 w-px bg-zinc-800" />
+        <button onClick={() => setScale(scale === "pct" ? "normal" : "pct")} aria-pressed={scale === "pct"} className={scale === "pct" ? "text-sky-300" : "hover:text-zinc-100"}>
+          %
+        </button>
+        <button onClick={() => setScale(scale === "log" ? "normal" : "log")} aria-pressed={scale === "log"} className={scale === "log" ? "text-sky-300" : "hover:text-zinc-100"}>
+          log
+        </button>
+        <button onClick={() => setAutoScale((a) => !a)} aria-pressed={autoScale} className={autoScale ? "text-sky-300" : "hover:text-zinc-100"}>
+          auto
+        </button>
       </div>
     </motion.div>
   );

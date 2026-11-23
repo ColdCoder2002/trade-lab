@@ -28,7 +28,7 @@ test("search opens a stock page", async ({ page, isMobile }) => {
   await expect(page.getByRole("heading", { name: "Reliance Industries Ltd." })).toBeVisible();
 });
 
-test("stock page: ranges, live price, advanced chart", async ({ page }) => {
+test("stock page: ranges, live price, advanced chart", async ({ page, isMobile }) => {
   const calls = await mockApi(page, { user: OWNER });
   await page.goto("/stock/RELIANCE");
   await expect(page.getByRole("heading", { name: "Reliance Industries Ltd." })).toBeVisible();
@@ -44,15 +44,24 @@ test("stock page: ranges, live price, advanced chart", async ({ page }) => {
   await page.getByRole("button", { name: "Open advanced chart" }).click();
   const pro = page.getByRole("dialog", { name: /advanced chart/ });
   await expect(pro).toBeVisible();
+  // Each candle size loads its full history (no range buttons).
   await pro.getByRole("tab", { name: "1h" }).click();
   await expect
-    .poll(() => calls.some((c) => c.url().includes("interval=1h")))
+    .poll(() => calls.some((c) => c.url().includes("interval=1h") && c.url().includes("range=all")))
     .toBe(true);
+  await pro.getByRole("tab", { name: "15m" }).click();
+  await expect
+    .poll(() => calls.some((c) => c.url().includes("interval=15m") && c.url().includes("range=6m")))
+    .toBe(true);
+  await pro.getByRole("tab", { name: "1D" }).click();
+  await expect(pro.getByRole("button", { name: "6M" })).toHaveCount(0);
+  await pro.getByRole("button", { name: "log" }).click();
+  await expect(pro.getByRole("button", { name: "log" })).toHaveAttribute("aria-pressed", "true");
   await pro.getByRole("button", { name: /Indicators/ }).click();
   await pro.getByText("RSI 14").click();
 
   // Draw a horizontal line: it is saved for this user and symbol.
-  await pro.getByRole("button", { name: /H-line/ }).click();
+  await pro.getByRole("button", { name: "Horizontal line" }).click();
   await expect(pro.getByText(/place a horizontal line/)).toBeVisible();
   const area = pro.locator(".cursor-crosshair");
   const box = await area.boundingBox();
@@ -63,10 +72,12 @@ test("stock page: ranges, live price, advanced chart", async ({ page }) => {
     .toBe(true);
 
   // NSE data is not allowed in TradingView's embed widget, so we link out instead.
-  await expect(pro.getByRole("link", { name: /TradingView/ })).toHaveAttribute(
-    "href",
-    "https://www.tradingview.com/chart/?symbol=NSE%3ARELIANCE",
-  );
+  if (!isMobile) {
+    await expect(pro.getByRole("link", { name: /TradingView/ })).toHaveAttribute(
+      "href",
+      "https://www.tradingview.com/chart/?symbol=NSE%3ARELIANCE",
+    );
+  }
 
   await page.keyboard.press("Escape");
   await expect(pro).toHaveCount(0);

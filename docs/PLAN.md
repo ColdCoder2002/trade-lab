@@ -59,6 +59,7 @@ Goal: prove every risky piece works before building the full app.
 - [x] Watchlists (10 lists x 50 symbols, live prices, reorder, star on stock pages); ticker tape of recent views
 - [x] Dark/light toggle, final responsive pass (mobile bottom tabs, compact navbar, phone-friendly pro chart toolbar)
 - [x] Weighted Nifty 50 heatmap (treemap by index weight, grouped by industry; requested 2026-11-23). Full 50-stock free-float weights (as of 2026-11-18, provided by the owner) in `backend/weights.py`; live weights drift with price
+- [x] Pro chart: TradingView-style layout (left drawing rail, interval bar, bottom bar with IST clock and %/log/auto price scale, go-to-latest); every candle size loads its full stored history (no range buttons)
 - [x] Chart tools (from backlog): horizontal + trend lines saved per user and symbol; "TradingView ↗" link in the pro chart (TradingView's free embed widget refuses NSE symbols: "only available on TradingView", so we link out)
 - Data design (updated 2026-11-23):
   - Preload set: Nifty 500 ∪ sector/broad index members (~510 stocks) + ~20 indices. Everything else is fetched the first time it is opened.
@@ -82,6 +83,8 @@ Goal: prove every risky piece works before building the full app.
 - [ ] Orders: market, limit, SL, SL-M, target/bracket; intraday vs delivery
 - [ ] Live fills while the app is open; after-market 1-min reconciliation via cron
 - [ ] Positions, holdings, order/trade book, live P&L, charges
+- [ ] Broker-style Buy/Sell order ticket (requested 2026-11-23): qty, market/limit/SL/SL-M, target + stop-loss, intraday/delivery, margin/charges preview; from stock page, watchlist and pro chart
+- [ ] Trading on the chart (requested 2026-11-23, like the owner's TradingView screenshot): entry, target and SL drawn as labelled lines with qty and live P&L in ₹; drag a line to modify the order, ✕ to cancel; filled positions show average price and running P&L
 - [ ] 1D strategy auto paper-trade (daily cron) with a kill switch; Telegram notifications
 - **Done when:** manual and strategy trades fill correctly; P&L reconciles.
 
