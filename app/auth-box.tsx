@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { StockPanel } from "./stock-panel";
@@ -93,7 +94,15 @@ function LoginForm({ onLogin }: { onLogin: (me: Me) => void }) {
   }
 
   return (
-    <form method="post" action="/api/auth/login" onSubmit={submit} className="flex w-full max-w-xs flex-col gap-3 text-left">
+    <motion.form
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: "easeOut" }}
+      method="post"
+      action="/api/auth/login"
+      onSubmit={submit}
+      className="flex w-full max-w-xs flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-5 text-left shadow-lg shadow-black/30"
+    >
       <label className="text-sm">
         Angel client code
         <input name="client_code" required autoComplete="username" className={inputCls} />
@@ -133,6 +142,6 @@ function LoginForm({ onLogin }: { onLogin: (me: Me) => void }) {
       <p className="text-xs text-zinc-500">
         MPIN and TOTP go straight to Angel and are never stored.
       </p>
-    </form>
+    </motion.form>
   );
 }

@@ -7,5 +7,12 @@ export function money(value: string | number): string {
 
 export function signed(value: string | number): string {
   const n = Number(value);
-  return `${n >= 0 ? "+" : ""}${inr.format(n)}`;
+  return `${n >= 0 ? "+" : "-"}${inr.format(Math.abs(n))}`;
+}
+
+/** "₹1,351.00", or with sign: "+₹866.52" / "-₹4,024.75". */
+export function rupees(value: string | number, withSign = false): string {
+  const n = Number(value);
+  const sign = n < 0 ? "-" : withSign ? "+" : "";
+  return `${sign}₹${inr.format(Math.abs(n))}`;
 }

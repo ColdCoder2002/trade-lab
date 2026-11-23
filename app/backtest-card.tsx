@@ -1,8 +1,9 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useState } from "react";
 
-import { money, signed } from "./format";
+import { money, rupees, signed } from "./format";
 
 export type Trade = {
   entry_day: string;
@@ -34,13 +35,18 @@ export type BacktestResult = {
   slow_line: { time: string; value: string }[];
 };
 
+const statAnim = {
+  hidden: { opacity: 0, y: 10 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.3 } },
+};
+
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
   const color = tone === "up" ? "text-emerald-500" : tone === "down" ? "text-red-500" : "";
   return (
-    <div className="rounded-xl border border-zinc-800 p-3">
+    <motion.div variants={statAnim} className="rounded-xl border border-zinc-800 p-3">
       <div className="text-xs text-zinc-500">{label}</div>
       <div className={`text-lg font-semibold tabular-nums ${color}`}>{value}</div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -74,7 +80,12 @@ export function BacktestCard({
   }
 
   return (
-    <section className="w-full max-w-4xl rounded-2xl border border-zinc-800 p-4 text-left">
+    <motion.section
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, delay: 0.1, ease: "easeOut" }}
+      className="w-full max-w-4xl rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4 text-left shadow-lg shadow-black/30"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-xl font-semibold">Backtest: EMA 20/50 crossover</h2>
@@ -99,13 +110,19 @@ export function BacktestCard({
           <p className="mt-3 text-xs text-zinc-500">
             {result.start_day} → {result.end_day}
           </p>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <motion.div
+            key={result.end_day + result.final_equity}
+            initial="hidden"
+            animate="show"
+            transition={{ staggerChildren: 0.05 }}
+            className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
             <Stat
               label="Total return"
               value={`${signed(result.total_return_pct)}%`}
               tone={tone(result.total_return_pct)}
             />
-            <Stat label="Final value" value={`₹${money(result.final_equity)}`} />
+            <Stat label="Final value" value={rupees(result.final_equity)} />
             <Stat label="CAGR" value={`${signed(result.cagr_pct)}%`} tone={tone(result.cagr_pct)} />
             <Stat label="Max drawdown" value={`-${money(result.max_drawdown_pct)}%`} tone="down" />
             <Stat label="Win rate" value={`${money(result.win_rate_pct)}%`} />
@@ -120,7 +137,7 @@ export function BacktestCard({
               value={`${signed(Number(result.total_return_pct) - Number(result.buy_hold_return_pct))}%`}
               tone={tone(String(Number(result.total_return_pct) - Number(result.buy_hold_return_pct)))}
             />
-          </div>
+          </motion.div>
 
           <div className="mt-4 max-h-72 overflow-auto rounded-xl border border-zinc-800">
             <table className="w-full text-sm tabular-nums">
@@ -137,18 +154,18 @@ export function BacktestCard({
                   <tr key={t.entry_day} className="border-t border-zinc-800">
                     <td className="p-2">
                       {t.entry_day}
-                      <div className="text-xs text-zinc-500">₹{money(t.entry_price)}</div>
+                      <div className="text-xs text-zinc-500">{rupees(t.entry_price)}</div>
                     </td>
                     <td className="p-2">
                       {t.is_open ? "Open" : t.exit_day}
                       <div className="text-xs text-zinc-500">
-                        ₹{money(t.exit_price)}
+                        {rupees(t.exit_price)}
                         {t.is_open && " (last close)"}
                       </div>
                     </td>
                     <td className="p-2 text-right">{t.qty}</td>
                     <td className={`p-2 text-right ${Number(t.pnl) >= 0 ? "text-emerald-500" : "text-red-500"}`}>
-                      ₹{signed(t.pnl)}
+                      {rupees(t.pnl, true)}
                       <div className="text-xs">{signed(t.pnl_pct)}%</div>
                     </td>
                   </tr>
@@ -158,6 +175,6 @@ export function BacktestCard({
           </div>
         </>
       )}
-    </section>
+    </motion.section>
   );
 }

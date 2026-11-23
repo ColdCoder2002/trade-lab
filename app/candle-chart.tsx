@@ -11,8 +11,11 @@ import {
 } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { motion } from "motion/react";
+
 import type { BacktestResult } from "./backtest-card";
-import { money, signed } from "./format";
+import { rupees, signed } from "./format";
+import { isMarketOpen, istToday } from "./lib/market";
 
 type Candle = { time: string; open: string; high: string; low: string; close: string; volume: number };
 type CandlesResponse = { symbol: string; name: string; candles: Candle[] };
@@ -29,25 +32,6 @@ type Quote = {
 };
 
 const POLL_MS = 3000;
-
-function istNow(): Date {
-  const now = new Date();
-  return new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60_000);
-}
-
-function istToday(): string {
-  const d = istNow();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
-
-// NSE cash market: Mon-Fri 09:15-15:30 IST (holiday calendar comes in Phase 1).
-function isMarketOpen(): boolean {
-  const d = istNow();
-  const mins = d.getHours() * 60 + d.getMinutes();
-  return d.getDay() >= 1 && d.getDay() <= 5 && mins >= 555 && mins <= 930;
-}
 
 async function apiError(res: Response): Promise<string> {
   try {
@@ -129,6 +113,7 @@ export function CandleChart({
   const [quote, setQuote] = useState<Quote | null>(null);
   const [flash, setFlash] = useState<"up" | "down" | null>(null);
   const [live, setLive] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [data, setData] = useState<CandlesResponse | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -212,6 +197,7 @@ export function CandleChart({
             }
             lastLtp = q.ltp;
             setQuote(q);
+            setQuoteError(null);
             setLive(open);
             if (open && series.current) {
               series.current.update({
@@ -222,9 +208,11 @@ export function CandleChart({
                 close: Number(q.ltp),
               });
             }
+          } else {
+            setQuoteError(await apiError(res));
           }
         } catch {
-          // keep last price; next tick retries
+          setQuoteError("Network error");
         } finally {
           busy = false;
         }
@@ -256,7 +244,12 @@ export function CandleChart({
     flash === "up" ? "bg-emerald-500/20" : flash === "down" ? "bg-red-500/20" : "bg-transparent";
 
   return (
-    <section className="w-full max-w-4xl rounded-2xl border border-zinc-800 p-4 text-left">
+    <motion.section
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: "easeOut" }}
+      className="w-full max-w-4xl rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4 text-left shadow-lg shadow-black/30"
+    >
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-xl font-semibold">{data?.name ?? symbol}</h2>
@@ -267,7 +260,15 @@ export function CandleChart({
         </div>
         {price && (
           <div className={`rounded-lg px-2 text-right transition-colors duration-500 ${flashCls}`}>
-            <div className="text-2xl font-semibold tabular-nums">₹{money(price)}</div>
+            <motion.div
+              key={price}
+              initial={{ opacity: 0.4, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25 }}
+              className="text-2xl font-semibold tabular-nums"
+            >
+              {rupees(price)}
+            </motion.div>
             <div
               className={`text-sm tabular-nums ${change >= 0 ? "text-emerald-500" : "text-red-500"}`}
             >
@@ -279,6 +280,8 @@ export function CandleChart({
                   <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                   LIVE · every {POLL_MS / 1000}s
                 </>
+              ) : quoteError ? (
+                <span className="text-amber-500">Live price unavailable: {quoteError}</span>
               ) : quote ? (
                 "Market closed · last price"
               ) : (
@@ -303,6 +306,6 @@ export function CandleChart({
           Update data
         </button>
       </div>
-    </section>
+    </motion.section>
   );
 }
