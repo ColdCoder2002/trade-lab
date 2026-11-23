@@ -16,13 +16,14 @@ import {
   type ISeriesApi,
   type MouseEventParams,
   type SeriesType,
-  type Time,
 } from "lightweight-charts";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { money } from "../format";
-import { endpoints, type DrawingItem, type Interval, type Kind, type Range } from "../lib/api";
+import { endpoints, type Interval, type Kind, type Range } from "../lib/api";
+import { toolByKind, toolForShortcut } from "../lib/drawings/tools";
+import type { CursorMode, DrawStyle, Drawing, DrawingKind, Magnet } from "../lib/drawings/types";
 import type { Bar, Num } from "../lib/indicators";
 import { loadDefaults, loadStudies, saveDefault, saveStudies } from "../lib/study-store";
 import { defById, intervalGroup, newInstance, studyTitle, type StudyDef, type StudyInstance } from "../lib/studies";
@@ -30,6 +31,9 @@ import { tradingViewSymbol } from "../lib/tv";
 import { DOWN, UP, baseOptions, istLabel, toOhlcv, type Ohlcv } from "./chart-theme";
 import { useLiveWindow } from "./live";
 import { Change, LivePrice } from "./price";
+import { DrawingRail, DrawingSheetButton, Icon } from "./drawings/drawing-rail";
+import { DrawingSettings, DrawingToolbar } from "./drawings/drawing-settings";
+import { DrawingEngine } from "./drawings/engine";
 import { IndicatorsDialog } from "./studies/indicators-dialog";
 import { StudyLegend, type LegendValue } from "./studies/study-legend";
 import { StudySettings } from "./studies/study-settings";
@@ -63,8 +67,6 @@ function barUp(by: "sign" | "candle" | "rising" | undefined, vals: Num[], i: num
   return v >= 0;
 }
 type Style = "candles" | "line" | "area";
-type Tool = "none" | "hline" | "trend";
-const IST = 19800;
 
 type Props = {
   symbol: string;
@@ -77,16 +79,29 @@ type Props = {
 };
 
 
-/** Nearest bar time (chart time) for a real epoch, or null when outside the loaded bars. */
-function snap(bars: Ohlcv[], epoch: number): number | null {
-  if (!bars.length) return null;
-  const t = epoch + IST;
-  if (t < (bars[0].time as number) - 86400 * 7 || t > (bars.at(-1)!.time as number) + 86400 * 7) return null;
-  let best = bars[0].time as number;
-  for (const b of bars) {
-    if (Math.abs((b.time as number) - t) < Math.abs(best - t)) best = b.time as number;
+const STYLE_KEY = "tl.chart.draw-style.v1";
+
+/** New drawings of a kind start with the style last used for that kind (like TradingView). */
+function lastStyle(kind: DrawingKind): Partial<DrawStyle> {
+  try {
+    const all = JSON.parse(localStorage.getItem(STYLE_KEY) ?? "{}") as Record<string, Partial<DrawStyle>>;
+    const s = all[kind] ?? {};
+    const keys = ["color", "width", "line", "textColor", "fontSize", "extendLeft", "extendRight"] as const;
+    // Only keys that were saved, so defaults are not overwritten with undefined.
+    return Object.fromEntries(keys.filter((k) => s[k] !== undefined).map((k) => [k, s[k]])) as Partial<DrawStyle>;
+  } catch {
+    return {};
   }
-  return best;
+}
+
+function rememberStyle(kind: DrawingKind, s: DrawStyle) {
+  try {
+    const all = JSON.parse(localStorage.getItem(STYLE_KEY) ?? "{}") as Record<string, Partial<DrawStyle>>;
+    all[kind] = { color: s.color, width: s.width, line: s.line, textColor: s.textColor, fontSize: s.fontSize, extendLeft: s.extendLeft, extendRight: s.extendRight };
+    localStorage.setItem(STYLE_KEY, JSON.stringify(all));
+  } catch {
+    // Not remembered in private mode.
+  }
 }
 
 /** Full-screen chart: candles, indicators and drawings on our Angel data. */
@@ -98,15 +113,22 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const range = spec.range;
   const [scale, setScale] = useState<"normal" | "log" | "pct">("normal");
   const [autoScale, setAutoScale] = useState(true);
-  const [showDrawings, setShowDrawings] = useState(true);
   const [clock, setClock] = useState("");
   const [style, setStyle] = useState<Style>("candles");
   const [studies, setStudies] = useState<StudyInstance[]>(loadStudies);
   const [picker, setPicker] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [paneTops, setPaneTops] = useState<number[]>([]);
-  const [tool, setTool] = useState<Tool>("none");
-  const [pending, setPending] = useState<{ t: number; p: number } | null>(null);
+  const [tool, setTool] = useState<DrawingKind | null>(null);
+  const [cursor, setCursor] = useState<CursorMode>("cross");
+  const [magnet, setMagnet] = useState<Magnet>("off");
+  const [stay, setStay] = useState(false);
+  const [lockAll, setLockAll] = useState(false);
+  const [hideAll, setHideAll] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [drawEdit, setDrawEdit] = useState<string | null>(null);
+  const [placed, setPlaced] = useState(0);
+  const [hist, setHist] = useState<{ past: Drawing[][]; future: Drawing[][] }>({ past: [], future: [] });
   const live = useLiveWindow();
   const intraday = !["1d", "1w", "1mo"].includes(interval);
   const group = intervalGroup(interval);
@@ -119,7 +141,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const drawingsQ = useQuery({ queryKey: ["drawings", symbol], queryFn: () => endpoints.drawings(symbol) });
   const drawings = useMemo(() => drawingsQ.data?.items ?? [], [drawingsQ.data]);
   const save = useMutation({
-    mutationFn: (items: DrawingItem[]) => endpoints.saveDrawings(symbol, items),
+    mutationFn: (items: Drawing[]) => endpoints.saveDrawings(symbol, items),
     onMutate: (items) => qc.setQueryData(["drawings", symbol], { items }),
   });
 
@@ -163,14 +185,69 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const chart = useRef<IChartApi | null>(null);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const added = useRef<ISeriesApi<SeriesType>[]>([]);
+  const engine = useRef<DrawingEngine | null>(null);
+
+  // Drawing history (undo / redo) and saving.
+  const commit = (next: Drawing[]) => {
+    setHist((h) => ({ past: [...h.past.slice(-99), drawings], future: [] }));
+    save.mutate(next);
+  };
+  const undo = () => {
+    const prev = hist.past.at(-1);
+    if (!prev) return;
+    setHist({ past: hist.past.slice(0, -1), future: [...hist.future, drawings] });
+    save.mutate(prev);
+  };
+  const redo = () => {
+    const next = hist.future.at(-1);
+    if (!next) return;
+    setHist({ past: [...hist.past, drawings], future: hist.future.slice(0, -1) });
+    save.mutate(next);
+  };
+  const commitRef = useRef(commit);
+  const stayRef = useRef(stay);
+  useEffect(() => {
+    commitRef.current = commit;
+    stayRef.current = stay;
+  });
+  const selected = drawings.find((d) => d.id === selectedId) ?? null;
+  const updateDrawing = (d: Drawing) => commit(drawings.map((x) => (x.id === d.id ? d : x)));
+  const removeDrawing = (id: string) => {
+    commit(drawings.filter((x) => x.id !== id));
+    setSelectedId(null);
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || picker || editing) return;
-      if (tool !== "none") {
-        setTool("none");
-        setPending(null);
-      } else onClose();
+      if (picker || editing || drawEdit) return;
+      const typing = (e.target as HTMLElement | null)?.closest("input, textarea, select");
+      const shortcut = typing ? null : toolForShortcut(e);
+      if (shortcut) {
+        e.preventDefault();
+        setTool(shortcut);
+        return;
+      }
+      if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if (!typing && (e.key === "Delete" || e.key === "Backspace") && selected && !selected.locked && !lockAll) {
+        e.preventDefault();
+        removeDrawing(selected.id);
+        return;
+      }
+      if (e.key !== "Escape") return;
+      if (engine.current?.cancel()) return;
+      if (tool) setTool(null);
+      else if (selectedId) setSelectedId(null);
+      else onClose();
     };
     window.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
@@ -178,7 +255,8 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
     };
-  }, [onClose, tool, picker, editing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, tool, picker, editing, drawEdit, selectedId, selected, lockAll, drawings, hist]);
 
   // "/" opens the indicator picker here (instead of the app-wide search).
   useEffect(() => {
@@ -197,7 +275,15 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     if (!box.current) return;
     const c = createChart(box.current, baseOptions(true));
     chart.current = c;
+    engine.current = new DrawingEngine(box.current, {
+      commit: (list) => commitRef.current(list),
+      select: setSelectedId,
+      progress: setPlaced,
+      toolDone: () => !stayRef.current && setTool(null),
+    });
     return () => {
+      engine.current?.destroy();
+      engine.current = null;
       c.remove();
       chart.current = null;
       mainRef.current = null;
@@ -251,6 +337,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     }
     added.current.push(main);
     mainRef.current = main;
+    engine.current?.attachTo(c, main);
 
     for (const inst of studies) {
       const def = defById(inst.def);
@@ -351,34 +438,10 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     const panes = c.panes();
     panes.forEach((pn, i) => pn.setStretchFactor(i === 0 ? Math.max(3, panes.length) : 1));
 
-    // Saved drawings.
-    for (const d of showDrawings ? drawings : []) {
-      if (d.kind === "hline") {
-        main.createPriceLine({ price: d.price, color: d.color, lineWidth: 2, lineStyle: LineStyle.Solid, axisLabelVisible: true });
-      } else {
-        const a = snap(bars, d.t1);
-        const b = snap(bars, d.t2);
-        if (a === null || b === null || a === b) continue;
-        const pts = [
-          { time: a as Time, value: d.p1 },
-          { time: b as Time, value: d.p2 },
-        ].sort((x, y) => (x.time as number) - (y.time as number));
-        const s = c.addSeries(LineSeries, {
-          color: d.color,
-          lineWidth: 2,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          crosshairMarkerVisible: false,
-        });
-        s.setData(pts);
-        added.current.push(s);
-      }
-    }
-
     const onMove = (p: MouseEventParams) => setHover(p.time ? (byTime.get(Number(p.time)) ?? null) : null);
     c.subscribeCrosshairMove(onMove);
     return () => c.unsubscribeCrosshairMove(onMove);
-  }, [bars, style, studies, outputs, paneOf, intraday, drawings, showDrawings]);
+  }, [bars, style, studies, outputs, paneOf, intraday]);
 
   // Where each pane starts, so pane legends sit at the top-left of their pane.
   useEffect(() => {
@@ -416,31 +479,30 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - show), to: n + 3 });
   }, [bars, intraday]);
 
-  // Drawing clicks.
+  // Drawing engine: data, settings and theme.
   useEffect(() => {
-    const c = chart.current;
-    if (!c || tool === "none") return;
-    const onClick = (p: MouseEventParams) => {
-      const main = mainRef.current;
-      if (!main || !p.point || p.time === undefined) return;
-      const price = main.coordinateToPrice(p.point.y);
-      if (price === null || !(price > 0)) return;
-      const t = Number(p.time) - IST;
-      const p2 = Math.round(price * 100) / 100;
-      if (tool === "hline") {
-        save.mutate([...drawings, { kind: "hline", price: p2, color: "#f59e0b" }]);
-        setTool("none");
-      } else if (!pending) {
-        setPending({ t, p: p2 });
-      } else {
-        save.mutate([...drawings, { kind: "trend", t1: pending.t, p1: pending.p, t2: t, p2, color: "#38bdf8" }]);
-        setPending(null);
-        setTool("none");
-      }
-    };
-    c.subscribeClick(onClick);
-    return () => c.unsubscribeClick(onClick);
-  }, [tool, pending, drawings, save]);
+    engine.current?.setBars({
+      times: studyBars.map((b) => b.time),
+      open: studyBars.map((b) => b.open),
+      high: studyBars.map((b) => b.high),
+      low: studyBars.map((b) => b.low),
+      close: studyBars.map((b) => b.close),
+    });
+  }, [studyBars]);
+  useEffect(() => {
+    const e = engine.current;
+    if (!e) return;
+    e.fmtTime = (t) => istLabel(t, intraday);
+    e.styleFor = (k) => lastStyle(k);
+    e.set({ drawings, tool, cursor, magnet, lockAll, hideAll, group, selected: selectedId, bg: theme === "light" ? "#ffffff" : "#09090b" });
+  }, [drawings, tool, cursor, magnet, lockAll, hideAll, group, selectedId, theme, intraday]);
+  // Dot / arrow / eraser cursors hide the crosshair lines.
+  useEffect(() => {
+    const visible = cursor === "cross" || !!tool;
+    chart.current?.applyOptions({
+      crosshair: { vertLine: { visible, labelVisible: true }, horzLine: { visible, labelVisible: true } },
+    });
+  }, [cursor, tool]);
 
   function pickInterval(id: Interval) {
     setTf(id);
@@ -461,11 +523,6 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, []);
-
-  function pickTool(t: Tool) {
-    setTool(tool === t ? "none" : t);
-    setPending(null);
-  }
 
   const patch = (uid: string, next: StudyInstance | null) =>
     setStudies((list) => (next ? list.map((x) => (x.uid === uid ? next : x)) : list.filter((x) => x.uid !== uid)));
@@ -528,58 +585,61 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const legendIdx = legend ? bars.indexOf(legend) : -1;
   const prevClose = legendIdx > 0 ? bars[legendIdx - 1].close : null;
   const legendChange = legend && prevClose ? legend.close - prevClose : null;
-  const hint =
-    tool === "hline" ? "Click on the chart to place a horizontal line" : tool === "trend" ? (pending ? "Click the second point" : "Click the first point") : "";
-
-  const tools: { id: Tool; label: string; icon: string }[] = [
-    { id: "none", label: "Cursor", icon: "M5 3l14 8-6 2-2 6z" },
-    { id: "trend", label: "Trend line", icon: "M4 20L20 4M4 20h.01M20 4h.01" },
-    { id: "hline", label: "Horizontal line", icon: "M3 12h18M7 12h.01M17 12h.01" },
-  ];
-  const toolButton = (t: (typeof tools)[number]) => (
-    <button
-      key={t.id}
-      onClick={() => (t.id === "none" ? pickTool("none") : pickTool(t.id))}
-      aria-pressed={tool === t.id}
-      aria-label={t.label}
-      title={t.label}
-      className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg transition-colors ${
-        tool === t.id ? "bg-sky-500/15 text-sky-300" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-      }`}
-    >
-      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d={t.icon} />
-      </svg>
-    </button>
-  );
-  const iconButton = (label: string, icon: string, onClick: () => void, disabled = false, active = false) => (
+  const toolDef = tool ? toolByKind(tool) : null;
+  const hint = toolDef
+    ? placed === 0
+      ? toolDef.clicks === 1
+        ? `${toolDef.label}: click to place`
+        : `${toolDef.label}: click the first point`
+      : "Click the next point"
+    : cursor === "eraser"
+      ? "Eraser: click a drawing to remove it"
+      : "";
+  const railProps = {
+    tool,
+    setTool,
+    cursor,
+    setCursor,
+    magnet,
+    setMagnet,
+    stay,
+    setStay,
+    lockAll,
+    setLockAll,
+    hideAll,
+    setHideAll,
+    onRemoveAll: () => {
+      commit([]);
+      setSelectedId(null);
+    },
+    count: drawings.length,
+  };
+  const histButton = (label: string, d: string, onClick: () => void, disabled: boolean) => (
     <button
       key={label}
+      type="button"
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
       title={label}
-      aria-pressed={active}
-      className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg transition-colors disabled:opacity-30 ${
-        active ? "text-amber-300" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-      }`}
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-30"
     >
-      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d={icon} />
-      </svg>
+      <Icon d={d} className="h-5 w-5" />
     </button>
   );
-  const editButtons = [
-    iconButton("Undo last drawing", "M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3", () => save.mutate(drawings.slice(0, -1)), !drawings.length),
-    iconButton("Remove all drawings", "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", () => save.mutate([]), !drawings.length),
-    iconButton(
-      showDrawings ? "Hide drawings" : "Show drawings",
-      showDrawings ? "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" : "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6",
-      () => setShowDrawings((v) => !v),
-      !drawings.length,
-      !showDrawings,
-    ),
+  const historyButtons = [
+    histButton("Undo", "M10 17L5 12l5-5M5 12h12a5 5 0 0 1 0 10h-3", undo, !hist.past.length),
+    histButton("Redo", "M18 17l5-5-5-5M23 12H11a5 5 0 0 0 0 10h3", redo, !hist.future.length),
   ];
+  const cursorClass = tool
+    ? "cursor-crosshair"
+    : cursor === "arrow"
+      ? "[&_*]:!cursor-default"
+      : cursor === "dot"
+        ? "[&_canvas]:![cursor:radial-gradient(circle,#888_2px,transparent_2.5px)]"
+        : cursor === "eraser"
+          ? "[&_*]:!cursor-cell"
+          : "";
 
   return (
     <motion.div
@@ -641,11 +701,9 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
           >
             <span className="font-serif italic">ƒx</span> Indicators
           </button>
-          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800 sm:hidden" />
-          <div className="flex shrink-0 items-center sm:hidden">
-            {tools.slice(1).map(toolButton)}
-            {editButtons}
-          </div>
+          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
+          {historyButtons}
+          <DrawingSheetButton {...railProps} />
         </div>
         <a
           href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol(symbol, kind))}`}
@@ -665,15 +723,24 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
         </button>
       </div>
       <div className="flex min-h-0 flex-1">
-        {/* Left drawing rail (desktop / tablet) */}
-        <div className="hidden w-12 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 py-2 sm:flex" aria-label="Drawing tools">
-          {tools.map(toolButton)}
-          <span className="my-1 h-px w-6 bg-zinc-800" />
-          {editButtons}
-        </div>
+        <DrawingRail {...railProps} />
 
         <div className="relative min-w-0 flex-1">
-          <div ref={box} className={`absolute inset-0 ${tool !== "none" ? "cursor-crosshair" : ""}`} />
+          <div ref={box} className={`absolute inset-0 ${cursorClass}`} />
+          {selected && !drawEdit && (
+            <DrawingToolbar
+              key={selected.id}
+              d={selected}
+              onStyle={(st) => {
+                const next = { ...selected, style: { ...selected.style, ...st } };
+                rememberStyle(next.kind, next.style);
+                updateDrawing(next);
+              }}
+              onSettings={() => setDrawEdit(selected.id)}
+              onLock={() => updateDrawing({ ...selected, locked: !selected.locked })}
+              onRemove={() => removeDrawing(selected.id)}
+            />
+          )}
           <div className="pointer-events-none absolute left-3 top-2 z-10 text-xs tabular-nums">
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-sm text-zinc-300">{name}</span>
@@ -732,6 +799,21 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
           )}
           {error && <p className="absolute inset-0 grid place-items-center text-sm text-red-400">{(error as Error).message}</p>}
         </div>
+        {drawEdit && selected && selected.id === drawEdit && (
+          <DrawingSettings
+            d={selected}
+            onPreview={(d) => engine.current?.set({ drawings: drawings.map((x) => (x.id === d.id ? d : x)) })}
+            onOk={(d) => {
+              rememberStyle(d.kind, d.style);
+              updateDrawing(d);
+              setDrawEdit(null);
+            }}
+            onCancel={() => {
+              engine.current?.set({ drawings });
+              setDrawEdit(null);
+            }}
+          />
+        )}
         {picker && <IndicatorsDialog counts={counts} onAdd={addStudy} onClose={() => setPicker(false)} />}
         {editInst && editDef && (
           <StudySettings

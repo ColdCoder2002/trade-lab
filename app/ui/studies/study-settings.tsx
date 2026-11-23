@@ -1,9 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
-import { parseColor, toCss, toHex, withAlpha } from "../../lib/color";
 import {
   SOURCE_OPTIONS,
   type InputDef,
@@ -12,68 +11,7 @@ import {
   type StudyInstance,
   type Timeframes,
 } from "../../lib/studies";
-
-const PALETTE = [
-  "#f23645", "#ff9800", "#ffeb3b", "#4caf50", "#089981", "#00bcd4", "#2962ff", "#673ab7", "#9c27b0", "#e91e63",
-  "#f7525f", "#ffb74d", "#fff176", "#81c784", "#4db6ac", "#4dd0e1", "#5b9cf6", "#9575cd", "#ba68c8", "#f06292",
-  "#ffffff", "#d1d4dc", "#b2b5be", "#787b86", "#5d606b", "#434651", "#2a2e39", "#131722", "#000000", "#f59e0b",
-];
-
-/** Swatch button with a small palette + custom colour + opacity, like TradingView. */
-function ColorPicker({ value, onChange, label }: { value: string; onChange: (c: string) => void; label: string }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const c = parseColor(value);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-  return (
-    <div ref={box} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-label={`${label} colour`}
-        className="grid h-8 w-8 place-items-center rounded-md border border-zinc-700 bg-[conic-gradient(#8884_25%,transparent_0_50%,#8884_0_75%,transparent_0)] bg-[length:8px_8px]"
-      >
-        <span className="h-5 w-5 rounded-sm" style={{ background: value }} />
-      </button>
-      {open && (
-        <div className="absolute right-0 z-10 mt-1 w-[232px] rounded-lg border border-zinc-800 bg-zinc-950 p-2 shadow-xl">
-          <div className="grid grid-cols-10 gap-1">
-            {PALETTE.map((p) => (
-              <button
-                key={p}
-                type="button"
-                aria-label={p}
-                onClick={() => onChange(toCss({ ...parseColor(p), a: c.a }))}
-                className={`h-5 w-5 rounded-sm border ${toHex(c) === p ? "border-sky-400" : "border-zinc-700"}`}
-                style={{ background: p }}
-              />
-            ))}
-          </div>
-          <label className="mt-2 flex items-center justify-between gap-2 text-xs text-zinc-400">
-            Custom
-            <input type="color" value={toHex(c)} onChange={(e) => onChange(toCss({ ...parseColor(e.target.value), a: c.a }))} className="h-6 w-10 cursor-pointer bg-transparent" />
-          </label>
-          <label className="mt-2 block text-xs text-zinc-400">
-            Opacity {Math.round(c.a * 100)}%
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={Math.round(c.a * 100)}
-              onChange={(e) => onChange(withAlpha(value, Number(e.target.value) / 100))}
-              className="mt-1 w-full accent-sky-500"
-            />
-          </label>
-        </div>
-      )}
-    </div>
-  );
-}
+import { ColorPicker } from "../color-picker";
 
 const field = "h-9 rounded-md border border-zinc-700 bg-transparent px-2 text-sm outline-none focus:border-sky-500";
 
@@ -234,30 +172,21 @@ export function StudySettings({
                       <input type="checkbox" checked={s.visible} onChange={(e) => setPlot(p.key, { visible: e.target.checked })} className="h-4 w-4 accent-sky-500" />
                       <span className="truncate">{p.label}</span>
                     </label>
-                    <ColorPicker label={p.label} value={s.color} onChange={(c) => setPlot(p.key, { color: c })} />
-                    {p.kind === "histogram" && s.color2 && (
-                      <ColorPicker label={`${p.label} falling`} value={s.color2} onChange={(c) => setPlot(p.key, { color2: c })} />
-                    )}
-                    {p.kind !== "histogram" && (
-                      <select aria-label={`${p.label} width`} value={s.width} onChange={(e) => setPlot(p.key, { width: Number(e.target.value) })} className={`${field} w-16 bg-zinc-950`}>
-                        {[1, 2, 3, 4].map((w) => (
-                          <option key={w} value={w}>
-                            {w}px
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {(p.kind === "line" || p.kind === "step") && (
-                      <select
-                        aria-label={`${p.label} line style`}
-                        value={s.line}
-                        onChange={(e) => setPlot(p.key, { line: e.target.value as PlotStyle["line"] })}
-                        className={`${field} w-24 bg-zinc-950`}
-                      >
-                        <option value="solid">Solid</option>
-                        <option value="dashed">Dashed</option>
-                        <option value="dotted">Dotted</option>
-                      </select>
+                    {p.kind === "histogram" ? (
+                      <>
+                        <ColorPicker label={p.label} value={s.color} onChange={(c) => setPlot(p.key, { color: c })} />
+                        {s.color2 && <ColorPicker label={`${p.label} falling`} value={s.color2} onChange={(c) => setPlot(p.key, { color2: c })} />}
+                      </>
+                    ) : (
+                      <ColorPicker
+                        label={p.label}
+                        value={s.color}
+                        onChange={(c) => setPlot(p.key, { color: c })}
+                        width={s.width}
+                        onWidth={(w) => setPlot(p.key, { width: w })}
+                        line={p.kind === "dots" ? undefined : s.line}
+                        onLine={p.kind === "dots" ? undefined : (l) => setPlot(p.key, { line: l })}
+                      />
                     )}
                   </div>
                 );

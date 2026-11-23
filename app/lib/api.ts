@@ -1,5 +1,7 @@
 /** Typed client for our /api. All prices arrive as exact decimal strings. */
 
+import type { Drawing } from "./drawings/types";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -81,9 +83,6 @@ export type IndexHeatmap = {
 };
 
 export type Watchlist = { id: number; name: string; symbols: string[] };
-export type DrawingItem =
-  | { kind: "hline"; price: number; color: string }
-  | { kind: "trend"; t1: number; p1: number; t2: number; p2: number; color: string };
 
 const q = encodeURIComponent;
 
@@ -114,9 +113,9 @@ export const endpoints = {
     api<Watchlist>(`/api/watchlists/${id}/items/${q(symbol)}`, { method: "DELETE" }),
   reorderWatchlist: (id: number, symbols: string[]) =>
     api<Watchlist>(`/api/watchlists/${id}/items`, json("PUT", { symbols })),
-  drawings: (symbol: string) => api<{ items: DrawingItem[] }>(`/api/drawings/${q(symbol)}`),
-  saveDrawings: (symbol: string, items: DrawingItem[]) =>
-    api<{ items: DrawingItem[] }>(`/api/drawings/${q(symbol)}`, json("PUT", { items })),
+  drawings: (symbol: string) => api<{ items: Drawing[] }>(`/api/drawings/${q(symbol)}`),
+  saveDrawings: (symbol: string, items: Drawing[]) =>
+    api<{ items: Drawing[] }>(`/api/drawings/${q(symbol)}`, json("PUT", { items })),
   recent: () => api<string[]>("/api/recent"),
   addRecent: (symbol: string) => api<string[]>("/api/recent", json("POST", { symbol })),
 };

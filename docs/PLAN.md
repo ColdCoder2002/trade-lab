@@ -70,6 +70,14 @@ Goal: prove every risky piece works before building the full app.
   - Data needs the owner's Angel session of the day (owner logs in once a day).
 - **Done when:** both users browse many stocks with live prices and 5y charts; CI green.
 
+### Chart terminal (added 2026-11-24, done before Phase 2 steps 2-6)
+Owner's request: every chart feature now, TradingView-like. Lightweight Charts has no drawing tools, so we build our own engine (canvas primitive, hit-testing, drag handles, per-drawing settings) and a generic drawings schema (kind + points + style + text, Pydantic-validated). Deploy after each batch. TradingView-only content tools (Tweet, Idea, Image) are skipped.
+- [ ] Batch 1 (engine, colour picker, toolbar, all 9 Lines tools, undo/redo, Alt shortcuts: done 2026-11-24; right panel pending): drawing engine (select, drag handles, magnet, lock/hide/remove all, undo, stay-in-drawing mode, keyboard shortcuts) + TradingView-style colour picker (palette, opacity, thickness, line style) + floating style toolbar + Lines (Trend Line, Ray, Info Line, Extended Line, Trend Angle, Horizontal Line, Horizontal Ray, Vertical Line, Cross Line) + right panel (Watchlist, Layout)
+- [ ] Batch 2: Channels (Parallel, Regression Trend, Flat Top/Bottom, Disjoint) + Pitchforks (Pitchfork, Schiff, Modified Schiff, Inside) + Fibonacci (Retracement, Trend-Based Extension, Channel, Time Zone, Speed Resistance Fan, Trend-Based Time, Circles, Spiral, Speed Resistance Arcs, Wedge, Pitchfan)
+- [ ] Batch 3: Shapes (Rectangle, Rotated Rectangle, Path, Circle, Ellipse, Polyline, Triangle, Arc, Curve, Double Curve) + Brush, Highlighter + Arrows + Text, Anchored Text, Note, Price Note, Callout, Price Label, Signpost, Flag + emoji/icons
+- [ ] Batch 4: Projection (Long Position, Short Position with R:R, Forecast, Bars Pattern, Ghost Feed, Projection) + Measurer (Price Range, Date Range, Date and Price Range) + ruler + zoom tool
+- [ ] Batch 5: Volume-based (Anchored VWAP, Fixed Range Volume Profile) + Gann (Box, Square Fixed, Square, Fan) + Patterns (XABCD, Cypher, Head and Shoulders, ABCD, Triangle, Three Drives, Elliott waves) + Cycles (Cyclic Lines, Time Cycles, Sine Line) + object tree
+
 ## Phase 2: Backtesting
 Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, Decimal-exact money, hand-checkable); timeframes 1D, 1W, 1h, 15m (1h/15m = intraday mode, square-off 15:15, intraday charges); shorting only in intraday mode (delivery is long only, like NSE cash).
 - [x] 1. Indicators (EMA, SMA, RSI, MACD, Supertrend, Bollinger, ATR, VWAP) in Python with hand-checked tests; MACD, Supertrend, ATR also in TS for the pro chart

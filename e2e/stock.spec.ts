@@ -75,16 +75,27 @@ test("stock page: ranges, live price, advanced chart", async ({ page, isMobile }
   await pro.getByRole("button", { name: "Remove RSI 21 SMA 14" }).click();
   await expect(pro.getByText("RSI 21 SMA 14")).toHaveCount(0);
 
-  // Draw a horizontal line: it is saved for this user and symbol.
-  await pro.getByRole("button", { name: "Horizontal line" }).click();
-  await expect(pro.getByText(/place a horizontal line/)).toBeVisible();
+  // Draw a horizontal line from the drawing menu: it is saved for this user and symbol.
+  if (isMobile) await pro.getByRole("button", { name: "Drawing tools" }).click();
+  else await pro.getByRole("button", { name: "More trend line" }).click();
+  await page.getByRole("button", { name: /Horizontal Line/ }).click();
+  await expect(pro.getByText(/Horizontal Line: click to place/)).toBeVisible();
   const area = pro.locator(".cursor-crosshair");
   const box = await area.boundingBox();
   if (!box) throw new Error("no chart");
-  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.4);
+  const at = { x: box.x + box.width * 0.4, y: box.y + box.height * 0.3 };
+  await page.mouse.click(at.x, at.y);
   await expect
     .poll(() => calls.some((c) => c.url().includes("/api/drawings/RELIANCE") && c.method() === "PUT"))
     .toBe(true);
+  // The new drawing is selected: its toolbar can remove it, and undo brings it back.
+  const bar = pro.getByRole("toolbar", { name: "Horizontal Line toolbar" });
+  await expect(bar).toBeVisible();
+  await bar.getByRole("button", { name: "Remove drawing" }).click();
+  await expect(bar).toHaveCount(0);
+  await pro.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.mouse.click(at.x + 30, at.y);
+  await expect(pro.getByRole("toolbar", { name: "Horizontal Line toolbar" })).toBeVisible();
 
   // NSE data is not allowed in TradingView's embed widget, so we link out instead.
   if (!isMobile) {
@@ -94,6 +105,9 @@ test("stock page: ranges, live price, advanced chart", async ({ page, isMobile }
     );
   }
 
+  // Esc first drops the selection (like TradingView), the next Esc closes the chart.
+  await page.keyboard.press("Escape");
+  await expect(pro.getByRole("toolbar", { name: "Horizontal Line toolbar" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(pro).toHaveCount(0);
 });
