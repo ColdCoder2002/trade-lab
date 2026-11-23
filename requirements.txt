@@ -18,7 +18,7 @@ certifi==2026.11.20
     #   httpx
 cffi==2.1.1
     # via cryptography
-cryptography==46.0.7
+cryptography==50.0.2
     # via -r requirements.in
 fastapi==0.121.3
     # via -r requirements.in
@@ -61,6 +61,4 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
     # via pydantic
 tzdata==2026.6
-    # via
-    #   -r requirements.in
-    #   psycopg
+    # via -r requirements.in
