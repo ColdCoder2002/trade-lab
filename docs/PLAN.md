@@ -51,6 +51,13 @@ Goal: prove every risky piece works before building the full app.
 - [ ] Watchlists; 5y 1D downloader for Nifty 50 / custom lists (chunked, resumable), nightly cron
 - [ ] Live watchlist ticker; full chart page (indicators overlay, timeframes)
 - [ ] Polished animated UI shell (dark/light, responsive, mobile-friendly)
+- Data design (decided 2026-11-23, built for backtesting up to ~2000 stocks on the free tier):
+  - Instrument master (all NSE symbols + tokens) stored up front for search.
+  - Daily candles fetched **on demand** the first time a stock is used (one Angel call covers 5y), then cached; Nifty 50/500 can be preloaded by the nightly cron.
+  - Compact storage: one compressed series per stock (prices as integer paise, so Decimal-exact), ~20-30 KB/stock, ~50 MB for 2000 stocks. Replaces the Phase 0 row-per-day table.
+  - 1W / 1M candles derived from daily on the fly (no extra storage or Angel calls); 15m / 1h stored for a shorter window or fetched on demand; 4h built from 1h.
+  - Nightly cron updates only cached stocks (1 new day each).
+  - Angel limits for getCandleData: 3/sec, 180/min, 5000/hour per client code (no daily cap found). Throttle to ~2/sec and treat `AB1021` "Too many requests" as retryable with backoff (false positives reported in 2026).
 - **Done when:** both users browse many stocks with live prices and 5y charts; CI green.
 
 ## Phase 2: Backtesting
@@ -86,6 +93,7 @@ Goal: prove every risky piece works before building the full app.
 - Chart tools (approved 2026-11-23, target: with the Phase 1 chart page):
   - Main chart (Lightweight Charts): our indicators + basic drawing tools (trendline, horizontal line), saved per user; shows our backtest/paper trades.
   - Separate "Pro chart" tab: free TradingView embed widget with its full indicators/drawing toolbar (TradingView's data; our trades are not shown there).
+- Tick-by-tick live prices via a small WebSocket relay (e.g. Cloudflare Workers free) if 3s polling is not enough. Discussed 2026-11-23, not approved yet.
 - _(add ideas here)_
 
 ## Known limits
