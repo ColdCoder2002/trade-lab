@@ -18,6 +18,14 @@ STYLE = {
     "text": "",
     "textColor": "#2962ff",
     "fontSize": 14,
+    "fill": "rgba(41,98,255,0.15)",
+    "fillOn": True,
+    "levels": [],
+    "labels": True,
+    "reverse": False,
+    "qty": 1,
+    "arrowStart": False,
+    "arrowEnd": False,
 }
 SHOW = {"minutes": True, "hours": True, "days": True, "weeks": True, "months": True}
 ITEMS = [
@@ -60,6 +68,23 @@ def test_defaults_fill_in(client: TestClient) -> None:
     assert out["style"]["width"] == 2 and out["show"] == SHOW and out["locked"] is False
 
 
+def test_free_form_and_levels(client: TestClient) -> None:
+    client.post("/api/auth/login", json=OWNER)
+    pts = [{"t": 1_700_000_000 + i, "p": 100 + i} for i in range(50)]
+    fib = {"levels": [{"value": 0.618, "color": "#089981", "visible": True}], "reverse": True}
+    body = {
+        "items": [
+            {"id": "b", "kind": "brush", "points": pts},
+            {"id": "f", "kind": "fibret", "points": pts[:2], "style": fib},
+            {"id": "l", "kind": "long", "points": pts[:3], "style": {"qty": 25}},
+        ]
+    }
+    out = client.put(URL, json=body).json()["items"]
+    assert len(out[0]["points"]) == 50
+    assert out[1]["style"]["levels"][0]["value"] == 0.618
+    assert out[2]["style"]["qty"] == 25
+
+
 def test_rejects_bad_items(client: TestClient) -> None:
     client.post("/api/auth/login", json=OWNER)
     one = ITEMS[0]
@@ -75,6 +100,9 @@ def test_rejects_bad_items(client: TestClient) -> None:
         {"items": [one, one]},  # duplicate ids
         {"items": [{**one, "id": f"i{i}"} for i in range(301)]},
         {"items": [{**one, "points": [{"t": -1, "p": 10}]}]},
+        {"items": [{**one, "kind": "brush"}]},  # free-form needs 2+ points
+        {"items": [{**one, "style": {**STYLE, "levels": [{"value": 0.5, "color": "x"}]}}]},
+        {"items": [{**one, "style": {**STYLE, "qty": -1}}]},
     ]
     for body in bad:
         assert client.put(URL, json=body).status_code == 422, body

@@ -28,25 +28,50 @@ Color = Annotated[
     ),
 ]
 
-# Number of anchor points per kind; None = free (brush, path), up to MAX_POINTS.
+# Anchor points per kind: a number = exact, None = free-form (brush, path), 2..MAX_POINTS.
+# Keep in sync with KINDS in app/lib/drawings/types.ts (a vitest test checks it).
 POINTS: dict[str, int | None] = {
-    "trend": 2,
-    "ray": 2,
-    "info": 2,
-    "extended": 2,
-    "angle": 2,
-    "hline": 1,
-    "hray": 1,
-    "vline": 1,
-    "cross": 1,
-}
-Kind = Literal["trend", "ray", "info", "extended", "angle", "hline", "hray", "vline", "cross"]
+    # Lines
+    "trend": 2, "ray": 2, "info": 2, "extended": 2, "angle": 2,
+    "hline": 1, "hray": 1, "vline": 1, "cross": 1,
+    # Channels and pitchforks
+    "parallel": 3, "regression": 2, "flattop": 3, "disjoint": 3,
+    "pitchfork": 3, "schiff": 3, "mschiff": 3, "insidefork": 3,
+    # Fibonacci
+    "fibret": 2, "fibext": 3, "fibchannel": 3, "fibtime": 2, "fibfan": 2, "fibtrendtime": 3,
+    "fibcircles": 2, "fibspiral": 2, "fibarcs": 2, "fibwedge": 3, "pitchfan": 3,
+    # Gann
+    "gannbox": 2, "gannsqfixed": 2, "gannsquare": 2, "gannfan": 2,
+    # Patterns
+    "xabcd": 5, "cypher": 5, "hs": 7, "abcd": 4, "trianglepat": 4, "threedrives": 7,
+    "elliott5": 6, "elliottabc": 4, "elliotttri": 6, "elliottdouble": 4, "elliotttriple": 6,
+    # Cycles
+    "cyclic": 2, "timecycles": 2, "sine": 2,
+    # Projection, volume-based, measurer
+    "long": 3, "short": 3, "forecast": 2, "barspattern": 3, "ghostfeed": None, "projection": 3,
+    "avwap": 1, "fixedvp": 2,
+    "pricerange": 2, "daterange": 2, "dprange": 2,
+    # Brushes, arrows, shapes
+    "brush": None, "highlighter": None,
+    "arrowmarker": 2, "arrow": 2, "arrowup": 1, "arrowdown": 1,
+    "rect": 2, "rotrect": 3, "path": None, "circle": 2, "ellipse": 2, "polyline": None,
+    "triangle": 3, "arc": 3, "curve": 3, "dcurve": 3,
+    # Text, notes, icons
+    "text": 1, "atext": 1, "note": 1, "pricenote": 2, "callout": 2, "pricelabel": 1,
+    "signpost": 1, "flag": 1, "comment": 1, "pin": 1, "emoji": 1,
+}  # fmt: skip
 MAX_POINTS = 2000
 MAX_ITEMS = 300
 
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class Level(Strict):
+    value: float = Field(ge=-100, le=100, allow_inf_nan=False)
+    color: Color
+    visible: bool = True
 
 
 class Point(Strict):
@@ -63,7 +88,15 @@ class Style(Strict):
     showPrice: bool = True  # noqa: N815
     text: str = Field(default="", max_length=500)
     textColor: Color = "#2962ff"  # noqa: N815
-    fontSize: int = Field(default=14, ge=8, le=40)  # noqa: N815
+    fontSize: int = Field(default=14, ge=8, le=72)  # noqa: N815
+    fill: Color = "rgba(41,98,255,0.15)"
+    fillOn: bool = True  # noqa: N815
+    levels: list[Level] = Field(default=[], max_length=30)
+    labels: bool = True
+    reverse: bool = False
+    qty: int = Field(default=1, ge=0, le=10_000_000)
+    arrowStart: bool = False  # noqa: N815
+    arrowEnd: bool = False  # noqa: N815
 
 
 class Timeframes(Strict):
@@ -76,7 +109,7 @@ class Timeframes(Strict):
 
 class Item(Strict):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")
-    kind: Kind
+    kind: str = Field(pattern=r"^[a-z0-9]{1,20}$")
     points: list[Point] = Field(min_length=1, max_length=MAX_POINTS)
     style: Style = Style()
     locked: bool = False
@@ -85,7 +118,11 @@ class Item(Strict):
 
     @model_validator(mode="after")
     def _point_count(self) -> "Item":
+        if self.kind not in POINTS:
+            raise ValueError("unknown drawing kind")
         need = POINTS[self.kind]
+        if need is None and len(self.points) < 2:
+            raise ValueError(f"{self.kind} needs at least 2 points")
         if need is not None and len(self.points) != need:
             raise ValueError(f"{self.kind} needs {need} point(s)")
         return self
@@ -147,7 +184,7 @@ def put_drawings(
     db: Annotated[Session, Depends(get_db)],
 ) -> DrawingsIO:
     data = body.model_dump_json()
-    if len(data) > 400_000:
+    if len(data) > 600_000:
         raise ApiError(413, "too_large", "Too many drawings on this chart. Remove some first.")
     sym = _symbol(db, symbol)
     row = db.get(Drawing, (user.id, sym))

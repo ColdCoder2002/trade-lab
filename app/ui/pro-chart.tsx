@@ -23,7 +23,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { money } from "../format";
 import { endpoints, type Interval, type Kind, type Range } from "../lib/api";
 import { toolByKind, toolForShortcut } from "../lib/drawings/tools";
-import type { CursorMode, DrawStyle, Drawing, DrawingKind, Magnet } from "../lib/drawings/types";
+import { normalize, type CursorMode, type DrawStyle, type Drawing, type Magnet, type ToolKind } from "../lib/drawings/types";
 import type { Bar, Num } from "../lib/indicators";
 import { loadDefaults, loadStudies, saveDefault, saveStudies } from "../lib/study-store";
 import { defById, intervalGroup, newInstance, studyTitle, type StudyDef, type StudyInstance } from "../lib/studies";
@@ -82,7 +82,7 @@ type Props = {
 const STYLE_KEY = "tl.chart.draw-style.v1";
 
 /** New drawings of a kind start with the style last used for that kind (like TradingView). */
-function lastStyle(kind: DrawingKind): Partial<DrawStyle> {
+function lastStyle(kind: ToolKind): Partial<DrawStyle> {
   try {
     const all = JSON.parse(localStorage.getItem(STYLE_KEY) ?? "{}") as Record<string, Partial<DrawStyle>>;
     const s = all[kind] ?? {};
@@ -94,7 +94,7 @@ function lastStyle(kind: DrawingKind): Partial<DrawStyle> {
   }
 }
 
-function rememberStyle(kind: DrawingKind, s: DrawStyle) {
+function rememberStyle(kind: ToolKind, s: DrawStyle) {
   try {
     const all = JSON.parse(localStorage.getItem(STYLE_KEY) ?? "{}") as Record<string, Partial<DrawStyle>>;
     all[kind] = { color: s.color, width: s.width, line: s.line, textColor: s.textColor, fontSize: s.fontSize, extendLeft: s.extendLeft, extendRight: s.extendRight };
@@ -119,7 +119,9 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const [picker, setPicker] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [paneTops, setPaneTops] = useState<number[]>([]);
-  const [tool, setTool] = useState<DrawingKind | null>(null);
+  const [tool, setTool] = useState<ToolKind | null>(null);
+  const [emoji, setEmoji] = useState("😀");
+  const [editTab, setEditTab] = useState<"style" | "text">("style");
   const [cursor, setCursor] = useState<CursorMode>("cross");
   const [magnet, setMagnet] = useState<Magnet>("off");
   const [stay, setStay] = useState(false);
@@ -139,7 +141,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     refetchInterval: live ? (intraday ? 30_000 : 60_000) : false,
   });
   const drawingsQ = useQuery({ queryKey: ["drawings", symbol], queryFn: () => endpoints.drawings(symbol) });
-  const drawings = useMemo(() => drawingsQ.data?.items ?? [], [drawingsQ.data]);
+  const drawings = useMemo(() => (drawingsQ.data?.items ?? []).map(normalize), [drawingsQ.data]);
   const save = useMutation({
     mutationFn: (items: Drawing[]) => endpoints.saveDrawings(symbol, items),
     onMutate: (items) => qc.setQueryData(["drawings", symbol], { items }),
@@ -243,6 +245,10 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
         removeDrawing(selected.id);
         return;
       }
+      if (e.key === "Enter" && tool && !typing) {
+        engine.current?.finishMulti();
+        return;
+      }
       if (e.key !== "Escape") return;
       if (engine.current?.cancel()) return;
       if (tool) setTool(null);
@@ -280,6 +286,10 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       select: setSelectedId,
       progress: setPlaced,
       toolDone: () => !stayRef.current && setTool(null),
+      created: (d) => {
+        setEditTab("text");
+        setDrawEdit(d.id);
+      },
     });
     return () => {
       engine.current?.destroy();
@@ -487,15 +497,16 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       high: studyBars.map((b) => b.high),
       low: studyBars.map((b) => b.low),
       close: studyBars.map((b) => b.close),
+      volume: studyBars.map((b) => b.volume),
     });
   }, [studyBars]);
   useEffect(() => {
     const e = engine.current;
     if (!e) return;
     e.fmtTime = (t) => istLabel(t, intraday);
-    e.styleFor = (k) => lastStyle(k);
+    e.styleFor = (k) => (k === "emoji" ? { ...lastStyle(k), text: emoji } : lastStyle(k));
     e.set({ drawings, tool, cursor, magnet, lockAll, hideAll, group, selected: selectedId, bg: theme === "light" ? "#ffffff" : "#09090b" });
-  }, [drawings, tool, cursor, magnet, lockAll, hideAll, group, selectedId, theme, intraday]);
+  }, [drawings, tool, cursor, magnet, lockAll, hideAll, group, selectedId, theme, intraday, emoji]);
   // Dot / arrow / eraser cursors hide the crosshair lines.
   useEffect(() => {
     const visible = cursor === "cross" || !!tool;
@@ -587,11 +598,17 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const legendChange = legend && prevClose ? legend.close - prevClose : null;
   const toolDef = tool ? toolByKind(tool) : null;
   const hint = toolDef
-    ? placed === 0
-      ? toolDef.clicks === 1
-        ? `${toolDef.label}: click to place`
-        : `${toolDef.label}: click the first point`
-      : "Click the next point"
+    ? toolDef.clicks === "free"
+      ? `${toolDef.label}: press and drag to draw`
+      : toolDef.clicks === "multi"
+        ? placed === 0
+          ? `${toolDef.label}: click to add points`
+          : "Click to add points · double-click or Enter to finish"
+        : placed === 0
+          ? toolDef.clicks === 1
+            ? `${toolDef.label}: click to place`
+            : `${toolDef.label}: click the first point`
+          : "Click the next point"
     : cursor === "eraser"
       ? "Eraser: click a drawing to remove it"
       : "";
@@ -612,6 +629,15 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       commit([]);
       setSelectedId(null);
     },
+    onZoomOut: () => {
+      const ts = chart.current?.timeScale();
+      const r = ts?.getVisibleLogicalRange();
+      if (!ts || !r) return;
+      const span = r.to - r.from;
+      ts.setVisibleLogicalRange({ from: r.from - span / 2, to: r.to + span / 2 });
+    },
+    emoji,
+    setEmoji,
     count: drawings.length,
   };
   const histButton = (label: string, d: string, onClick: () => void, disabled: boolean) => (
@@ -736,7 +762,10 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
                 rememberStyle(next.kind, next.style);
                 updateDrawing(next);
               }}
-              onSettings={() => setDrawEdit(selected.id)}
+              onSettings={() => {
+                setEditTab("style");
+                setDrawEdit(selected.id);
+              }}
               onLock={() => updateDrawing({ ...selected, locked: !selected.locked })}
               onRemove={() => removeDrawing(selected.id)}
             />
@@ -802,6 +831,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
         {drawEdit && selected && selected.id === drawEdit && (
           <DrawingSettings
             d={selected}
+            initialTab={editTab}
             onPreview={(d) => engine.current?.set({ drawings: drawings.map((x) => (x.id === d.id ? d : x)) })}
             onOk={(d) => {
               rememberStyle(d.kind, d.style);

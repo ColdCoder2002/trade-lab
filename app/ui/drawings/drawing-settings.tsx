@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 
 import { fromIstInput, toIstInput } from "../../lib/drawings/ist";
 import { ICONS, toolByKind } from "../../lib/drawings/tools";
-import type { DrawStyle, Drawing } from "../../lib/drawings/types";
+import type { DrawStyle, Drawing, Level } from "../../lib/drawings/types";
 import type { Timeframes } from "../../lib/studies";
 import { ColorPicker } from "../color-picker";
 import { Icon } from "./drawing-rail";
@@ -75,19 +75,24 @@ type Tab = "style" | "text" | "coords" | "visibility";
 /** Settings dialog for one drawing. Changes preview live; Cancel restores. */
 export function DrawingSettings({
   d,
+  initialTab = "style",
   onPreview,
   onOk,
   onCancel,
 }: {
   d: Drawing;
+  initialTab?: "style" | "text";
   onPreview: (d: Drawing) => void;
   onOk: (d: Drawing) => void;
   onCancel: () => void;
 }) {
   const tool = toolByKind(d.kind);
+  const opts = tool?.options ?? {};
   const original = useRef(d);
   const [draft, setDraft] = useState(d);
-  const [tab, setTab] = useState<Tab>("style");
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const levels: Level[] = draft.style.levels.length ? draft.style.levels : (opts.levels ?? []);
+  const setLevel = (i: number, l: Partial<Level>) => style({ levels: levels.map((x, j) => (j === i ? { ...x, ...l } : x)) });
   const update = (next: Drawing) => {
     setDraft(next);
     onPreview(next);
@@ -99,8 +104,8 @@ export function DrawingSettings({
   };
   const tabs: [Tab, string][] = [
     ["style", "Style"],
-    ["text", "Text"],
-    ["coords", "Coordinates"],
+    ...(opts.text === false ? [] : ([["text", "Text"]] as [Tab, string][])),
+    ...(tool?.screen || tool?.clicks === "free" ? [] : ([["coords", "Coordinates"]] as [Tab, string][])),
     ["visibility", "Visibility"],
   ];
   const check = (label: string, value: boolean, set: (v: boolean) => void) => (
@@ -162,13 +167,65 @@ export function DrawingSettings({
                   onLine={(line) => style({ line })}
                 />
               </div>
-              {tool?.options.extend && (
+              {opts.extend && (
                 <>
                   {check("Extend left", draft.style.extendLeft, (v) => style({ extendLeft: v }))}
                   {check("Extend right", draft.style.extendRight, (v) => style({ extendRight: v }))}
                 </>
               )}
-              {tool?.options.priceLabel && check("Price label on the scale", draft.style.showPrice, (v) => style({ showPrice: v }))}
+              {opts.priceLabel && check("Price label on the scale", draft.style.showPrice, (v) => style({ showPrice: v }))}
+              {opts.arrows && (
+                <>
+                  {check("Arrow at start", draft.style.arrowStart, (v) => style({ arrowStart: v }))}
+                  {check("Arrow at end", draft.style.arrowEnd, (v) => style({ arrowEnd: v }))}
+                </>
+              )}
+              {opts.fill && (
+                <div className="flex items-center justify-between py-1.5">
+                  {check("Background", draft.style.fillOn, (v) => style({ fillOn: v }))}
+                  <ColorPicker label="Background" value={draft.style.fill} onChange={(fill) => style({ fill })} />
+                </div>
+              )}
+              {opts.labels && check("Labels", draft.style.labels, (v) => style({ labels: v }))}
+              {opts.reverse && check("Reverse", draft.style.reverse, (v) => style({ reverse: v }))}
+              {opts.qty && (
+                <label className="flex items-center justify-between py-1.5 text-sm">
+                  Quantity (shares)
+                  <input
+                    type="number"
+                    min={0}
+                    max={10000000}
+                    aria-label="Quantity"
+                    value={draft.style.qty}
+                    onChange={(e) => style({ qty: Math.max(0, Math.min(10000000, Math.round(Number(e.target.value) || 0))) })}
+                    className={`${field} w-28 tabular-nums`}
+                  />
+                </label>
+              )}
+              {levels.length > 0 && (
+                <div className="pt-2">
+                  <p className="pb-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Levels</p>
+                  <div className="grid grid-cols-2 gap-x-3">
+                    {levels.map((l, i) => (
+                      <div key={i} className="flex items-center gap-1.5 py-1">
+                        <input type="checkbox" aria-label={`Level ${i + 1} visible`} checked={l.visible} onChange={(e) => setLevel(i, { visible: e.target.checked })} className="h-4 w-4 accent-sky-500" />
+                        <input
+                          type="number"
+                          step="any"
+                          aria-label={`Level ${i + 1} value`}
+                          value={l.value}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            if (Number.isFinite(v) && v >= -100 && v <= 100) setLevel(i, { value: v });
+                          }}
+                          className={`${field} h-8 w-20 tabular-nums`}
+                        />
+                        <ColorPicker compact label={`Level ${l.value}`} value={l.color} onChange={(color) => setLevel(i, { color })} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {tab === "text" && (
