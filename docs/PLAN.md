@@ -71,11 +71,14 @@ Goal: prove every risky piece works before building the full app.
 - **Done when:** both users browse many stocks with live prices and 5y charts; CI green.
 
 ## Phase 2: Backtesting
-- [ ] Indicators (EMA, SMA, RSI, MACD, Supertrend, Bollinger, ATR, VWAP)
-- [ ] Default strategies: EMA crossover, RSI reversal, MACD, Supertrend, Bollinger breakout
-- [ ] No-code strategy builder (JSON rules); save/edit/clone per user
-- [ ] Engine: capital, sizing, charges, SL/target; multi-stock; compare runs
-- [ ] Animated report: equity curve, drawdown, win rate, CAGR, Sharpe, trades on chart
+Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, Decimal-exact money, hand-checkable); timeframes 1D, 1W, 1h, 15m (1h/15m = intraday mode, square-off 15:15, intraday charges); shorting only in intraday mode (delivery is long only, like NSE cash).
+- [x] 1. Indicators (EMA, SMA, RSI, MACD, Supertrend, Bollinger, ATR, VWAP) in Python with hand-checked tests; MACD, Supertrend, ATR also in TS for the pro chart
+- [x] 1b. Pro chart indicators like TradingView (requested 2026-11-24): "ƒx Indicators" dialog with search (initials match, "/" shortcut), 33 indicators, each with Inputs / Style (colour + opacity, width, line style, levels, background) / Visibility (per candle size) settings, Defaults (reset / save as default), legend with values + hide / settings / remove / move pane; layout remembered in the browser
+- [ ] 2. Strategy rules as JSON (Pydantic): conditions, crosses, AND/OR; default strategies (EMA crossover, RSI reversal, MACD, Supertrend, Bollinger breakout) written in the same JSON
+- [ ] 3. Engine: capital, sizing (all-in, fixed qty, fixed ₹, % equity, risk-based), Angel One charges (editable), SL/target (% or ATR), next-bar-open fills, gap fills, SL wins if SL and target hit in one bar
+- [ ] 4. DB + API: saved strategies per user (save/edit/clone), saved runs, single + multi-stock runs, compare runs
+- [ ] 5. UI: `/backtest` page with strategy picker, no-code builder, animated report (equity curve, drawdown, win rate, CAGR, Sharpe, trades on chart, trade list), compare view; quick card on stock pages
+- [ ] 6. Validate against hand-calculated samples; tests; docs; commit
 - **Done when:** results match hand-checked samples.
 
 ## Phase 3: Stocks paper trading
@@ -109,6 +112,7 @@ Goal: prove every risky piece works before building the full app.
   - Each user creates their own SmartAPI app/key; asked once on first login (POST body), stored AES-256-GCM encrypted per user; "Change API key" option.
   - Daily login stays client code + MPIN + TOTP. Owner's key moves from Vercel env to the DB; cron uses the owner's stored key.
   - Never share Angel credentials between users.
+- More chart indicators (Ichimoku, pivots, ZigZag, Connors RSI, etc.) and syncing the chart indicator layout across devices (now saved per browser).
 - _(add ideas here)_
 
 ## Known limits

@@ -18,7 +18,7 @@ Full blueprint: `docs/PLAN.md`. Current status: `docs/PROGRESS.md`. **Read both 
 - Live data: Angel SmartAPI WebSocket V2 **directly from the browser** using the user's own feed token (plan B: tiny relay if browser connect fails)
 - Frontend: Next.js (App Router) + TypeScript strict + Tailwind + shadcn/ui + Framer Motion + TradingView Lightweight Charts + TanStack Query
 - Backend: Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic + Pydantic v2 + `smartapi-python`
-- Analytics: pandas, pandas-ta (TA-Lib only if it bundles fine), backtesting.py, py_vollib (Phase 5)
+- Analytics: own pure-Python indicators + backtest engine (no pandas, decided 2026-11-24); py_vollib (Phase 5) only if it bundles small
 - Local tools: Python 3.12, Node 22, Git, GitHub CLI (`gh`), Vercel CLI (`vercel`). No Docker.
 
 ## Auth

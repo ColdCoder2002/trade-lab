@@ -3,12 +3,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AreaSeries,
+  BaselineSeries,
   CandlestickSeries,
   createChart,
   HistogramSeries,
   LineSeries,
   LineStyle,
+  LineType,
   PriceScaleMode,
+  type LineWidth,
   type IChartApi,
   type ISeriesApi,
   type MouseEventParams,
@@ -20,11 +23,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { money } from "../format";
 import { endpoints, type DrawingItem, type Interval, type Kind, type Range } from "../lib/api";
-import { bollinger, ema, rsi, sma, toPoints, vwap } from "../lib/indicators";
+import type { Bar, Num } from "../lib/indicators";
+import { loadDefaults, loadStudies, saveDefault, saveStudies } from "../lib/study-store";
+import { defById, intervalGroup, newInstance, studyTitle, type StudyDef, type StudyInstance } from "../lib/studies";
 import { tradingViewSymbol } from "../lib/tv";
 import { DOWN, UP, baseOptions, istLabel, toOhlcv, type Ohlcv } from "./chart-theme";
 import { useLiveWindow } from "./live";
 import { Change, LivePrice } from "./price";
+import { IndicatorsDialog } from "./studies/indicators-dialog";
+import { StudyLegend, type LegendValue } from "./studies/study-legend";
+import { StudySettings } from "./studies/study-settings";
 import { useTheme } from "./theme";
 
 // Each candle size always loads all the history we keep for it.
@@ -38,16 +46,22 @@ export const INTERVALS: { id: Interval; label: string; range: Range; history: st
   { id: "1mo", label: "1M", range: "all", history: "5 years" },
 ];
 
-type Study = "volume" | "ema20" | "ema50" | "sma200" | "bb" | "vwap" | "rsi";
-const STUDIES: { id: Study; label: string; color: string }[] = [
-  { id: "volume", label: "Volume", color: "#71717a" },
-  { id: "ema20", label: "EMA 20", color: "#f59e0b" },
-  { id: "ema50", label: "EMA 50", color: "#60a5fa" },
-  { id: "sma200", label: "SMA 200", color: "#e879f9" },
-  { id: "bb", label: "Bollinger 20", color: "#a78bfa" },
-  { id: "vwap", label: "VWAP", color: "#2dd4bf" },
-  { id: "rsi", label: "RSI 14", color: "#facc15" },
-];
+const LINE_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted } as const;
+const CLEAR = "rgba(0,0,0,0)";
+const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 2 });
+
+function fmt(v: Num | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "∅";
+  return Math.abs(v) >= 100000 ? compact.format(v) : v.toFixed(2);
+}
+
+/** Histogram bar colour: up/down candle, rising/falling, or sign. */
+function barUp(by: "sign" | "candle" | "rising" | undefined, vals: Num[], i: number, bar: Ohlcv): boolean {
+  const v = vals[i] ?? 0;
+  if (by === "candle") return bar.close >= bar.open;
+  if (by === "rising") return i === 0 || vals[i - 1] === null || v >= (vals[i - 1] as number);
+  return v >= 0;
+}
 type Style = "candles" | "line" | "area";
 type Tool = "none" | "hline" | "trend";
 const IST = 19800;
@@ -62,9 +76,6 @@ type Props = {
   onClose: () => void;
 };
 
-function chip(active: boolean) {
-  return `shrink-0 rounded-md px-2.5 py-1 text-xs ${active ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`;
-}
 
 /** Nearest bar time (chart time) for a real epoch, or null when outside the loaded bars. */
 function snap(bars: Ohlcv[], epoch: number): number | null {
@@ -90,12 +101,15 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const [showDrawings, setShowDrawings] = useState(true);
   const [clock, setClock] = useState("");
   const [style, setStyle] = useState<Style>("candles");
-  const [studies, setStudies] = useState<Set<Study>>(new Set(["volume", "ema20", "ema50"]));
-  const [panel, setPanel] = useState(false);
+  const [studies, setStudies] = useState<StudyInstance[]>(loadStudies);
+  const [picker, setPicker] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [paneTops, setPaneTops] = useState<number[]>([]);
   const [tool, setTool] = useState<Tool>("none");
   const [pending, setPending] = useState<{ t: number; p: number } | null>(null);
   const live = useLiveWindow();
   const intraday = !["1d", "1w", "1mo"].includes(interval);
+  const group = intervalGroup(interval);
 
   const { data, isFetching, error } = useQuery({
     queryKey: ["candles", symbol, interval, range],
@@ -113,6 +127,38 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
   const [hover, setHover] = useState<Ohlcv | null>(null);
   const legend = hover ?? bars.at(-1) ?? null;
 
+  // Indicators run on real epochs (raw), not the IST-shifted chart time.
+  const studyBars = useMemo<Bar[]>(
+    () => bars.map((b) => ({ time: b.raw, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume })),
+    [bars],
+  );
+  const outputs = useMemo(() => {
+    const out = new Map<string, Record<string, Num[]>>();
+    if (!studyBars.length) return out;
+    for (const s of studies) {
+      const def = defById(s.def);
+      if (!def || !s.show[group]) continue;
+      try {
+        out.set(s.uid, def.compute(studyBars, s.inputs));
+      } catch {
+        // Bad inputs for this data: show nothing rather than break the chart.
+      }
+    }
+    return out;
+  }, [studyBars, studies, group]);
+  // Each pane indicator that is drawn gets its own pane below the price, in list order.
+  const paneOf = useMemo(() => {
+    const m = new Map<string, number>();
+    let n = 0;
+    for (const s of studies) {
+      const def = defById(s.def);
+      if (def && outputs.has(s.uid)) m.set(s.uid, def.overlay ? 0 : ++n);
+    }
+    return m;
+  }, [studies, outputs]);
+
+  useEffect(() => saveStudies(studies), [studies]);
+
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
@@ -120,7 +166,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || picker || editing) return;
       if (tool !== "none") {
         setTool("none");
         setPending(null);
@@ -132,7 +178,19 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
     };
-  }, [onClose, tool]);
+  }, [onClose, tool, picker, editing]);
+
+  // "/" opens the indicator picker here (instead of the app-wide search).
+  useEffect(() => {
+    const onSlash = (e: KeyboardEvent) => {
+      if (e.key !== "/" || (e.target as HTMLElement | null)?.closest("input, textarea, select")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setPicker(true);
+    };
+    window.addEventListener("keydown", onSlash, true);
+    return () => window.removeEventListener("keydown", onSlash, true);
+  }, []);
 
   // Create / destroy the chart.
   useEffect(() => {
@@ -169,8 +227,6 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     c.applyOptions({ timeScale: { timeVisible: intraday } });
     if (!bars.length) return;
 
-    const times = bars.map((b) => b.time as number);
-    const closes = bars.map((b) => b.close);
     const byTime = new Map(bars.map((b) => [b.time as number, b]));
 
     let main: ISeriesApi<SeriesType>;
@@ -196,50 +252,104 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     added.current.push(main);
     mainRef.current = main;
 
-    const line = (values: (number | null)[], color: string, width: 1 | 2 = 1, pane = 0) => {
-      const s = c.addSeries(
-        LineSeries,
-        { color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false },
-        pane,
-      );
-      s.setData(toPoints(times, values).map((p) => ({ time: p.time as Time, value: p.value })));
-      added.current.push(s);
-      return s;
-    };
+    for (const inst of studies) {
+      const def = defById(inst.def);
+      const out = outputs.get(inst.uid);
+      const pane = paneOf.get(inst.uid);
+      if (!def || !out || pane === undefined) continue;
+      const isVol = def.id === "volume";
+      const scale = isVol ? { priceScaleId: "vol" } : {};
+      const levels = (def.levels ?? []).map((l) => inst.levels[l.key]);
 
-    if (studies.has("volume")) {
-      const v = c.addSeries(HistogramSeries, {
-        priceScaleId: "vol",
-        priceFormat: { type: "volume" },
-        lastValueVisible: false,
-        priceLineVisible: false,
-      });
-      v.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-      v.setData(
-        bars.map((b) => ({
-          time: b.time,
-          value: b.volume,
-          color: b.close >= b.open ? "rgba(34,197,94,0.35)" : "rgba(239,68,68,0.35)",
-        })),
-      );
-      added.current.push(v);
+      // Background between the outer levels (e.g. RSI 30-70), drawn first so lines sit on top.
+      if (inst.band?.visible && !inst.hidden && levels.length >= 2) {
+        const vals = levels.map((l) => l.value);
+        const hi = Math.max(...vals);
+        const lo = Math.min(...vals);
+        const band = c.addSeries(
+          BaselineSeries,
+          {
+            baseValue: { type: "price", price: lo },
+            topFillColor1: inst.band.color,
+            topFillColor2: inst.band.color,
+            topLineColor: CLEAR,
+            bottomFillColor1: CLEAR,
+            bottomFillColor2: CLEAR,
+            bottomLineColor: CLEAR,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+          },
+          pane,
+        );
+        band.setData(bars.map((b) => ({ time: b.time, value: hi })));
+        added.current.push(band);
+      }
+
+      let anchor: ISeriesApi<SeriesType> | null = null;
+      for (const pd of def.plots) {
+        const st = inst.plots[pd.key];
+        const vals = out[pd.key] ?? [];
+        const visible = !inst.hidden && st.visible;
+        let series: ISeriesApi<SeriesType>;
+        if (pd.kind === "histogram") {
+          series = c.addSeries(
+            HistogramSeries,
+            { priceLineVisible: false, lastValueVisible: false, visible, ...scale, ...(isVol ? { priceFormat: { type: "volume" as const } } : {}) },
+            pane,
+          );
+          if (isVol) series.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+          series.setData(
+            bars.map((b, i) => {
+              const v = vals[i];
+              if (v === null || v === undefined) return { time: b.time };
+              return { time: b.time, value: v, color: barUp(pd.colorBy, vals, i, b) ? st.color : (st.color2 ?? st.color) };
+            }),
+          );
+        } else {
+          const dots = pd.kind === "dots";
+          series = c.addSeries(
+            LineSeries,
+            {
+              color: st.color,
+              lineWidth: st.width as LineWidth,
+              lineStyle: LINE_STYLE[st.line],
+              lineType: pd.kind === "step" ? LineType.WithSteps : LineType.Simple,
+              lineVisible: !dots,
+              pointMarkersVisible: dots,
+              ...(dots ? { pointMarkersRadius: st.width + 0.5 } : {}),
+              priceLineVisible: false,
+              lastValueVisible: !isVol,
+              crosshairMarkerVisible: false,
+              visible,
+              ...scale,
+            },
+            pane,
+          );
+          // A segment takes the colour of its first point, so the last point before a gap is made
+          // transparent; otherwise the chart would join across the gap (e.g. Supertrend flips).
+          const ok = (v: Num | undefined): v is number => v !== null && v !== undefined && Number.isFinite(v);
+          series.setData(
+            bars.map((b, i) => {
+              const v = vals[i];
+              if (!ok(v)) return { time: b.time };
+              return i + 1 < vals.length && !ok(vals[i + 1]) ? { time: b.time, value: v, color: CLEAR } : { time: b.time, value: v };
+            }),
+          );
+        }
+        added.current.push(series);
+        if (visible && !anchor) anchor = series;
+      }
+      if (anchor) {
+        for (const l of levels) {
+          if (!l.visible) continue;
+          anchor.createPriceLine({ price: l.value, color: l.color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
+        }
+      }
     }
-    if (studies.has("ema20")) line(ema(closes, 20), "#f59e0b");
-    if (studies.has("ema50")) line(ema(closes, 50), "#60a5fa");
-    if (studies.has("sma200")) line(sma(closes, 200), "#e879f9");
-    if (studies.has("bb")) {
-      const b = bollinger(closes);
-      line(b.upper, "#a78bfa");
-      line(b.mid, "rgba(167,139,250,0.5)");
-      line(b.lower, "#a78bfa");
-    }
-    if (studies.has("vwap") && intraday) line(vwap(bars), "#2dd4bf", 2);
-    if (studies.has("rsi")) {
-      const r = line(rsi(closes), "#facc15", 1, 1);
-      r.createPriceLine({ price: 70, color: "rgba(239,68,68,0.4)", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
-      r.createPriceLine({ price: 30, color: "rgba(34,197,94,0.4)", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
-      c.panes()[1]?.setHeight(110);
-    }
+    // Price pane gets ~3x the space of each indicator pane.
+    const panes = c.panes();
+    panes.forEach((pn, i) => pn.setStretchFactor(i === 0 ? Math.max(3, panes.length) : 1));
 
     // Saved drawings.
     for (const d of showDrawings ? drawings : []) {
@@ -268,7 +378,33 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     const onMove = (p: MouseEventParams) => setHover(p.time ? (byTime.get(Number(p.time)) ?? null) : null);
     c.subscribeCrosshairMove(onMove);
     return () => c.unsubscribeCrosshairMove(onMove);
-  }, [bars, style, studies, intraday, drawings, showDrawings]);
+  }, [bars, style, studies, outputs, paneOf, intraday, drawings, showDrawings]);
+
+  // Where each pane starts, so pane legends sit at the top-left of their pane.
+  useEffect(() => {
+    const c = chart.current;
+    const el = box.current;
+    if (!c || !el) return;
+    const measure = () => {
+      let top = 0;
+      setPaneTops(
+        c.panes().map((p) => {
+          const t = top;
+          top += p.getHeight() + 1;
+          return t;
+        }),
+      );
+    };
+    const raf = requestAnimationFrame(measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    el.addEventListener("pointerup", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      el.removeEventListener("pointerup", measure);
+    };
+  }, [paneOf, bars]);
 
   // Keep the visible window when only drawings change; reset it when the data changes.
   useEffect(() => {
@@ -331,13 +467,61 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
     setPending(null);
   }
 
-  function toggle(id: Study) {
-    setStudies((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
+  const patch = (uid: string, next: StudyInstance | null) =>
+    setStudies((list) => (next ? list.map((x) => (x.uid === uid ? next : x)) : list.filter((x) => x.uid !== uid)));
+
+  function addStudy(def: StudyDef) {
+    setStudies((list) => [...list, newInstance(def, loadDefaults()[def.id])]);
+  }
+
+  /** Swap a pane indicator with its neighbour pane. */
+  function movePane(uid: string, dir: -1 | 1) {
+    setStudies((list) => {
+      const panes = list.map((x, i) => [x, i] as const).filter(([x]) => paneOf.get(x.uid));
+      const at = panes.findIndex(([x]) => x.uid === uid);
+      const other = panes[at + dir];
+      if (at < 0 || !other) return list;
+      const next = [...list];
+      [next[panes[at][1]], next[other[1]]] = [next[other[1]], next[panes[at][1]]];
+      return next;
     });
+  }
+
+  const counts: Record<string, number> = {};
+  for (const s of studies) counts[s.def] = (counts[s.def] ?? 0) + 1;
+  const editInst = studies.find((s) => s.uid === editing);
+  const editDef = editInst ? defById(editInst.def) : undefined;
+  const hoverIdx = legend ? bars.indexOf(legend) : -1;
+
+  function legendRow(inst: StudyInstance, paneIdx?: number) {
+    const def = defById(inst.def);
+    if (!def) return null;
+    const out = outputs.get(inst.uid);
+    const values: LegendValue[] = [];
+    if (out && hoverIdx >= 0) {
+      for (const pd of def.plots) {
+        const st = inst.plots[pd.key];
+        if (!st.visible) continue;
+        const vals = out[pd.key] ?? [];
+        const color = pd.kind === "histogram" && !barUp(pd.colorBy, vals, hoverIdx, bars[hoverIdx]) ? (st.color2 ?? st.color) : st.color;
+        values.push({ color, text: fmt(vals[hoverIdx]) });
+      }
+    }
+    const paneCount = Math.max(0, ...paneOf.values());
+    return (
+      <StudyLegend
+        key={inst.uid}
+        title={studyTitle(inst)}
+        values={values}
+        hidden={inst.hidden}
+        note={out ? undefined : `hidden on ${spec.label}`}
+        onToggle={() => patch(inst.uid, { ...inst, hidden: !inst.hidden })}
+        onSettings={() => setEditing(inst.uid)}
+        onRemove={() => patch(inst.uid, null)}
+        onUp={paneIdx && paneIdx > 1 ? () => movePane(inst.uid, -1) : undefined}
+        onDown={paneIdx && paneIdx < paneCount ? () => movePane(inst.uid, 1) : undefined}
+      />
+    );
   }
 
   const legendUp = legend ? legend.close >= legend.open : true;
@@ -449,8 +633,13 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
             </button>
           ))}
           <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
-          <button onClick={() => setPanel((p) => !p)} aria-expanded={panel} className={chip(panel)}>
-            ƒx Indicators ({studies.size})
+          <button
+            onClick={() => setPicker(true)}
+            aria-haspopup="dialog"
+            title="Indicators ( / )"
+            className="flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          >
+            <span className="font-serif italic">ƒx</span> Indicators
           </button>
           <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800 sm:hidden" />
           <div className="flex shrink-0 items-center sm:hidden">
@@ -475,24 +664,6 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
           ✕
         </button>
       </div>
-      {panel && (
-        <div className="flex flex-wrap gap-1 border-b border-zinc-800 px-2 py-2">
-          {STUDIES.map((s) => (
-            <label
-              key={s.id}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
-                studies.has(s.id) ? "border-zinc-600 bg-zinc-800" : "border-zinc-800 text-zinc-500"
-              }`}
-            >
-              <input type="checkbox" checked={studies.has(s.id)} onChange={() => toggle(s.id)} className="sr-only" />
-              <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
-              {s.label}
-              {s.id === "vwap" && !intraday && <span className="text-[10px] text-zinc-500">(intraday)</span>}
-            </label>
-          ))}
-        </div>
-      )}
-
       <div className="flex min-h-0 flex-1">
         {/* Left drawing rail (desktop / tablet) */}
         <div className="hidden w-12 shrink-0 flex-col items-center gap-1 border-r border-zinc-800 py-2 sm:flex" aria-label="Drawing tools">
@@ -533,7 +704,19 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
               </p>
             )}
             {isFetching && <p className="text-zinc-500">Loading…</p>}
+            <div className="mt-1 flex flex-col gap-0.5">
+              {studies.filter((x) => !paneOf.get(x.uid)).map((x) => legendRow(x))}
+            </div>
           </div>
+          {studies.map((x) => {
+            const idx = paneOf.get(x.uid);
+            if (!idx || paneTops[idx] === undefined) return null;
+            return (
+              <div key={x.uid} className="pointer-events-none absolute left-2 z-10" style={{ top: paneTops[idx] + 4 }}>
+                {legendRow(x, idx)}
+              </div>
+            );
+          })}
           <button
             onClick={() => chart.current?.timeScale().scrollToRealTime()}
             aria-label="Go to latest"
@@ -549,6 +732,18 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
           )}
           {error && <p className="absolute inset-0 grid place-items-center text-sm text-red-400">{(error as Error).message}</p>}
         </div>
+        {picker && <IndicatorsDialog counts={counts} onAdd={addStudy} onClose={() => setPicker(false)} />}
+        {editInst && editDef && (
+          <StudySettings
+            key={editInst.uid}
+            def={editDef}
+            inst={editInst}
+            onPreview={(next) => patch(editInst.uid, next)}
+            onClose={() => setEditing(null)}
+            onSaveDefault={saveDefault}
+            onReset={() => newInstance(editDef, loadDefaults()[editDef.id], editInst.uid)}
+          />
+        )}
       </div>
 
       {/* Bottom bar */}

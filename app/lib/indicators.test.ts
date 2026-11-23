@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bollinger, ema, rsi, sma, toPoints, vwap } from "./indicators";
+import { atr, bollinger, ema, macd, rsi, sma, supertrend, toPoints, trueRange, vwap } from "./indicators";
 
 describe("sma", () => {
   it("averages the last n values", () => {
@@ -54,5 +54,42 @@ describe("vwap", () => {
 describe("toPoints", () => {
   it("drops empty values", () => {
     expect(toPoints([1, 2, 3], [null, 5, Number.NaN])).toEqual([{ time: 2, value: 5 }]);
+  });
+});
+
+// Same hand-checked numbers as tests/test_indicators.py, so chart and backtests agree.
+describe("macd", () => {
+  it("matches the hand-worked example", () => {
+    const m = macd([1, 2, 3, 4, 5, 6], 2, 3, 2);
+    expect(m.macd).toEqual([null, null, 0.5, 0.5, 0.5, 0.5]);
+    expect(m.signal).toEqual([null, null, null, 0.5, 0.5, 0.5]);
+    expect(m.hist).toEqual([null, null, null, 0, 0, 0]);
+  });
+});
+
+describe("atr", () => {
+  it("uses true range and Wilder smoothing", () => {
+    const bars = [
+      { high: 10, low: 8, close: 9 },
+      { high: 12, low: 9, close: 11 },
+      { high: 11, low: 7, close: 8 },
+    ];
+    expect(trueRange(bars)).toEqual([2, 3, 4]);
+    expect(atr(bars, 2)).toEqual([null, 2.5, 3.25]);
+  });
+});
+
+describe("supertrend", () => {
+  it("flips with price like TradingView", () => {
+    const bars = [
+      { high: 10, low: 9, close: 9.5 },
+      { high: 11, low: 10, close: 10.5 },
+      { high: 12, low: 11, close: 11.5 },
+      { high: 13, low: 12, close: 12.5 },
+      { high: 9, low: 7, close: 7.5 },
+    ];
+    const st = supertrend(bars, 2, 1);
+    expect(st.up).toEqual([null, false, false, true, false]);
+    expect(st.line).toEqual([null, 11.75, 11.75, 11.0625, 11.46875]);
   });
 });

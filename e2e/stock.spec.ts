@@ -57,8 +57,23 @@ test("stock page: ranges, live price, advanced chart", async ({ page, isMobile }
   await expect(pro.getByRole("button", { name: "6M" })).toHaveCount(0);
   await pro.getByRole("button", { name: "log" }).click();
   await expect(pro.getByRole("button", { name: "log" })).toHaveAttribute("aria-pressed", "true");
+  // TradingView-style indicators: search, add, change settings, remove.
   await pro.getByRole("button", { name: /Indicators/ }).click();
-  await pro.getByText("RSI 14").click();
+  const picker = page.getByRole("dialog", { name: "Indicators" });
+  await picker.getByRole("textbox", { name: "Search indicators" }).fill("RS");
+  await picker.getByRole("option", { name: /Relative Strength Index/ }).click();
+  await picker.getByRole("button", { name: "Close indicators" }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(pro.getByText("RSI 14 SMA 14")).toBeVisible();
+  await pro.getByRole("button", { name: "Settings RSI 14 SMA 14" }).click();
+  const settings = page.getByRole("dialog", { name: "RSI settings" });
+  await settings.getByLabel("Length", { exact: true }).fill("21");
+  await settings.getByRole("tab", { name: "Style" }).click();
+  await settings.getByRole("tab", { name: "Visibility" }).click();
+  await settings.getByRole("button", { name: "Ok" }).click();
+  await expect(pro.getByText("RSI 21 SMA 14")).toBeVisible();
+  await pro.getByRole("button", { name: "Remove RSI 21 SMA 14" }).click();
+  await expect(pro.getByText("RSI 21 SMA 14")).toHaveCount(0);
 
   // Draw a horizontal line: it is saved for this user and symbol.
   await pro.getByRole("button", { name: "Horizontal line" }).click();
