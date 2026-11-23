@@ -3,10 +3,16 @@
 import {
   CandlestickSeries,
   createChart,
+  createSeriesMarkers,
+  LineSeries,
   type ISeriesApi,
+  type SeriesMarker,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { BacktestResult } from "./backtest-card";
+import { money, signed } from "./format";
 
 type Candle = { time: string; open: string; high: string; low: string; close: string; volume: number };
 type CandlesResponse = { symbol: string; name: string; candles: Candle[] };
@@ -70,7 +76,54 @@ function toTime(day: string): UTCTimestamp {
   return (Date.parse(`${day}T00:00:00Z`) / 1000) as UTCTimestamp;
 }
 
-export function CandleChart({ symbol }: { symbol: string }) {
+function addOverlay(
+  chart: ReturnType<typeof createChart>,
+  candles: ISeriesApi<"Candlestick">,
+  bt: BacktestResult,
+) {
+  const line = (color: string, points: { time: string; value: string }[]) => {
+    const s = chart.addSeries(LineSeries, {
+      color,
+      lineWidth: 2,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+    });
+    s.setData(points.map((p) => ({ time: toTime(p.time), value: Number(p.value) })));
+  };
+  line("#f59e0b", bt.fast_line);
+  line("#60a5fa", bt.slow_line);
+
+  const markers: SeriesMarker<UTCTimestamp>[] = [];
+  for (const t of bt.trades) {
+    markers.push({
+      time: toTime(t.entry_day),
+      position: "belowBar",
+      shape: "arrowUp",
+      color: "#10b981",
+      text: "BUY",
+    });
+    if (!t.is_open) {
+      markers.push({
+        time: toTime(t.exit_day),
+        position: "aboveBar",
+        shape: "arrowDown",
+        color: "#ef4444",
+        text: "SELL",
+      });
+    }
+  }
+  markers.sort((a, b) => a.time - b.time);
+  createSeriesMarkers(candles, markers);
+}
+
+export function CandleChart({
+  symbol,
+  overlay = null,
+}: {
+  symbol: string;
+  overlay?: BacktestResult | null;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -129,6 +182,7 @@ export function CandleChart({ symbol }: { symbol: string }) {
         close: Number(c.close),
       })),
     );
+    if (overlay) addOverlay(chart, s, overlay);
     const n = data.candles.length;
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 130), to: n + 2 });
     series.current = s;
@@ -136,7 +190,7 @@ export function CandleChart({ symbol }: { symbol: string }) {
       series.current = null;
       chart.remove();
     };
-  }, [data]);
+  }, [data, overlay]);
 
   useEffect(() => {
     if (status !== "ready") return;
@@ -213,12 +267,11 @@ export function CandleChart({ symbol }: { symbol: string }) {
         </div>
         {price && (
           <div className={`rounded-lg px-2 text-right transition-colors duration-500 ${flashCls}`}>
-            <div className="text-2xl font-semibold tabular-nums">₹{price}</div>
+            <div className="text-2xl font-semibold tabular-nums">₹{money(price)}</div>
             <div
               className={`text-sm tabular-nums ${change >= 0 ? "text-emerald-500" : "text-red-500"}`}
             >
-              {change >= 0 ? "+" : ""}
-              {change.toFixed(2)} ({pct.toFixed(2)}%)
+              {signed(change)} ({signed(pct)}%)
             </div>
             <div className="flex items-center justify-end gap-1.5 text-xs text-zinc-500">
               {live ? (

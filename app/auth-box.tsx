@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-import { CandleChart } from "./candle-chart";
+import { StockPanel } from "./stock-panel";
 
 type Me = { client_code: string; name: string };
 type State = { kind: "loading" } | { kind: "guest" } | { kind: "user"; me: Me } | { kind: "error" };
@@ -50,7 +50,7 @@ export function AuthBox() {
           Logout
         </button>
       </div>
-      <CandleChart symbol="RELIANCE" />
+      <StockPanel symbol="RELIANCE" />
     </div>
   );
 }

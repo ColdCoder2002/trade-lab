@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from backend import auth, db, errors, logs, market
+from backend import auth, backtest_api, db, errors, logs, market
 
 logs.setup()
 
@@ -17,6 +17,7 @@ app = FastAPI(title="Trade-Lab API", docs_url="/api/docs", openapi_url="/api/ope
 errors.install(app)
 app.include_router(auth.router)
 app.include_router(market.router)
+app.include_router(backtest_api.router)
 
 
 class Health(BaseModel):

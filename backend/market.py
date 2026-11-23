@@ -30,7 +30,7 @@ IST = ZoneInfo("Asia/Kolkata")
 router = APIRouter(prefix="/api")
 
 
-def _instrument(symbol: str) -> Instrument:
+def instrument(symbol: str) -> Instrument:
     inst = BY_SYMBOL.get(symbol.upper())
     if inst is None:
         raise ApiError(404, "unknown_symbol", f"Unknown symbol: {symbol[:20]}")
@@ -58,7 +58,7 @@ def get_candles(
     _: Annotated[User, Depends(require_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> CandlesOut:
-    inst = _instrument(symbol)
+    inst = instrument(symbol)
     rows = candles.read(db, inst)
     return CandlesOut(
         symbol=inst.symbol,
@@ -102,7 +102,7 @@ def get_quote(
     found: Annotated[tuple[User, AuthSession], Depends(require_session)],
     angel: Annotated[AngelFactory, Depends(get_angel_factory)],
 ) -> QuoteOut:
-    inst = _instrument(symbol)
+    inst = instrument(symbol)
     user, session = found
     client = _client(angel, session)
     try:
@@ -158,7 +158,7 @@ def sync_candles(
     db: Annotated[Session, Depends(get_db)],
     angel: Annotated[AngelFactory, Depends(get_angel_factory)],
 ) -> SyncOut:
-    inst = _instrument(body.symbol)
+    inst = instrument(body.symbol)
     user, session = found
     client = _client(angel, session)
     try:
