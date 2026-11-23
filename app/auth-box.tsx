@@ -88,7 +88,7 @@ function LoginForm({ onLogin }: { onLogin: (me: Me) => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-3 text-left">
+    <form method="post" action="/api/auth/login" onSubmit={submit} className="flex w-full max-w-xs flex-col gap-3 text-left">
       <label className="text-sm">
         Angel client code
         <input name="client_code" required autoComplete="username" className={inputCls} />
