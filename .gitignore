@@ -18,7 +18,8 @@ node_modules/
 .next/
 
 # data / backups
-data/
+data/*
+!data/indices/
 backups/
 *.db
 
