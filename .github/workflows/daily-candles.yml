@@ -19,7 +19,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - name: Sync in batches until done
         env:
@@ -27,7 +27,7 @@ jobs:
           FORCE: ${{ inputs.force || false }}
         run: |
           cursor=null
-          for i in $(seq 1 120); do
+          for i in $(seq 1 250); do
             body=$(jq -nc --argjson c "$cursor" --argjson f "$FORCE" '{cursor: $c, force: $f, budget_s: 45}')
             resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
               -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
