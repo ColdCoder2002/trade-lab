@@ -37,6 +37,15 @@ class FakeAngel:
     # rows returned by getCandleData, filtered by the requested date range
     candles: list[list[object]] = field(default_factory=list)
     reject_candles: bool = False
+    quote: dict[str, object] = field(
+        default_factory=lambda: {
+            "ltp": 1450.5,
+            "open": 1440,
+            "high": 1455.25,
+            "low": 1438.1,
+            "close": 1430,
+        }
+    )
 
     def handler(self, req: httpx.Request) -> httpx.Response:
         self.calls.append(req)
@@ -68,6 +77,16 @@ class FakeAngel:
             start, end = body["fromdate"][:10], body["todate"][:10]
             rows = [r for r in self.candles if start <= str(r[0])[:10] <= end]
             return httpx.Response(200, json={"status": True, "data": rows})
+        if req.url.path == angel.QUOTE:
+            assert req.headers["Authorization"].startswith("Bearer ")
+            body = json.loads(req.content)
+            assert body["mode"] == "OHLC"
+            if self.reject_candles:
+                return httpx.Response(200, json={"status": False, "errorcode": "AG8001"})
+            ((exchange, tokens),) = body["exchangeTokens"].items()
+            item = {"exchange": exchange, "symbolToken": tokens[0], **self.quote}
+            qdata = {"fetched": [item], "unfetched": []}
+            return httpx.Response(200, json={"status": True, "data": qdata})
         return httpx.Response(404)
 
 

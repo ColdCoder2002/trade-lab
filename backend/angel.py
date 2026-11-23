@@ -12,9 +12,10 @@ BASE_URL = "https://apiconnect.angelone.in"
 LOGIN = "/rest/auth/angelbroking/user/v1/loginByPassword"
 PROFILE = "/rest/secure/angelbroking/user/v1/getProfile"
 CANDLES = "/rest/secure/angelbroking/historical/v1/getCandleData"
+QUOTE = "/rest/secure/angelbroking/market/v1/quote"
 
 # Paper trading only: anything not listed here is refused.
-ALLOWED_PATHS = frozenset({LOGIN, PROFILE, CANDLES})
+ALLOWED_PATHS = frozenset({LOGIN, PROFILE, CANDLES, QUOTE})
 
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
 
@@ -122,6 +123,15 @@ class AngelClient:
         }
         data = self._request("POST", CANDLES, json=body).get("data")
         return list(data or [])
+
+    def quote_ohlc(self, exchange: str, token: str) -> dict[str, Any]:
+        """One instrument in OHLC mode: ltp, open, high, low, close (= previous close)."""
+        body = {"mode": "OHLC", "exchangeTokens": {exchange: [token]}}
+        data = self._request("POST", QUOTE, json=body).get("data") or {}
+        fetched = data.get("fetched") or []
+        if not fetched:
+            raise AngelError("quote not available")
+        return dict(fetched[0])
 
     def profile(self) -> Profile:
         data = self._request("GET", PROFILE).get("data") or {}

@@ -1,7 +1,8 @@
-"""Market data API: daily candles."""
+"""Market data API: daily candles and live quote."""
 
 import logging
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from backend import candles, config, sessions
-from backend.angel import AngelError, RejectedError
+from backend.angel import AngelClient, AngelError, RejectedError
 from backend.auth import (
     AngelFactory,
     config_or_503,
@@ -26,7 +27,7 @@ from backend.models import AuthSession, User
 log = logging.getLogger("trade_lab.market")
 IST = ZoneInfo("Asia/Kolkata")
 
-router = APIRouter(prefix="/api/candles")
+router = APIRouter(prefix="/api")
 
 
 def _instrument(symbol: str) -> Instrument:
@@ -51,7 +52,7 @@ class CandlesOut(BaseModel):
     candles: list[CandleOut]
 
 
-@router.get("", response_model=CandlesOut)
+@router.get("/candles", response_model=CandlesOut)
 def get_candles(
     symbol: str,
     _: Annotated[User, Depends(require_user)],
@@ -76,6 +77,69 @@ def get_candles(
     )
 
 
+class QuoteOut(BaseModel):
+    symbol: str
+    ltp: str
+    open: str
+    high: str
+    low: str
+    prev_close: str
+    change: str
+    change_pct: str
+    time_ist: str
+
+
+def _dec(value: object) -> Decimal:
+    try:
+        return Decimal(str(value))
+    except InvalidOperation as exc:
+        raise AngelError("bad number in quote") from exc
+
+
+@router.get("/quote", response_model=QuoteOut)
+def get_quote(
+    symbol: str,
+    found: Annotated[tuple[User, AuthSession], Depends(require_session)],
+    angel: Annotated[AngelFactory, Depends(get_angel_factory)],
+) -> QuoteOut:
+    inst = _instrument(symbol)
+    user, session = found
+    client = _client(angel, session)
+    try:
+        q = client.quote_ohlc(inst.exchange, inst.symbol_token)
+        ltp, prev = _dec(q.get("ltp")), _dec(q.get("close"))
+        o, h, low = _dec(q.get("open")), _dec(q.get("high")), _dec(q.get("low"))
+    except RejectedError as exc:
+        raise _expired(user, exc) from exc
+    except AngelError as exc:
+        log.error("quote_failed", extra={"user_id": user.id, "error": str(exc)})
+        raise ApiError(502, "angel_unavailable", "Angel is not responding. Try again.") from exc
+    change = ltp - prev
+    pct = (change / prev * 100).quantize(Decimal("0.01")) if prev else Decimal("0")
+    return QuoteOut(
+        symbol=inst.symbol,
+        ltp=str(ltp),
+        open=str(o),
+        high=str(h),
+        low=str(low),
+        prev_close=str(prev),
+        change=str(change),
+        change_pct=str(pct),
+        time_ist=datetime.now(IST).isoformat(timespec="seconds"),
+    )
+
+
+def _client(angel: AngelFactory, session: AuthSession) -> AngelClient:
+    api_key = config_or_503(config.angel_api_key)
+    key = config_or_503(config.session_key)
+    return angel(api_key, sessions.angel_jwt(session, key))
+
+
+def _expired(user: User, exc: Exception) -> ApiError:
+    log.warning("angel_rejected", extra={"user_id": user.id, "angel_code": str(exc)})
+    return ApiError(401, "angel_session_expired", "Angel session expired. Please log in again.")
+
+
 class SyncIn(BaseModel):
     symbol: str
 
@@ -87,7 +151,7 @@ class SyncOut(BaseModel):
     last: date | None
 
 
-@router.post("/sync", response_model=SyncOut)
+@router.post("/candles/sync", response_model=SyncOut)
 def sync_candles(
     body: SyncIn,
     found: Annotated[tuple[User, AuthSession], Depends(require_session)],
@@ -96,16 +160,11 @@ def sync_candles(
 ) -> SyncOut:
     inst = _instrument(body.symbol)
     user, session = found
-    api_key = config_or_503(config.angel_api_key)
-    key = config_or_503(config.session_key)
-    client = angel(api_key, sessions.angel_jwt(session, key))
+    client = _client(angel, session)
     try:
         result = candles.sync(db, client, inst, datetime.now(IST).date())
     except RejectedError as exc:
-        log.warning("candles_rejected", extra={"user_id": user.id, "angel_code": str(exc)})
-        raise ApiError(
-            401, "angel_session_expired", "Angel session expired. Please log in again."
-        ) from exc
+        raise _expired(user, exc) from exc
     except AngelError as exc:
         log.error("candles_failed", extra={"user_id": user.id, "error": str(exc)})
         raise ApiError(502, "angel_unavailable", "Angel is not responding. Try again.") from exc
