@@ -50,12 +50,12 @@ Goal: prove every risky piece works before building the full app.
 - [x] Production project structure, Alembic, encryption, audit log, rate limits, full test setup (Playwright)
 - [x] ESLint: stay on 9.39 (latest 9) with zero warnings allowed; v10 waits until eslint-config-next's plugins support it. Angel `AB1021` / 429 / 403 "access rate" are retried and never count as a failed login
 - Steps 5-10 (agreed 2026-11-23; replaces the earlier "~2000 stocks" design):
-  - [ ] 5. Instrument master (all NSE EQ + indices) + index lists (Nifty 50/Next 50/Midcap 100/500 + sector indices, from niftyindices.com CSVs in `data/indices/`) + NSE holiday calendar + search API
-  - [ ] 6. Compact candle storage (one compressed blob per stock+interval, integer paise) + timeframes; stocks outside the preload set fetched on demand when searched
-  - [ ] 7. Bulk loader (GitHub Actions, chunked, resumable) preloads Nifty 500 + sector members + indices; nightly update
-  - [ ] 8. Batched live quotes (50 per Angel call) + Markets home (indices strip, sectors, gainers/losers, heatmap)
-  - [ ] 9. Stock page: simple chart (ranges 1D 1W 1M 3M 6M 1Y 3Y 5Y under the chart) + [⛶] Pro chart (TradingView-like: candles, volume, intervals 15m 1h 2h 4h 1D 1W 1M, indicators, OHLC legend) + search UI (Ctrl+K)
-  - [ ] 10. Sector + index pages, ticker tape (recently searched stocks), UI polish (Groww + Angel + Zerodha + TradingView feel)
+  - [x] 5. Instrument master (all NSE EQ + indices) + index lists (Nifty 50/Next 50/Midcap 100/500 + sector indices, from niftyindices.com CSVs in `data/indices/`) + NSE holiday calendar + search API
+  - [x] 6. Compact candle storage (one compressed blob per stock+interval, integer paise) + timeframes; stocks outside the preload set fetched on demand when searched
+  - [x] 7. Bulk loader (GitHub Actions, chunked, resumable) preloads Nifty 500 + sector members + indices; nightly update
+  - [x] 8. Batched live quotes (50 per Angel call) + Markets home (indices strip, sectors, gainers/losers, heatmap)
+  - [x] 9. Stock page: simple chart (ranges 1D 1W 1M 3M 6M 1Y 3Y 5Y under the chart) + [⛶] Pro chart (TradingView-like: candles, volume, intervals 15m 1h 2h 4h 1D 1W 1M, indicators, OHLC legend) + search UI (Ctrl+K)
+  - [x] 10. Sector + index pages, ticker tape (recently searched stocks), UI polish (Groww + Angel + Zerodha + TradingView feel)
 - [ ] Watchlists; live watchlist ticker
 - [ ] Dark/light toggle, final responsive pass
 - Data design (updated 2026-11-23):

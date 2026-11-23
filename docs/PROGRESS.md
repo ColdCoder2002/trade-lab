@@ -4,7 +4,7 @@
 |---|---|
 | Planning | ✅ Done (2026-11-23) |
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
-| 1 Foundation + Data | ⏳ Next |
+| 1 Foundation + Data | ⏳ In progress (steps 1-10 done; watchlists + theme toggle left) |
 | 2 Backtesting | — |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
@@ -14,8 +14,9 @@
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)
 - Repo: https://github.com/ColdCoder2002/trade-lab (private)
 - Vercel project `trade-lab-nse` (team `alpha-centauri3`), functions pinned to `sin1` (Singapore, next to Neon)
-- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0003`
-- Cron: GitHub Actions `daily-candles.yml` Mon-Fri 16:30 IST; CI: `ci.yml` on every push/PR
+- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0006`
+- Cron: `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
+- CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
 ## Phase 0 delivered
 - Login: client code + MPIN + TOTP → Angel `loginByPassword`; allowlist checked before calling Angel; failed attempts rate-limited (5/client, 20/IP per 15 min, DB-backed); MPIN/TOTP never stored or logged; Angel tokens AES-256-GCM encrypted; session cookie httpOnly/Secure/SameSite=Lax, hashed in DB.
@@ -25,6 +26,17 @@
 - Backtest: EMA 20/50 crossover, long only, next-day-open fills, ₹1,00,000, no charges yet; result card + EMA lines + buy/sell markers.
 - Cron: `/api/cron/update-candles` protected by `CRON_SECRET` header; uses only the owner's (first allowlisted code) session of the day, otherwise skips.
 - Quality: ruff + mypy strict + pytest (81), tsc + eslint + vitest (7) + build; CI green.
+
+## Phase 1 delivered so far (2026-11-23)
+- CI-gated deploys (Vercel git deploys off; `deploy` job needs python + web + e2e). Lint fails on warnings. ESLint stays on 9.x until Next's plugins support 10.
+- Angel `AB1021` / 429 / 403 "access rate" retried with backoff; never counted as a failed login or an expired session.
+- Audit log (`audit_events`): login ok/failed/blocked/not allowed, logout; IP hashed; 90-day retention; `/api/auth/activity` (own events only).
+- Instruments: 2806 NSE stocks + 20 indices from Angel's scrip master; index member lists (Nifty 50/Next 50/Midcap 100/500 + 14 sector indices) from niftyindices CSVs committed in `data/indices/`.
+- NSE 2026 holiday calendar (backend + `app/lib/nse-holidays.json`, test keeps them equal).
+- Candles: compact zlib series per (token, interval) in `candle_series`, integer paise. Stored 1D 5y, 1h 2y, 15m 6mo; 2h/4h/1W/1M derived; 1D chart range uses live 5m. Preload set ~528 (index members + indices); other stocks fill on first view. Checked on real data: 15m→1h aggregation matches Angel's 1h exactly.
+- Batched quotes (50 per Angel call), market overview (indices, Nifty 50 movers, heatmap), search, instrument detail, index members, recent views (ticker tape).
+- UI: markets home, sectors page, stock + index pages (Groww-style simple chart with 1D-5Y ranges; [⛶] full-screen pro chart with 15m/1h/2h/4h/1D/1W/1M, candles/line/area, Volume, EMA 20/50, SMA 200, Bollinger, VWAP, RSI pane, OHLC legend), Ctrl+K or "/" search, ticker tape, constituents table with industry filter.
+- Tests: pytest 121, vitest 25, Playwright 27 (desktop + mobile).
 
 ## Decisions made in Phase 0
 - Angel publisher login (redirect) works only for old API keys → switched to MPIN + TOTP login (CLAUDE.md updated).
@@ -45,12 +57,14 @@
 - Migrations: `.venv/Scripts/alembic upgrade head` (reads `.env`).
 
 ## Known limits / follow-ups
-- CI does not gate deploys yet (Vercel deploys in parallel) → first item of Phase 1.
-- No NSE holiday calendar yet: polling/cron run on holidays (harmless).
+- Data updates need the owner's Angel login that day (nightly job skips otherwise; it catches up on the next run).
+- Holiday list covers 2026 only: add 2027 when NSE publishes it (backend/holidays.py + app/lib/nse-holidays.json).
+- Angel data quirk seen: a 15m low can be below the daily low (bad tick on Angel's side); charts show Angel's data as is.
 - GitHub disables scheduled workflows after 60 days without commits.
 - Vercel Hobby keeps runtime logs only ~30 min.
 
 ## Pending reminders
+- Owner will send a bull-bear logo file; current SVG mark is a placeholder.
 - Owner to enable 2FA on GitHub + Vercel (secrets live there now; do it soon, at the latest before Phase 4).
 
 ## Notes
