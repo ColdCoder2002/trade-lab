@@ -1,8 +1,9 @@
 """Index weights for the heatmap.
 
-NSE publishes weights only for the top 10 constituents. The rest share the remaining
-weight equally until a full list is added (marked approximate). Weights drift with
-price, so live weight = snapshot weight x (ltp / close on the snapshot day).
+A snapshot of free-float weights per index; members missing from a snapshot share the
+remaining weight equally (marked approximate). Weights drift with price, so
+live weight = snapshot weight x (ltp / close on the snapshot day), renormalised.
+Refresh the snapshot after index rebalancing (NSE: March and September).
 """
 
 from dataclasses import dataclass
@@ -18,19 +19,59 @@ class WeightSnapshot:
 
 SNAPSHOTS: dict[str, WeightSnapshot] = {
     "NIFTY50": WeightSnapshot(
-        as_of=date(2026, 9, 30),
-        source="NSE Indices factsheet top 10 (via paisamath.in, updated 2026-10-17)",
+        as_of=date(2026, 11, 18),
+        source="NSE / 1 Finance Research, free-float weights of all 50 (provided by the owner)",
         weights={
-            "HDFCBANK": 10.38,
-            "ICICIBANK": 9.05,
-            "RELIANCE": 7.58,
-            "BHARTIARTL": 5.10,
-            "LT": 4.20,
-            "SBIN": 3.79,
-            "AXISBANK": 3.37,
-            "INFY": 3.35,
-            "KOTAKBANK": 2.93,
-            "M&M": 2.52,
+            "HDFCBANK": 10.62,
+            "ICICIBANK": 9.84,
+            "RELIANCE": 7.81,
+            "BHARTIARTL": 5.55,
+            "LT": 4.17,
+            "SBIN": 4.01,
+            "INFY": 3.37,
+            "AXISBANK": 3.35,
+            "KOTAKBANK": 3.12,
+            "BAJFINANCE": 2.61,
+            "M&M": 2.57,
+            "ITC": 2.45,
+            "ETERNAL": 2.28,
+            "TCS": 2.09,
+            "SUNPHARMA": 1.70,
+            "TITAN": 1.65,
+            "HINDUNILVR": 1.51,
+            "MARUTI": 1.41,
+            "BSE": 1.32,
+            "NTPC": 1.31,
+            "ADANIPORTS": 1.28,
+            "TATASTEEL": 1.27,
+            "ULTRACEMCO": 1.26,
+            "BEL": 1.21,
+            "HCLTECH": 1.21,
+            "SHRIRAMFIN": 1.16,
+            "HINDALCO": 1.12,
+            "JSWSTEEL": 1.09,
+            "INDIGO": 1.07,
+            "POWERGRID": 1.01,
+            "ASIANPAINT": 1.00,
+            "GRASIM": 0.99,
+            "BAJAJ-AUTO": 0.99,
+            "TECHM": 0.95,
+            "BAJAJFINSV": 0.93,
+            "EICHERMOT": 0.91,
+            "TRENT": 0.91,
+            "COALINDIA": 0.80,
+            "NESTLEIND": 0.79,
+            "ADANIENT": 0.78,
+            "APOLLOHOSP": 0.78,
+            "ONGC": 0.75,
+            "DRREDDY": 0.73,
+            "SBILIFE": 0.69,
+            "CIPLA": 0.68,
+            "JIOFIN": 0.66,
+            "MAXHEALTH": 0.65,
+            "TATACONSUM": 0.63,
+            "HDFCLIFE": 0.53,
+            "TMPV": 0.40,
         },
     ),
 }

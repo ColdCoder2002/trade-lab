@@ -94,9 +94,10 @@ def test_overview(logged_in: TestClient, fake_angel: FakeAngel) -> None:
 
 def test_overview_heatmap_weights(logged_in: TestClient) -> None:
     cells = logged_in.get("/api/market/overview").json()["heatmap"]
-    # RELIANCE has a published weight; TCS is not in the snapshot top 10 -> approximate
+    # both are in the full Nifty 50 snapshot; RELIANCE (7.81) outweighs TCS (2.09)
     by = {c["symbol"]: c for c in cells}
-    assert by["RELIANCE"]["approx"] is False and by["TCS"]["approx"] is True
+    assert by["RELIANCE"]["approx"] is False and by["TCS"]["approx"] is False
+    assert by["RELIANCE"]["weight"] > by["TCS"]["weight"]
     assert abs(sum(c["weight"] for c in cells) - 100) < 0.01
     assert cells == sorted(cells, key=lambda c: c["weight"], reverse=True)
 

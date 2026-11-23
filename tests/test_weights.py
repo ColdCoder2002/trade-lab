@@ -24,3 +24,19 @@ def test_unknown_index_is_equal_weight() -> None:
     out = weights.live_weights("NIFTYIT", ["A", "B", "C", "D"], {}, {})
     assert {round(w.weight, 6) for w in out} == {25.0}
     assert all(w.approx for w in out)
+
+
+def test_nifty50_snapshot_is_complete() -> None:
+    snap = weights.SNAPSHOTS["NIFTY50"]
+    assert len(snap.weights) == 50
+    assert sum(snap.weights.values()) == pytest.approx(100, abs=0.1)
+
+
+def test_snapshot_matches_index_members() -> None:
+    import csv
+    from pathlib import Path
+
+    path = Path("data/indices/ind_nifty50list.csv")
+    with path.open(encoding="utf-8-sig") as f:
+        members = {r["Symbol"].strip() for r in csv.DictReader(f)}
+    assert set(weights.SNAPSHOTS["NIFTY50"].weights) == members

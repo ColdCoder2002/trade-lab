@@ -58,7 +58,7 @@ Goal: prove every risky piece works before building the full app.
   - [x] 10. Sector + index pages, ticker tape (recently searched stocks), UI polish (Groww + Angel + Zerodha + TradingView feel)
 - [x] Watchlists (10 lists x 50 symbols, live prices, reorder, star on stock pages); ticker tape of recent views
 - [x] Dark/light toggle, final responsive pass (mobile bottom tabs, compact navbar, phone-friendly pro chart toolbar)
-- [x] Weighted Nifty 50 heatmap (treemap by index weight, grouped by industry; requested 2026-11-23). NSE publishes only the top 10 weights, so the other 40 share the rest equally (marked approx) until a full list is added in `backend/weights.py`
+- [x] Weighted Nifty 50 heatmap (treemap by index weight, grouped by industry; requested 2026-11-23). Full 50-stock free-float weights (as of 2026-11-18, provided by the owner) in `backend/weights.py`; live weights drift with price
 - [x] Chart tools (from backlog): horizontal + trend lines saved per user and symbol; TradingView tab in the pro chart (their free widget and data)
 - Data design (updated 2026-11-23):
   - Preload set: Nifty 500 ∪ sector/broad index members (~510 stocks) + ~20 indices. Everything else is fetched the first time it is opened.
@@ -99,7 +99,7 @@ Goal: prove every risky piece works before building the full app.
 
 ## Phase 6: Backlog (user's future ideas; don't build early)
 - Intraday auto-strategies with the app closed (needs a paid/always-on server)
-- Full Nifty 50 weight list (and sector index weights) for the heatmap, if a reliable public source is found or the owner provides it.
+- Sector index weights for their heatmaps (currently equal weight), if a reliable source is found.
 - Tick-by-tick live prices via a small WebSocket relay (e.g. Cloudflare Workers free) if 3s polling is not enough. Discussed 2026-11-23, not approved yet.
 - Per-user Angel API keys ("2 lock-key"), needed before the friend joins (decided 2026-11-23: owner-only until then):
   - Each user creates their own SmartAPI app/key; asked once on first login (POST body), stored AES-256-GCM encrypted per user; "Change API key" option.

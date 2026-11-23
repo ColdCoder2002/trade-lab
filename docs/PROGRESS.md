@@ -37,7 +37,7 @@
 - Batched quotes (50 per Angel call), market overview (indices, Nifty 50 movers, heatmap), search, instrument detail, index members, recent views (ticker tape).
 - UI: markets home, sectors page, stock + index pages (Groww-style simple chart with 1D-5Y ranges; [⛶] full-screen pro chart with 15m/1h/2h/4h/1D/1W/1M, candles/line/area, Volume, EMA 20/50, SMA 200, Bollinger, VWAP, RSI pane, OHLC legend), Ctrl+K or "/" search, ticker tape, constituents table with industry filter.
 - Watchlists (`/watchlist`, star button), chart drawings (H-line, trend line, saved per user/symbol), TradingView tab in the pro chart, weighted Nifty 50 treemap heatmap (also on index pages up to 100 members), dark/light theme (pre-paint, remembered), mobile bottom tabs.
-- Tests: pytest 135, vitest 31, Playwright 36 (desktop + mobile).
+- Tests: pytest 137, vitest 31, Playwright 36 (desktop + mobile).
 - Not in Phase 1 (by design): friend login needs per-user Angel API keys (Phase 6 backlog item, needed before the friend joins).
 
 ## Decisions made in Phase 0
@@ -66,7 +66,7 @@
 - Vercel Hobby keeps runtime logs only ~30 min.
 
 ## Pending reminders
-- Heatmap weights: only the top 10 are NSE-published (as of 2026-09-30); refresh `backend/weights.py` after each NSE factsheet (monthly) or when a full list is available.
+- Heatmap weights: full Nifty 50 list as of 2026-11-18 in `backend/weights.py`; refresh after NSE rebalancing (March / September). Sector heatmaps use equal weights.
 - Owner will send a bull-bear logo file; current SVG mark is a placeholder.
 - Owner to enable 2FA on GitHub + Vercel (secrets live there now; do it soon, at the latest before Phase 4).
 

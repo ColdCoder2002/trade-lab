@@ -104,8 +104,8 @@ export function MarketsHome({ name }: { name: string }) {
             {isLoading ? <Skeleton className="h-[420px]" /> : <Heatmap cells={data?.heatmap ?? []} />}
             {data?.weights_as_of && (
               <p className="mt-2 text-[10px] text-zinc-600">
-                Tile size = index weight. Top 10 from NSE (as of {data.weights_as_of}), others approximate;
-                adjusted for price moves since then.
+                Tile size = free-float index weight (as of {data.weights_as_of}
+                {data.heatmap.some((c) => c.approx) ? "; some approximate" : ""}), adjusted for price moves since then.
               </p>
             )}
           </Card>

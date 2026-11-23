@@ -289,7 +289,11 @@ export function Constituents({ index }: { index: string }) {
           {heat.data && <Heatmap cells={heat.data.cells} grouped={index === "NIFTY50" || index === "NIFTYNXT50" || index === "NIFTYMID100"} />}
           {heat.data && (
             <p className="mt-2 text-[10px] text-zinc-600">
-              Tile size = index weight ({heat.data.weights_as_of ? `top 10 from NSE as of ${heat.data.weights_as_of}, others approximate` : heat.data.weights_source}).
+              Tile size = index weight (
+              {heat.data.weights_as_of
+                ? `free-float, as of ${heat.data.weights_as_of}${heat.data.cells.some((c) => c.approx) ? ", some approximate" : ""}`
+                : heat.data.weights_source}
+              ).
             </p>
           )}
         </div>
