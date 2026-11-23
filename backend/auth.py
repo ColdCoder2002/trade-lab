@@ -5,13 +5,14 @@ MPIN and TOTP are passed straight to Angel and never stored or logged.
 
 import logging
 from collections.abc import Callable
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend import config, ratelimit, sessions
+from backend import audit, config, ratelimit, sessions
 from backend.angel import AngelClient, AngelError, RateLimitedError, RejectedError
 from backend.db import get_db
 from backend.errors import ApiError
@@ -72,12 +73,14 @@ def login(
 
     if ratelimit.is_blocked(db, code, ip):
         log.warning("login_blocked", extra={"client_code": code})
+        audit.record(db, "login_blocked", client_code=code, ip=ip, request=request)
         raise ApiError(
             429, "too_many_attempts", "Too many failed attempts. Try again in 15 minutes."
         )
     if code not in allowed:
         ratelimit.record_failure(db, code, ip)
         log.warning("login_not_allowed", extra={"client_code": code})
+        audit.record(db, "login_not_allowed", client_code=code, ip=ip, request=request)
         raise ApiError(403, "not_allowed", "This Angel account is not allowed to use Trade-Lab.")
 
     client = angel(api_key, "")
@@ -90,6 +93,7 @@ def login(
     except RejectedError as exc:
         ratelimit.record_failure(db, code, ip)
         log.warning("login_rejected", extra={"client_code": code, "angel_code": str(exc)})
+        audit.record(db, "login_failed", client_code=code, detail=str(exc), ip=ip, request=request)
         raise ApiError(401, "invalid_credentials", "Wrong client code, MPIN or TOTP.") from exc
     except AngelError as exc:
         log.error("angel_unavailable", extra={"error": str(exc)})
@@ -104,6 +108,7 @@ def login(
     ratelimit.clear_client(db, code)
     raw, expires = sessions.create(db, user, tokens, key)
     log.info("login_ok", extra={"user_id": user.id})
+    audit.record(db, "login_ok", user_id=user.id, client_code=code, ip=ip, request=request)
     response.set_cookie(
         SESSION_COOKIE, raw, expires=expires, httponly=True, secure=True, samesite="lax", path="/"
     )
@@ -129,11 +134,33 @@ def me(user: Annotated[User, Depends(require_user)]) -> Me:
     return Me(client_code=user.client_code, name=user.name)
 
 
+class ActivityOut(BaseModel):
+    action: str
+    detail: str
+    device: str
+    created_at: datetime
+
+
+@router.get("/activity", response_model=list[ActivityOut])
+def activity(
+    user: Annotated[User, Depends(require_user)], db: Annotated[Session, Depends(get_db)]
+) -> list[ActivityOut]:
+    """The signed-in user's own recent security events."""
+    return [
+        ActivityOut(action=e.action, detail=e.detail, device=e.user_agent, created_at=e.created_at)
+        for e in audit.recent_for_user(db, user.id)
+    ]
+
+
 @router.post("/logout", status_code=204)
 def logout(
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
     token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
 ) -> Response:
+    found = sessions.current(db, token)
+    if found:
+        audit.record(db, "logout", user_id=found[0].id, ip=client_ip(request), request=request)
     sessions.revoke(db, token)
     res = Response(status_code=204)
     res.delete_cookie(SESSION_COOKIE, path="/")
