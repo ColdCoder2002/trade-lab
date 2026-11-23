@@ -94,6 +94,10 @@ Goal: prove every risky piece works before building the full app.
   - Main chart (Lightweight Charts): our indicators + basic drawing tools (trendline, horizontal line), saved per user; shows our backtest/paper trades.
   - Separate "Pro chart" tab: free TradingView embed widget with its full indicators/drawing toolbar (TradingView's data; our trades are not shown there).
 - Tick-by-tick live prices via a small WebSocket relay (e.g. Cloudflare Workers free) if 3s polling is not enough. Discussed 2026-11-23, not approved yet.
+- Per-user Angel API keys ("2 lock-key"), needed before the friend joins (decided 2026-11-23: owner-only until then):
+  - Each user creates their own SmartAPI app/key; asked once on first login (POST body), stored AES-256-GCM encrypted per user; "Change API key" option.
+  - Daily login stays client code + MPIN + TOTP. Owner's key moves from Vercel env to the DB; cron uses the owner's stored key.
+  - Never share Angel credentials between users.
 - _(add ideas here)_
 
 ## Known limits
