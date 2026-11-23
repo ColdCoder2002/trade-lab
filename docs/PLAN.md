@@ -34,23 +34,25 @@ User/Friend browser ──► Vercel (Next.js UI + Python API) ──► Neon Po
 | No-code strategy builder | User Python on a server is unsafe | Build rule-based strategies safely |
 | NSE holiday calendar | Market-aware jobs | Jobs skip holidays |
 
-## Phase 0: DEMO (single stock, end to end, deployed)
+## Phase 0: DEMO (single stock, end to end, deployed) ✅ done 2026-11-23
 Goal: prove every risky piece works before building the full app.
-- [ ] GitHub private repo + Vercel project + Neon DB connected
-- [ ] Login with Angel (client code + MPIN + TOTP) + allowlist + rate limit, deployed on Vercel
-- [ ] One stock (RELIANCE): 5y 1D candles from Angel → Neon → chart in the UI
-- [ ] Live price for that stock via browser WebSocket (verify; else plan B relay)
-- [ ] One backtest: EMA 20/50 crossover with a basic result card
-- [ ] One GitHub Actions cron job: daily candle update for that stock
-- [ ] Basic CI (lint + tests) and a small animated UI to judge the look and feel
+- [x] GitHub private repo + Vercel project + Neon DB connected
+- [x] Login with Angel (client code + MPIN + TOTP) + allowlist + rate limit, deployed on Vercel
+- [x] One stock (RELIANCE): 5y 1D candles from Angel → Neon → chart in the UI
+- [x] Live price for that stock (3s polling via our API; browser WebSocket needs tokens in the URL, rejected)
+- [x] One backtest: EMA 20/50 crossover with a basic result card
+- [x] One GitHub Actions cron job: daily candle update for that stock
+- [x] Basic CI (lint + tests) and a small animated UI to judge the look and feel
 - **Done when:** owner + friend can log in from their phones, see the chart, live price and backtest, with the PC off. Then go to Phase 1.
 
 ## Phase 1: Foundation + Data + Live feed (full)
-- [ ] Production project structure, Alembic, encryption, audit log, rate limits, full test setup
+- [ ] CI-gated deploys: deploy from GitHub Actions only after CI is green (Vercel token in GitHub Secrets), so a failing build never reaches production
+- [ ] Production project structure, Alembic, encryption, audit log, rate limits, full test setup (Playwright)
+- [ ] Upgrade ESLint 9 → current; treat Angel `AB1021` as retryable
 - [ ] Instrument master sync; NSE holiday calendar
 - [ ] Watchlists; 5y 1D downloader for Nifty 50 / custom lists (chunked, resumable), nightly cron
 - [ ] Live watchlist ticker; full chart page (indicators overlay, timeframes)
-- [ ] Polished animated UI shell (dark/light, responsive, mobile-friendly)
+- [ ] Polished animated UI shell (dark/light, responsive, mobile-friendly). User wants the real UI work only after data, indicators and default backtests exist; keep UI minimal until then.
 - Data design (decided 2026-11-23, built for backtesting up to ~2000 stocks on the free tier):
   - Instrument master (all NSE symbols + tokens) stored up front for search.
   - Daily candles fetched **on demand** the first time a stock is used (one Angel call covers 5y), then cached; Nifty 50/500 can be preloaded by the nightly cron.
