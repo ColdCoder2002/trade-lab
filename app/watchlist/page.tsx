@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { WatchlistView } from "../ui/watchlist-view";
+import { WatchlistView } from "@/components/watchlist/watchlist-view";
 
 export const metadata: Metadata = { title: "Watchlist · Trade-Lab" };
 

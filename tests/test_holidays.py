@@ -6,7 +6,7 @@ from backend import holidays
 
 
 def test_matches_frontend_calendar() -> None:
-    data = json.loads(Path("app/lib/nse-holidays.json").read_text(encoding="utf-8"))
+    data = json.loads(Path("lib/nse-holidays.json").read_text(encoding="utf-8"))
     assert {date.fromisoformat(d) for d in data["dates"]} == holidays.NSE_HOLIDAYS
 
 

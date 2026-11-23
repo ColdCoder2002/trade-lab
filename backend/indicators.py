@@ -1,6 +1,6 @@
 """Technical indicators on float series (used for signals; money stays in Decimal).
 
-Conventions follow TradingView and app/lib/indicators.ts so the chart and backtests agree:
+Conventions follow TradingView and lib/indicators/indicators.ts so the chart and backtests agree:
 EMA and Wilder averages are seeded with the SMA of the first n values; a value is None
 until enough bars exist.
 """

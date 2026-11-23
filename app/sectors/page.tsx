@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { SectorsView } from "../ui/sectors-view";
+import { SectorsView } from "@/components/markets/sectors-view";
 
 export const metadata: Metadata = { title: "Sectors · Trade-Lab" };
 

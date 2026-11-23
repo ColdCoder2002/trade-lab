@@ -33,7 +33,7 @@
 - Angel `AB1021` / 429 / 403 "access rate" retried with backoff; never counted as a failed login or an expired session.
 - Audit log (`audit_events`): login ok/failed/blocked/not allowed, logout; IP hashed; 90-day retention; `/api/auth/activity` (own events only).
 - Instruments: 2806 NSE stocks + 20 indices from Angel's scrip master; index member lists (Nifty 50/Next 50/Midcap 100/500 + 14 sector indices) from niftyindices CSVs committed in `data/indices/`.
-- NSE 2026 holiday calendar (backend + `app/lib/nse-holidays.json`, test keeps them equal).
+- NSE 2026 holiday calendar (backend + `lib/nse-holidays.json`, test keeps them equal).
 - Candles: compact zlib series per (token, interval) in `candle_series`, integer paise. Stored 1D 5y, 1h 2y, 15m 6mo; 2h/4h/1W/1M derived; 1D chart range uses live 5m. Preload set ~528 (index members + indices); other stocks fill on first view. Checked on real data: 15m→1h aggregation matches Angel's 1h exactly.
 - Batched quotes (50 per Angel call), market overview (indices, Nifty 50 movers, heatmap), search, instrument detail, index members, recent views (ticker tape).
 - UI: markets home, sectors page, stock + index pages (Groww-style simple chart with 1D-5Y ranges; [⛶] full-screen pro chart with 15m/1h/2h/4h/1D/1W/1M, candles/line/area, Volume, EMA 20/50, SMA 200, Bollinger, VWAP, RSI pane, OHLC legend), Ctrl+K or "/" search, ticker tape, constituents table with industry filter.
@@ -50,6 +50,14 @@
 - Right panel (desktop): Watchlist (live, search loads a symbol into the active chart), Object tree, Layout (1, 2 side by side, 2 stacked, 3, 4 charts). Orders / Holdings / Chain / Depth come with Phases 3 and 5.
 - Drawings: generic schema (kind + points + style), Pydantic-validated allowlist of kinds and point counts (kept equal to the frontend by a test), 300 per chart, old saves upgraded on read.
 - Tests: pytest 153, vitest 191, Playwright 37.
+
+## Code layout (2026-11-24)
+- `app/`: routes only (layout, pages, globals.css, icon).
+- `components/`: `layout/` (navbar, providers, theme, search palette, ticker, mobile tabs), `auth/`, `markets/`, `instrument/`, `watchlist/`, `common/` (price, colour picker), `chart/` (terminal shell `pro-chart.tsx`, `chart-cell.tsx`, side panels, symbol search, `drawings/` engine + rail + settings, `studies/` indicator dialog, legend, settings, hook).
+- `lib/`: pure logic with unit tests next to it: `api.ts`, `format.ts`, `market.ts`, `color.ts`, `indicators/` (maths, catalogue, storage), `drawings/` (types, coordinates, primitives, 85 tools in `tools-*.ts`).
+- `hooks/`: `live.ts`, `use-market-clock.ts`.
+- `backend/` (FastAPI), `api/index.py` (Vercel entry), `migrations/`, `tests/` (pytest), `e2e/` (Playwright), `scripts/`, `data/`.
+- Imports use the `@/` alias.
 
 ## Decisions made in Phase 0
 - Angel publisher login (redirect) works only for old API keys → switched to MPIN + TOTP login (CLAUDE.md updated).
@@ -71,7 +79,7 @@
 
 ## Known limits / follow-ups
 - Data updates need the owner's Angel login that day (nightly job skips otherwise; it catches up on the next run).
-- Holiday list covers 2026 only: add 2027 when NSE publishes it (backend/holidays.py + app/lib/nse-holidays.json).
+- Holiday list covers 2026 only: add 2027 when NSE publishes it (backend/holidays.py + lib/nse-holidays.json).
 - Angel data quirk seen: a 15m low can be below the daily low (bad tick on Angel's side); charts show Angel's data as is.
 - GitHub disables scheduled workflows after 60 days without commits.
 - Vercel Hobby keeps runtime logs only ~30 min.

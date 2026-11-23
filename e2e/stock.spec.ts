@@ -185,7 +185,8 @@ test("chart terminal: layouts, watchlist panel and object tree", async ({ page, 
   await page.getByRole("menuitemradio", { name: "4 charts" }).click();
   await expect(pro.getByLabel(/^[A-Z0-9&_-]+ chart$/)).toHaveCount(4);
   await pro.getByLabel(/^[A-Z0-9&_-]+ chart$/).nth(1).click({ position: { x: 300, y: 200 } });
-  await pro.getByRole("button", { name: "Watchlist" }).click();
+  // Wide screens open the watchlist panel by default.
+  await expect(pro.getByLabel("Watchlist panel")).toBeVisible();
   await pro.getByLabel("Search symbol for this chart").fill("tcs");
   await pro.getByRole("button", { name: /^TCS/ }).click();
   await expect(pro.getByLabel("TCS chart")).toBeVisible();
@@ -203,4 +204,29 @@ test("chart terminal: layouts, watchlist panel and object tree", async ({ page, 
   await expect(tree.getByText("1 drawing on this chart")).toBeVisible();
   await tree.getByRole("button", { name: "Remove Horizontal Line" }).click();
   await expect(tree.getByText("0 drawings on this chart")).toBeVisible();
+});
+
+test("chart symbol search changes the stock", async ({ page, isMobile }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/stock/RELIANCE");
+  await page.getByRole("button", { name: "Open advanced chart" }).click();
+  const pro = page.getByRole("dialog", { name: /advanced chart/ });
+  await pro.getByRole("button", { name: "Symbol search (RELIANCE)" }).click();
+  const dlg = page.getByRole("dialog", { name: "Symbol search" });
+  await dlg.getByLabel("Symbol", { exact: true }).fill("tcs");
+  await dlg.getByRole("option", { name: /TCS/ }).click();
+  await expect(pro.getByRole("button", { name: "Symbol search (TCS)" })).toBeVisible();
+  await expect(pro.getByText("Tata Consultancy Services Ltd.")).toBeVisible();
+  if (!isMobile) {
+    // Typing on the chart opens the search with that letter.
+    const cell = (await pro.getByLabel("TCS chart").boundingBox())!;
+    await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
+    await page.keyboard.press("r");
+    await expect(dlg.getByLabel("Symbol", { exact: true })).toHaveValue("R");
+    await page.keyboard.press("Enter");
+    await expect(pro.getByRole("button", { name: "Symbol search (RELIANCE)" })).toBeVisible();
+  } else {
+    await pro.getByRole("button", { name: "Open watchlist" }).click();
+    await expect(pro.getByLabel("Watchlist panel")).toBeVisible();
+  }
 });

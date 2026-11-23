@@ -4,10 +4,10 @@ import { Suspense } from "react";
 
 import "./globals.css";
 
-import { Navbar } from "./navbar";
-import { MobileTabBar } from "./ui/mobile-tabs";
-import { THEME_SCRIPT } from "./ui/theme";
-import { Providers } from "./providers";
+import { Navbar } from "@/components/layout/navbar";
+import { MobileTabBar } from "@/components/layout/mobile-tabs";
+import { THEME_SCRIPT } from "@/components/layout/theme";
+import { Providers } from "@/components/layout/providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

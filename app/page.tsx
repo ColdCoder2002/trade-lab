@@ -1,4 +1,4 @@
-import { HomeShell } from "./home-shell";
+import { HomeShell } from "@/components/auth/home-shell";
 
 export default function Home() {
   return <HomeShell />;

@@ -29,7 +29,7 @@ Color = Annotated[
 ]
 
 # Anchor points per kind: a number = exact, None = free-form (brush, path), 2..MAX_POINTS.
-# Keep in sync with KINDS in app/lib/drawings/types.ts (a vitest test checks it).
+# Keep in sync with KINDS in lib/drawings/types.ts (a vitest test checks it).
 POINTS: dict[str, int | None] = {
     # Lines
     "trend": 2, "ray": 2, "info": 2, "extended": 2, "angle": 2,

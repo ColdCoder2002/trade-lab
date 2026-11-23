@@ -1,4 +1,4 @@
-"""NSE trading calendar. Keep in sync with app/lib/nse-holidays.json (a test checks it)."""
+"""NSE trading calendar. Keep in sync with lib/nse-holidays.json (a test checks it)."""
 
 from datetime import date, timedelta
 

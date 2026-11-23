@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
-import { Spinner } from "../../ui/require-login";
-import { RouteView } from "../../ui/route-view";
+import { Spinner } from "@/components/auth/require-login";
+import { RouteView } from "@/components/layout/route-view";
 
 export default function IndexPage() {
   return (
