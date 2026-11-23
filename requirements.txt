@@ -2,3 +2,5 @@
 fastapi==0.121.*
 pydantic==2.*
 tzdata
+sqlalchemy==2.*
+psycopg[binary]==3.*
