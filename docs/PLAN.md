@@ -49,19 +49,22 @@ Goal: prove every risky piece works before building the full app.
 - [x] CI-gated deploys: deploy from GitHub Actions only after CI is green (Vercel token in GitHub Secrets), so a failing build never reaches production
 - [x] Production project structure, Alembic, encryption, audit log, rate limits, full test setup (Playwright)
 - [x] ESLint: stay on 9.39 (latest 9) with zero warnings allowed; v10 waits until eslint-config-next's plugins support it. Angel `AB1021` / 429 / 403 "access rate" are retried and never count as a failed login
-- [ ] Instrument master sync + stock search; NSE holiday calendar
-- [ ] Ticker tape (requested 2026-11-23): scrolling strip under the navbar with live prices of the user's recently searched stocks (saved per user in DB), batched quote call
-- [ ] Watchlists; 5y 1D downloader for Nifty 50 / custom lists (chunked, resumable), nightly cron
-- [ ] Live watchlist ticker; full chart page (indicators overlay, timeframes)
-- [x] Animated home page + navbar (requested 2026-11-23): landing/dashboard with nav to Watchlist, Charts, Backtest, Paper (later phases shown as "soon"); built early so new pages plug into it
-- [ ] Polished animated UI shell (dark/light, responsive, mobile-friendly). User wants the real UI work only after data, indicators and default backtests exist; keep UI minimal until then.
-- Data design (decided 2026-11-23, built for backtesting up to ~2000 stocks on the free tier):
-  - Instrument master (all NSE symbols + tokens) stored up front for search.
-  - Daily candles fetched **on demand** the first time a stock is used (one Angel call covers 5y), then cached; Nifty 50/500 can be preloaded by the nightly cron.
-  - Compact storage: one compressed series per stock (prices as integer paise, so Decimal-exact), ~20-30 KB/stock, ~50 MB for 2000 stocks. Replaces the Phase 0 row-per-day table.
-  - 1W / 1M candles derived from daily on the fly (no extra storage or Angel calls); 15m / 1h stored for a shorter window or fetched on demand; 4h built from 1h.
-  - Nightly cron updates only cached stocks (1 new day each).
-  - Angel limits for getCandleData: 3/sec, 180/min, 5000/hour per client code (no daily cap found). Throttle to ~2/sec and treat `AB1021` "Too many requests" as retryable with backoff (false positives reported in 2026).
+- Steps 5-10 (agreed 2026-11-23; replaces the earlier "~2000 stocks" design):
+  - [ ] 5. Instrument master (all NSE EQ + indices) + index lists (Nifty 50/Next 50/Midcap 100/500 + sector indices, from niftyindices.com CSVs in `data/indices/`) + NSE holiday calendar + search API
+  - [ ] 6. Compact candle storage (one compressed blob per stock+interval, integer paise) + timeframes; stocks outside the preload set fetched on demand when searched
+  - [ ] 7. Bulk loader (GitHub Actions, chunked, resumable) preloads Nifty 500 + sector members + indices; nightly update
+  - [ ] 8. Batched live quotes (50 per Angel call) + Markets home (indices strip, sectors, gainers/losers, heatmap)
+  - [ ] 9. Stock page: simple chart (ranges 1D 1W 1M 3M 6M 1Y 3Y 5Y under the chart) + [⛶] Pro chart (TradingView-like: candles, volume, intervals 15m 1h 2h 4h 1D 1W 1M, indicators, OHLC legend) + search UI (Ctrl+K)
+  - [ ] 10. Sector + index pages, ticker tape (recently searched stocks), UI polish (Groww + Angel + Zerodha + TradingView feel)
+- [ ] Watchlists; live watchlist ticker
+- [ ] Dark/light toggle, final responsive pass
+- Data design (updated 2026-11-23):
+  - Preload set: Nifty 500 ∪ sector/broad index members (~510 stocks) + ~20 indices. Everything else is fetched the first time it is opened.
+  - History kept: 1D 5y; 1h 2y; 15m 6 months. Derived on the fly: 2h/4h from 1h, 1W/1M from 1D. 8h dropped (NSE session is 6h15m, so 8h = 1D). 1Y/3Y/5Y are chart ranges, not candle sizes.
+  - Storage: one zlib-compressed series per (stock, interval), prices as integer paise (Decimal-exact). ~35-40 MB total on Neon.
+  - Nightly: 1D + 15m per cached stock (2 calls); 1h rebuilt from the new 15m candles.
+  - Angel limits for getCandleData: 3/sec, 180/min, 5000/hour; max days per call 15m 200, 1h 400, 1D 2000. Throttle to ~2/sec; `AB1021` retried with backoff.
+  - Data needs the owner's Angel session of the day (owner logs in once a day).
 - **Done when:** both users browse many stocks with live prices and 5y charts; CI green.
 
 ## Phase 2: Backtesting

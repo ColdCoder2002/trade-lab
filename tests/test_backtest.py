@@ -129,7 +129,7 @@ def test_api_bad_periods(client: TestClient) -> None:
 def test_api_end_to_end(client: TestClient, fake_angel: FakeAngel) -> None:
     fake_angel.candles = _trading_rows(300)
     client.post("/api/auth/login", json=OWNER)
-    assert client.post("/api/candles/sync", json={"symbol": "RELIANCE"}).status_code == 200
+    assert client.get("/api/candles", params={"symbol": "RELIANCE"}).status_code == 200
     res = client.get("/api/backtest/ema-crossover", params={"symbol": "RELIANCE"})
     assert res.status_code == 200
     body = res.json()

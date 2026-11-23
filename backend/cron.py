@@ -2,25 +2,28 @@
 
 import hmac
 import logging
-from datetime import date, datetime
+import time
+from datetime import datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend import candles, config, sessions
-from backend.angel import AngelError, RejectedError
+from backend import candles, config, holidays, instruments, sessions
+from backend.angel import AngelError, RateLimitedError, RejectedError
 from backend.auth import AngelFactory, config_or_503, get_angel_factory
 from backend.db import get_db
 from backend.errors import ApiError
-from backend.instruments import BY_SYMBOL
 
 log = logging.getLogger("trade_lab.cron")
 IST = ZoneInfo("Asia/Kolkata")
 
 router = APIRouter(prefix="/api/cron")
+
+BULK_THROTTLE = 0.45  # ~2 Angel calls per second (limit is 3)
+SESSION_CODES = {"AG8001", "AG8002", "AG8003"}  # Angel: invalid / expired / missing token
 
 
 def require_cron(authorization: Annotated[str | None, Header()] = None) -> None:
@@ -30,43 +33,115 @@ def require_cron(authorization: Annotated[str | None, Header()] = None) -> None:
         raise ApiError(401, "unauthorized", "Unauthorized.")
 
 
-class SymbolResult(BaseModel):
-    symbol: str
-    fetched: int
-    last: date | None
+# ---------- instrument master ----------
 
 
-class CronOut(BaseModel):
-    status: Literal["ok", "skipped"]
+class MasterItemIn(BaseModel):
+    token: str = Field(pattern=r"^\d{1,16}$")
+    symbol: str = Field(min_length=1, max_length=40)
+    name: str = Field(max_length=160, default="")
+    kind: Literal["EQ", "INDEX"]
+    industry: str = Field(max_length=80, default="")
+
+
+class MasterIn(BaseModel):
+    instruments: list[MasterItemIn] = Field(min_length=1, max_length=20000)
+    members: dict[str, list[str]] = {}
+
+
+class MasterOut(BaseModel):
+    instruments: int
+    members: dict[str, int]
+
+
+@router.post("/instruments", response_model=MasterOut, dependencies=[Depends(require_cron)])
+def sync_instruments(body: MasterIn, db: Annotated[Session, Depends(get_db)]) -> MasterOut:
+    items = [instruments.MasterItem(**i.model_dump()) for i in body.instruments]
+    n = instruments.replace_master(db, items, body.members)
+    counts = instruments.member_counts(db)
+    log.info("instruments_synced", extra={"count": n, "members": counts})
+    return MasterOut(instruments=n, members=counts)
+
+
+# ---------- candles ----------
+
+
+class BatchIn(BaseModel):
+    cursor: str | None = Field(default=None, pattern=r"^\d{1,16}$")
+    budget_s: float = Field(default=45, ge=1, le=55)
+    force: bool = False
+
+
+class BatchOut(BaseModel):
+    status: Literal["ok", "partial", "skipped"]
     reason: str | None = None
-    results: list[SymbolResult] = []
+    done: bool = False
+    next_cursor: str | None = None
+    synced: int = 0
+    fresh: int = 0
+    failed: list[str] = []
+    remaining: int = 0
 
 
-@router.post("/update-candles", response_model=CronOut, dependencies=[Depends(require_cron)])
-def update_candles(
+@router.post("/sync-batch", response_model=BatchOut, dependencies=[Depends(require_cron)])
+def sync_batch(
+    body: BatchIn,
     db: Annotated[Session, Depends(get_db)],
     angel: Annotated[AngelFactory, Depends(get_angel_factory)],
-) -> CronOut:
+) -> BatchOut:
+    """Sync the next slice of instruments within a time budget; call again with next_cursor."""
     owner = config_or_503(config.owner_client_code)
     session = sessions.latest_for_client(db, owner)
     if session is None:
         log.info("cron_skipped", extra={"reason": "no_owner_session"})
-        return CronOut(status="skipped", reason="no_owner_session")
+        return BatchOut(status="skipped", reason="no_owner_session")
 
     api_key = config_or_503(config.angel_api_key)
     key = config_or_503(config.session_key)
     client = angel(api_key, sessions.angel_jwt(session, key))
-    today = datetime.now(IST).date()
-    results = []
-    try:
-        for inst in BY_SYMBOL.values():
-            r = candles.sync(db, client, inst, today)
-            results.append(SymbolResult(symbol=inst.symbol, fetched=r.fetched, last=r.last))
-    except RejectedError:
-        log.info("cron_skipped", extra={"reason": "angel_session_expired"})
-        return CronOut(status="skipped", reason="angel_session_expired")
-    except AngelError as exc:
-        log.error("cron_failed", extra={"error": str(exc)})
-        raise ApiError(502, "angel_unavailable", "Angel is not responding.") from exc
-    log.info("cron_ok", extra={"results": [r.model_dump(mode="json") for r in results]})
-    return CronOut(status="ok", results=results)
+    client.throttle(BULK_THROTTLE)
+
+    now = datetime.now(IST)
+    today = now.date()
+    last_closed = (
+        today
+        if holidays.is_trading_day(today) and now.hour * 60 + now.minute >= 15 * 60 + 45
+        else holidays.previous_trading_day(today)
+    )
+    tokens = sorted(set(instruments.preload_tokens(db)) | set(candles.cached_tokens(db)), key=int)
+    todo = [t for t in tokens if body.cursor is None or int(t) > int(body.cursor)]
+    names = instruments.by_tokens(db, todo)
+
+    out = BatchOut(status="ok")
+    started = time.monotonic()
+    for i, token in enumerate(todo):
+        if time.monotonic() - started > body.budget_s:
+            out.remaining = len(todo) - i
+            break
+        try:
+            if not body.force and candles.is_fresh(db, token, last_closed):
+                out.fresh += 1
+            else:
+                candles.sync_instrument(db, client, token, today)
+                out.synced += 1
+        except RateLimitedError:
+            db.rollback()
+            out.status = "partial"
+            out.reason = "angel_busy"
+            out.remaining = len(todo) - i
+            break
+        except RejectedError as exc:
+            db.rollback()
+            if str(exc) in SESSION_CODES:
+                log.info("cron_skipped", extra={"reason": "angel_session_expired"})
+                return BatchOut(status="skipped", reason="angel_session_expired")
+            out.failed.append(names[token].symbol if token in names else token)
+            log.warning("sync_rejected", extra={"token": token, "angel_code": str(exc)})
+        except AngelError as exc:
+            db.rollback()
+            out.failed.append(names[token].symbol if token in names else token)
+            log.warning("sync_failed", extra={"token": token, "error": str(exc)})
+        out.next_cursor = token
+    out.done = out.remaining == 0 and out.status == "ok"
+    log.info("sync_batch", extra=out.model_dump())
+    return out

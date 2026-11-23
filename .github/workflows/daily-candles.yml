@@ -4,18 +4,40 @@ on:
   schedule:
     - cron: "0 11 * * 1-5" # 16:30 IST, Mon-Fri
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Re-sync even stocks already updated today"
+        type: boolean
+        default: false
 
 permissions: {}
+
+concurrency:
+  group: daily-candles
+  cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     steps:
-      - name: Update candles
+      - name: Sync in batches until done
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          FORCE: ${{ inputs.force || false }}
         run: |
-          curl -fsS --retry 3 --retry-delay 20 --max-time 120 -X POST \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            https://trade-lab-nse.vercel.app/api/cron/update-candles
+          cursor=null
+          for i in $(seq 1 120); do
+            body=$(jq -nc --argjson c "$cursor" --argjson f "$FORCE" '{cursor: $c, force: $f, budget_s: 45}')
+            resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
+              -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+              -d "$body" https://trade-lab-nse.vercel.app/api/cron/sync-batch)
+            echo "batch $i: $resp"
+            status=$(echo "$resp" | jq -r .status)
+            if [ "$status" = "skipped" ]; then echo "::warning::skipped: $(echo "$resp" | jq -r .reason)"; exit 0; fi
+            if [ "$(echo "$resp" | jq -r .done)" = "true" ]; then echo "all done"; exit 0; fi
+            next=$(echo "$resp" | jq -c .next_cursor)
+            [ "$next" != "null" ] && cursor=$next
+            [ "$status" = "partial" ] && sleep 30
+          done
+          echo "::error::did not finish"; exit 1

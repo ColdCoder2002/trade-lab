@@ -1,0 +1,92 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import FakeAngel
+
+OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
+
+
+@pytest.fixture
+def logged_in(client: TestClient) -> TestClient:
+    assert client.post("/api/auth/login", json=OWNER).status_code == 200
+    return client
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/search?q=rel",
+        "/api/indices",
+        "/api/instruments/RELIANCE",
+        "/api/quotes?symbols=TCS",
+        "/api/market/overview",
+        "/api/indices/NIFTY50/members",
+    ],
+)
+def test_requires_login(client: TestClient, path: str) -> None:
+    assert client.get(path).status_code == 401
+
+
+def test_search_ranks_exact_and_prefix_first(logged_in: TestClient) -> None:
+    res = logged_in.get("/api/search", params={"q": "tcs"}).json()
+    assert res[0]["symbol"] == "TCS"
+    by_name = logged_in.get("/api/search", params={"q": "state bank"}).json()
+    assert [r["symbol"] for r in by_name] == ["SBIN"]
+    assert logged_in.get("/api/search", params={"q": "  "}).json() == []
+
+
+def test_search_escapes_nothing_dangerous(logged_in: TestClient) -> None:
+    assert logged_in.get("/api/search", params={"q": "'; drop table users;--"}).json() == []
+
+
+def test_instrument_detail(logged_in: TestClient) -> None:
+    body = logged_in.get("/api/instruments/reliance").json()
+    assert body["name"] == "Reliance Industries Ltd."
+    assert body["indices"] == ["NIFTY50"]
+    assert body["cached"] is False
+    assert logged_in.get("/api/instruments/NOPE").status_code == 404
+
+
+def test_indices_and_members(logged_in: TestClient) -> None:
+    idx = {i["symbol"]: i for i in logged_in.get("/api/indices").json()}
+    assert idx["NIFTY50"]["members"] == 2 and idx["BANKNIFTY"]["kind"] == "sector"
+    members = logged_in.get("/api/indices/BANKNIFTY/members").json()
+    assert [m["symbol"] for m in members] == ["SBIN"]
+    assert logged_in.get("/api/indices/NOPE/members").status_code == 404
+
+
+def test_quotes_batch(logged_in: TestClient, fake_angel: FakeAngel) -> None:
+    fake_angel.quotes["11536"] = {"ltp": 99, "open": 100, "high": 101, "low": 98, "close": 100}
+    body = logged_in.get("/api/quotes", params={"symbols": "RELIANCE,tcs,UNKNOWN,TCS"}).json()
+    assert [q["symbol"] for q in body["quotes"]] == ["RELIANCE", "TCS"]
+    tcs = body["quotes"][1]
+    assert tcs["change"] == "-1" and tcs["change_pct"] == "-1.00"
+    rel = body["quotes"][0]
+    assert rel["ltp"] == "1450.5" and rel["change_pct"] == "1.43"
+    assert body["time_ist"].endswith("+05:30")
+
+
+def test_quotes_limits(logged_in: TestClient) -> None:
+    many = ",".join(f"S{i}" for i in range(101))
+    assert logged_in.get("/api/quotes", params={"symbols": many}).status_code == 422
+    assert logged_in.get("/api/quotes", params={"symbols": " , "}).status_code == 422
+
+
+def test_quotes_angel_busy_keeps_session(logged_in: TestClient, fake_angel: FakeAngel) -> None:
+    fake_angel.busy = True
+    res = logged_in.get("/api/quotes", params={"symbols": "RELIANCE"})
+    assert res.status_code == 429 and res.json()["error"]["code"] == "angel_busy"
+    fake_angel.busy = False
+    assert logged_in.get("/api/auth/me").status_code == 200
+
+
+def test_overview(logged_in: TestClient, fake_angel: FakeAngel) -> None:
+    fake_angel.quotes["11536"] = {"ltp": 95, "open": 100, "high": 101, "low": 94, "close": 100}
+    body = logged_in.get("/api/market/overview").json()
+    assert {q["symbol"] for q in body["indices"]} == {"NIFTY50", "BANKNIFTY"}
+    assert [q["symbol"] for q in body["gainers"]] == ["RELIANCE"]
+    assert [q["symbol"] for q in body["losers"]] == ["TCS"]
+    assert {c["symbol"]: c["industry"] for c in body["heatmap"]} == {
+        "RELIANCE": "Oil Gas",
+        "TCS": "IT",
+    }

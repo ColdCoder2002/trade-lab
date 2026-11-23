@@ -1,9 +1,8 @@
 """Database tables."""
 
-from datetime import UTC, date, datetime
-from decimal import Decimal
+from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, LargeBinary, Numeric, String
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -66,16 +65,35 @@ class AuditEvent(Base):
     )
 
 
-class Candle(Base):
-    """Daily OHLCV. Market data is public, so it is shared by all users."""
+class Instrument(Base):
+    """NSE stocks and indices from Angel's instrument master. Public data, shared by all users."""
 
-    __tablename__ = "candles"
+    __tablename__ = "instruments"
 
-    exchange: Mapped[str] = mapped_column(String(8), primary_key=True)
-    symbol_token: Mapped[str] = mapped_column(String(16), primary_key=True)
-    day: Mapped[date] = mapped_column(Date, primary_key=True)
-    open: Mapped[Decimal] = mapped_column(Numeric(14, 2))
-    high: Mapped[Decimal] = mapped_column(Numeric(14, 2))
-    low: Mapped[Decimal] = mapped_column(Numeric(14, 2))
-    close: Mapped[Decimal] = mapped_column(Numeric(14, 2))
-    volume: Mapped[int] = mapped_column(BigInteger)
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(160), default="")
+    kind: Mapped[str] = mapped_column(String(8))  # "EQ" or "INDEX"
+    industry: Mapped[str] = mapped_column(String(80), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class IndexMember(Base):
+    __tablename__ = "index_members"
+
+    index_symbol: Mapped[str] = mapped_column(String(40), primary_key=True)
+    token: Mapped[str] = mapped_column(String(16), primary_key=True, index=True)
+
+
+class CandleSeries(Base):
+    """One compressed OHLCV series per instrument and interval (see backend/series.py)."""
+
+    __tablename__ = "candle_series"
+
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    interval: Mapped[str] = mapped_column(String(8), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    count: Mapped[int] = mapped_column(Integer)
+    first_ts: Mapped[int] = mapped_column(BigInteger)
+    last_ts: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

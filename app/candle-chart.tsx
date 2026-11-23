@@ -41,19 +41,29 @@ async function apiError(res: Response): Promise<string> {
   return "Something went wrong. Please try again.";
 }
 
+type ApiCandle = { t: number; o: string; h: string; l: string; c: string; v: number };
+
 async function fetchCandles(symbol: string): Promise<CandlesResponse> {
-  const res = await fetch(`/api/candles?symbol=${encodeURIComponent(symbol)}`);
+  const res = await fetch(`/api/candles?symbol=${encodeURIComponent(symbol)}&interval=1d&range=5y`);
   if (!res.ok) throw new Error(await apiError(res));
-  return (await res.json()) as CandlesResponse;
+  const body = (await res.json()) as { symbol: string; name: string; candles: ApiCandle[] };
+  return {
+    symbol: body.symbol,
+    name: body.name,
+    candles: body.candles.map((c) => ({
+      time: istToday(new Date(c.t * 1000)),
+      open: c.o,
+      high: c.h,
+      low: c.l,
+      close: c.c,
+      volume: c.v,
+    })),
+  };
 }
 
+// The server now fills missing data on the first read.
 async function syncCandles(symbol: string): Promise<void> {
-  const res = await fetch("/api/candles/sync", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ symbol }),
-  });
-  if (!res.ok) throw new Error(await apiError(res));
+  void symbol;
 }
 
 function toTime(day: string): UTCTimestamp {
@@ -188,9 +198,10 @@ export function CandleChart({
       if (!busy && document.visibilityState === "visible") {
         busy = true;
         try {
-          const res = await fetch(`/api/quote?symbol=${encodeURIComponent(symbol)}`);
-          if (res.ok) {
-            const q = (await res.json()) as Quote;
+          const res = await fetch(`/api/quotes?symbols=${encodeURIComponent(symbol)}`);
+          const body = res.ok ? ((await res.json()) as { quotes: Quote[]; time_ist: string }) : null;
+          if (body && body.quotes[0]) {
+            const q = { ...body.quotes[0], time_ist: body.time_ist };
             if (lastLtp !== null && q.ltp !== lastLtp) {
               setFlash(Number(q.ltp) > Number(lastLtp) ? "up" : "down");
               setTimeout(() => setFlash(null), 600);

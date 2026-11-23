@@ -1,21 +1,18 @@
-import itertools
-from datetime import date, timedelta
-from decimal import Decimal
+from datetime import date, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend import candles
-from backend.models import Candle
+from backend import candles, series
+from backend.models import CandleSeries
 from tests.conftest import FakeAngel
 
+IST = ZoneInfo("Asia/Kolkata")
 OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
-
-
-def row(d: date, close: float = 100.0) -> list[object]:
-    return [f"{d.isoformat()}T00:00:00+05:30", 99.5, 101.25, 98.0, close, 12345]
+RIL = "2885"
 
 
 def trading_days(start: date, end: date) -> list[date]:
@@ -27,31 +24,44 @@ def trading_days(start: date, end: date) -> list[date]:
     return days
 
 
+def daily_row(d: date, close: float = 100.0) -> list[object]:
+    return [f"{d.isoformat()}T00:00:00+05:30", 99.5, 101.25, 98.0, close, 12345]
+
+
+def intraday_rows(days: list[date], minutes: int) -> list[list[object]]:
+    out: list[list[object]] = []
+    for d in days:
+        t = datetime(d.year, d.month, d.day, 9, 15)
+        end = datetime(d.year, d.month, d.day, 15, 30)
+        while t < end:
+            out.append([t.strftime("%Y-%m-%dT%H:%M:00+05:30"), 100, 101, 99, 100.5, 10])
+            t += timedelta(minutes=minutes)
+    return out
+
+
 @pytest.fixture
 def logged_in(client: TestClient) -> TestClient:
     assert client.post("/api/auth/login", json=OWNER).status_code == 200
     return client
 
 
-def test_parse_row_keeps_decimals_and_ist_day() -> None:
-    r = candles.parse_row(["2024-03-01T00:00:00+05:30", 2450.1, 2460.55, 2440, 2455.35, 99])
-    assert r["day"] == date(2024, 3, 1)
-    assert r["close"] == Decimal("2455.35")
-    assert r["low"] == Decimal("2440")
-    assert r["volume"] == 99
+def fill(fake: FakeAngel, today: date, days_back: int = 30) -> list[date]:
+    days = trading_days(today - timedelta(days=days_back), today - timedelta(days=1))
+    fake.by_series[(RIL, "ONE_DAY")] = [daily_row(d) for d in days]
+    fake.by_series[(RIL, "ONE_HOUR")] = intraday_rows(days, 60)
+    fake.by_series[(RIL, "FIFTEEN_MINUTE")] = intraday_rows(days, 15)
+    fake.by_series[(RIL, "FIVE_MINUTE")] = intraday_rows([*days, today], 5)
+    return days
 
 
-def test_chunks_cover_range_without_gaps() -> None:
-    start, end = date(2021, 11, 23), date(2026, 11, 23)
-    parts = candles.chunks(start, end)
-    assert parts[0][0] == start and parts[-1][1] == end
-    for (_, b), (c, _) in itertools.pairwise(parts):
-        assert c == b + timedelta(days=1)
-    assert all((b - a).days < 2000 for a, b in parts)
+def test_chunks_respect_angel_limits() -> None:
+    parts = candles.chunks(date(2021, 1, 1), date(2026, 1, 1), 395)
+    assert parts[0][0] == date(2021, 1, 1) and parts[-1][1] == date(2026, 1, 1)
+    assert all((b - a).days < 395 for a, b in parts)
+    assert all(parts[i][1] + timedelta(days=1) == parts[i + 1][0] for i in range(len(parts) - 1))
 
 
-def test_sync_requires_login(client: TestClient) -> None:
-    assert client.post("/api/candles/sync", json={"symbol": "RELIANCE"}).status_code == 401
+def test_requires_login(client: TestClient) -> None:
     assert client.get("/api/candles", params={"symbol": "RELIANCE"}).status_code == 401
 
 
@@ -61,63 +71,113 @@ def test_unknown_symbol(logged_in: TestClient) -> None:
     assert res.json()["error"]["code"] == "unknown_symbol"
 
 
-def test_full_then_incremental_sync(
+def test_bad_interval(logged_in: TestClient) -> None:
+    res = logged_in.get("/api/candles", params={"symbol": "RELIANCE", "interval": "8h"})
+    assert res.status_code == 422
+
+
+def test_first_view_fills_all_series_then_reads_from_db(
     logged_in: TestClient, fake_angel: FakeAngel, session_factory: sessionmaker[Session]
 ) -> None:
-    today = date.today()
-    days = trading_days(today - timedelta(days=5 * 365 + 10), today)
-    fake_angel.candles = [row(d) for d in days]
-
-    res = logged_in.post("/api/candles/sync", json={"symbol": "reliance"})
+    days = fill(fake_angel, date.today())
+    res = logged_in.get(
+        "/api/candles", params={"symbol": "reliance", "interval": "1d", "range": "1y"}
+    )
     assert res.status_code == 200
     body = res.json()
-    in_range = [d for d in days if d >= today.replace(year=today.year - 5)]
-    assert body["fetched"] == len(in_range)
-    assert body["last"] == days[-1].isoformat()
+    assert body["symbol"] == "RELIANCE" and body["interval"] == "1d"
+    assert len(body["candles"]) == len(days)
+    assert body["candles"][-1]["c"] == "100.00" and body["candles"][-1]["h"] == "101.25"
+    with session_factory() as s:
+        assert {r.interval for r in s.query(CandleSeries)} == {"1d", "1h", "15m"}
 
     calls = len(fake_angel.calls)
-    fake_angel.candles[-1] = row(days[-1], close=111.11)
-    res = logged_in.post("/api/candles/sync", json={"symbol": "RELIANCE"})
-    assert res.json()["fetched"] == 1
-    assert len(fake_angel.calls) == calls + 1
+    weekly = logged_in.get(
+        "/api/candles", params={"symbol": "RELIANCE", "interval": "1w", "range": "all"}
+    ).json()
+    assert 4 <= len(weekly["candles"]) <= 7
+    assert len(fake_angel.calls) == calls  # served from the DB
 
+
+def test_intraday_intervals(logged_in: TestClient, fake_angel: FakeAngel) -> None:
+    days = fill(fake_angel, date.today(), days_back=10)
+
+    def get(interval: str) -> list[dict[str, Any]]:
+        params = {"symbol": "RELIANCE", "interval": interval, "range": "1m"}
+        out: list[dict[str, Any]] = logged_in.get("/api/candles", params=params).json()["candles"]
+        return out
+
+    assert len(get("15m")) == 25 * len(days)
+    assert len(get("1h")) == 7 * len(days)
+    two = get("2h")
+    assert len(two) == 4 * len(days)
+    times = {series.ist(c["t"]).strftime("%H:%M") for c in get("4h")}
+    assert times == {"09:15", "13:15"}
+    assert two[0]["v"] == 20  # two 1h candles of volume 10
+
+
+def test_one_day_range_uses_live_5m(logged_in: TestClient, fake_angel: FakeAngel) -> None:
+    fill(fake_angel, date.today(), days_back=10)
+    res = logged_in.get("/api/candles", params={"symbol": "RELIANCE", "range": "1d"})
+    body = res.json()
+    assert body["interval"] == "5m"
+    assert 0 < len(body["candles"]) <= 75
+    assert len({series.ist(c["t"]).date() for c in body["candles"]}) == 1
+
+
+def test_sync_is_incremental_and_corrects_last_day(
+    fake_angel: FakeAngel, session_factory: sessionmaker[Session], client: TestClient
+) -> None:
+    from backend.angel import AngelClient
+
+    today = date.today()
+    days = fill(fake_angel, today, days_back=20)
+    import httpx
+
+    http = httpx.Client(
+        base_url="https://angel.test", transport=httpx.MockTransport(fake_angel.handler)
+    )
+    c = AngelClient("test-api-key", "jwt", http=http, sleep=lambda _: None)
     with session_factory() as s:
-        assert s.scalar(select(func.count()).select_from(Candle)) == len(in_range)
-        last = s.scalars(select(Candle).order_by(Candle.day.desc())).first()
-        assert last is not None and last.close == Decimal("111.11")
+        first = candles.sync_instrument(s, c, RIL, today)
+        assert first.daily == len(days) and first.first == days[0]
+        fake_angel.by_series[(RIL, "ONE_DAY")][-1] = daily_row(days[-1], close=222.22)
+        calls = len(fake_angel.calls)
+        again = candles.sync_instrument(s, c, RIL, today)
+        assert len(fake_angel.calls) == calls + 2  # 1d + 15m; 1h is rebuilt from 15m
+        assert again.daily == 1
+        assert str(candles.daily_bars(s, RIL)[-1].close) == "222.22"
+        hourly = candles.load(s, RIL, "1h") or []
+        assert len(hourly) == 7 * len(days)
 
-    data = logged_in.get("/api/candles", params={"symbol": "RELIANCE"}).json()
-    assert data["symbol"] == "RELIANCE"
-    assert len(data["candles"]) == len(in_range)
-    assert data["candles"][0]["time"] < data["candles"][-1]["time"]
-    assert data["candles"][-1]["close"] == "111.11"
-    assert data["candles"][-1]["high"] == "101.25"
+
+def test_old_intraday_is_trimmed(
+    fake_angel: FakeAngel, session_factory: sessionmaker[Session], client: TestClient
+) -> None:
+    import httpx
+
+    from backend.angel import AngelClient
+
+    today = date.today()
+    old = trading_days(today - timedelta(days=400), today - timedelta(days=380))
+    fake_angel.by_series[(RIL, "FIFTEEN_MINUTE")] = intraday_rows(old, 15)
+    http = httpx.Client(
+        base_url="https://angel.test", transport=httpx.MockTransport(fake_angel.handler)
+    )
+    c = AngelClient("test-api-key", "jwt", http=http, sleep=lambda _: None)
+    with session_factory() as s:
+        # the 6-month window never even asks for these days
+        candles.sync_interval(s, c, RIL, "15m", today)
+        assert candles.load(s, RIL, "15m") is None
 
 
 def test_angel_session_expired(logged_in: TestClient, fake_angel: FakeAngel) -> None:
     fake_angel.reject_candles = True
-    res = logged_in.post("/api/candles/sync", json={"symbol": "RELIANCE"})
+    res = logged_in.get("/api/candles", params={"symbol": "RELIANCE"})
     assert res.status_code == 401
     assert res.json()["error"]["code"] == "angel_session_expired"
 
 
-def test_angel_down_during_sync(logged_in: TestClient, fake_angel: FakeAngel) -> None:
+def test_angel_down(logged_in: TestClient, fake_angel: FakeAngel) -> None:
     fake_angel.down = True
-    res = logged_in.post("/api/candles/sync", json={"symbol": "RELIANCE"})
-    assert res.status_code == 502
-
-
-def test_resync_refreshes_last_stored_day(
-    logged_in: TestClient, fake_angel: FakeAngel, session_factory: sessionmaker[Session]
-) -> None:
-    """A partial candle stored during market hours must be corrected on the next sync."""
-    today = date.today()
-    days = trading_days(today - timedelta(days=20), today)
-    fake_angel.candles = [row(d) for d in days]
-    logged_in.post("/api/candles/sync", json={"symbol": "RELIANCE"})
-    fake_angel.candles[-1] = row(days[-1], close=222.22)
-    res = logged_in.post("/api/candles/sync", json={"symbol": "RELIANCE"})
-    assert res.json()["fetched"] == 1
-    with session_factory() as s:
-        last = s.scalars(select(Candle).order_by(Candle.day.desc())).first()
-        assert last is not None and last.close == Decimal("222.22")
+    assert logged_in.get("/api/candles", params={"symbol": "RELIANCE"}).status_code == 502

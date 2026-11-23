@@ -1,16 +1,133 @@
-"""Known instruments. Phase 0 has a single demo stock."""
+"""Instrument lookups and the instrument master sync."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+
+from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.orm import Session
+
+from backend.indices import INDICES
+from backend.models import IndexMember, Instrument, utcnow
+
+EXCHANGE = "NSE"
 
 
 @dataclass(frozen=True)
-class Instrument:
+class MasterItem:
+    token: str
     symbol: str
-    exchange: str
-    symbol_token: str  # public NSE instrument id, not a secret
     name: str
+    kind: str  # "EQ" | "INDEX"
+    industry: str = ""
 
 
-RELIANCE = Instrument("RELIANCE", "NSE", "2885", "Reliance Industries")
+def by_symbol(db: Session, symbol: str) -> Instrument | None:
+    return db.scalar(select(Instrument).where(Instrument.symbol == symbol.strip().upper()))
 
-BY_SYMBOL = {i.symbol: i for i in (RELIANCE,)}
+
+def by_tokens(db: Session, tokens: Iterable[str]) -> dict[str, Instrument]:
+    toks = list(set(tokens))
+    if not toks:
+        return {}
+    return {i.token: i for i in db.scalars(select(Instrument).where(Instrument.token.in_(toks)))}
+
+
+def members(db: Session, index_symbol: str) -> list[Instrument]:
+    q = (
+        select(Instrument)
+        .join(IndexMember, IndexMember.token == Instrument.token)
+        .where(IndexMember.index_symbol == index_symbol)
+        .order_by(Instrument.symbol)
+    )
+    return list(db.scalars(q))
+
+
+def member_counts(db: Session) -> dict[str, int]:
+    q = select(IndexMember.index_symbol, func.count()).group_by(IndexMember.index_symbol)
+    return {sym: int(n) for sym, n in db.execute(q).all()}
+
+
+def memberships(db: Session, token: str) -> list[str]:
+    q = select(IndexMember.index_symbol).where(IndexMember.token == token)
+    return sorted(db.scalars(q))
+
+
+def preload_tokens(db: Session) -> list[str]:
+    """Index members plus the indices themselves, in a stable order."""
+    toks = set(db.scalars(select(IndexMember.token)))
+    toks |= {i.token for i in INDICES}
+    known = set(db.scalars(select(Instrument.token).where(Instrument.token.in_(toks))))
+    return sorted(known)
+
+
+def search(db: Session, query: str, limit: int = 20) -> list[Instrument]:
+    q = query.strip().upper()
+    if not q:
+        return []
+    like = f"%{q}%"
+    in_index = select(IndexMember.token).scalar_subquery()
+    rank = case(
+        (Instrument.symbol == q, 0),
+        (Instrument.symbol.like(f"{q}%"), 1),
+        (func.upper(Instrument.name).like(f"{q}%"), 2),
+        else_=3,
+    )
+    preload = case((Instrument.kind == "INDEX", 0), (Instrument.token.in_(in_index), 1), else_=2)
+    stmt = (
+        select(Instrument)
+        .where(or_(Instrument.symbol.like(like), func.upper(Instrument.name).like(like)))
+        .order_by(rank, preload, Instrument.symbol)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt))
+
+
+def replace_master(
+    db: Session, items: list[MasterItem], index_members: dict[str, list[str]]
+) -> int:
+    """Upsert all instruments and replace index member lists (members given as symbols)."""
+    now = utcnow()
+    rows = [
+        {
+            "token": i.token,
+            "symbol": i.symbol.upper(),
+            "name": i.name,
+            "kind": i.kind,
+            "industry": i.industry,
+            "updated_at": now,
+        }
+        for i in items
+    ]
+    dialect = db.get_bind().dialect.name
+    insert = pg_insert if dialect == "postgresql" else sqlite_insert
+    # free symbols that moved to a new token (e.g. after a corporate action)
+    tokens = {r["token"] for r in rows}
+    symbols = {r["symbol"] for r in rows}
+    db.execute(
+        delete(Instrument).where(Instrument.symbol.in_(symbols), Instrument.token.not_in(tokens))
+    )
+    for start in range(0, len(rows), 1000):
+        stmt = insert(Instrument).values(rows[start : start + 1000])
+        db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["token"],
+                set_={
+                    c: stmt.excluded[c]
+                    for c in ("symbol", "name", "kind", "industry", "updated_at")
+                },
+            )
+        )
+    by_sym = {r["symbol"]: r["token"] for r in rows}
+    db.execute(delete(IndexMember))
+    member_rows = [
+        {"index_symbol": idx, "token": by_sym[s.upper()]}
+        for idx, syms in index_members.items()
+        for s in syms
+        if s.upper() in by_sym
+    ]
+    if member_rows:
+        db.execute(insert(IndexMember).values(member_rows).on_conflict_do_nothing())
+    db.commit()
+    return len(rows)

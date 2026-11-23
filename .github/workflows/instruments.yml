@@ -1,0 +1,32 @@
+name: Instruments
+
+on:
+  schedule:
+    - cron: "30 2 1 * *" # 08:00 IST on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Refresh index lists (keeps the committed copy if NSE blocks us)
+        run: |
+          for f in data/indices/*.csv; do
+            name=$(basename "$f")
+            curl -fsS -A "Mozilla/5.0" --max-time 30 -o "/tmp/$name" \
+              "https://niftyindices.com/IndexConstituent/$name" \
+              && head -1 "/tmp/$name" | grep -q "Symbol" && cp "/tmp/$name" "$f" \
+              || echo "kept committed $name"
+          done
+      - name: Send instruments
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: python scripts/sync_instruments.py

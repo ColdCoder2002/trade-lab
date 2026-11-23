@@ -18,6 +18,7 @@ QUOTE = "/rest/secure/angelbroking/market/v1/quote"
 ALLOWED_PATHS = frozenset({LOGIN, PROFILE, CANDLES, QUOTE})
 
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
+QUOTE_BATCH = 50
 
 
 class BlockedEndpointError(Exception):
@@ -61,12 +62,27 @@ class AngelClient:
         http: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         retries: int = 3,
+        min_interval: float = 0.0,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._api_key = api_key
         self._jwt = jwt
         self._http = http or httpx.Client(base_url=BASE_URL, timeout=10)
         self._sleep = sleep
         self._retries = retries
+        self._min_interval = min_interval
+        self._clock = clock
+        self._last_call = -1e9
+
+    def throttle(self, min_interval: float) -> None:
+        """Keep at least this many seconds between calls (bulk jobs)."""
+        self._min_interval = min_interval
+
+    def _wait_turn(self) -> None:
+        wait = self._last_call + self._min_interval - self._clock()
+        if wait > 0:
+            self._sleep(wait)
+        self._last_call = self._clock()
 
     def _headers(self) -> dict[str, str]:
         headers = {
@@ -88,6 +104,7 @@ class AngelClient:
             raise BlockedEndpointError(path)
         for attempt in range(self._retries):
             last = attempt == self._retries - 1
+            self._wait_turn()
             try:
                 res = self._http.request(method, path, headers=self._headers(), json=json)
             except httpx.TransportError as exc:
@@ -148,6 +165,14 @@ class AngelClient:
         if not fetched:
             raise AngelError("quote not available")
         return dict(fetched[0])
+
+    def quotes_ohlc(self, exchange: str, tokens: list[str]) -> list[dict[str, Any]]:
+        """Up to 50 instruments per call (Angel's limit); unknown tokens are skipped."""
+        if len(tokens) > QUOTE_BATCH:
+            raise ValueError("too many tokens for one quote call")
+        body = {"mode": "OHLC", "exchangeTokens": {exchange: tokens}}
+        data = self._request("POST", QUOTE, json=body).get("data") or {}
+        return [dict(x) for x in data.get("fetched") or []]
 
     def profile(self) -> Profile:
         data = self._request("GET", PROFILE).get("data") or {}

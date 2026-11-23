@@ -1,84 +1,261 @@
-"""Market data API: daily candles and live quote."""
+"""Market data API: search, instruments, indices, candles (all timeframes), quotes, overview."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend import candles, config, sessions
-from backend.angel import AngelClient, AngelError, RateLimitedError, RejectedError
-from backend.auth import (
-    AngelFactory,
-    config_or_503,
-    get_angel_factory,
-    require_session,
-    require_user,
-)
+from backend import candles, config, holidays, instruments, series, sessions
+from backend.angel import QUOTE_BATCH, AngelClient, AngelError, RateLimitedError, RejectedError
+from backend.auth import AngelFactory, config_or_503, get_angel_factory, require_session
 from backend.db import get_db
 from backend.errors import ApiError
-from backend.instruments import BY_SYMBOL, Instrument
-from backend.models import AuthSession, User
+from backend.indices import BY_SYMBOL as INDEX_DEFS
+from backend.indices import INDICES
+from backend.models import AuthSession, Instrument, User
+from backend.series import Bar
 
 log = logging.getLogger("trade_lab.market")
 IST = ZoneInfo("Asia/Kolkata")
 
 router = APIRouter(prefix="/api")
 
+Interval = Literal["5m", "15m", "1h", "2h", "4h", "1d", "1w", "1mo"]
+Range = Literal["1d", "1w", "1m", "3m", "6m", "1y", "3y", "5y", "all"]
+RANGE_DAYS: dict[str, int] = {
+    "1w": 7,
+    "1m": 31,
+    "3m": 92,
+    "6m": 183,
+    "1y": 366,
+    "3y": 3 * 366,
+    "5y": 5 * 366 + 7,
+}
+BASE: dict[str, str] = {
+    "15m": "15m",
+    "1h": "1h",
+    "2h": "1h",
+    "4h": "1h",
+    "1d": "1d",
+    "1w": "1d",
+    "1mo": "1d",
+}
+ON_DEMAND_THROTTLE = 0.35  # seconds between Angel calls when filling a stock on first view
 
-def instrument(symbol: str) -> Instrument:
-    inst = BY_SYMBOL.get(symbol.upper())
+Found = Annotated[tuple[User, AuthSession], Depends(require_session)]
+Db = Annotated[Session, Depends(get_db)]
+Angel = Annotated[AngelFactory, Depends(get_angel_factory)]
+
+
+def instrument(db: Session, symbol: str) -> Instrument:
+    inst = instruments.by_symbol(db, symbol[:40])
     if inst is None:
         raise ApiError(404, "unknown_symbol", f"Unknown symbol: {symbol[:20]}")
     return inst
 
 
+def angel_client(angel: AngelFactory, session: AuthSession) -> AngelClient:
+    api_key = config_or_503(config.angel_api_key)
+    key = config_or_503(config.session_key)
+    return angel(api_key, sessions.angel_jwt(session, key))
+
+
+@contextmanager
+def angel_errors(user: User, what: str) -> Iterator[None]:
+    """Map Angel failures to friendly API errors."""
+    try:
+        yield
+    except RateLimitedError as exc:
+        raise ApiError(
+            429, "angel_busy", "Angel is busy (too many requests). Try again in a minute."
+        ) from exc
+    except RejectedError as exc:
+        log.warning("angel_rejected", extra={"user_id": user.id, "angel_code": str(exc)})
+        raise ApiError(
+            401, "angel_session_expired", "Angel session expired. Please log in again."
+        ) from exc
+    except AngelError as exc:
+        log.error(f"{what}_failed", extra={"user_id": user.id, "error": str(exc)})
+        raise ApiError(502, "angel_unavailable", "Angel is not responding. Try again.") from exc
+
+
+# ---------- instruments ----------
+
+
+class InstrumentOut(BaseModel):
+    symbol: str
+    name: str
+    kind: str
+    industry: str
+
+
+def _inst_out(i: Instrument) -> InstrumentOut:
+    return InstrumentOut(symbol=i.symbol, name=i.name, kind=i.kind, industry=i.industry)
+
+
+@router.get("/search", response_model=list[InstrumentOut])
+def search(q: Annotated[str, Query(max_length=40)], _: Found, db: Db) -> list[InstrumentOut]:
+    return [_inst_out(i) for i in instruments.search(db, q)]
+
+
+class InstrumentDetail(InstrumentOut):
+    indices: list[str]
+    cached: bool
+
+
+@router.get("/instruments/{symbol}", response_model=InstrumentDetail)
+def instrument_detail(symbol: str, _: Found, db: Db) -> InstrumentDetail:
+    inst = instrument(db, symbol)
+    return InstrumentDetail(
+        **_inst_out(inst).model_dump(),
+        indices=instruments.memberships(db, inst.token),
+        cached=candles.has_series(db, inst.token, "1d"),
+    )
+
+
+class IndexOut(BaseModel):
+    symbol: str
+    name: str
+    kind: str
+    members: int
+
+
+@router.get("/indices", response_model=list[IndexOut])
+def list_indices(_: Found, db: Db) -> list[IndexOut]:
+    known = instruments.by_tokens(db, (i.token for i in INDICES))
+    counts = instruments.member_counts(db)
+    return [
+        IndexOut(symbol=i.symbol, name=i.name, kind=i.kind, members=counts.get(i.symbol, 0))
+        for i in INDICES
+        if i.token in known
+    ]
+
+
+@router.get("/indices/{symbol}/members", response_model=list[InstrumentOut])
+def index_members(symbol: str, _: Found, db: Db) -> list[InstrumentOut]:
+    if symbol.upper() not in INDEX_DEFS:
+        raise ApiError(404, "unknown_index", f"Unknown index: {symbol[:20]}")
+    return [_inst_out(i) for i in instruments.members(db, symbol.upper())]
+
+
+# ---------- candles ----------
+
+
 class CandleOut(BaseModel):
-    time: date
-    open: str
-    high: str
-    low: str
-    close: str
-    volume: int
+    t: int  # epoch seconds of the candle start
+    o: str
+    h: str
+    l: str  # noqa: E741
+    c: str
+    v: int
 
 
 class CandlesOut(BaseModel):
     symbol: str
     name: str
+    interval: str
+    range: str
     candles: list[CandleOut]
+
+
+def session_day(now: datetime) -> date:
+    """The day a 1D view shows: today once its session has opened, else the last session."""
+    today = now.date()
+    opened = now.hour * 60 + now.minute >= series.SESSION_START_MIN
+    if holidays.is_trading_day(today) and opened:
+        return today
+    return holidays.previous_trading_day(today)
+
+
+def _today_live(client: AngelClient, inst: Instrument, base: str, now: datetime) -> list[Bar]:
+    """Today's intraday bars while the session runs (the nightly job stores them later)."""
+    today = now.date()
+    if base == "1d" or not holidays.is_trading_day(today):
+        return []
+    if now.hour * 60 + now.minute < series.SESSION_START_MIN:
+        return []
+    return candles.fetch(client, "NSE", inst.token, candles.STORED[base], today, today)
+
+
+def _shape(bars: list[Bar], interval: str) -> list[Bar]:
+    if interval == "2h":
+        return series.intraday(bars, 120)
+    if interval == "4h":
+        return series.intraday(bars, 240)
+    if interval == "1w":
+        return series.weekly(bars)
+    if interval == "1mo":
+        return series.monthly(bars)
+    return bars
 
 
 @router.get("/candles", response_model=CandlesOut)
 def get_candles(
-    symbol: str,
-    _: Annotated[User, Depends(require_user)],
-    db: Annotated[Session, Depends(get_db)],
+    symbol: Annotated[str, Query(max_length=40)],
+    found: Found,
+    db: Db,
+    angel: Angel,
+    interval: Interval = "1d",
+    range: Range = "5y",
 ) -> CandlesOut:
-    inst = instrument(symbol)
-    rows = candles.read(db, inst)
+    user, session = found
+    inst = instrument(db, symbol)
+    now = datetime.now(IST)
+
+    if interval == "5m" or range == "1d":
+        # 1D view: the current (or last) session in 5m candles, fetched live.
+        day = session_day(now)
+        with angel_errors(user, "candles"):
+            live = candles.fetch(
+                angel_client(angel, session), "NSE", inst.token, candles.LIVE_5M, day, day
+            )
+        return _candles_out(inst, "5m", "1d", [b for b in live if series.ist(b.ts).date() == day])
+
+    base = BASE[interval]
+    stored = candles.load(db, inst.token, base)
+    with angel_errors(user, "candles"):
+        filler: AngelClient | None = None
+        if stored is None:
+            filler = angel_client(angel, session)
+            filler.throttle(ON_DEMAND_THROTTLE)
+            candles.sync_instrument(db, filler, inst.token, now.date())
+            log.info("on_demand_fill", extra={"user_id": user.id, "symbol": inst.symbol})
+            stored = candles.load(db, inst.token, base)
+        bars: list[Bar] = stored or []
+        if base != "1d" and (not bars or series.ist(bars[-1].ts).date() < now.date()):
+            filler = filler or angel_client(angel, session)
+            bars = series.merge(bars, _today_live(filler, inst, base, now))
+
+    if range != "all":
+        bars = series.since(bars, series.days_ago_ts(now, RANGE_DAYS[range]))
+    return _candles_out(inst, interval, range, _shape(bars, interval))
+
+
+def _candles_out(inst: Instrument, interval: str, rng: str, bars: list[Bar]) -> CandlesOut:
+    p = series.paise_str
     return CandlesOut(
         symbol=inst.symbol,
         name=inst.name,
-        candles=[
-            CandleOut(
-                time=r.day,
-                open=str(r.open),
-                high=str(r.high),
-                low=str(r.low),
-                close=str(r.close),
-                volume=r.volume,
-            )
-            for r in rows
-        ],
+        interval=interval,
+        range=rng,
+        candles=[CandleOut(t=b.ts, o=p(b.o), h=p(b.h), l=p(b.low), c=p(b.c), v=b.v) for b in bars],
     )
+
+
+# ---------- quotes ----------
 
 
 class QuoteOut(BaseModel):
     symbol: str
+    name: str
+    kind: str
     ltp: str
     open: str
     high: str
@@ -86,6 +263,10 @@ class QuoteOut(BaseModel):
     prev_close: str
     change: str
     change_pct: str
+
+
+class QuotesOut(BaseModel):
+    quotes: list[QuoteOut]
     time_ist: str
 
 
@@ -96,87 +277,91 @@ def _dec(value: object) -> Decimal:
         raise AngelError("bad number in quote") from exc
 
 
-@router.get("/quote", response_model=QuoteOut)
-def get_quote(
-    symbol: str,
-    found: Annotated[tuple[User, AuthSession], Depends(require_session)],
-    angel: Annotated[AngelFactory, Depends(get_angel_factory)],
-) -> QuoteOut:
-    inst = instrument(symbol)
+def fetch_quotes(client: AngelClient, insts: list[Instrument]) -> list[QuoteOut]:
+    """Quotes in the order given, 50 instruments per Angel call."""
+    by_token = {i.token: i for i in insts}
+    tokens = list(by_token)
+    out: dict[str, QuoteOut] = {}
+    for start in range(0, len(tokens), QUOTE_BATCH):
+        for q in client.quotes_ohlc("NSE", tokens[start : start + QUOTE_BATCH]):
+            inst = by_token.get(str(q.get("symbolToken", "")))
+            if inst is None:
+                continue
+            ltp, prev = _dec(q.get("ltp")), _dec(q.get("close"))
+            change = ltp - prev
+            pct = (change / prev * 100).quantize(Decimal("0.01")) if prev else Decimal("0.00")
+            out[inst.token] = QuoteOut(
+                symbol=inst.symbol,
+                name=inst.name,
+                kind=inst.kind,
+                ltp=str(ltp),
+                open=str(_dec(q.get("open"))),
+                high=str(_dec(q.get("high"))),
+                low=str(_dec(q.get("low"))),
+                prev_close=str(prev),
+                change=str(change),
+                change_pct=str(pct),
+            )
+    return [out[t] for t in tokens if t in out]
+
+
+def _now_str() -> str:
+    return datetime.now(IST).isoformat(timespec="seconds")
+
+
+@router.get("/quotes", response_model=QuotesOut)
+def get_quotes(
+    symbols: Annotated[str, Query(max_length=2000)], found: Found, db: Db, angel: Angel
+) -> QuotesOut:
     user, session = found
-    client = _client(angel, session)
-    try:
-        q = client.quote_ohlc(inst.exchange, inst.symbol_token)
-        ltp, prev = _dec(q.get("ltp")), _dec(q.get("close"))
-        o, h, low = _dec(q.get("open")), _dec(q.get("high")), _dec(q.get("low"))
-    except RateLimitedError as exc:
-        raise ApiError(
-            429, "angel_busy", "Angel is busy (too many requests). Try again in a minute."
-        ) from exc
-    except RejectedError as exc:
-        raise _expired(user, exc) from exc
-    except AngelError as exc:
-        log.error("quote_failed", extra={"user_id": user.id, "error": str(exc)})
-        raise ApiError(502, "angel_unavailable", "Angel is not responding. Try again.") from exc
-    change = ltp - prev
-    pct = (change / prev * 100).quantize(Decimal("0.01")) if prev else Decimal("0")
-    return QuoteOut(
-        symbol=inst.symbol,
-        ltp=str(ltp),
-        open=str(o),
-        high=str(h),
-        low=str(low),
-        prev_close=str(prev),
-        change=str(change),
-        change_pct=str(pct),
-        time_ist=datetime.now(IST).isoformat(timespec="seconds"),
-    )
+    wanted = list(dict.fromkeys(s.strip().upper() for s in symbols.split(",") if s.strip()))
+    if not wanted or len(wanted) > 2 * QUOTE_BATCH:
+        raise ApiError(422, "invalid_input", f"Ask for 1 to {2 * QUOTE_BATCH} symbols.")
+    insts = [i for s in wanted if (i := instruments.by_symbol(db, s)) is not None]
+    quotes: list[QuoteOut] = []
+    if insts:
+        with angel_errors(user, "quote"):
+            quotes = fetch_quotes(angel_client(angel, session), insts)
+    return QuotesOut(quotes=quotes, time_ist=_now_str())
 
 
-def _client(angel: AngelFactory, session: AuthSession) -> AngelClient:
-    api_key = config_or_503(config.angel_api_key)
-    key = config_or_503(config.session_key)
-    return angel(api_key, sessions.angel_jwt(session, key))
-
-
-def _expired(user: User, exc: Exception) -> ApiError:
-    log.warning("angel_rejected", extra={"user_id": user.id, "angel_code": str(exc)})
-    return ApiError(401, "angel_session_expired", "Angel session expired. Please log in again.")
-
-
-class SyncIn(BaseModel):
+class HeatCell(BaseModel):
     symbol: str
+    industry: str
+    change_pct: str
 
 
-class SyncOut(BaseModel):
-    symbol: str
-    fetched: int
-    first: date | None
-    last: date | None
+class OverviewOut(BaseModel):
+    indices: list[QuoteOut]
+    gainers: list[QuoteOut]
+    losers: list[QuoteOut]
+    heatmap: list[HeatCell]
+    time_ist: str
 
 
-@router.post("/candles/sync", response_model=SyncOut)
-def sync_candles(
-    body: SyncIn,
-    found: Annotated[tuple[User, AuthSession], Depends(require_session)],
-    db: Annotated[Session, Depends(get_db)],
-    angel: Annotated[AngelFactory, Depends(get_angel_factory)],
-) -> SyncOut:
-    inst = instrument(body.symbol)
+@router.get("/market/overview", response_model=OverviewOut)
+def overview(found: Found, db: Db, angel: Angel) -> OverviewOut:
+    """Indices + Nifty 50 movers in two Angel calls."""
     user, session = found
-    client = _client(angel, session)
-    try:
-        result = candles.sync(db, client, inst, datetime.now(IST).date())
-    except RateLimitedError as exc:
-        raise ApiError(
-            429, "angel_busy", "Angel is busy (too many requests). Try again in a minute."
-        ) from exc
-    except RejectedError as exc:
-        raise _expired(user, exc) from exc
-    except AngelError as exc:
-        log.error("candles_failed", extra={"user_id": user.id, "error": str(exc)})
-        raise ApiError(502, "angel_unavailable", "Angel is not responding. Try again.") from exc
-    log.info(
-        "candles_synced", extra={"user_id": user.id, "symbol": inst.symbol, "n": result.fetched}
+    idx = instruments.by_tokens(db, (i.token for i in INDICES))
+    index_insts = [idx[i.token] for i in INDICES if i.token in idx]
+    nifty = instruments.members(db, "NIFTY50")
+    index_quotes: list[QuoteOut] = []
+    stock_quotes: list[QuoteOut] = []
+    if index_insts or nifty:
+        with angel_errors(user, "overview"):
+            client = angel_client(angel, session)
+            index_quotes = fetch_quotes(client, index_insts) if index_insts else []
+            stock_quotes = fetch_quotes(client, nifty) if nifty else []
+    ranked = sorted(stock_quotes, key=lambda q: Decimal(q.change_pct), reverse=True)
+    industry = {i.symbol: i.industry for i in nifty}
+    return OverviewOut(
+        indices=index_quotes,
+        gainers=[q for q in ranked if Decimal(q.change_pct) > 0][:5],
+        losers=[q for q in reversed(ranked) if Decimal(q.change_pct) < 0][:5],
+        heatmap=[
+            HeatCell(symbol=q.symbol, industry=industry.get(q.symbol, ""), change_pct=q.change_pct)
+            for q in stock_quotes
+        ],
+        time_ist=_now_str(),
     )
-    return SyncOut(symbol=inst.symbol, fetched=result.fetched, first=result.first, last=result.last)

@@ -35,8 +35,11 @@ class FakeAngel:
     calls: list[httpx.Request] = field(default_factory=list)
     down: bool = False
     busy: bool = False  # answer every call with AB1021 "Too many requests"
-    # rows returned by getCandleData, filtered by the requested date range
+    # rows returned by getCandleData, filtered by the requested date range;
+    # by_series[(token, angel_interval)] wins over the shared `candles` list
     candles: list[list[object]] = field(default_factory=list)
+    by_series: dict[tuple[str, str], list[list[object]]] = field(default_factory=dict)
+    quotes: dict[str, dict[str, object]] = field(default_factory=dict)
     reject_candles: bool = False
     quote: dict[str, object] = field(
         default_factory=lambda: {
@@ -82,7 +85,8 @@ class FakeAngel:
             # Like Angel: compare full timestamps; daily candles are stamped 00:00 IST.
             start = body["fromdate"].replace(" ", "T")
             end = body["todate"].replace(" ", "T")
-            rows = [r for r in self.candles if start <= str(r[0])[:16] <= end]
+            source = self.by_series.get((body["symboltoken"], body["interval"]), self.candles)
+            rows = [r for r in source if start <= str(r[0])[:16] <= end]
             return httpx.Response(200, json={"status": True, "data": rows})
         if req.url.path == angel.QUOTE:
             assert req.headers["Authorization"].startswith("Bearer ")
@@ -91,8 +95,12 @@ class FakeAngel:
             if self.reject_candles:
                 return httpx.Response(200, json={"status": False, "errorcode": "AG8001"})
             ((exchange, tokens),) = body["exchangeTokens"].items()
-            item = {"exchange": exchange, "symbolToken": tokens[0], **self.quote}
-            qdata = {"fetched": [item], "unfetched": []}
+            assert len(tokens) <= 50
+            fetched = [
+                {"exchange": exchange, "symbolToken": t, **self.quotes.get(t, self.quote)}
+                for t in tokens
+            ]
+            qdata = {"fetched": fetched, "unfetched": []}
             return httpx.Response(200, json={"status": True, "data": qdata})
         return httpx.Response(404)
 
@@ -142,8 +150,26 @@ def client(session_factory: sessionmaker[Session], fake_angel: FakeAngel) -> Ite
     def get_factory() -> Callable[[str, str], AngelClient]:
         return factory
 
+    seed_instruments(session_factory)
     app.dependency_overrides[db.get_db] = get_db
     app.dependency_overrides[auth.get_angel_factory] = get_factory
     with TestClient(app, base_url="https://testserver") as c:
         yield c
     app.dependency_overrides.clear()
+
+
+def seed_instruments(factory: sessionmaker[Session]) -> None:
+    """A tiny instrument master: 3 stocks, 2 indices, Nifty 50 = RELIANCE + TCS."""
+    from backend import instruments
+
+    items = [
+        instruments.MasterItem("2885", "RELIANCE", "Reliance Industries Ltd.", "EQ", "Oil Gas"),
+        instruments.MasterItem("11536", "TCS", "Tata Consultancy Services Ltd.", "EQ", "IT"),
+        instruments.MasterItem("3045", "SBIN", "State Bank of India", "EQ", "Financial Services"),
+        instruments.MasterItem("99926000", "NIFTY50", "Nifty 50", "INDEX"),
+        instruments.MasterItem("99926009", "BANKNIFTY", "Nifty Bank", "INDEX"),
+    ]
+    with factory() as s:
+        instruments.replace_master(
+            s, items, {"NIFTY50": ["RELIANCE", "TCS"], "BANKNIFTY": ["SBIN"]}
+        )

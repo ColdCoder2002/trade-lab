@@ -71,8 +71,8 @@ def ema_crossover(
 ) -> BacktestOut:
     if fast >= slow:
         raise ApiError(422, "invalid_input", "Fast EMA must be shorter than slow EMA.")
-    inst = instrument(symbol)
-    rows = candles.read(db, inst)
+    inst = instrument(db, symbol)
+    rows = candles.daily_bars(db, inst.token)
     if len(rows) <= slow:
         raise ApiError(409, "not_enough_data", "Not enough data yet. Update data first.")
     bars = [backtest.Bar(day=r.day, open=r.open, close=r.close) for r in rows]
