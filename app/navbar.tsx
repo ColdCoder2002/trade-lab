@@ -3,12 +3,14 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { formatDuration } from "./lib/market";
 import { LogoMark } from "./logo-mark";
 import { NAV_ITEMS, isActive, type NavItem } from "./lib/nav";
 import { useSession } from "./session";
+import { SearchButton, SearchPalette, useSearchHotkey } from "./ui/search-palette";
+import { TickerTape } from "./ui/ticker-tape";
 import { useMarketClock } from "./use-market-clock";
 
 export function Logo() {
@@ -121,9 +123,17 @@ function UserChip({ onLogout }: { onLogout?: () => void }) {
   );
 }
 
+const noop = () => {};
+
 export function Navbar() {
   const pathname = usePathname();
+  const { state } = useSession();
+  const signedIn = state.kind === "user";
   const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const openSearch = useCallback(() => setSearching(true), []);
+  const closeSearch = useCallback(() => setSearching(false), []);
+  useSearchHotkey(signedIn ? openSearch : noop);
   const [scrolled, setScrolled] = useState(false);
   const [menuPath, setMenuPath] = useState(pathname);
 
@@ -141,6 +151,7 @@ export function Navbar() {
   }, []);
 
   return (
+    <>
     <motion.header
       initial={{ y: -64, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
@@ -163,7 +174,8 @@ export function Navbar() {
           ))}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {signedIn && <SearchButton onOpen={openSearch} />}
           <MarketPill />
           <div className="hidden md:block">
             <UserChip />
@@ -226,6 +238,9 @@ export function Navbar() {
           </motion.div>
         )}
       </AnimatePresence>
+      <TickerTape />
     </motion.header>
+    <SearchPalette open={searching} onClose={closeSearch} />
+    </>
   );
 }

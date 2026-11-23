@@ -5,7 +5,7 @@ import { NAV_ITEMS, isActive } from "./nav";
 describe("isActive", () => {
   it("matches home only on /", () => {
     expect(isActive("/", "/")).toBe(true);
-    expect(isActive("/chart", "/")).toBe(false);
+    expect(isActive("/sectors", "/")).toBe(false);
   });
 
   it("matches a section and its sub pages", () => {

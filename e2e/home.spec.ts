@@ -22,7 +22,7 @@ test("login shows the dashboard and logout returns to login", async ({ page, isM
   await page.goto("/");
   await fillLogin(page);
   await expect(page.getByRole("heading", { name: OWNER.name })).toBeVisible();
-  await expect(page.getByText("API OK")).toBeVisible();
+  await expect(page.getByText("Nifty 50 heatmap")).toBeVisible();
 
   // MPIN and TOTP travel only in the POST body, never in a URL.
   const login = calls.find((c) => c.url().includes("/api/auth/login"));
@@ -47,12 +47,13 @@ test("wrong credentials show the error and clear the TOTP", async ({ page }) => 
   await expect(page.getByLabel(/TOTP/)).toHaveValue("");
 });
 
-test("coming soon tools are not links", async ({ page }) => {
+test("markets home shows indices, movers and sectors", async ({ page }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/");
-  await expect(page.getByText("Coming soon").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Nifty 50/ }).first()).toBeVisible();
+  await expect(page.getByText("Top gainers")).toBeVisible();
+  await expect(page.getByText("Sectors today")).toBeVisible();
   await expect(page.getByRole("link", { name: /Watchlist/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Charts/ }).first()).toBeVisible();
 });
 
 test("no horizontal scroll", async ({ page }) => {

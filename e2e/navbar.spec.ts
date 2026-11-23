@@ -7,10 +7,10 @@ test("desktop nav marks the current page", async ({ page, isMobile }) => {
   await mockApi(page);
   await page.goto("/");
   const nav = page.getByRole("navigation");
-  await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await nav.getByRole("link", { name: "Charts" }).click();
-  await expect(page).toHaveURL(/\/chart$/);
-  await expect(nav.getByRole("link", { name: "Charts" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Markets" })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("link", { name: "Sectors" }).click();
+  await expect(page).toHaveURL(/\/sectors$/);
+  await expect(nav.getByRole("link", { name: "Sectors" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("Login required")).toBeVisible();
 });
 
@@ -25,8 +25,8 @@ test("mobile menu opens, navigates and closes", async ({ page, isMobile }) => {
     "aria-expanded",
     "true",
   );
-  await page.getByRole("link", { name: "Charts" }).click();
-  await expect(page).toHaveURL(/\/chart$/);
+  await page.getByRole("link", { name: "Sectors" }).click();
+  await expect(page).toHaveURL(/\/sectors$/);
   await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
   await expect(page.locator("#mobile-menu")).toHaveCount(0);
   await expect(page.getByText("Login required")).toBeVisible();

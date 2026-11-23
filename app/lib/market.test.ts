@@ -41,7 +41,7 @@ describe("marketClock", () => {
 
   it("counts to the next weekday after the close", () => {
     // Mon 15:31 IST -> Tue 09:15 IST
-    expect(marketClock(utc("2026-11-23T10:01:00"))).toEqual({ open: false, minutesLeft: 1064 });
+    expect(marketClock(utc("2026-11-30T10:01:00"))).toEqual({ open: false, minutesLeft: 1064 });
   });
 
   it("skips the weekend", () => {
@@ -63,5 +63,17 @@ describe("greeting", () => {
     expect(greeting(utc("2026-11-23T02:00:00"))).toBe("Good morning"); // 07:30 IST
     expect(greeting(utc("2026-11-23T08:00:00"))).toBe("Good afternoon"); // 13:30 IST
     expect(greeting(utc("2026-11-23T13:00:00"))).toBe("Good evening"); // 18:30 IST
+  });
+});
+
+describe("holidays", () => {
+  it("is closed on an NSE holiday", () => {
+    // Tue 2026-11-24 (Guru Nanak Jayanti) 10:30 IST
+    expect(isMarketOpen(utc("2026-11-24T05:00:00"))).toBe(false);
+  });
+
+  it("skips the holiday when counting to the next open", () => {
+    // Mon 2026-11-23 16:00 IST -> Wed 2026-11-25 09:15 IST
+    expect(marketClock(utc("2026-11-23T10:30:00")).minutesLeft).toBe(1440 + 17 * 60 + 15);
   });
 });

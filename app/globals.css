@@ -80,3 +80,21 @@ body {
     animation: none;
   }
 }
+
+/* Ticker tape: the track holds the items twice, so -50% loops seamlessly. */
+.ticker-track {
+  animation: ticker 40s linear infinite;
+}
+.ticker:hover .ticker-track {
+  animation-play-state: paused;
+}
+@keyframes ticker {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track {
+    animation: none;
+  }
+}

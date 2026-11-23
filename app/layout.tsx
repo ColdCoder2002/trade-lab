@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
+
 import "./globals.css";
 
 import { Navbar } from "./navbar";
@@ -35,7 +37,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <span />
         </div>
         <Providers>
-          <Navbar />
+          <Suspense fallback={<div className="h-16" />}>
+            <Navbar />
+          </Suspense>
           <main className="flex flex-1 flex-col">{children}</main>
           <footer className="border-t border-zinc-900 py-6 text-center text-xs text-zinc-600">
             Trade-Lab · paper trading only · market data from Angel One

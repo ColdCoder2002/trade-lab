@@ -1,3 +1,5 @@
+import holidayData from "./nse-holidays.json";
+
 const IST_OFFSET_MIN = 330;
 
 /** Wall-clock IST time as a Date whose local fields read in IST. */
@@ -12,12 +14,25 @@ export function istToday(now: Date = new Date()): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-/** NSE cash market: Mon-Fri 09:15-15:30 IST (holiday calendar comes in Phase 1). */
+const HOLIDAYS = new Set<string>(holidayData.dates);
+
+function ymd(d: Date): string {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+
+/** Trading day check on an IST-shifted date (UTC fields read as IST). */
+function isTradingIst(ist: Date): boolean {
+  const day = ist.getUTCDay();
+  return day >= 1 && day <= 5 && !HOLIDAYS.has(ymd(ist));
+}
+
+export function isHoliday(dateIst: string): boolean {
+  return HOLIDAYS.has(dateIst);
+}
+
+/** NSE cash market: 09:15-15:30 IST on trading days (weekends and NSE holidays closed). */
 export function isMarketOpen(now: Date = new Date()): boolean {
-  const d = istNow(now);
-  const mins = d.getHours() * 60 + d.getMinutes();
-  const day = d.getDay();
-  return day >= 1 && day <= 5 && mins >= 9 * 60 + 15 && mins <= 15 * 60 + 30;
+  return marketClock(now).open;
 }
 
 const OPEN_MIN = 9 * 60 + 15;
@@ -26,19 +41,17 @@ const DAY_MIN = 24 * 60;
 
 export type MarketClock = { open: boolean; minutesLeft: number };
 
-/** Open/closed plus whole minutes until it closes (if open) or next opens (weekdays only). */
+/** Open/closed plus whole minutes until it closes (if open) or next opens (skips holidays). */
 export function marketClock(now: Date = new Date()): MarketClock {
   const ist = new Date(now.getTime() + IST_OFFSET_MIN * 60_000);
   const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-  const day = ist.getUTCDay();
-  const weekday = day >= 1 && day <= 5;
-  if (weekday && mins >= OPEN_MIN && mins <= CLOSE_MIN) {
+  if (isTradingIst(ist) && mins >= OPEN_MIN && mins <= CLOSE_MIN) {
     return { open: true, minutesLeft: CLOSE_MIN - mins };
   }
-  for (let ahead = 0; ahead <= 7; ahead++) {
-    const d = (day + ahead) % 7;
+  for (let ahead = 0; ahead <= 14; ahead++) {
+    const day = new Date(ist.getTime() + ahead * DAY_MIN * 60_000);
     const until = ahead * DAY_MIN + OPEN_MIN - mins;
-    if (d >= 1 && d <= 5 && until > 0) return { open: false, minutesLeft: until };
+    if (isTradingIst(day) && until > 0) return { open: false, minutesLeft: until };
   }
   return { open: false, minutesLeft: 0 };
 }
