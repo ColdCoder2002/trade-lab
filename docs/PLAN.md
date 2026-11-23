@@ -52,6 +52,7 @@ Goal: prove every risky piece works before building the full app.
 - [ ] Instrument master sync; NSE holiday calendar
 - [ ] Watchlists; 5y 1D downloader for Nifty 50 / custom lists (chunked, resumable), nightly cron
 - [ ] Live watchlist ticker; full chart page (indicators overlay, timeframes)
+- [ ] Animated home page + navbar (requested 2026-11-23): landing/dashboard with nav to Watchlist, Charts, Backtest, Paper (later phases shown as "soon"); built early so new pages plug into it
 - [ ] Polished animated UI shell (dark/light, responsive, mobile-friendly). User wants the real UI work only after data, indicators and default backtests exist; keep UI minimal until then.
 - Data design (decided 2026-11-23, built for backtesting up to ~2000 stocks on the free tier):
   - Instrument master (all NSE symbols + tokens) stored up front for search.
