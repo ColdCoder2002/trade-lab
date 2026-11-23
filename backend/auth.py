@@ -35,7 +35,7 @@ def config_or_503[T](fn: Callable[[], T]) -> T:
         return fn()
     except config.ConfigError as exc:
         log.error("config_error", extra={"var": exc.name})
-        raise ApiError(503, "not_configured", "Login is not set up yet.") from exc
+        raise ApiError(503, "not_configured", "This feature is not set up yet.") from exc
 
 
 def client_ip(request: Request) -> str:
