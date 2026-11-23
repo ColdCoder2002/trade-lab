@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
+/* Dark only for now; the light theme comes with the UI shell step. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #09090b;
+  --foreground: #ededed;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -12,18 +14,69 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Soft moving glow behind every page. */
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.aurora span {
+  position: absolute;
+  width: 45vmax;
+  height: 45vmax;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.16;
+  animation: drift 22s ease-in-out infinite alternate;
+}
+.aurora span:nth-child(1) {
+  background: #10b981;
+  top: -20vmax;
+  left: -10vmax;
+}
+.aurora span:nth-child(2) {
+  background: #0ea5e9;
+  top: -15vmax;
+  right: -15vmax;
+  animation-delay: -7s;
+}
+.aurora span:nth-child(3) {
+  background: #8b5cf6;
+  bottom: -25vmax;
+  left: 30vw;
+  opacity: 0.1;
+  animation-delay: -14s;
+}
+
+@keyframes drift {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(6vmax, 4vmax) scale(1.15);
   }
 }
 
-body {
-  background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(16 185 129 / 0.12), transparent),
-    var(--background);
-  background-attachment: fixed;
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.animate-gradient {
+  animation: gradient-pan 6s linear infinite;
+}
+@keyframes gradient-pan {
+  to {
+    background-position: 200% center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora span,
+  .animate-gradient {
+    animation: none;
+  }
 }
