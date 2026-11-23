@@ -64,16 +64,26 @@ def create(db: Session, user: User, tokens: LoginTokens, key: bytes) -> tuple[st
 
 
 def current_user(db: Session, raw: str | None) -> User | None:
-    if not raw:
-        return None
-    return db.scalar(
-        select(User)
-        .join(AuthSession, AuthSession.user_id == User.id)
-        .where(AuthSession.token_hash == hash_token(raw), AuthSession.expires_at > utcnow())
-    )
+    found = current(db, raw)
+    return found[0] if found else None
 
 
 def revoke(db: Session, raw: str | None) -> None:
     if raw:
         db.execute(delete(AuthSession).where(AuthSession.token_hash == hash_token(raw)))
         db.commit()
+
+
+def current(db: Session, raw: str | None) -> tuple[User, AuthSession] | None:
+    if not raw:
+        return None
+    row = db.execute(
+        select(User, AuthSession)
+        .join(AuthSession, AuthSession.user_id == User.id)
+        .where(AuthSession.token_hash == hash_token(raw), AuthSession.expires_at > utcnow())
+    ).first()
+    return (row[0], row[1]) if row else None
+
+
+def angel_jwt(session: AuthSession, key: bytes) -> str:
+    return crypto.decrypt(session.jwt_enc, key)

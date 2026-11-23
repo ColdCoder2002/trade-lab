@@ -11,9 +11,10 @@ BASE_URL = "https://apiconnect.angelone.in"
 
 LOGIN = "/rest/auth/angelbroking/user/v1/loginByPassword"
 PROFILE = "/rest/secure/angelbroking/user/v1/getProfile"
+CANDLES = "/rest/secure/angelbroking/historical/v1/getCandleData"
 
 # Paper trading only: anything not listed here is refused.
-ALLOWED_PATHS = frozenset({LOGIN, PROFILE})
+ALLOWED_PATHS = frozenset({LOGIN, PROFILE, CANDLES})
 
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
 
@@ -107,6 +108,20 @@ class AngelClient:
             refresh=str(data.get("refreshToken", "")),
             feed=str(data.get("feedToken", "")),
         )
+
+    def candles(
+        self, exchange: str, token: str, interval: str, start: str, end: str
+    ) -> list[list[Any]]:
+        """Raw rows [timestamp, open, high, low, close, volume]. Dates as 'YYYY-MM-DD HH:MM' IST."""
+        body = {
+            "exchange": exchange,
+            "symboltoken": token,
+            "interval": interval,
+            "fromdate": start,
+            "todate": end,
+        }
+        data = self._request("POST", CANDLES, json=body).get("data")
+        return list(data or [])
 
     def profile(self) -> Profile:
         data = self._request("GET", PROFILE).get("data") or {}

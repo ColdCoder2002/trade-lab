@@ -34,6 +34,9 @@ class FakeAngel:
     accounts: dict[str, tuple[str, str, str]] = field(default_factory=dict)
     calls: list[httpx.Request] = field(default_factory=list)
     down: bool = False
+    # rows returned by getCandleData, filtered by the requested date range
+    candles: list[list[object]] = field(default_factory=list)
+    reject_candles: bool = False
 
     def handler(self, req: httpx.Request) -> httpx.Response:
         self.calls.append(req)
@@ -57,6 +60,14 @@ class FakeAngel:
             return httpx.Response(
                 200, json={"status": True, "data": {"clientcode": code, "name": name}}
             )
+        if req.url.path == angel.CANDLES:
+            assert req.headers["Authorization"].startswith("Bearer ")
+            if self.reject_candles:
+                return httpx.Response(200, json={"status": False, "errorcode": "AG8001"})
+            body = json.loads(req.content)
+            start, end = body["fromdate"][:10], body["todate"][:10]
+            rows = [r for r in self.candles if start <= str(r[0])[:10] <= end]
+            return httpx.Response(200, json={"status": True, "data": rows})
         return httpx.Response(404)
 
 
@@ -96,13 +107,13 @@ def client(session_factory: sessionmaker[Session], fake_angel: FakeAngel) -> Ite
         with session_factory() as s:
             yield s
 
-    def factory(api_key: str) -> AngelClient:
+    def factory(api_key: str, jwt: str = "") -> AngelClient:
         http = httpx.Client(
             base_url="https://angel.test", transport=httpx.MockTransport(fake_angel.handler)
         )
-        return AngelClient(api_key, http=http, sleep=lambda _: None)
+        return AngelClient(api_key, jwt, http=http, sleep=lambda _: None)
 
-    def get_factory() -> Callable[[str], AngelClient]:
+    def get_factory() -> Callable[[str, str], AngelClient]:
         return factory
 
     app.dependency_overrides[db.get_db] = get_db

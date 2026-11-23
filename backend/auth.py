@@ -15,7 +15,7 @@ from backend import config, ratelimit, sessions
 from backend.angel import AngelClient, AngelError, RejectedError
 from backend.db import get_db
 from backend.errors import ApiError
-from backend.models import User
+from backend.models import AuthSession, User
 
 log = logging.getLogger("trade_lab.auth")
 
@@ -23,14 +23,14 @@ router = APIRouter(prefix="/api/auth")
 
 SESSION_COOKIE = "tl_session"
 
-AngelFactory = Callable[[str], AngelClient]
+AngelFactory = Callable[[str, str], AngelClient]
 
 
 def get_angel_factory() -> AngelFactory:
     return AngelClient
 
 
-def _config_or_503[T](fn: Callable[[], T]) -> T:
+def config_or_503[T](fn: Callable[[], T]) -> T:
     try:
         return fn()
     except config.ConfigError as exc:
@@ -64,9 +64,9 @@ def login(
     db: Annotated[Session, Depends(get_db)],
     angel: Annotated[AngelFactory, Depends(get_angel_factory)],
 ) -> Me:
-    api_key = _config_or_503(config.angel_api_key)
-    allowed = _config_or_503(config.allowed_client_codes)
-    key = _config_or_503(config.session_key)
+    api_key = config_or_503(config.angel_api_key)
+    allowed = config_or_503(config.allowed_client_codes)
+    key = config_or_503(config.session_key)
     code = body.client_code.upper()
     ip = client_ip(request)
 
@@ -80,7 +80,7 @@ def login(
         log.warning("login_not_allowed", extra={"client_code": code})
         raise ApiError(403, "not_allowed", "This Angel account is not allowed to use Trade-Lab.")
 
-    client = angel(api_key)
+    client = angel(api_key, "")
     try:
         tokens = client.login(code, body.mpin, body.totp)
     except RejectedError as exc:
@@ -106,14 +106,18 @@ def login(
     return Me(client_code=user.client_code, name=user.name)
 
 
-def require_user(
+def require_session(
     db: Annotated[Session, Depends(get_db)],
     token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
-) -> User:
-    user = sessions.current_user(db, token)
-    if user is None:
+) -> tuple[User, AuthSession]:
+    found = sessions.current(db, token)
+    if found is None:
         raise ApiError(401, "not_logged_in", "Please log in with your Angel account.")
-    return user
+    return found
+
+
+def require_user(found: Annotated[tuple[User, AuthSession], Depends(require_session)]) -> User:
+    return found[0]
 
 
 @router.get("/me", response_model=Me)

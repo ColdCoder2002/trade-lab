@@ -1,8 +1,9 @@
 """Database tables."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, LargeBinary, Numeric, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -44,3 +45,18 @@ class LoginFailure(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, index=True
     )
+
+
+class Candle(Base):
+    """Daily OHLCV. Market data is public, so it is shared by all users."""
+
+    __tablename__ = "candles"
+
+    exchange: Mapped[str] = mapped_column(String(8), primary_key=True)
+    symbol_token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    open: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    high: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    low: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    close: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    volume: Mapped[int] = mapped_column(BigInteger)

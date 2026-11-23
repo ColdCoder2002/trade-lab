@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from backend import auth, db, errors, logs
+from backend import auth, db, errors, logs, market
 
 logs.setup()
 
@@ -16,6 +16,7 @@ IST = ZoneInfo("Asia/Kolkata")
 app = FastAPI(title="Trade-Lab API", docs_url="/api/docs", openapi_url="/api/openapi.json")
 errors.install(app)
 app.include_router(auth.router)
+app.include_router(market.router)
 
 
 class Health(BaseModel):

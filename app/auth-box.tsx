@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
+import { CandleChart } from "./candle-chart";
+
 type Me = { client_code: string; name: string };
 type State = { kind: "loading" } | { kind: "guest" } | { kind: "user"; me: Me } | { kind: "error" };
 
@@ -36,16 +38,19 @@ export function AuthBox() {
     return <p className="text-sm text-red-500">Could not check login. Please refresh.</p>;
   if (state.kind === "guest") return <LoginForm onLogin={(me) => setState({ kind: "user", me })} />;
   return (
-    <div className="flex items-center gap-3">
-      <span>
-        Hi <b>{state.me.name || state.me.client_code}</b> ({state.me.client_code})
-      </span>
-      <button
-        onClick={logout}
-        className="rounded-lg border border-zinc-500 px-3 py-1.5 text-sm hover:bg-zinc-800"
-      >
-        Logout
-      </button>
+    <div className="flex w-full flex-col items-center gap-5">
+      <div className="flex items-center gap-3">
+        <span>
+          Hi <b>{state.me.name || state.me.client_code}</b> ({state.me.client_code})
+        </span>
+        <button
+          onClick={logout}
+          className="rounded-lg border border-zinc-500 px-3 py-1.5 text-sm hover:bg-zinc-800"
+        >
+          Logout
+        </button>
+      </div>
+      <CandleChart symbol="RELIANCE" />
     </div>
   );
 }
