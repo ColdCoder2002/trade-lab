@@ -3,13 +3,14 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { formatDuration } from "./lib/market";
 import { LogoMark } from "./logo-mark";
 import { NAV_ITEMS, isActive, type NavItem } from "./lib/nav";
 import { useSession } from "./session";
-import { SearchButton, SearchPalette, useSearchHotkey } from "./ui/search-palette";
+import { SearchButton, useSearch } from "./ui/search-palette";
+import { ThemeToggle } from "./ui/theme";
 import { TickerTape } from "./ui/ticker-tape";
 import { useMarketClock } from "./use-market-clock";
 
@@ -23,7 +24,7 @@ export function Logo() {
       >
         <LogoMark />
       </motion.span>
-      <span className="text-lg">
+      <span className="whitespace-nowrap text-lg">
         Trade
         <span className="bg-gradient-to-r from-emerald-400 to-red-400 bg-clip-text text-transparent">
           -Lab
@@ -39,7 +40,7 @@ export function MarketPill() {
   return (
     <span
       title={clock.open ? "NSE cash market is open" : "NSE cash market is closed"}
-      className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs tabular-nums ${
+      className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1 text-xs tabular-nums ${
         clock.open
           ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
           : "border-zinc-700 bg-zinc-900/60 text-zinc-400"
@@ -54,7 +55,7 @@ export function MarketPill() {
         />
       </span>
       {clock.open ? "Open" : "Closed"}
-      <span className="hidden text-zinc-500 sm:inline">
+      <span className="hidden text-zinc-500 2xl:inline">
         · {clock.open ? "closes" : "opens"} in {formatDuration(clock.minutesLeft)}
       </span>
     </span>
@@ -123,17 +124,12 @@ function UserChip({ onLogout }: { onLogout?: () => void }) {
   );
 }
 
-const noop = () => {};
-
 export function Navbar() {
   const pathname = usePathname();
   const { state } = useSession();
   const signedIn = state.kind === "user";
   const [open, setOpen] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const openSearch = useCallback(() => setSearching(true), []);
-  const closeSearch = useCallback(() => setSearching(false), []);
-  useSearchHotkey(signedIn ? openSearch : noop);
+  const { open: openSearch } = useSearch();
   const [scrolled, setScrolled] = useState(false);
   const [menuPath, setMenuPath] = useState(pathname);
 
@@ -163,7 +159,7 @@ export function Navbar() {
       <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
         <Logo />
 
-        <div className="hidden items-center gap-1 md:flex">
+        <div className="hidden items-center gap-1 lg:flex">
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.href}
@@ -175,9 +171,14 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          {signedIn && <SearchButton onOpen={openSearch} />}
+          {signedIn && (
+            <span className="hidden md:block">
+              <SearchButton onOpen={openSearch} />
+            </span>
+          )}
           <MarketPill />
-          <div className="hidden md:block">
+          <ThemeToggle />
+          <div className="hidden lg:block">
             <UserChip />
           </div>
           <button
@@ -185,7 +186,7 @@ export function Navbar() {
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             aria-controls="mobile-menu"
-            className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 md:hidden"
+            className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 lg:hidden"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" stroke="currentColor" strokeWidth="2" fill="none">
               <motion.path
@@ -210,7 +211,7 @@ export function Navbar() {
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.25, ease: "easeOut" }}
-            className="overflow-hidden border-t border-zinc-800 bg-zinc-950/95 md:hidden"
+            className="overflow-hidden border-t border-zinc-800 bg-zinc-950/95 lg:hidden"
           >
             <motion.div
               className="flex flex-col gap-1 px-4 py-3"
@@ -240,7 +241,6 @@ export function Navbar() {
       </AnimatePresence>
       <TickerTape />
     </motion.header>
-    <SearchPalette open={searching} onClose={closeSearch} />
     </>
   );
 }

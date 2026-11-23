@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend import candles, config, holidays, instruments, series, sessions
+from backend import candles, config, holidays, instruments, series, sessions, weights
 from backend.angel import QUOTE_BATCH, AngelClient, AngelError, RateLimitedError, RejectedError
 from backend.auth import AngelFactory, config_or_503, get_angel_factory, require_session
 from backend.db import get_db
@@ -327,8 +327,12 @@ def get_quotes(
 
 class HeatCell(BaseModel):
     symbol: str
+    name: str
     industry: str
+    ltp: str
     change_pct: str
+    weight: float  # % of the index
+    approx: bool  # weight estimated (not published by NSE)
 
 
 class OverviewOut(BaseModel):
@@ -336,6 +340,8 @@ class OverviewOut(BaseModel):
     gainers: list[QuoteOut]
     losers: list[QuoteOut]
     heatmap: list[HeatCell]
+    weights_as_of: date | None
+    weights_source: str
     time_ist: str
 
 
@@ -354,14 +360,77 @@ def overview(found: Found, db: Db, angel: Angel) -> OverviewOut:
             index_quotes = fetch_quotes(client, index_insts) if index_insts else []
             stock_quotes = fetch_quotes(client, nifty) if nifty else []
     ranked = sorted(stock_quotes, key=lambda q: Decimal(q.change_pct), reverse=True)
-    industry = {i.symbol: i.industry for i in nifty}
+    snap = weights.SNAPSHOTS.get("NIFTY50")
     return OverviewOut(
         indices=index_quotes,
         gainers=[q for q in ranked if Decimal(q.change_pct) > 0][:5],
         losers=[q for q in reversed(ranked) if Decimal(q.change_pct) < 0][:5],
-        heatmap=[
-            HeatCell(symbol=q.symbol, industry=industry.get(q.symbol, ""), change_pct=q.change_pct)
-            for q in stock_quotes
-        ],
+        heatmap=heat_cells(db, "NIFTY50", nifty, stock_quotes),
+        weights_as_of=snap.as_of if snap else None,
+        weights_source=snap.source if snap else "equal weights",
+        time_ist=_now_str(),
+    )
+
+
+def heat_cells(
+    db: Session, index: str, members: list[Instrument], quotes: list[QuoteOut]
+) -> list[HeatCell]:
+    snap = weights.SNAPSHOTS.get(index)
+    by_sym = {q.symbol: q for q in quotes}
+    insts = [m for m in members if m.symbol in by_sym]
+    closes: dict[str, float] = {}
+    if snap:
+        for m in insts:
+            c = candles.close_on(db, m.token, snap.as_of)
+            if c:
+                closes[m.symbol] = c / 100
+    ltp = {s: float(q.ltp) for s, q in by_sym.items()}
+    live = weights.live_weights(index, [m.symbol for m in insts], ltp, closes)
+    info = {m.symbol: m for m in insts}
+    cells = [
+        HeatCell(
+            symbol=w.symbol,
+            name=info[w.symbol].name,
+            industry=info[w.symbol].industry,
+            ltp=by_sym[w.symbol].ltp,
+            change_pct=by_sym[w.symbol].change_pct,
+            weight=round(w.weight, 3),
+            approx=w.approx,
+        )
+        for w in live
+    ]
+    return sorted(cells, key=lambda c: c.weight, reverse=True)
+
+
+class HeatmapOut(BaseModel):
+    index: str
+    cells: list[HeatCell]
+    weights_as_of: date | None
+    weights_source: str
+    time_ist: str
+
+
+@router.get("/indices/{symbol}/heatmap", response_model=HeatmapOut)
+def index_heatmap(symbol: str, found: Found, db: Db, angel: Angel) -> HeatmapOut:
+    """Members sized by index weight (up to 100 members = two Angel calls)."""
+    user, session = found
+    sym = symbol.upper()
+    if sym not in INDEX_DEFS:
+        raise ApiError(404, "unknown_index", f"Unknown index: {symbol[:20]}")
+    members = instruments.members(db, sym)
+    if len(members) > 2 * QUOTE_BATCH:
+        raise ApiError(
+            422, "too_many_members", "Heatmap is available for indices up to 100 stocks."
+        )
+    quotes: list[QuoteOut] = []
+    if members:
+        with angel_errors(user, "heatmap"):
+            quotes = fetch_quotes(angel_client(angel, session), members)
+    snap = weights.SNAPSHOTS.get(sym)
+    return HeatmapOut(
+        index=sym,
+        cells=heat_cells(db, sym, members, quotes),
+        weights_as_of=snap.as_of if snap else None,
+        weights_source=snap.source if snap else "equal weights (NSE does not publish them)",
         time_ist=_now_str(),
     )

@@ -177,3 +177,20 @@ def daily_bars(db: Session, token: str) -> list[DailyBar]:
 
 def has_series(db: Session, token: str, interval: str) -> bool:
     return db.get(CandleSeries, (token, interval)) is not None
+
+
+_close_cache: dict[tuple[str, date], int | None] = {}
+
+
+def close_on(db: Session, token: str, day: date) -> int | None:
+    """Close (paise) on `day` or the last session before it; cached per process."""
+    key = (token, day)
+    if key not in _close_cache:
+        bars = load(db, token, "1d") or []
+        found = None
+        for b in bars:
+            if series.ist(b.ts).date() > day:
+                break
+            found = b.c
+        _close_cache[key] = found
+    return _close_cache[key]

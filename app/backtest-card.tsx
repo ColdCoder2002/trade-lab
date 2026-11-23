@@ -97,7 +97,7 @@ export function BacktestCard({
         <button
           onClick={() => void run()}
           disabled={busy}
-          className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-500 disabled:opacity-60"
+          className="rounded-lg bg-emerald-600 px-4 py-2 font-medium on-accent hover:bg-emerald-500 disabled:opacity-60"
         >
           {busy ? "Running…" : result ? "Run again" : "Run backtest"}
         </button>

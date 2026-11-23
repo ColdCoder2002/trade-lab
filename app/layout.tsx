@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import "./globals.css";
 
 import { Navbar } from "./navbar";
+import { MobileTabBar } from "./ui/mobile-tabs";
+import { THEME_SCRIPT } from "./ui/theme";
 import { Providers } from "./providers";
 
 const geistSans = Geist({
@@ -22,14 +24,25 @@ export const metadata: Metadata = {
   description: "Private NSE trading lab (paper trading only)",
 };
 
-export const viewport: Viewport = { themeColor: "#09090b", colorScheme: "dark" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
+  ],
+  colorScheme: "dark light",
+};
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      data-theme="dark"
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <div aria-hidden className="aurora">
           <span />
@@ -41,9 +54,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Navbar />
           </Suspense>
           <main className="flex flex-1 flex-col">{children}</main>
-          <footer className="border-t border-zinc-900 py-6 text-center text-xs text-zinc-600">
+          <footer className="border-t border-zinc-900 py-6 pb-24 text-center text-xs text-zinc-600 md:pb-6">
             Trade-Lab · paper trading only · market data from Angel One
           </footer>
+          <Suspense fallback={null}>
+            <MobileTabBar />
+          </Suspense>
         </Providers>
       </body>
     </html>

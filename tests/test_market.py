@@ -90,3 +90,19 @@ def test_overview(logged_in: TestClient, fake_angel: FakeAngel) -> None:
         "RELIANCE": "Oil Gas",
         "TCS": "IT",
     }
+
+
+def test_overview_heatmap_weights(logged_in: TestClient) -> None:
+    cells = logged_in.get("/api/market/overview").json()["heatmap"]
+    # RELIANCE has a published weight; TCS is not in the snapshot top 10 -> approximate
+    by = {c["symbol"]: c for c in cells}
+    assert by["RELIANCE"]["approx"] is False and by["TCS"]["approx"] is True
+    assert abs(sum(c["weight"] for c in cells) - 100) < 0.01
+    assert cells == sorted(cells, key=lambda c: c["weight"], reverse=True)
+
+
+def test_index_heatmap(logged_in: TestClient) -> None:
+    body = logged_in.get("/api/indices/BANKNIFTY/heatmap").json()
+    assert [c["symbol"] for c in body["cells"]] == ["SBIN"]
+    assert body["cells"][0]["weight"] == 100 and body["cells"][0]["approx"] is True
+    assert logged_in.get("/api/indices/NOPE/heatmap").status_code == 404

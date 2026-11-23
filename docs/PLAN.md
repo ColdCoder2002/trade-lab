@@ -45,7 +45,7 @@ Goal: prove every risky piece works before building the full app.
 - [x] Basic CI (lint + tests) and a small animated UI to judge the look and feel
 - **Done when:** owner + friend can log in from their phones, see the chart, live price and backtest, with the PC off. Then go to Phase 1.
 
-## Phase 1: Foundation + Data + Live feed (full)
+## Phase 1: Foundation + Data + Live feed (full) ✅ done 2026-11-23
 - [x] CI-gated deploys: deploy from GitHub Actions only after CI is green (Vercel token in GitHub Secrets), so a failing build never reaches production
 - [x] Production project structure, Alembic, encryption, audit log, rate limits, full test setup (Playwright)
 - [x] ESLint: stay on 9.39 (latest 9) with zero warnings allowed; v10 waits until eslint-config-next's plugins support it. Angel `AB1021` / 429 / 403 "access rate" are retried and never count as a failed login
@@ -56,8 +56,10 @@ Goal: prove every risky piece works before building the full app.
   - [x] 8. Batched live quotes (50 per Angel call) + Markets home (indices strip, sectors, gainers/losers, heatmap)
   - [x] 9. Stock page: simple chart (ranges 1D 1W 1M 3M 6M 1Y 3Y 5Y under the chart) + [⛶] Pro chart (TradingView-like: candles, volume, intervals 15m 1h 2h 4h 1D 1W 1M, indicators, OHLC legend) + search UI (Ctrl+K)
   - [x] 10. Sector + index pages, ticker tape (recently searched stocks), UI polish (Groww + Angel + Zerodha + TradingView feel)
-- [ ] Watchlists; live watchlist ticker
-- [ ] Dark/light toggle, final responsive pass
+- [x] Watchlists (10 lists x 50 symbols, live prices, reorder, star on stock pages); ticker tape of recent views
+- [x] Dark/light toggle, final responsive pass (mobile bottom tabs, compact navbar, phone-friendly pro chart toolbar)
+- [x] Weighted Nifty 50 heatmap (treemap by index weight, grouped by industry; requested 2026-11-23). NSE publishes only the top 10 weights, so the other 40 share the rest equally (marked approx) until a full list is added in `backend/weights.py`
+- [x] Chart tools (from backlog): horizontal + trend lines saved per user and symbol; TradingView tab in the pro chart (their free widget and data)
 - Data design (updated 2026-11-23):
   - Preload set: Nifty 500 ∪ sector/broad index members (~510 stocks) + ~20 indices. Everything else is fetched the first time it is opened.
   - History kept: 1D 5y; 1h 2y; 15m 6 months. Derived on the fly: 2h/4h from 1h, 1W/1M from 1D. 8h dropped (NSE session is 6h15m, so 8h = 1D). 1Y/3Y/5Y are chart ranges, not candle sizes.
@@ -97,9 +99,7 @@ Goal: prove every risky piece works before building the full app.
 
 ## Phase 6: Backlog (user's future ideas; don't build early)
 - Intraday auto-strategies with the app closed (needs a paid/always-on server)
-- Chart tools (approved 2026-11-23, target: with the Phase 1 chart page):
-  - Main chart (Lightweight Charts): our indicators + basic drawing tools (trendline, horizontal line), saved per user; shows our backtest/paper trades.
-  - Separate "Pro chart" tab: free TradingView embed widget with its full indicators/drawing toolbar (TradingView's data; our trades are not shown there).
+- Full Nifty 50 weight list (and sector index weights) for the heatmap, if a reliable public source is found or the owner provides it.
 - Tick-by-tick live prices via a small WebSocket relay (e.g. Cloudflare Workers free) if 3s polling is not enough. Discussed 2026-11-23, not approved yet.
 - Per-user Angel API keys ("2 lock-key"), needed before the friend joins (decided 2026-11-23: owner-only until then):
   - Each user creates their own SmartAPI app/key; asked once on first login (POST body), stored AES-256-GCM encrypted per user; "Change API key" option.

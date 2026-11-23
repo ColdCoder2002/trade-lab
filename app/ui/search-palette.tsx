@@ -3,9 +3,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { endpoints, hrefFor, type Instrument } from "../lib/api";
+import { useSession } from "../session";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -27,8 +28,8 @@ export function SearchButton({ onOpen }: { onOpen: () => void }) {
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" strokeLinecap="round" />
       </svg>
-      <span className="hidden lg:inline">Search stocks, indices…</span>
-      <kbd className="hidden rounded border border-zinc-700 px-1.5 text-[10px] text-zinc-500 lg:inline">
+      <span className="hidden whitespace-nowrap xl:inline">Search…</span>
+      <kbd className="hidden whitespace-nowrap rounded border border-zinc-700 px-1.5 text-[10px] text-zinc-500 xl:inline">
         Ctrl K
       </kbd>
     </button>
@@ -176,4 +177,27 @@ export function useSearchHotkey(open: () => void) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+}
+
+const SearchContext = createContext<{ open: () => void }>({ open: () => {} });
+
+/** One palette for the whole app; anything can open it with useSearch().open(). */
+export function SearchProvider({ children }: { children: React.ReactNode }) {
+  const { state } = useSession();
+  const [isOpen, setOpen] = useState(false);
+  const open = useCallback(() => setOpen(true), []);
+  const close = useCallback(() => setOpen(false), []);
+  useSearchHotkey(state.kind === "user" ? open : noop);
+  return (
+    <SearchContext.Provider value={{ open }}>
+      {children}
+      <SearchPalette open={isOpen} onClose={close} />
+    </SearchContext.Provider>
+  );
+}
+
+const noop = () => {};
+
+export function useSearch() {
+  return useContext(SearchContext);
 }

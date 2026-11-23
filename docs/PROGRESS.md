@@ -4,8 +4,8 @@
 |---|---|
 | Planning | ✅ Done (2026-11-23) |
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
-| 1 Foundation + Data | ⏳ In progress (steps 1-10 done; watchlists + theme toggle left) |
-| 2 Backtesting | — |
+| 1 Foundation + Data | ✅ Done (2026-11-23) |
+| 2 Backtesting | ⏳ Next |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
@@ -14,7 +14,7 @@
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)
 - Repo: https://github.com/ColdCoder2002/trade-lab (private)
 - Vercel project `trade-lab-nse` (team `alpha-centauri3`), functions pinned to `sin1` (Singapore, next to Neon)
-- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0006`
+- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0007`
 - Cron: `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
 - CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
@@ -27,7 +27,7 @@
 - Cron: `/api/cron/update-candles` protected by `CRON_SECRET` header; uses only the owner's (first allowlisted code) session of the day, otherwise skips.
 - Quality: ruff + mypy strict + pytest (81), tsc + eslint + vitest (7) + build; CI green.
 
-## Phase 1 delivered so far (2026-11-23)
+## Phase 1 delivered (2026-11-23)
 - CI-gated deploys (Vercel git deploys off; `deploy` job needs python + web + e2e). Lint fails on warnings. ESLint stays on 9.x until Next's plugins support 10.
 - Angel `AB1021` / 429 / 403 "access rate" retried with backoff; never counted as a failed login or an expired session.
 - Audit log (`audit_events`): login ok/failed/blocked/not allowed, logout; IP hashed; 90-day retention; `/api/auth/activity` (own events only).
@@ -36,7 +36,9 @@
 - Candles: compact zlib series per (token, interval) in `candle_series`, integer paise. Stored 1D 5y, 1h 2y, 15m 6mo; 2h/4h/1W/1M derived; 1D chart range uses live 5m. Preload set ~528 (index members + indices); other stocks fill on first view. Checked on real data: 15m→1h aggregation matches Angel's 1h exactly.
 - Batched quotes (50 per Angel call), market overview (indices, Nifty 50 movers, heatmap), search, instrument detail, index members, recent views (ticker tape).
 - UI: markets home, sectors page, stock + index pages (Groww-style simple chart with 1D-5Y ranges; [⛶] full-screen pro chart with 15m/1h/2h/4h/1D/1W/1M, candles/line/area, Volume, EMA 20/50, SMA 200, Bollinger, VWAP, RSI pane, OHLC legend), Ctrl+K or "/" search, ticker tape, constituents table with industry filter.
-- Tests: pytest 121, vitest 25, Playwright 27 (desktop + mobile).
+- Watchlists (`/watchlist`, star button), chart drawings (H-line, trend line, saved per user/symbol), TradingView tab in the pro chart, weighted Nifty 50 treemap heatmap (also on index pages up to 100 members), dark/light theme (pre-paint, remembered), mobile bottom tabs.
+- Tests: pytest 135, vitest 31, Playwright 36 (desktop + mobile).
+- Not in Phase 1 (by design): friend login needs per-user Angel API keys (Phase 6 backlog item, needed before the friend joins).
 
 ## Decisions made in Phase 0
 - Angel publisher login (redirect) works only for old API keys → switched to MPIN + TOTP login (CLAUDE.md updated).
@@ -64,6 +66,7 @@
 - Vercel Hobby keeps runtime logs only ~30 min.
 
 ## Pending reminders
+- Heatmap weights: only the top 10 are NSE-published (as of 2026-09-30); refresh `backend/weights.py` after each NSE factsheet (monthly) or when a full list is available.
 - Owner will send a bull-bear logo file; current SVG mark is a placeholder.
 - Owner to enable 2FA on GitHub + Vercel (secrets live there now; do it soon, at the latest before Phase 4).
 

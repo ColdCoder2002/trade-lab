@@ -1,25 +1,31 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AreaSeries,
   CandlestickSeries,
   createChart,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   type IChartApi,
   type ISeriesApi,
+  type MouseEventParams,
   type SeriesType,
+  type Time,
 } from "lightweight-charts";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { money } from "../format";
-import { endpoints, type Interval, type Range } from "../lib/api";
+import { endpoints, type DrawingItem, type Interval, type Kind, type Range } from "../lib/api";
 import { bollinger, ema, rsi, sma, toPoints, vwap } from "../lib/indicators";
+import { tradingViewSymbol } from "../lib/tv";
 import { DOWN, UP, baseOptions, istLabel, toOhlcv, type Ohlcv } from "./chart-theme";
 import { useLiveWindow } from "./live";
 import { Change, LivePrice } from "./price";
+import { useTheme } from "./theme";
+import { TradingViewChart } from "./tradingview";
 
 export const INTERVALS: { id: Interval; label: string; ranges: Range[]; def: Range }[] = [
   { id: "15m", label: "15m", ranges: ["1w", "1m", "3m", "6m"], def: "1m" },
@@ -54,24 +60,48 @@ const STUDIES: { id: Study; label: string; color: string }[] = [
   { id: "rsi", label: "RSI 14", color: "#facc15" },
 ];
 type Style = "candles" | "line" | "area";
+type Tool = "none" | "hline" | "trend";
+const IST = 19800;
 
 type Props = {
   symbol: string;
   name: string;
+  kind: Kind;
   ltp?: string;
   change?: string;
   pct?: string;
   onClose: () => void;
 };
 
-/** Full-screen TradingView-style chart: candles, intervals, ranges, indicators. */
-export function ProChart({ symbol, name, ltp, change, pct, onClose }: Props) {
+function chip(active: boolean) {
+  return `shrink-0 rounded-md px-2.5 py-1 text-xs ${active ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`;
+}
+
+/** Nearest bar time (chart time) for a real epoch, or null when outside the loaded bars. */
+function snap(bars: Ohlcv[], epoch: number): number | null {
+  if (!bars.length) return null;
+  const t = epoch + IST;
+  if (t < (bars[0].time as number) - 86400 * 7 || t > (bars.at(-1)!.time as number) + 86400 * 7) return null;
+  let best = bars[0].time as number;
+  for (const b of bars) {
+    if (Math.abs((b.time as number) - t) < Math.abs(best - t)) best = b.time as number;
+  }
+  return best;
+}
+
+/** Full-screen chart: our candles + indicators + drawings, or TradingView's own chart. */
+export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Props) {
+  const qc = useQueryClient();
+  const { theme } = useTheme();
+  const [engine, setEngine] = useState<"ours" | "tv">("ours");
   const [interval, setTf] = useState<Interval>("1d");
   const spec = INTERVALS.find((i) => i.id === interval) ?? INTERVALS[4];
   const [range, setRange] = useState<Range>(spec.def);
   const [style, setStyle] = useState<Style>("candles");
   const [studies, setStudies] = useState<Set<Study>>(new Set(["volume", "ema20", "ema50"]));
-  const [menu, setMenu] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const [tool, setTool] = useState<Tool>("none");
+  const [pending, setPending] = useState<{ t: number; p: number } | null>(null);
   const live = useLiveWindow();
   const intraday = !["1d", "1w", "1mo"].includes(interval);
 
@@ -79,41 +109,72 @@ export function ProChart({ symbol, name, ltp, change, pct, onClose }: Props) {
     queryKey: ["candles", symbol, interval, range],
     queryFn: () => endpoints.candles(symbol, interval, range),
     refetchInterval: live ? (intraday ? 30_000 : 60_000) : false,
+    enabled: engine === "ours",
   });
+  const drawingsQ = useQuery({ queryKey: ["drawings", symbol], queryFn: () => endpoints.drawings(symbol) });
+  const drawings = useMemo(() => drawingsQ.data?.items ?? [], [drawingsQ.data]);
+  const save = useMutation({
+    mutationFn: (items: DrawingItem[]) => endpoints.saveDrawings(symbol, items),
+    onMutate: (items) => qc.setQueryData(["drawings", symbol], { items }),
+  });
+
   const bars = useMemo(() => toOhlcv(data?.candles ?? []), [data]);
   const [hover, setHover] = useState<Ohlcv | null>(null);
   const legend = hover ?? bars.at(-1) ?? null;
 
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
+  const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const added = useRef<ISeriesApi<SeriesType>[]>([]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (tool !== "none") {
+        setTool("none");
+        setPending(null);
+      } else onClose();
+    };
     window.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
     };
-  }, [onClose]);
+  }, [onClose, tool]);
 
+  // Create / destroy the chart with the "ours" engine.
   useEffect(() => {
-    if (!box.current) return;
+    if (engine !== "ours" || !box.current) return;
     const c = createChart(box.current, baseOptions(true));
     chart.current = c;
     return () => {
       c.remove();
       chart.current = null;
+      mainRef.current = null;
       added.current = [];
     };
-  }, []);
+  }, [engine]);
 
+  // Theme colours.
+  useEffect(() => {
+    const light = theme === "light";
+    chart.current?.applyOptions({
+      layout: { textColor: light ? "#52525b" : "#a1a1aa" },
+      grid: {
+        vertLines: { color: light ? "rgba(0,0,0,0.06)" : "rgba(63,63,70,0.25)" },
+        horzLines: { color: light ? "rgba(0,0,0,0.06)" : "rgba(63,63,70,0.25)" },
+      },
+    });
+  }, [theme, engine]);
+
+  // Series, indicators and drawings.
   useEffect(() => {
     const c = chart.current;
     if (!c) return;
     for (const s of added.current) c.removeSeries(s);
     added.current = [];
+    mainRef.current = null;
     c.applyOptions({ timeScale: { timeVisible: intraday } });
     if (!bars.length) return;
 
@@ -132,8 +193,7 @@ export function ProChart({ symbol, name, ltp, change, pct, onClose }: Props) {
       });
       main.setData(bars);
     } else {
-      const S = style === "line" ? LineSeries : AreaSeries;
-      main = c.addSeries(S, {
+      main = c.addSeries(style === "line" ? LineSeries : AreaSeries, {
         color: "#38bdf8",
         lineColor: "#38bdf8",
         topColor: "rgba(56,189,248,0.25)",
@@ -143,6 +203,7 @@ export function ProChart({ symbol, name, ltp, change, pct, onClose }: Props) {
       main.setData(bars.map((b) => ({ time: b.time, value: b.close })));
     }
     added.current.push(main);
+    mainRef.current = main;
 
     const line = (values: (number | null)[], color: string, width: 1 | 2 = 1, pane = 0) => {
       const s = c.addSeries(
@@ -150,15 +211,26 @@ export function ProChart({ symbol, name, ltp, change, pct, onClose }: Props) {
         { color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false },
         pane,
       );
-      s.setData(toPoints(times, values).map((p) => ({ time: p.time as Ohlcv["time"], value: p.value })));
+      s.setData(toPoints(times, values).map((p) => ({ time: p.time as Time, value: p.value })));
       added.current.push(s);
       return s;
     };
 
     if (studies.has("volume")) {
-      const v = c.addSeries(HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+      const v = c.addSeries(HistogramSeries, {
+        priceScaleId: "vol",
+        priceFormat: { type: "volume" },
+        lastValueVisible: false,
+        priceLineVisible: false,
+      });
       v.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-      v.setData(bars.map((b) => ({ time: b.time, value: b.volume, color: b.close >= b.open ? "rgba(34,197,94,0.35)" : "rgba(239,68,68,0.35)" })));
+      v.setData(
+        bars.map((b) => ({
+          time: b.time,
+          value: b.volume,
+          color: b.close >= b.open ? "rgba(34,197,94,0.35)" : "rgba(239,68,68,0.35)",
+        })),
+      );
       added.current.push(v);
     }
     if (studies.has("ema20")) line(ema(closes, 20), "#f59e0b");
@@ -173,18 +245,75 @@ export function ProChart({ symbol, name, ltp, change, pct, onClose }: Props) {
     if (studies.has("vwap") && intraday) line(vwap(bars), "#2dd4bf", 2);
     if (studies.has("rsi")) {
       const r = line(rsi(closes), "#facc15", 1, 1);
-      r.createPriceLine({ price: 70, color: "rgba(239,68,68,0.4)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
-      r.createPriceLine({ price: 30, color: "rgba(34,197,94,0.4)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+      r.createPriceLine({ price: 70, color: "rgba(239,68,68,0.4)", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
+      r.createPriceLine({ price: 30, color: "rgba(34,197,94,0.4)", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
       c.panes()[1]?.setHeight(110);
     }
 
-    const onMove = (p: { time?: unknown }) => setHover(p.time ? (byTime.get(Number(p.time)) ?? null) : null);
+    // Saved drawings.
+    for (const d of drawings) {
+      if (d.kind === "hline") {
+        main.createPriceLine({ price: d.price, color: d.color, lineWidth: 2, lineStyle: LineStyle.Solid, axisLabelVisible: true });
+      } else {
+        const a = snap(bars, d.t1);
+        const b = snap(bars, d.t2);
+        if (a === null || b === null || a === b) continue;
+        const pts = [
+          { time: a as Time, value: d.p1 },
+          { time: b as Time, value: d.p2 },
+        ].sort((x, y) => (x.time as number) - (y.time as number));
+        const s = c.addSeries(LineSeries, {
+          color: d.color,
+          lineWidth: 2,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+        });
+        s.setData(pts);
+        added.current.push(s);
+      }
+    }
+
+    const onMove = (p: MouseEventParams) => setHover(p.time ? (byTime.get(Number(p.time)) ?? null) : null);
     c.subscribeCrosshairMove(onMove);
-    const n = bars.length;
-    const visible = intraday ? 120 : 160;
-    c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - visible), to: n + 3 });
     return () => c.unsubscribeCrosshairMove(onMove);
-  }, [bars, style, studies, intraday]);
+  }, [bars, style, studies, intraday, drawings]);
+
+  // Keep the visible window when only drawings change; reset it when the data changes.
+  useEffect(() => {
+    const c = chart.current;
+    if (!c || !bars.length) return;
+    const n = bars.length;
+    const narrow = (box.current?.clientWidth ?? 1000) < 640;
+    const show = narrow ? 60 : intraday ? 120 : 160;
+    c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - show), to: n + 3 });
+  }, [bars, intraday]);
+
+  // Drawing clicks.
+  useEffect(() => {
+    const c = chart.current;
+    if (!c || tool === "none") return;
+    const onClick = (p: MouseEventParams) => {
+      const main = mainRef.current;
+      if (!main || !p.point || p.time === undefined) return;
+      const price = main.coordinateToPrice(p.point.y);
+      if (price === null || !(price > 0)) return;
+      const t = Number(p.time) - IST;
+      const p2 = Math.round(price * 100) / 100;
+      if (tool === "hline") {
+        save.mutate([...drawings, { kind: "hline", price: p2, color: "#f59e0b" }]);
+        setTool("none");
+      } else if (!pending) {
+        setPending({ t, p: p2 });
+      } else {
+        save.mutate([...drawings, { kind: "trend", t1: pending.t, p1: pending.p, t2: t, p2, color: "#38bdf8" }]);
+        setPending(null);
+        setTool("none");
+      }
+    };
+    c.subscribeClick(onClick);
+    return () => c.unsubscribeClick(onClick);
+  }, [tool, pending, drawings, save]);
 
   function pickInterval(id: Interval) {
     const next = INTERVALS.find((i) => i.id === id);
@@ -203,6 +332,8 @@ export function ProChart({ symbol, name, ltp, change, pct, onClose }: Props) {
   }
 
   const legendUp = legend ? legend.close >= legend.open : true;
+  const hint =
+    tool === "hline" ? "Click on the chart to place a horizontal line" : tool === "trend" ? (pending ? "Click the second point" : "Click the first point") : "";
 
   return (
     <motion.div
@@ -214,107 +345,163 @@ export function ProChart({ symbol, name, ltp, change, pct, onClose }: Props) {
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.2 }}
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-800 px-3 py-2">
-        <div className="flex items-baseline gap-2">
+      {/* Row 1: symbol, price, engine switch, close */}
+      <div className="flex items-center gap-3 border-b border-zinc-800 px-3 py-2">
+        <div className="flex min-w-0 items-baseline gap-2">
           <span className="font-semibold">{symbol}</span>
-          <span className="hidden max-w-48 truncate text-xs text-zinc-500 sm:inline">{name}</span>
+          <span className="hidden max-w-48 truncate text-xs text-zinc-500 md:inline">{name}</span>
           {ltp && <LivePrice value={ltp} className="text-sm font-medium" />}
-          {pct && <Change change={change} pct={pct} className="text-xs" />}
+          {pct && <Change change={change} pct={pct} className="hidden text-xs sm:inline" />}
         </div>
-        <div className="isolate flex items-center rounded-lg border border-zinc-800 p-0.5" role="tablist" aria-label="Interval">
-          {INTERVALS.map((i) => (
+        <div className="isolate ml-auto flex rounded-lg border border-zinc-800 p-0.5 text-xs" role="tablist" aria-label="Chart engine">
+          {(["ours", "tv"] as const).map((e) => (
             <button
-              key={i.id}
+              key={e}
               role="tab"
-              aria-selected={i.id === interval}
-              onClick={() => pickInterval(i.id)}
-              className={`relative rounded-md px-2.5 py-1 text-xs font-medium ${i.id === interval ? "text-white" : "text-zinc-500 hover:text-zinc-200"}`}
+              aria-selected={engine === e}
+              onClick={() => setEngine(e)}
+              className={`relative rounded-md px-2.5 py-1 ${engine === e ? "text-white" : "text-zinc-500 hover:text-zinc-200"}`}
             >
-              {i.id === interval && (
-                <motion.span layoutId="pro-interval" className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />
-              )}
-              {i.label}
+              {engine === e && <motion.span layoutId="engine" className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />}
+              {e === "ours" ? "Trade-Lab" : "TradingView"}
             </button>
           ))}
-        </div>
-        <div className="flex items-center gap-1" aria-label="Range">
-          {spec.ranges.map((r) => (
-            <button
-              key={r}
-              onClick={() => setRange(r)}
-              aria-pressed={r === range}
-              className={`rounded-md px-2 py-1 text-xs ${r === range ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`}
-            >
-              {RANGE_LABEL[r]}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-1">
-          {(["candles", "line", "area"] as Style[]).map((s) => (
-            <button
-              key={s}
-              onClick={() => setStyle(s)}
-              aria-pressed={s === style}
-              title={s}
-              className={`rounded-md px-2 py-1 text-xs capitalize ${s === style ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-200"}`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-        <div className="relative">
-          <button
-            onClick={() => setMenu((m) => !m)}
-            aria-expanded={menu}
-            className="rounded-md border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:border-zinc-600"
-          >
-            ƒx Indicators ({studies.size})
-          </button>
-          {menu && (
-            <div className="absolute left-0 top-full z-10 mt-1 w-48 rounded-xl border border-zinc-800 bg-zinc-900 p-1 shadow-xl">
-              {STUDIES.map((s) => (
-                <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-zinc-800">
-                  <input type="checkbox" checked={studies.has(s.id)} onChange={() => toggle(s.id)} className="accent-emerald-500" />
-                  <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
-                  {s.label}
-                  {s.id === "vwap" && !intraday && <span className="ml-auto text-[10px] text-zinc-500">intraday</span>}
-                </label>
-              ))}
-            </div>
-          )}
         </div>
         <button
           onClick={onClose}
           aria-label="Close chart"
-          className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-white"
         >
           ✕
         </button>
       </div>
 
-      <div className="relative flex-1" onClick={() => menu && setMenu(false)}>
-        <div ref={box} className="absolute inset-0" />
-        <div className="pointer-events-none absolute left-3 top-2 z-10 flex flex-wrap gap-x-3 text-xs tabular-nums">
-          {legend && (
-            <>
-              <span className="text-zinc-500">{istLabel(legend.raw, intraday)}</span>
-              {(["open", "high", "low", "close"] as const).map((k) => (
-                <span key={k}>
-                  <span className="text-zinc-500">{k[0].toUpperCase()}</span>{" "}
-                  <span className={legendUp ? "text-emerald-400" : "text-red-400"}>{money(legend[k])}</span>
-                </span>
+      {engine === "ours" && (
+        <>
+          {/* Row 2: scrollable controls (fits phones) */}
+          <div className="flex items-center gap-1 overflow-x-auto border-b border-zinc-800 px-2 py-1.5">
+            <div className="isolate flex shrink-0 items-center" role="tablist" aria-label="Interval">
+              {INTERVALS.map((i) => (
+                <button
+                  key={i.id}
+                  role="tab"
+                  aria-selected={i.id === interval}
+                  onClick={() => pickInterval(i.id)}
+                  className={`relative shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${i.id === interval ? "text-white" : "text-zinc-500 hover:text-zinc-200"}`}
+                >
+                  {i.id === interval && <motion.span layoutId="pro-interval" className="absolute inset-0 -z-10 rounded-md bg-zinc-800" />}
+                  {i.label}
+                </button>
               ))}
-              {legend.volume > 0 && (
-                <span>
-                  <span className="text-zinc-500">Vol</span> {legend.volume.toLocaleString("en-IN")}
-                </span>
-              )}
-            </>
+            </div>
+            <span className="mx-1 h-4 w-px shrink-0 bg-zinc-800" />
+            {spec.ranges.map((r) => (
+              <button key={r} onClick={() => setRange(r)} aria-pressed={r === range} className={chip(r === range)}>
+                {RANGE_LABEL[r]}
+              </button>
+            ))}
+            <span className="mx-1 h-4 w-px shrink-0 bg-zinc-800" />
+            {(["candles", "line", "area"] as Style[]).map((s) => (
+              <button key={s} onClick={() => setStyle(s)} aria-pressed={s === style} className={`${chip(s === style)} capitalize`}>
+                {s}
+              </button>
+            ))}
+            <span className="mx-1 h-4 w-px shrink-0 bg-zinc-800" />
+            <button onClick={() => setPanel((p) => !p)} aria-expanded={panel} className={chip(panel)}>
+              ƒx Indicators ({studies.size})
+            </button>
+            <span className="mx-1 h-4 w-px shrink-0 bg-zinc-800" />
+            <button
+              onClick={() => {
+                setTool(tool === "hline" ? "none" : "hline");
+                setPending(null);
+              }}
+              aria-pressed={tool === "hline"}
+              title="Horizontal line"
+              className={chip(tool === "hline")}
+            >
+              ─ H-line
+            </button>
+            <button
+              onClick={() => {
+                setTool(tool === "trend" ? "none" : "trend");
+                setPending(null);
+              }}
+              aria-pressed={tool === "trend"}
+              title="Trend line"
+              className={chip(tool === "trend")}
+            >
+              ╱ Trend
+            </button>
+            <button
+              onClick={() => save.mutate(drawings.slice(0, -1))}
+              disabled={!drawings.length}
+              title="Undo last drawing"
+              className={`${chip(false)} disabled:opacity-30`}
+            >
+              ↶ Undo
+            </button>
+            <button
+              onClick={() => save.mutate([])}
+              disabled={!drawings.length}
+              title="Remove all drawings"
+              className={`${chip(false)} disabled:opacity-30`}
+            >
+              Clear
+            </button>
+          </div>
+          {panel && (
+            <div className="flex flex-wrap gap-1 border-b border-zinc-800 px-2 py-2">
+              {STUDIES.map((s) => (
+                <label
+                  key={s.id}
+                  className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
+                    studies.has(s.id) ? "border-zinc-600 bg-zinc-800" : "border-zinc-800 text-zinc-500"
+                  }`}
+                >
+                  <input type="checkbox" checked={studies.has(s.id)} onChange={() => toggle(s.id)} className="sr-only" />
+                  <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
+                  {s.label}
+                  {s.id === "vwap" && !intraday && <span className="text-[10px] text-zinc-500">(intraday)</span>}
+                </label>
+              ))}
+            </div>
           )}
-          {isFetching && <span className="text-zinc-500">Loading…</span>}
-        </div>
-        {error && (
-          <p className="absolute inset-0 grid place-items-center text-sm text-red-400">{(error as Error).message}</p>
+        </>
+      )}
+
+      <div className="relative flex-1">
+        {engine === "ours" ? (
+          <>
+            <div ref={box} className={`absolute inset-0 ${tool !== "none" ? "cursor-crosshair" : ""}`} />
+            <div className="pointer-events-none absolute left-3 top-2 z-10 flex flex-wrap gap-x-3 text-xs tabular-nums">
+              {legend && (
+                <>
+                  <span className="text-zinc-500">{istLabel(legend.raw, intraday)}</span>
+                  {(["open", "high", "low", "close"] as const).map((k) => (
+                    <span key={k}>
+                      <span className="text-zinc-500">{k[0].toUpperCase()}</span>{" "}
+                      <span className={legendUp ? "text-emerald-400" : "text-red-400"}>{money(legend[k])}</span>
+                    </span>
+                  ))}
+                  {legend.volume > 0 && (
+                    <span>
+                      <span className="text-zinc-500">Vol</span> {legend.volume.toLocaleString("en-IN")}
+                    </span>
+                  )}
+                </>
+              )}
+              {isFetching && <span className="text-zinc-500">Loading…</span>}
+            </div>
+            {hint && (
+              <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-800/90 px-3 py-1 text-xs text-zinc-200">
+                {hint} · Esc to cancel
+              </p>
+            )}
+            {error && <p className="absolute inset-0 grid place-items-center text-sm text-red-400">{(error as Error).message}</p>}
+          </>
+        ) : (
+          <TradingViewChart symbol={tradingViewSymbol(symbol, kind)} theme={theme} />
         )}
       </div>
     </motion.div>

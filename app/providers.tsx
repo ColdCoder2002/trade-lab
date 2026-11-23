@@ -6,6 +6,8 @@ import { useState } from "react";
 
 import { ApiError } from "./lib/api";
 import { SessionProvider } from "./session";
+import { SearchProvider } from "./ui/search-palette";
+import { ThemeProvider } from "./ui/theme";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -25,7 +27,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <MotionConfig reducedMotion="user">
-        <SessionProvider>{children}</SessionProvider>
+        <ThemeProvider>
+          <SessionProvider>
+            <SearchProvider>{children}</SearchProvider>
+          </SessionProvider>
+        </ThemeProvider>
       </MotionConfig>
     </QueryClientProvider>
   );

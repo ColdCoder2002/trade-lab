@@ -98,3 +98,38 @@ body {
     animation: none;
   }
 }
+
+/* Light theme: Tailwind v4 colours are CSS variables, so remapping the zinc scale (and
+   deepening accents for contrast on white) themes every component at once. */
+:root[data-theme="light"] {
+  --background: #f6f7f9;
+  --foreground: #18181b;
+  color-scheme: light;
+  --color-zinc-950: #ffffff;
+  --color-zinc-900: #f1f2f4;
+  --color-zinc-800: #e3e4e8;
+  --color-zinc-700: #cfd1d6;
+  --color-zinc-600: #a1a1aa;
+  --color-zinc-500: #6b6b74;
+  --color-zinc-400: #52525b;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-200: #27272a;
+  --color-zinc-100: #18181b;
+  --color-white: #0b0b0d;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-red-300: #b91c1c;
+  --color-red-400: #dc2626;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;
+  --color-amber-300: #b45309;
+  --color-amber-400: #b45309;
+  --color-violet-400: #7c3aed;
+}
+:root[data-theme="light"] .aurora span {
+  opacity: 0.07;
+}
+/* Text on solid accent backgrounds stays white in both themes. */
+.on-accent {
+  color: #fff;
+}

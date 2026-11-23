@@ -13,11 +13,12 @@ test("slash key opens search", async ({ page, isMobile }) => {
   await expect(page.getByLabel("Search query")).toHaveCount(0);
 });
 
-test("search opens a stock page", async ({ page }) => {
+test("search opens a stock page", async ({ page, isMobile }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/");
   await expect(page.getByText("Nifty 50 heatmap")).toBeVisible();
-  await page.getByRole("button", { name: "Search stocks" }).click();
+  if (isMobile) await page.getByRole("navigation", { name: "Bottom navigation" }).getByRole("button", { name: "Search" }).click();
+  else await page.getByRole("button", { name: "Search stocks" }).click();
   const box = page.getByLabel("Search query");
   await expect(box).toBeFocused();
   await box.fill("reli");
@@ -48,9 +49,55 @@ test("stock page: ranges, live price, advanced chart", async ({ page }) => {
     .poll(() => calls.some((c) => c.url().includes("interval=1h")))
     .toBe(true);
   await pro.getByRole("button", { name: /Indicators/ }).click();
-  await pro.getByLabel("RSI 14").check();
+  await pro.getByText("RSI 14").click();
+
+  // Draw a horizontal line: it is saved for this user and symbol.
+  await pro.getByRole("button", { name: /H-line/ }).click();
+  await expect(pro.getByText(/place a horizontal line/)).toBeVisible();
+  const area = pro.locator(".cursor-crosshair");
+  const box = await area.boundingBox();
+  if (!box) throw new Error("no chart");
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.4);
+  await expect
+    .poll(() => calls.some((c) => c.url().includes("/api/drawings/RELIANCE") && c.method() === "PUT"))
+    .toBe(true);
+
+  await pro.getByRole("tab", { name: "TradingView" }).click();
+  await expect(pro.getByTestId("tradingview")).toBeAttached();
+  await pro.getByRole("tab", { name: "Trade-Lab" }).click();
+
   await page.keyboard.press("Escape");
   await expect(pro).toHaveCount(0);
+});
+
+test("star adds the stock to the watchlist", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/stock/TCS");
+  const star = page.getByRole("button", { name: "Add to watchlist" });
+  await star.click();
+  await expect(page.getByRole("button", { name: "In watchlist" })).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/watchlist");
+  await expect(page.getByRole("main").getByRole("link", { name: /TCS/ })).toBeVisible();
+});
+
+test("watchlist page: add and remove", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/watchlist");
+  await expect(page.getByText("No stocks yet")).toBeVisible();
+  await page.getByLabel("Add symbol").fill("rel");
+  await page.getByRole("button", { name: /RELIANCE.*Add/ }).click();
+  await expect(page.getByRole("main").getByRole("link", { name: /RELIANCE/ })).toBeVisible();
+  await page.getByRole("button", { name: "Remove RELIANCE" }).click();
+  await expect(page.getByText("No stocks yet")).toBeVisible();
+});
+
+test("heatmap tiles link to stocks", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/");
+  const tile = page.getByRole("link", { name: "RELIANCE 2.10%" });
+  await expect(tile).toBeVisible();
+  await tile.click();
+  await expect(page).toHaveURL(/\/stock\/RELIANCE$/);
 });
 
 test("viewed stocks show up in the ticker tape", async ({ page }) => {

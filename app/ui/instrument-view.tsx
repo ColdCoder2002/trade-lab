@@ -8,7 +8,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { BacktestCard } from "../backtest-card";
 import { money } from "../format";
 import { endpoints, type Instrument, type Kind } from "../lib/api";
-import { useQuotes } from "./live";
+import { Heatmap } from "./heatmap";
+import { useLiveWindow, useQuotes } from "./live";
+import { WatchButton } from "./watch-button";
 import { Change, changeClass, LivePrice, Skeleton } from "./price";
 import { ProChart } from "./pro-chart";
 import { Card, Page, RequireLogin } from "./require-login";
@@ -104,13 +106,14 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
             >
               {symbol.slice(0, 2)}
             </span>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h1 className="truncate text-lg font-semibold sm:text-xl">{d?.name || symbol}</h1>
               <p className="text-xs text-zinc-500">
                 {kind === "INDEX" ? "NSE index" : `NSE: ${symbol}`}
                 {d?.industry && ` · ${d.industry}`}
               </p>
             </div>
+            <WatchButton symbol={symbol} />
           </div>
           <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {q ? (
@@ -179,6 +182,7 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
           <ProChart
             symbol={symbol}
             name={d?.name ?? symbol}
+            kind={kind}
             ltp={q?.ltp}
             change={q?.change}
             pct={q?.change_pct}
@@ -215,6 +219,15 @@ export function Constituents({ index }: { index: string }) {
   const [industry, setIndustry] = useState<string>("All");
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<"symbol" | "gain" | "loss">("symbol");
+  const [view, setView] = useState<"list" | "heatmap">("list");
+  const live = useLiveWindow();
+  const canHeat = (members.data?.length ?? 0) > 0 && (members.data?.length ?? 0) <= 100;
+  const heat = useQuery({
+    queryKey: ["heatmap", index],
+    queryFn: () => endpoints.heatmap(index),
+    enabled: canHeat && view === "heatmap",
+    refetchInterval: live ? 5000 : false,
+  });
 
   const all = useMemo(() => members.data ?? [], [members.data]);
   const industries = useMemo(
@@ -244,8 +257,20 @@ export function Constituents({ index }: { index: string }) {
         <h2 className="font-semibold">
           Constituents <span className="text-sm font-normal text-zinc-500">({filtered.length})</span>
         </h2>
-        <div className="flex gap-1 text-xs">
-          {(["symbol", "gain", "loss"] as const).map((s) => (
+        <div className="flex flex-wrap gap-1 text-xs">
+          {canHeat &&
+            (["list", "heatmap"] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                aria-pressed={view === v}
+                className={`rounded-md px-2.5 py-1 capitalize ${view === v ? "bg-emerald-500/15 text-emerald-300" : "text-zinc-500 hover:text-zinc-200"}`}
+              >
+                {v}
+              </button>
+            ))}
+          {canHeat && <span className="mx-1 w-px bg-zinc-800" />}
+          {view === "list" && (["symbol", "gain", "loss"] as const).map((s) => (
             <button
               key={s}
               onClick={() => setSort(s)}
@@ -257,6 +282,20 @@ export function Constituents({ index }: { index: string }) {
           ))}
         </div>
       </div>
+      {view === "heatmap" && (
+        <div className="mt-4">
+          {heat.isLoading && <Skeleton className="h-[420px]" />}
+          {heat.error && <p className="text-sm text-red-400">{(heat.error as Error).message}</p>}
+          {heat.data && <Heatmap cells={heat.data.cells} grouped={index === "NIFTY50" || index === "NIFTYNXT50" || index === "NIFTYMID100"} />}
+          {heat.data && (
+            <p className="mt-2 text-[10px] text-zinc-600">
+              Tile size = index weight ({heat.data.weights_as_of ? `top 10 from NSE as of ${heat.data.weights_as_of}, others approximate` : heat.data.weights_source}).
+            </p>
+          )}
+        </div>
+      )}
+      {view === "list" && (
+      <>
       {industries.length > 2 && (
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {industries.map((i) => (
@@ -300,7 +339,7 @@ export function Constituents({ index }: { index: string }) {
           );
         })}
       </div>
-      {pages > 1 && (
+      {pages > 1 && view === "list" && (
         <div className="mt-3 flex items-center justify-center gap-2 text-sm">
           <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="rounded-md px-3 py-1 text-zinc-400 hover:text-white disabled:opacity-30">
             ← Prev
@@ -312,6 +351,8 @@ export function Constituents({ index }: { index: string }) {
             Next →
           </button>
         </div>
+      )}
+      </>
       )}
     </Card>
   );

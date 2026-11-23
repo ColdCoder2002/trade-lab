@@ -1,0 +1,149 @@
+"use client";
+
+import { motion } from "motion/react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { money } from "../format";
+import { groupedTreemap } from "../lib/treemap";
+
+export type HeatCell = {
+  symbol: string;
+  name: string;
+  industry: string;
+  ltp: string;
+  change_pct: string;
+  weight: number;
+  approx: boolean;
+};
+
+/** TradingView-like palette: deep red .. grey .. deep green over -3% .. +3%. */
+export function heatColor(pct: number): string {
+  const t = Math.max(-1, Math.min(1, pct / 3));
+  if (Math.abs(t) < 0.03) return "#3f3f46";
+  const a = 0.35 + Math.abs(t) * 0.65;
+  return t > 0 ? `rgba(22,163,74,${a})` : `rgba(220,38,38,${a})`;
+}
+
+function useSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, size] as const;
+}
+
+const HEADER = 16;
+
+/** Treemap heatmap: tile area = index weight, grouped by industry, colour = today's change. */
+export function Heatmap({ cells, grouped = true }: { cells: HeatCell[]; grouped?: boolean }) {
+  const [box, size] = useSize<HTMLDivElement>();
+  const [hover, setHover] = useState<HeatCell | null>(null);
+  const groups = useMemo(
+    () =>
+      size.w > 0
+        ? groupedTreemap(
+            cells.map((c) => ({ item: c, weight: c.weight, group: grouped ? c.industry || "Other" : "" })),
+            { x: 0, y: 0, w: size.w, h: size.h },
+            grouped ? HEADER : 0,
+          )
+        : [],
+    [cells, size.w, size.h, grouped],
+  );
+
+  return (
+    <div className="relative">
+      <div ref={box} className="relative h-[480px] w-full overflow-hidden rounded-xl sm:h-[420px]" onMouseLeave={() => setHover(null)}>
+        {groups.map((g) => (
+          <div key={g.group || "all"}>
+            {grouped && g.rect.h > HEADER * 3 && (
+              <div
+                className="absolute truncate px-1 text-[10px] font-medium uppercase leading-4 tracking-wide text-zinc-400"
+                style={{ left: g.rect.x, top: g.rect.y, width: g.rect.w, height: HEADER }}
+              >
+                {g.group}
+              </div>
+            )}
+            {g.tiles.map((t) => {
+              const c = t.item;
+              const pct = Number(c.change_pct);
+              const big = t.w > 90 && t.h > 60;
+              const showSym = t.w > 34 && t.h > 20;
+              const showPct = t.w > 44 && t.h > 36;
+              const font = Math.max(10, Math.min(22, Math.sqrt(t.w * t.h) / 6));
+              return (
+                <Link
+                  key={c.symbol}
+                  href={`/stock/${c.symbol}`}
+                  onMouseEnter={() => setHover(c)}
+                  onFocus={() => setHover(c)}
+                  aria-label={`${c.symbol} ${pct.toFixed(2)}%`}
+                  className="absolute flex flex-col items-center justify-center overflow-hidden text-center outline-none transition-[filter] hover:brightness-125 focus-visible:ring-2 focus-visible:ring-white"
+                  style={{
+                    left: t.x + 1,
+                    top: t.y + 1,
+                    width: Math.max(0, t.w - 2),
+                    height: Math.max(0, t.h - 2),
+                    background: heatColor(pct),
+                    color: "#fff",
+                    transition: "background-color 600ms ease",
+                  }}
+                >
+                  {showSym && (
+                    <span className="max-w-full truncate px-0.5 font-semibold leading-tight" style={{ fontSize: font }}>
+                      {c.symbol}
+                    </span>
+                  )}
+                  {showPct && (
+                    <span className="tabular-nums leading-tight opacity-90" style={{ fontSize: Math.max(9, font * 0.7) }}>
+                      {pct >= 0 ? "+" : ""}
+                      {pct.toFixed(2)}%
+                    </span>
+                  )}
+                  {big && (
+                    <span className="tabular-nums leading-tight opacity-75" style={{ fontSize: Math.max(9, font * 0.55) }}>
+                      ₹{money(c.ltp)}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {hover && (
+        <motion.div
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="pointer-events-none absolute left-2 top-2 z-10 rounded-lg border border-zinc-700 bg-zinc-950/95 px-3 py-2 text-xs shadow-xl"
+        >
+          <p className="font-semibold">
+            {hover.symbol} <span className="font-normal text-zinc-500">{hover.name}</span>
+          </p>
+          <p className="mt-0.5 tabular-nums">
+            ₹{money(hover.ltp)}{" "}
+            <span className={Number(hover.change_pct) >= 0 ? "text-emerald-400" : "text-red-400"}>
+              {Number(hover.change_pct) >= 0 ? "+" : ""}
+              {Number(hover.change_pct).toFixed(2)}%
+            </span>
+          </p>
+          <p className="text-zinc-500">
+            Weight {hover.weight.toFixed(2)}%{hover.approx ? " (approx)" : ""}
+          </p>
+        </motion.div>
+      )}
+      <div className="mt-2 flex items-center justify-center gap-1 text-[10px] text-zinc-500">
+        <span>-3%</span>
+        {[-3, -2, -1, 0, 1, 2, 3].map((p) => (
+          <span key={p} className="h-2.5 w-6 rounded-sm" style={{ background: heatColor(p) }} />
+        ))}
+        <span>+3%</span>
+      </div>
+    </div>
+  );
+}

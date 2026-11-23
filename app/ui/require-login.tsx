@@ -23,7 +23,7 @@ export function RequireLogin({ children }: { children: React.ReactNode }) {
       >
         <p className="text-lg font-semibold">Login required</p>
         <p className="mt-1 text-sm text-zinc-500">Market data comes through your Angel session.</p>
-        <Link href="/" className="mt-5 inline-block rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-500">
+        <Link href="/" className="mt-5 inline-block rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium on-accent hover:bg-emerald-500">
           Go to login
         </Link>
       </motion.div>

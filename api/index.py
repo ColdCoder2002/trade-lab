@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from backend import auth, backtest_api, cron, db, errors, logs, market, recent
+from backend import auth, backtest_api, cron, db, drawings, errors, logs, market, recent, watchlists
 
 logs.setup()
 
@@ -20,6 +20,8 @@ app.include_router(market.router)
 app.include_router(backtest_api.router)
 app.include_router(cron.router)
 app.include_router(recent.router)
+app.include_router(watchlists.router)
+app.include_router(drawings.router)
 
 
 class Health(BaseModel):

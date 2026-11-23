@@ -52,15 +52,44 @@ export type CandlesResponse = {
   candles: ApiCandle[];
 };
 
+export type HeatCell = {
+  symbol: string;
+  name: string;
+  industry: string;
+  ltp: string;
+  change_pct: string;
+  weight: number;
+  approx: boolean;
+};
+
 export type Overview = {
   indices: Quote[];
   gainers: Quote[];
   losers: Quote[];
-  heatmap: { symbol: string; industry: string; change_pct: string }[];
+  heatmap: HeatCell[];
+  weights_as_of: string | null;
+  weights_source: string;
   time_ist: string;
 };
 
+export type IndexHeatmap = {
+  index: string;
+  cells: HeatCell[];
+  weights_as_of: string | null;
+  weights_source: string;
+  time_ist: string;
+};
+
+export type Watchlist = { id: number; name: string; symbols: string[] };
+export type DrawingItem =
+  | { kind: "hline"; price: number; color: string }
+  | { kind: "trend"; t1: number; p1: number; t2: number; p2: number; color: string };
+
 const q = encodeURIComponent;
+
+function json(method: string, body: unknown): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
 
 export const endpoints = {
   search: (text: string) => api<Instrument[]>(`/api/search?q=${q(text)}`),
@@ -71,13 +100,25 @@ export const endpoints = {
   candles: (symbol: string, interval: Interval, range: Range) =>
     api<CandlesResponse>(`/api/candles?symbol=${q(symbol)}&interval=${interval}&range=${range}`),
   overview: () => api<Overview>("/api/market/overview"),
-  recent: () => api<string[]>("/api/recent"),
-  addRecent: (symbol: string) =>
-    api<string[]>("/api/recent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ symbol }),
+  heatmap: (index: string) => api<IndexHeatmap>(`/api/indices/${q(index)}/heatmap`),
+  watchlists: () => api<Watchlist[]>("/api/watchlists"),
+  createWatchlist: (name: string) => api<Watchlist>("/api/watchlists", json("POST", { name })),
+  renameWatchlist: (id: number, name: string) => api<Watchlist>(`/api/watchlists/${id}`, json("PATCH", { name })),
+  deleteWatchlist: (id: number) =>
+    fetch(`/api/watchlists/${id}`, { method: "DELETE" }).then((r) => {
+      if (!r.ok) throw new ApiError("Could not delete the watchlist.", r.status, "error");
     }),
+  addToWatchlist: (id: number, symbol: string) =>
+    api<Watchlist>(`/api/watchlists/${id}/items`, json("POST", { symbol })),
+  removeFromWatchlist: (id: number, symbol: string) =>
+    api<Watchlist>(`/api/watchlists/${id}/items/${q(symbol)}`, { method: "DELETE" }),
+  reorderWatchlist: (id: number, symbols: string[]) =>
+    api<Watchlist>(`/api/watchlists/${id}/items`, json("PUT", { symbols })),
+  drawings: (symbol: string) => api<{ items: DrawingItem[] }>(`/api/drawings/${q(symbol)}`),
+  saveDrawings: (symbol: string, items: DrawingItem[]) =>
+    api<{ items: DrawingItem[] }>(`/api/drawings/${q(symbol)}`, json("PUT", { items })),
+  recent: () => api<string[]>("/api/recent"),
+  addRecent: (symbol: string) => api<string[]>("/api/recent", json("POST", { symbol })),
 };
 
 /** Where a symbol lives in the app. */

@@ -107,7 +107,7 @@ export function LoginForm() {
         disabled={busy}
         whileHover={{ scale: busy ? 1 : 1.02 }}
         whileTap={{ scale: 0.98 }}
-        className="mt-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-2.5 font-medium text-white shadow-lg shadow-emerald-500/20 disabled:opacity-60"
+        className="mt-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-2.5 font-medium on-accent shadow-lg shadow-emerald-500/20 disabled:opacity-60"
       >
         {busy ? "Logging in…" : "Login"}
       </motion.button>

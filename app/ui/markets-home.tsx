@@ -11,6 +11,7 @@ import { formatDuration, greeting } from "../lib/market";
 import { useMarketClock } from "../use-market-clock";
 import { useLiveWindow } from "./live";
 import { Change, changeClass, LivePrice, Skeleton } from "./price";
+import { Heatmap } from "./heatmap";
 import { Card } from "./require-login";
 
 const SECTORS = new Set([
@@ -100,7 +101,13 @@ export function MarketsHome({ name }: { name: string }) {
                 All stocks →
               </Link>
             </div>
-            <Heatmap cells={data?.heatmap ?? []} loading={isLoading} />
+            {isLoading ? <Skeleton className="h-[420px]" /> : <Heatmap cells={data?.heatmap ?? []} />}
+            {data?.weights_as_of && (
+              <p className="mt-2 text-[10px] text-zinc-600">
+                Tile size = index weight. Top 10 from NSE (as of {data.weights_as_of}), others approximate;
+                adjusted for price moves since then.
+              </p>
+            )}
           </Card>
         </motion.div>
         <motion.div variants={rise}>
@@ -190,57 +197,5 @@ function SectorBars({ sectors, loading }: { sectors: Quote[]; loading: boolean }
         );
       })}
     </ul>
-  );
-}
-
-function heatColor(pct: number): string {
-  const a = Math.min(1, Math.abs(pct) / 3) * 0.75 + 0.15;
-  return pct >= 0 ? `rgba(22,163,74,${a})` : `rgba(220,38,38,${a})`;
-}
-
-function Heatmap({
-  cells,
-  loading,
-}: {
-  cells: { symbol: string; industry: string; change_pct: string }[];
-  loading: boolean;
-}) {
-  const groups = useMemo(() => {
-    const m = new Map<string, typeof cells>();
-    for (const c of cells) {
-      const k = c.industry || "Other";
-      m.set(k, [...(m.get(k) ?? []), c]);
-    }
-    return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
-  }, [cells]);
-  if (loading) return <Skeleton className="h-64" />;
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {groups.map(([industry, list]) => (
-        <div key={industry} className="flex-grow" style={{ flexBasis: `${Math.max(list.length * 64, 120)}px` }}>
-          <p className="mb-1 truncate text-[10px] uppercase tracking-wide text-zinc-500">{industry}</p>
-          <div className="flex flex-wrap gap-1">
-            {list.map((c) => {
-              const pct = Number(c.change_pct);
-              return (
-                <Link
-                  key={c.symbol}
-                  href={`/stock/${c.symbol}`}
-                  title={`${c.symbol} ${pct.toFixed(2)}%`}
-                  className="min-w-[60px] flex-1 rounded-md px-1.5 py-2 text-center transition-transform hover:scale-105"
-                  style={{ background: heatColor(pct) }}
-                >
-                  <span className="block truncate text-[11px] font-medium text-white">{c.symbol}</span>
-                  <span className="block text-[10px] tabular-nums text-white/80">
-                    {pct >= 0 ? "+" : ""}
-                    {pct.toFixed(2)}%
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }

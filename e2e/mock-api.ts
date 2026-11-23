@@ -53,6 +53,9 @@ function candles(n: number, stepSec: number) {
 export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]> {
   let user = opts.user ?? null;
   let recent: string[] = [];
+  let lists = [{ id: 1, name: "My watchlist", symbols: [] as string[] }];
+  let drawings: unknown[] = [];
+  await page.route("**/s3.tradingview.com/**", (route) => route.abort());
   const calls: Request[] = [];
   await page.route("**/api/**", async (route) => {
     const req = route.request();
@@ -84,9 +87,11 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         gainers: [quote("RELIANCE", 2.1)],
         losers: [quote("TCS", -1.3)],
         heatmap: [
-          { symbol: "RELIANCE", industry: "Oil Gas", change_pct: "2.10" },
-          { symbol: "TCS", industry: "IT", change_pct: "-1.30" },
+          { symbol: "RELIANCE", name: "Reliance", industry: "Oil Gas", ltp: "1021.00", change_pct: "2.10", weight: 60, approx: false },
+          { symbol: "TCS", name: "TCS", industry: "IT", ltp: "987.00", change_pct: "-1.30", weight: 40, approx: true },
         ],
+        weights_as_of: "2026-09-30",
+        weights_source: "test",
         time_ist,
       });
     }
@@ -129,6 +134,37 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         { symbol: "NIFTY50", name: "Nifty 50", kind: "broad", members: 2 },
         { symbol: "BANKNIFTY", name: "Nifty Bank", kind: "sector", members: 0 },
       ]);
+    }
+    if (path.startsWith("/api/indices/") && path.endsWith("/heatmap")) {
+      return json(200, {
+        index: "NIFTY50",
+        cells: [
+          { symbol: "RELIANCE", name: "Reliance", industry: "Oil Gas", ltp: "1021.00", change_pct: "2.10", weight: 60, approx: false },
+          { symbol: "TCS", name: "TCS", industry: "IT", ltp: "987.00", change_pct: "-1.30", weight: 40, approx: true },
+        ],
+        weights_as_of: "2026-09-30",
+        weights_source: "test",
+        time_ist,
+      });
+    }
+    if (path === "/api/watchlists") return json(200, lists);
+    const item = path.match(/^\/api\/watchlists\/(\d+)\/items(?:\/(.+))?$/);
+    if (item) {
+      const id = Number(item[1]);
+      lists = lists.map((l) => {
+        if (l.id !== id) return l;
+        if (req.method() === "POST") {
+          const { symbol } = req.postDataJSON() as { symbol: string };
+          return l.symbols.includes(symbol) ? l : { ...l, symbols: [...l.symbols, symbol] };
+        }
+        if (req.method() === "DELETE") return { ...l, symbols: l.symbols.filter((x) => x !== decodeURIComponent(item[2] ?? "")) };
+        return l;
+      });
+      return json(200, lists.find((l) => l.id === id));
+    }
+    if (path.startsWith("/api/drawings/")) {
+      if (req.method() === "PUT") drawings = (req.postDataJSON() as { items: unknown[] }).items;
+      return json(200, { items: drawings });
     }
     if (path.startsWith("/api/indices/") && path.endsWith("/members")) {
       return json(200, INSTRUMENTS.filter((i) => i.kind === "EQ"));
