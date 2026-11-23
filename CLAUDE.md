@@ -22,10 +22,10 @@ Full blueprint: `docs/PLAN.md`. Current status: `docs/PROGRESS.md`. **Read both 
 - Local tools: Python 3.12, Node 22, Git, GitHub CLI (`gh`), Vercel CLI (`vercel`). No Docker.
 
 ## Auth
-"Login with Angel One" (SmartAPI publisher login) → verify the OAuth `state` → check the client code against an allowlist (owner + friend) → app session cookie (httpOnly, Secure, SameSite) that expires with the Angel session. There are no app passwords.
+Login form (client code + MPIN + TOTP) → check the client code against an allowlist (owner + friend) **before** calling Angel → Angel `loginByPassword` → app session cookie (httpOnly, Secure, SameSite) that expires with the Angel session. Failed attempts are rate-limited per client code and IP. There are no app passwords. (Angel publisher login with redirect works only for old API keys, so it was dropped on 2026-11-23.)
 
 ## Non-negotiable rules
-1. **Secrets:** never in git or logs. Local `.env` (gitignored) + `.env.example`; production secrets go in Vercel env + GitHub Secrets. The app never sees Angel passwords/MPIN. Angel session tokens are stored **AES-256-GCM encrypted**. Only the owner may opt into auto-login (TOTP secret in GitHub Secrets).
+1. **Secrets:** never in git or logs. Local `.env` (gitignored) + `.env.example`; production secrets go in Vercel env + GitHub Secrets. MPIN and TOTP are only passed through to Angel at login; they are never stored, logged or put in cookies. Angel session tokens are stored **AES-256-GCM encrypted**. Only the owner may opt into auto-login (TOTP secret in GitHub Secrets).
 2. **No real orders, ever.** The Angel wrapper allowlists only login/market-data endpoints; a test asserts that order/modify/cancel endpoints are unreachable.
 3. **Per-user isolation:** every query is scoped by `user_id`, with tests. The friend's background work uses only the friend's session (reconciled on their next login).
 4. **No arbitrary code execution:** custom strategies are JSON rules validated by Pydantic; never `eval`/`exec`.

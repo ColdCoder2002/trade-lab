@@ -1,18 +1,18 @@
-"""Login with Angel One (publisher login) + client-code allowlist."""
+"""Login with Angel credentials (client code + MPIN + TOTP) and a client-code allowlist.
 
-import hmac
+MPIN and TOTP are passed straight to Angel and never stored or logged.
+"""
+
 import logging
-import secrets
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, Response
-from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, Cookie, Depends, Request, Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend import config, sessions
-from backend.angel import AngelClient, AngelError, publisher_login_url
+from backend import config, ratelimit, sessions
+from backend.angel import AngelClient, AngelError, RejectedError
 from backend.db import get_db
 from backend.errors import ApiError
 from backend.models import User
@@ -21,10 +21,9 @@ log = logging.getLogger("trade_lab.auth")
 
 router = APIRouter(prefix="/api/auth")
 
-STATE_COOKIE = "tl_oauth_state"
 SESSION_COOKIE = "tl_session"
 
-AngelFactory = Callable[[str, str], AngelClient]
+AngelFactory = Callable[[str], AngelClient]
 
 
 def get_angel_factory() -> AngelFactory:
@@ -39,67 +38,72 @@ def _config_or_503[T](fn: Callable[[], T]) -> T:
         raise ApiError(503, "not_configured", "Login is not set up yet.") from exc
 
 
-def _fail(reason: str) -> RedirectResponse:
-    log.warning("login_failed", extra={"reason": reason})
-    res = RedirectResponse(f"/?auth_error={reason}", status_code=302)
-    res.delete_cookie(STATE_COOKIE, path="/api/auth")
-    return res
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "")
 
 
-@router.get("/login")
-def login() -> RedirectResponse:
-    api_key = _config_or_503(config.angel_api_key)
-    state = secrets.token_urlsafe(32)
-    res = RedirectResponse(publisher_login_url(api_key, state), status_code=302)
-    res.set_cookie(
-        STATE_COOKIE,
-        state,
-        max_age=600,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/api/auth",
-    )
-    return res
+class LoginIn(BaseModel):
+    client_code: str = Field(pattern=r"^[A-Za-z0-9]{3,16}$")
+    mpin: str = Field(pattern=r"^\d{4,6}$", repr=False)
+    totp: str = Field(pattern=r"^\d{6}$", repr=False)
 
 
-@router.get("/callback")
-def callback(
+class Me(BaseModel):
+    client_code: str
+    name: str
+
+
+@router.post("/login", response_model=Me)
+def login(
+    body: LoginIn,
+    request: Request,
+    response: Response,
     db: Annotated[Session, Depends(get_db)],
     angel: Annotated[AngelFactory, Depends(get_angel_factory)],
-    auth_token: str | None = None,
-    feed_token: str | None = None,
-    refresh_token: str | None = None,
-    state: str | None = None,
-    expected_state: Annotated[str | None, Cookie(alias=STATE_COOKIE)] = None,
-) -> RedirectResponse:
-    if not state or not expected_state or not hmac.compare_digest(state, expected_state):
-        return _fail("state")
-    if not auth_token:
-        return _fail("token")
+) -> Me:
     api_key = _config_or_503(config.angel_api_key)
     allowed = _config_or_503(config.allowed_client_codes)
     key = _config_or_503(config.session_key)
+    code = body.client_code.upper()
+    ip = client_ip(request)
+
+    if ratelimit.is_blocked(db, code, ip):
+        log.warning("login_blocked", extra={"client_code": code})
+        raise ApiError(
+            429, "too_many_attempts", "Too many failed attempts. Try again in 15 minutes."
+        )
+    if code not in allowed:
+        ratelimit.record_failure(db, code, ip)
+        log.warning("login_not_allowed", extra={"client_code": code})
+        raise ApiError(403, "not_allowed", "This Angel account is not allowed to use Trade-Lab.")
+
+    client = angel(api_key)
+    try:
+        tokens = client.login(code, body.mpin, body.totp)
+    except RejectedError as exc:
+        ratelimit.record_failure(db, code, ip)
+        log.warning("login_rejected", extra={"client_code": code, "angel_code": str(exc)})
+        raise ApiError(401, "invalid_credentials", "Wrong client code, MPIN or TOTP.") from exc
+    except AngelError as exc:
+        log.error("angel_unavailable", extra={"error": str(exc)})
+        raise ApiError(502, "angel_unavailable", "Angel is not responding. Try again.") from exc
 
     try:
-        profile = angel(api_key, auth_token).profile()
-    except AngelError as exc:
-        log.warning("angel_profile_failed", extra={"error": str(exc)})
-        return _fail("angel")
-    if profile.client_code not in allowed:
-        return _fail("not_allowed")
+        name = client.profile().name
+    except AngelError:
+        name = ""
 
-    user = sessions.upsert_user(db, profile.client_code, profile.name)
-    tokens = sessions.AngelTokens(auth_token, refresh_token or "", feed_token or "")
+    user = sessions.upsert_user(db, code, name)
+    ratelimit.clear_client(db, code)
     raw, expires = sessions.create(db, user, tokens, key)
     log.info("login_ok", extra={"user_id": user.id})
-
-    res = RedirectResponse("/", status_code=302)
-    res.delete_cookie(STATE_COOKIE, path="/api/auth")
-    res.set_cookie(
+    response.set_cookie(
         SESSION_COOKIE, raw, expires=expires, httponly=True, secure=True, samesite="lax", path="/"
     )
-    return res
+    return Me(client_code=user.client_code, name=user.name)
 
 
 def require_user(
@@ -108,13 +112,8 @@ def require_user(
 ) -> User:
     user = sessions.current_user(db, token)
     if user is None:
-        raise ApiError(401, "not_logged_in", "Please log in with Angel One.")
+        raise ApiError(401, "not_logged_in", "Please log in with your Angel account.")
     return user
-
-
-class Me(BaseModel):
-    client_code: str
-    name: str
 
 
 @router.get("/me", response_model=Me)

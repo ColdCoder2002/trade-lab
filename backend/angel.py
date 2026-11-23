@@ -4,17 +4,16 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlencode
 
 import httpx
 
 BASE_URL = "https://apiconnect.angelone.in"
-PUBLISHER_LOGIN_URL = "https://smartapi.angelone.in/publisher-login"
 
+LOGIN = "/rest/auth/angelbroking/user/v1/loginByPassword"
 PROFILE = "/rest/secure/angelbroking/user/v1/getProfile"
 
 # Paper trading only: anything not listed here is refused.
-ALLOWED_PATHS = frozenset({PROFILE})
+ALLOWED_PATHS = frozenset({LOGIN, PROFILE})
 
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
 
@@ -27,21 +26,28 @@ class AngelError(Exception):
     pass
 
 
+class RejectedError(AngelError):
+    """Angel answered but said no (e.g. wrong MPIN/TOTP)."""
+
+
 @dataclass(frozen=True)
 class Profile:
     client_code: str
     name: str
 
 
-def publisher_login_url(api_key: str, state: str) -> str:
-    return f"{PUBLISHER_LOGIN_URL}?{urlencode({'api_key': api_key, 'state': state})}"
+@dataclass(frozen=True)
+class LoginTokens:
+    jwt: str
+    refresh: str
+    feed: str
 
 
 class AngelClient:
     def __init__(
         self,
         api_key: str,
-        jwt: str,
+        jwt: str = "",
         http: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         retries: int = 3,
@@ -53,8 +59,7 @@ class AngelClient:
         self._retries = retries
 
     def _headers(self) -> dict[str, str]:
-        return {
-            "Authorization": f"Bearer {self._jwt}",
+        headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
             "X-UserType": "USER",
@@ -64,6 +69,9 @@ class AngelClient:
             "X-MACAddress": "00:00:00:00:00:00",
             "X-PrivateKey": self._api_key,
         }
+        if self._jwt:
+            headers["Authorization"] = f"Bearer {self._jwt}"
+        return headers
 
     def _request(self, method: str, path: str, json: Any = None) -> dict[str, Any]:
         if path not in ALLOWED_PATHS:
@@ -84,8 +92,21 @@ class AngelClient:
             raise AngelError(f"http {res.status_code}")
         body: dict[str, Any] = res.json()
         if not body.get("status"):
-            raise AngelError(str(body.get("errorcode") or body.get("message") or "failed"))
+            raise RejectedError(str(body.get("errorcode") or body.get("message") or "failed"))
         return body
+
+    def login(self, client_code: str, mpin: str, totp: str) -> LoginTokens:
+        body = {"clientcode": client_code, "password": mpin, "totp": totp}
+        data = self._request("POST", LOGIN, json=body).get("data") or {}
+        jwt = str(data.get("jwtToken", "")).removeprefix("Bearer ").strip()
+        if not jwt:
+            raise AngelError("login without token")
+        self._jwt = jwt
+        return LoginTokens(
+            jwt=jwt,
+            refresh=str(data.get("refreshToken", "")),
+            feed=str(data.get("feedToken", "")),
+        )
 
     def profile(self) -> Profile:
         data = self._request("GET", PROFILE).get("data") or {}

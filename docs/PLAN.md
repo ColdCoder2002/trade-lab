@@ -12,7 +12,7 @@ User/Friend browser ──► Vercel (Next.js UI + Python API) ──► Neon Po
         GitHub Actions (cron) ─────────────────────────────────┘
           daily 1D data · paper-order reconciliation (1-min candles) · patterns · alerts
 ```
-- Login = Angel's official login page (publisher login); only allowlisted client codes are accepted.
+- Login = client code + MPIN + TOTP sent to Angel (`loginByPassword`); only allowlisted client codes are accepted. MPIN/TOTP are never stored.
 - Each user's data comes via **their own** Angel session.
 - Paper orders placed while the app is closed are filled after market by replaying that day's 1-min candles.
 
@@ -22,7 +22,7 @@ User/Friend browser ──► Vercel (Next.js UI + Python API) ──► Neon Po
 | Vercel | Free hosting, no card, zero server upkeep | App online 24x7 even with the PC off |
 | Neon Postgres | Free managed DB | Stores data, trades and strategies safely |
 | GitHub Actions cron | Free scheduler | Daily updates, alerts, order checks run automatically |
-| Login with Angel One | No separate passwords; Angel 2FA | Each person signs in with their own Angel account |
+| Login with Angel credentials | No separate passwords; Angel 2FA | Each person signs in with their own Angel account |
 | Client-code allowlist | Otherwise any Angel user could sign in | Only owner + friend get in |
 | Encrypted session tokens | Tokens can trade on Angel | A DB leak exposes nothing usable |
 | Order-endpoint blocklist | App is paper-only | Even a bug can't place a real order |
@@ -37,7 +37,7 @@ User/Friend browser ──► Vercel (Next.js UI + Python API) ──► Neon Po
 ## Phase 0: DEMO (single stock, end to end, deployed)
 Goal: prove every risky piece works before building the full app.
 - [ ] GitHub private repo + Vercel project + Neon DB connected
-- [ ] Login with Angel One (publisher login) + allowlist, deployed on Vercel
+- [ ] Login with Angel (client code + MPIN + TOTP) + allowlist + rate limit, deployed on Vercel
 - [ ] One stock (RELIANCE): 5y 1D candles from Angel → Neon → chart in the UI
 - [ ] Live price for that stock via browser WebSocket (verify; else plan B relay)
 - [ ] One backtest: EMA 20/50 crossover with a basic result card

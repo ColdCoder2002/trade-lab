@@ -4,24 +4,17 @@ import base64
 import hashlib
 import json
 import secrets
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend import crypto
+from backend.angel import LoginTokens
 from backend.models import AuthSession, User, utcnow
 
 MAX_AGE = timedelta(hours=24)
 FALLBACK_AGE = timedelta(hours=6)
-
-
-@dataclass(frozen=True)
-class AngelTokens:
-    jwt: str
-    refresh: str
-    feed: str
 
 
 def hash_token(raw: str) -> str:
@@ -51,7 +44,7 @@ def upsert_user(db: Session, client_code: str, name: str) -> User:
     return user
 
 
-def create(db: Session, user: User, tokens: AngelTokens, key: bytes) -> tuple[str, datetime]:
+def create(db: Session, user: User, tokens: LoginTokens, key: bytes) -> tuple[str, datetime]:
     now = utcnow()
     expires = jwt_expiry(tokens.jwt, now)
     raw = secrets.token_urlsafe(32)

@@ -1,63 +1,32 @@
-import time
+import logging
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend import sessions
-from backend.models import AuthSession, User
-from tests.conftest import API_KEY, Profiles, make_jwt
+from backend import ratelimit, sessions
+from backend.models import AuthSession, LoginFailure, User
+from tests.conftest import FakeAngel
 
-JWT_OWNER = make_jwt(int(time.time()) + 3600)
-JWT_FRIEND = make_jwt(int(time.time()) + 3600) + "f"
-JWT_STRANGER = make_jwt(int(time.time()) + 3600) + "x"
-
-
-@pytest.fixture(autouse=True)
-def _profiles(profiles: Profiles) -> None:
-    profiles[JWT_OWNER] = ("owner1", "Owner")
-    profiles[JWT_FRIEND] = ("FRIEND2", "Friend")
-    profiles[JWT_STRANGER] = ("STRANGER9", "Someone")
+OWNER = {"client_code": "owner1", "mpin": "1111", "totp": "123456"}
+FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}
+STRANGER = {"client_code": "STRANGER9", "mpin": "9999", "totp": "000000"}
 
 
-def start_login(client: TestClient) -> str:
-    res = client.get("/api/auth/login", follow_redirects=False)
-    assert res.status_code == 302
-    url = urlparse(res.headers["location"])
-    qs = parse_qs(url.query)
-    assert url.netloc == "smartapi.angelone.in"
-    assert qs["api_key"] == [API_KEY]
-    set_cookie = res.headers["set-cookie"].lower()
-    assert "httponly" in set_cookie and "secure" in set_cookie and "samesite=lax" in set_cookie
-    return qs["state"][0]
-
-
-def callback(client: TestClient, jwt: str, state: str) -> str:
-    res = client.get(
-        "/api/auth/callback",
-        params={
-            "auth_token": jwt,
-            "feed_token": "feed-1",
-            "refresh_token": "ref-1",
-            "state": state,
-        },
-        follow_redirects=False,
-    )
-    assert res.status_code == 302
-    return str(res.headers["location"])
-
-
-def login(client: TestClient, jwt: str) -> str:
-    return callback(client, jwt, start_login(client))
+def login(client: TestClient, creds: dict[str, str]) -> Response:
+    return client.post("/api/auth/login", json=creds)
 
 
 def test_full_login_me_logout(client: TestClient) -> None:
-    assert login(client, JWT_OWNER) == "/"
-    me = client.get("/api/auth/me")
-    assert me.json() == {"client_code": "OWNER1", "name": "Owner"}
+    res = login(client, OWNER)
+    assert res.status_code == 200
+    assert res.json() == {"client_code": "OWNER1", "name": "Owner"}
+    cookie = res.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie
+    assert client.get("/api/auth/me").json() == {"client_code": "OWNER1", "name": "Owner"}
     assert client.post("/api/auth/logout").status_code == 204
     assert client.get("/api/auth/me").status_code == 401
 
@@ -68,47 +37,111 @@ def test_me_requires_login(client: TestClient) -> None:
     assert res.json()["error"]["code"] == "not_logged_in"
 
 
-def test_state_mismatch_rejected(client: TestClient) -> None:
-    start_login(client)
-    assert callback(client, JWT_OWNER, "forged") == "/?auth_error=state"
-    assert client.get("/api/auth/me").status_code == 401
-
-
-def test_missing_state_cookie_rejected(client: TestClient) -> None:
-    assert callback(client, JWT_OWNER, "anything") == "/?auth_error=state"
-
-
-def test_not_allowlisted_rejected(
-    client: TestClient, session_factory: sessionmaker[Session]
+def test_not_allowlisted_never_reaches_angel(
+    client: TestClient, fake_angel: FakeAngel, session_factory: sessionmaker[Session]
 ) -> None:
-    assert login(client, JWT_STRANGER) == "/?auth_error=not_allowed"
+    res = login(client, STRANGER)
+    assert res.status_code == 403
+    assert res.json()["error"]["code"] == "not_allowed"
+    assert fake_angel.calls == []
     with session_factory() as s:
         assert s.scalars(select(User)).all() == []
         assert s.scalars(select(AuthSession)).all() == []
 
 
-def test_angel_rejects_token(client: TestClient) -> None:
-    assert login(client, "bad.token.x") == "/?auth_error=angel"
+def test_wrong_mpin(client: TestClient) -> None:
+    res = login(client, {**OWNER, "mpin": "0000"})
+    assert res.status_code == 401
+    assert res.json()["error"]["code"] == "invalid_credentials"
+    assert client.get("/api/auth/me").status_code == 401
 
 
-def test_tokens_encrypted_and_cookie_hashed(
+def test_angel_down(client: TestClient, fake_angel: FakeAngel) -> None:
+    fake_angel.down = True
+    res = login(client, OWNER)
+    assert res.status_code == 502
+    assert res.json()["error"]["code"] == "angel_unavailable"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {**OWNER, "mpin": "12ab"},
+        {**OWNER, "totp": "12345"},
+        {**OWNER, "client_code": "x;drop"},
+        {"client_code": "OWNER1"},
+    ],
+)
+def test_invalid_input_is_not_echoed(client: TestClient, bad: dict[str, str]) -> None:
+    res = login(client, bad)
+    assert res.status_code == 422
+    assert res.json()["error"]["code"] == "invalid_input"
+    for value in bad.values():
+        if value != "OWNER1":
+            assert value not in res.text
+
+
+def test_rate_limit_per_client(client: TestClient, fake_angel: FakeAngel) -> None:
+    for _ in range(ratelimit.MAX_PER_CLIENT):
+        assert login(client, {**OWNER, "mpin": "0000"}).status_code == 401
+    calls = len(fake_angel.calls)
+    res = login(client, OWNER)
+    assert res.status_code == 429
+    assert res.json()["error"]["code"] == "too_many_attempts"
+    assert len(fake_angel.calls) == calls
+    assert login(client, FRIEND).status_code == 200
+
+
+def test_rate_limit_per_ip(client: TestClient) -> None:
+    for i in range(ratelimit.MAX_PER_IP):
+        login(client, {**STRANGER, "client_code": f"ZZZ{i}"})
+    assert login(client, OWNER).status_code == 429
+
+
+def test_old_failures_expire(client: TestClient, session_factory: sessionmaker[Session]) -> None:
+    for _ in range(ratelimit.MAX_PER_CLIENT):
+        login(client, {**OWNER, "mpin": "0000"})
+    with session_factory() as s:
+        for row in s.scalars(select(LoginFailure)):
+            row.created_at = datetime.now(UTC) - ratelimit.WINDOW - timedelta(seconds=5)
+        s.commit()
+    assert login(client, OWNER).status_code == 200
+
+
+def test_success_clears_client_failures(
     client: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
-    login(client, JWT_OWNER)
+    login(client, {**OWNER, "mpin": "0000"})
+    assert login(client, OWNER).status_code == 200
+    with session_factory() as s:
+        keys = {r.key for r in s.scalars(select(LoginFailure))}
+    assert ratelimit.client_key("OWNER1") not in keys
+
+
+def test_secrets_never_stored_or_logged(
+    client: TestClient, session_factory: sessionmaker[Session], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    login(client, {**OWNER, "mpin": "0000"})
+    login(client, OWNER)
+    logs = " ".join(str(r.__dict__) for r in caplog.records)
+    for secret in ("1111", "0000", "123456"):
+        assert secret not in logs
     raw = client.cookies.get("tl_session")
     assert raw
     with session_factory() as s:
         row = s.scalars(select(AuthSession)).one()
         assert row.token_hash == sessions.hash_token(raw) != raw
         for blob in (row.jwt_enc, row.refresh_enc, row.feed_enc):
-            assert JWT_OWNER.encode() not in blob
-            assert b"feed-1" not in blob and b"ref-1" not in blob
+            assert b"feed-1" not in blob and b"ref-1" not in blob and b"eyJ" not in blob
+        dump = str([r.__dict__ for r in s.scalars(select(LoginFailure))])
+        assert "1111" not in dump and "123456" not in dump
 
 
 def test_expired_session_is_rejected(
     client: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
-    login(client, JWT_OWNER)
+    login(client, OWNER)
     with session_factory() as s:
         row = s.scalars(select(AuthSession)).one()
         row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
@@ -117,10 +150,10 @@ def test_expired_session_is_rejected(
 
 
 def test_users_are_isolated(client: TestClient) -> None:
-    login(client, JWT_OWNER)
+    login(client, OWNER)
     owner_cookie = client.cookies.get("tl_session")
     client.cookies.clear()
-    login(client, JWT_FRIEND)
+    login(client, FRIEND)
     assert client.get("/api/auth/me").json()["client_code"] == "FRIEND2"
     client.cookies.clear()
     client.cookies.set("tl_session", owner_cookie or "", domain="testserver.local")
@@ -129,12 +162,14 @@ def test_users_are_isolated(client: TestClient) -> None:
 
 def test_login_not_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANGEL_API_KEY")
-    res = client.get("/api/auth/login", follow_redirects=False)
+    res = login(client, OWNER)
     assert res.status_code == 503
     assert res.json()["error"]["code"] == "not_configured"
 
 
 def test_jwt_expiry_parsing() -> None:
+    from tests.conftest import make_jwt
+
     now = datetime.now(UTC)
     soon = int((now + timedelta(hours=2)).timestamp())
     assert abs((sessions.jwt_expiry(make_jwt(soon), now) - now).total_seconds() - 7200) < 2

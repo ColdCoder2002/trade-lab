@@ -1,5 +1,3 @@
-from urllib.parse import parse_qs, urlparse
-
 import httpx
 import pytest
 
@@ -53,12 +51,6 @@ def test_client_has_no_order_methods() -> None:
     assert not {n for n in names if any(w in n for w in ("order", "gtt", "cancel", "modify"))}
 
 
-def test_publisher_login_url() -> None:
-    url = urlparse(angel.publisher_login_url("abc", "s1"))
-    assert url.netloc == "smartapi.angelone.in"
-    assert parse_qs(url.query) == {"api_key": ["abc"], "state": ["s1"]}
-
-
 def test_profile_retries_then_succeeds() -> None:
     statuses = iter([503, 429, 200])
 
@@ -79,3 +71,23 @@ def test_profile_status_false_raises() -> None:
     t = httpx.MockTransport(lambda r: httpx.Response(200, json={"status": False}))
     with pytest.raises(AngelError):
         _client(t).profile()
+
+
+def test_login_strips_bearer_and_sends_no_auth_header() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        data = {"jwtToken": "Bearer abc", "refreshToken": "r", "feedToken": "f"}
+        return httpx.Response(200, json={"status": True, "data": data})
+
+    http = httpx.Client(base_url="https://angel.test", transport=httpx.MockTransport(handler))
+    c = AngelClient("key", http=http)
+    assert c.login("AB1", "1234", "123456") == angel.LoginTokens("abc", "r", "f")
+    assert "authorization" not in seen[0].headers
+
+
+def test_login_rejected() -> None:
+    t = httpx.MockTransport(lambda r: httpx.Response(200, json={"status": False}))
+    with pytest.raises(angel.RejectedError):
+        _client(t).login("AB1", "1234", "123456")

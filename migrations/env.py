@@ -14,7 +14,11 @@ try:
 except ImportError:
     pass
 
-url = os.environ.get("DATABASE_URL_UNPOOLED") or os.environ["DATABASE_URL"]
+url = (
+    context.config.attributes.get("url")
+    or os.environ.get("DATABASE_URL_UNPOOLED")
+    or os.environ["DATABASE_URL"]
+)
 engine = create_engine(sqlalchemy_url(url), poolclass=NullPool)
 
 with engine.connect() as connection:
