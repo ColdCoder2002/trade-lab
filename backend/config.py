@@ -37,3 +37,19 @@ def session_key() -> bytes:
     if len(key) != 32:
         raise ConfigError("SESSION_ENC_KEY")
     return key
+
+
+def owner_client_code() -> str:
+    """The first code in ALLOWED_CLIENT_CODES is the owner."""
+    raw = _required("ALLOWED_CLIENT_CODES")
+    first = next((c.strip().upper() for c in raw.split(",") if c.strip()), "")
+    if not first:
+        raise ConfigError("ALLOWED_CLIENT_CODES")
+    return first
+
+
+def cron_secret() -> str:
+    value = _required("CRON_SECRET")
+    if len(value) < 32:
+        raise ConfigError("CRON_SECRET")
+    return value

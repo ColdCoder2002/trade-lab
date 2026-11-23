@@ -87,3 +87,13 @@ def current(db: Session, raw: str | None) -> tuple[User, AuthSession] | None:
 
 def angel_jwt(session: AuthSession, key: bytes) -> str:
     return crypto.decrypt(session.jwt_enc, key)
+
+
+def latest_for_client(db: Session, client_code: str) -> AuthSession | None:
+    return db.scalar(
+        select(AuthSession)
+        .join(User, AuthSession.user_id == User.id)
+        .where(User.client_code == client_code, AuthSession.expires_at > utcnow())
+        .order_by(AuthSession.created_at.desc())
+        .limit(1)
+    )
