@@ -28,6 +28,7 @@ test("mobile menu opens, navigates and closes", async ({ page, isMobile }) => {
   await page.getByRole("link", { name: "Charts" }).click();
   await expect(page).toHaveURL(/\/chart$/);
   await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
+  await expect(page.locator("#mobile-menu")).toHaveCount(0);
   await expect(page.getByText("Login required")).toBeVisible();
 });
 

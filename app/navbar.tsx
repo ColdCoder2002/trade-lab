@@ -96,7 +96,7 @@ function NavLink({ item, active, pillId, onClick }: NavLinkProps) {
   );
 }
 
-function UserChip() {
+function UserChip({ onLogout }: { onLogout?: () => void }) {
   const { state, logout } = useSession();
   if (state.kind !== "user") return null;
   const name = state.me.name || state.me.client_code;
@@ -109,7 +109,10 @@ function UserChip() {
         {name.charAt(0).toUpperCase()}
       </span>
       <button
-        onClick={() => void logout()}
+        onClick={() => {
+          onLogout?.();
+          void logout();
+        }}
         className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 transition-colors hover:border-red-500/50 hover:text-red-300"
       >
         Logout
@@ -122,6 +125,13 @@ export function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [menuPath, setMenuPath] = useState(pathname);
+
+  // Close the mobile menu whenever the route changes.
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setOpen(false);
+  }
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -162,6 +172,7 @@ export function Navbar() {
             onClick={() => setOpen((o) => !o)}
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
+            aria-controls="mobile-menu"
             className="grid h-9 w-9 place-items-center rounded-lg border border-zinc-800 md:hidden"
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" stroke="currentColor" strokeWidth="2" fill="none">
@@ -182,6 +193,7 @@ export function Navbar() {
         {open && (
           <motion.div
             key="mobile-menu"
+            id="mobile-menu"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -208,7 +220,7 @@ export function Navbar() {
                 </motion.div>
               ))}
               <div className="mt-2 border-t border-zinc-800 pt-3">
-                <UserChip />
+                <UserChip onLogout={() => setOpen(false)} />
               </div>
             </motion.div>
           </motion.div>

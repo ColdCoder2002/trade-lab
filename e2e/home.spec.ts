@@ -17,7 +17,7 @@ test("guest sees the landing page and login form", async ({ page }) => {
   await expect(page.getByText("Paper trading only · no real orders")).toBeVisible();
 });
 
-test("login shows the dashboard and logout returns to login", async ({ page }) => {
+test("login shows the dashboard and logout returns to login", async ({ page, isMobile }) => {
   const calls = await mockApi(page);
   await page.goto("/");
   await fillLogin(page);
@@ -29,10 +29,14 @@ test("login shows the dashboard and logout returns to login", async ({ page }) =
   expect(login?.method()).toBe("POST");
   for (const c of calls) expect(c.url()).not.toMatch(/1111|123456/);
 
-  const logout = page.getByRole("button", { name: "Logout" });
-  if (!(await logout.isVisible())) await page.getByRole("button", { name: "Open menu" }).click();
+  if (isMobile) {
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("button", { name: "Close menu" })).toBeVisible();
+  }
   await page.getByRole("button", { name: "Logout" }).click();
   await expect(page.getByLabel("Angel client code")).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("#mobile-menu")).toHaveCount(0);
 });
 
 test("wrong credentials show the error and clear the TOTP", async ({ page }) => {
