@@ -83,6 +83,9 @@ Goal: prove every risky piece works before building the full app.
 
 ## Phase 6: Backlog (user's future ideas; don't build early)
 - Intraday auto-strategies with the app closed (needs a paid/always-on server)
+- Chart tools (approved 2026-11-23, target: with the Phase 1 chart page):
+  - Main chart (Lightweight Charts): our indicators + basic drawing tools (trendline, horizontal line), saved per user; shows our backtest/paper trades.
+  - Separate "Pro chart" tab: free TradingView embed widget with its full indicators/drawing toolbar (TradingView's data; our trades are not shown there).
 - _(add ideas here)_
 
 ## Known limits
