@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { formatDuration } from "./lib/market";
+import { LogoMark } from "./logo-mark";
 import { NAV_ITEMS, isActive, type NavItem } from "./lib/nav";
 import { useSession } from "./session";
 import { useMarketClock } from "./use-market-clock";
@@ -14,19 +15,17 @@ export function Logo() {
   return (
     <Link href="/" className="group flex items-center gap-2 font-semibold tracking-tight">
       <motion.span
-        aria-hidden
-        className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 shadow-lg shadow-emerald-500/20"
-        whileHover={{ rotate: -8, scale: 1.08 }}
-        transition={{ type: "spring", stiffness: 400, damping: 15 }}
+        whileHover="hover"
+        whileTap={{ scale: 0.92 }}
+        className="drop-shadow-[0_0_12px_rgba(52,211,153,0.25)]"
       >
-        <svg viewBox="0 0 24 24" className="h-5 w-5 text-zinc-950" fill="currentColor">
-          <rect x="4" y="10" width="3" height="8" rx="1" />
-          <rect x="10.5" y="5" width="3" height="11" rx="1" />
-          <rect x="17" y="8" width="3" height="7" rx="1" />
-        </svg>
+        <LogoMark />
       </motion.span>
       <span className="text-lg">
-        Trade<span className="text-emerald-400">-Lab</span>
+        Trade
+        <span className="bg-gradient-to-r from-emerald-400 to-red-400 bg-clip-text text-transparent">
+          -Lab
+        </span>
       </span>
     </Link>
   );
@@ -66,7 +65,7 @@ function NavLink({ item, active, pillId, onClick }: NavLinkProps) {
   if (item.soon) {
     return (
       <span
-        title={`Coming in ${item.soon}`}
+        title="Coming soon"
         className="flex cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-zinc-600"
       >
         {item.label}

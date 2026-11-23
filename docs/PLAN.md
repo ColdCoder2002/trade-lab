@@ -49,7 +49,8 @@ Goal: prove every risky piece works before building the full app.
 - [ ] CI-gated deploys: deploy from GitHub Actions only after CI is green (Vercel token in GitHub Secrets), so a failing build never reaches production
 - [ ] Production project structure, Alembic, encryption, audit log, rate limits, full test setup (Playwright)
 - [ ] Upgrade ESLint 9 → current; treat Angel `AB1021` as retryable
-- [ ] Instrument master sync; NSE holiday calendar
+- [ ] Instrument master sync + stock search; NSE holiday calendar
+- [ ] Ticker tape (requested 2026-11-23): scrolling strip under the navbar with live prices of the user's recently searched stocks (saved per user in DB), batched quote call
 - [ ] Watchlists; 5y 1D downloader for Nifty 50 / custom lists (chunked, resumable), nightly cron
 - [ ] Live watchlist ticker; full chart page (indicators overlay, timeframes)
 - [ ] Animated home page + navbar (requested 2026-11-23): landing/dashboard with nav to Watchlist, Charts, Backtest, Paper (later phases shown as "soon"); built early so new pages plug into it

@@ -15,15 +15,15 @@ const item: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: "easeOut" } },
 };
 
-type Feature = { title: string; text: string; href?: string; soon?: string; icon: string };
+type Feature = { title: string; text: string; href?: string; soon?: boolean; icon: string };
 
 const FEATURES: Feature[] = [
   { title: "Charts", text: "5y candles, live price, EMA backtest demo.", href: "/chart", icon: "📈" },
-  { title: "Watchlist", text: "Track many stocks with live prices.", soon: "Phase 1", icon: "👀" },
-  { title: "Backtesting", text: "Ready-made and custom rule strategies.", soon: "Phase 2", icon: "🧪" },
-  { title: "Paper trading", text: "Practise orders with virtual money.", soon: "Phase 3", icon: "📝" },
-  { title: "Patterns", text: "Candlestick pattern scans and alerts.", soon: "Phase 4", icon: "🕯️" },
-  { title: "F&O", text: "Options and index paper trading.", soon: "Phase 5", icon: "⚡" },
+  { title: "Watchlist", text: "Track many stocks with live prices.", soon: true, icon: "👀" },
+  { title: "Backtesting", text: "Ready-made and custom rule strategies.", soon: true, icon: "🧪" },
+  { title: "Paper trading", text: "Practise orders with virtual money.", soon: true, icon: "📝" },
+  { title: "Patterns", text: "Candlestick pattern scans and alerts.", soon: true, icon: "🕯️" },
+  { title: "F&O", text: "Options and index paper trading.", soon: true, icon: "⚡" },
 ];
 
 /** Decorative animated candles for the hero; not real data. */
@@ -84,7 +84,7 @@ function FeatureCard({ f }: { f: Feature }) {
         </span>
         {f.soon ? (
           <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] uppercase tracking-wide text-zinc-400">
-            {f.soon}
+            Coming soon
           </span>
         ) : (
           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] uppercase tracking-wide text-emerald-300">
