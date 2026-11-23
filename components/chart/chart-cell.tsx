@@ -59,6 +59,8 @@ export const INTERVALS: { id: Interval; label: string; range: Range; history: st
 
 const LINE_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted } as const;
 const CLEAR = "rgba(0,0,0,0)";
+const LEGEND_KEY = "tl.chart.legend-open";
+const LEGEND_ROWS = 3;
 const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 2 });
 
 function fmt(v: Num | undefined): string {
@@ -107,6 +109,25 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   const [editing, setEditing] = useState<string | null>(null);
   const [paneTops, setPaneTops] = useState<number[]>([]);
   const [symSearch, setSymSearch] = useState<string | null>(null);
+  // Indicator legend on the price pane: first 3 rows, "+N" for the rest, chevron hides all (remembered).
+  const [legendOpen, setLegendOpen] = useState(() => {
+    try {
+      return localStorage.getItem(LEGEND_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const [legendAll, setLegendAll] = useState(false);
+  const toggleLegend = () => {
+    const next = !legendOpen;
+    setLegendOpen(next);
+    setLegendAll(false);
+    try {
+      localStorage.setItem(LEGEND_KEY, next ? "1" : "0");
+    } catch {
+      // Not remembered in private mode.
+    }
+  };
   const [editTab, setEditTab] = useState<"style" | "text">("style");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawEdit, setDrawEdit] = useState<string | null>(null);
@@ -446,7 +467,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
       if (anchor) {
         for (const l of levels) {
           if (!l.visible) continue;
-          anchor.createPriceLine({ price: l.value, color: l.color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
+          anchor.createPriceLine({ price: l.value, color: l.color, lineWidth: l.width as LineWidth, lineStyle: LINE_STYLE[l.line], axisLabelVisible: false });
         }
       }
     }
@@ -796,9 +817,42 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
               </p>
             )}
             {isFetching && <p className="text-zinc-500">Loading…</p>}
-            <div className="mt-1 flex flex-col gap-0.5">
-              {studies.filter((x) => !paneOf.get(x.uid)).map((x) => legendRow(x))}
-            </div>
+            {(() => {
+              const overlays = studies.filter((x) => !paneOf.get(x.uid));
+              if (!overlays.length) return null;
+              const rows = legendOpen ? (legendAll ? overlays : overlays.slice(0, LEGEND_ROWS)) : [];
+              const more = overlays.length - LEGEND_ROWS;
+              return (
+                <div className="mt-1 flex flex-col gap-0.5">
+                  {rows.map((x) => legendRow(x))}
+                  <div className="pointer-events-auto flex items-center gap-1.5">
+                    {legendOpen && !legendAll && more > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setLegendAll(true)}
+                        aria-label={`Show ${more} more indicators`}
+                        className="rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                      >
+                        +{more}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={toggleLegend}
+                      aria-label={legendOpen ? "Hide indicator legend" : "Show indicator legend"}
+                      aria-expanded={legendOpen}
+                      title={legendOpen ? "Hide indicators legend" : "Show indicators legend"}
+                      className="grid h-6 w-6 place-items-center rounded-md border border-zinc-700 bg-zinc-950/80 text-zinc-400 hover:text-zinc-100"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                        <path d={legendOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+                      </svg>
+                    </button>
+                    {!legendOpen && <span className="text-xs text-zinc-500">{overlays.length} indicator{overlays.length > 1 ? "s" : ""}</span>}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
           {studies.map((x) => {
             const idx = paneOf.get(x.uid);

@@ -99,9 +99,16 @@ export function ColorPicker({
         onClick={() => setOpen((o) => !o)}
         aria-label={`${label} colour`}
         aria-expanded={open}
-        className={`grid shrink-0 place-items-center rounded-md border border-zinc-700 bg-[conic-gradient(#8884_25%,transparent_0_50%,#8884_0_75%,transparent_0)] bg-[length:8px_8px] ${compact ? "h-7 w-7" : "h-8 w-8"}`}
+        className={`flex shrink-0 items-center justify-center gap-2 rounded-md border border-zinc-700 ${compact ? "h-7 min-w-7" : "h-8 min-w-8"} ${onLine && !compact ? "px-2" : ""}`}
       >
-        <span className={`${compact ? "h-4 w-4" : "h-5 w-5"} rounded-sm`} style={{ background: value }} />
+        <span className="grid place-items-center rounded-sm bg-[conic-gradient(#8884_25%,transparent_0_50%,#8884_0_75%,transparent_0)] bg-[length:6px_6px]">
+          <span className={`${compact ? "h-4 w-4" : "h-5 w-5"} block rounded-sm`} style={{ background: value }} />
+        </span>
+        {onLine && !compact && (
+          <svg width="40" height="6" aria-hidden>
+            <line x1="1" y1="3" x2="39" y2="3" stroke={value} strokeWidth={width ?? 1} strokeDasharray={DASH[line ?? "solid"]} strokeLinecap="round" />
+          </svg>
+        )}
       </button>
       {open &&
         createPortal(

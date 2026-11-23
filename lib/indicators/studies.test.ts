@@ -170,6 +170,14 @@ describe("study catalogue", () => {
     expect(sanitize("x")).toBeNull();
   });
 
+  it("levels keep their line style and width, with safe fallbacks", () => {
+    const rsi = newInstance(defById("rsi")!);
+    expect(rsi.levels.upper).toMatchObject({ value: 70, width: 1, line: "dashed" });
+    const s = sanitize({ ...rsi, levels: { upper: { visible: true, value: 75, color: "#ff0000", width: 3, line: "dotted" }, lower: { width: 9, line: "zigzag" } } })!;
+    expect(s.levels.upper).toMatchObject({ value: 75, width: 3, line: "dotted" });
+    expect(s.levels.lower).toMatchObject({ value: 30, width: 1, line: "dashed" });
+  });
+
   it("VWAP starts hidden on daily and higher candles", () => {
     const v = newInstance(defById("vwap")!);
     expect(v.show).toEqual({ minutes: true, hours: true, days: false, weeks: false, months: false });

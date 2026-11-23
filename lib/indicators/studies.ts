@@ -76,7 +76,7 @@ export type StudyDef = {
 };
 
 export type PlotStyle = { visible: boolean; color: string; color2?: string; width: number; line: "solid" | "dashed" | "dotted" };
-export type LevelStyle = { visible: boolean; value: number; color: string };
+export type LevelStyle = { visible: boolean; value: number; color: string; width: number; line: "solid" | "dashed" | "dotted" };
 export type Timeframes = { minutes: boolean; hours: boolean; days: boolean; weeks: boolean; months: boolean };
 
 export type StudyInstance = {
@@ -517,7 +517,7 @@ export function newInstance(def: StudyDef, saved?: Partial<StudyInstance>, uid =
     plots: Object.fromEntries(
       def.plots.map((p) => [p.key, { visible: !p.hidden, color: p.color, color2: p.color2, width: p.width ?? 1, line: "solid" as const }]),
     ),
-    levels: Object.fromEntries((def.levels ?? []).map((l) => [l.key, { visible: true, value: l.value, color: l.color }])),
+    levels: Object.fromEntries((def.levels ?? []).map((l) => [l.key, { visible: true, value: l.value, color: l.color, width: 1, line: "dashed" as const }])),
     band: def.band ? { visible: true, color: def.band } : null,
     hidden: false,
     show: def.intradayOnly ? { ...ALL_TIMEFRAMES, days: false, weeks: false, months: false } : { ...ALL_TIMEFRAMES },
@@ -565,6 +565,8 @@ export function sanitize(raw: unknown): StudyInstance | null {
       visible: typeof s.visible === "boolean" ? s.visible : true,
       value: Number.isFinite(Number(s.value)) ? Number(s.value) : l.value,
       color: isColor(s.color) ? s.color : l.color,
+      width: [1, 2, 3, 4].includes(s.width) ? s.width : 1,
+      line: ["solid", "dashed", "dotted"].includes(s.line) ? s.line : "dashed",
     };
   }
   if (fresh.band && r.band) {

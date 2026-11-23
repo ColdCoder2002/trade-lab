@@ -230,3 +230,24 @@ test("chart symbol search changes the stock", async ({ page, isMobile }) => {
     await expect(pro.getByLabel("Watchlist panel")).toBeVisible();
   }
 });
+
+test("indicator legend collapses when many are added", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/stock/RELIANCE");
+  await page.getByRole("button", { name: "Open advanced chart" }).click();
+  const pro = page.getByRole("dialog", { name: /advanced chart/ });
+  await pro.getByRole("button", { name: /Indicators/ }).click();
+  const picker = page.getByRole("dialog", { name: "Indicators" });
+  await picker.getByRole("textbox", { name: "Search indicators" }).fill("exponential");
+  for (let i = 0; i < 4; i++) await picker.getByRole("option", { name: /Moving Average Exponential/ }).click();
+  await picker.getByRole("button", { name: "Close indicators" }).click();
+  // Volume + 4 EMAs: 3 rows shown, the other 2 behind "+2".
+  await expect(pro.getByTestId("study-legend")).toHaveCount(3);
+  await pro.getByRole("button", { name: "Show 2 more indicators" }).click();
+  await expect(pro.getByTestId("study-legend")).toHaveCount(5);
+  await pro.getByRole("button", { name: "Hide indicator legend" }).click();
+  await expect(pro.getByTestId("study-legend")).toHaveCount(0);
+  await expect(pro.getByText("5 indicators")).toBeVisible();
+  await pro.getByRole("button", { name: "Show indicator legend" }).click();
+  await expect(pro.getByTestId("study-legend")).toHaveCount(3);
+});

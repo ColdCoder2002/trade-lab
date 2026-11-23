@@ -204,7 +204,15 @@ export function StudySettings({
                       />
                       <span className="truncate">{l.label}</span>
                     </label>
-                    <ColorPicker label={l.label} value={s.color} onChange={(c) => update({ ...draft, levels: { ...draft.levels, [l.key]: { ...s, color: c } } })} />
+                    <ColorPicker
+                      label={l.label}
+                      value={s.color}
+                      onChange={(c) => update({ ...draft, levels: { ...draft.levels, [l.key]: { ...s, color: c } } })}
+                      width={s.width}
+                      onWidth={(w) => update({ ...draft, levels: { ...draft.levels, [l.key]: { ...s, width: w } } })}
+                      line={s.line}
+                      onLine={(ln) => update({ ...draft, levels: { ...draft.levels, [l.key]: { ...s, line: ln } } })}
+                    />
                     <input
                       type="number"
                       aria-label={`${l.label} value`}
