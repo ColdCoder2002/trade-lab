@@ -48,7 +48,7 @@ Goal: prove every risky piece works before building the full app.
 ## Phase 1: Foundation + Data + Live feed (full)
 - [x] CI-gated deploys: deploy from GitHub Actions only after CI is green (Vercel token in GitHub Secrets), so a failing build never reaches production
 - [ ] Production project structure, Alembic, encryption, audit log, rate limits, full test setup (Playwright)
-- [x] Upgrade ESLint 9 → current; treat Angel `AB1021` as retryable
+- [x] ESLint: stay on 9.39 (latest 9) with zero warnings allowed; v10 waits until eslint-config-next's plugins support it. Angel `AB1021` / 429 / 403 "access rate" are retried and never count as a failed login
 - [ ] Instrument master sync + stock search; NSE holiday calendar
 - [ ] Ticker tape (requested 2026-11-23): scrolling strip under the navbar with live prices of the user's recently searched stocks (saved per user in DB), batched quote call
 - [ ] Watchlists; 5y 1D downloader for Nifty 50 / custom lists (chunked, resumable), nightly cron
