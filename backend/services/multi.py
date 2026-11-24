@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from backend.analytics.backtest import corporate
 from backend.analytics.backtest.metrics import buy_and_hold
 from backend.analytics.backtest.settings import Settings
 from backend.analytics.backtest.types import EquityPoint, Trade
@@ -28,6 +29,9 @@ class StockResult:
     buy_hold_pct: Decimal | None
     start_ts: int
     end_ts: int
+    price_min: Decimal  # lowest close in the window (one share must fit in the capital)
+    price_max: Decimal
+    splits: list[corporate.SplitFlag]  # overnight jumps that look like an unadjusted split
 
 
 @dataclass(frozen=True)
@@ -80,6 +84,9 @@ def run_stock(
         buy_hold_pct=None if bh is None else bh.return_pct,
         start_ts=inside[0].ts,
         end_ts=inside[-1].ts,
+        price_min=min(c.close for c in inside),
+        price_max=max(c.close for c in inside),
+        splits=corporate.detect_splits(inside),
     )
 
 

@@ -55,3 +55,17 @@ def test_strategy_risk_and_limits(client: TestClient, fake_angel: FakeAngel) -> 
     assert post(client, strategy_id="nope").status_code == 404
     assert post(client, strategy_id="orb-15-long").status_code == 422  # intraday only
     assert post(client, timeframe="15m").status_code == 422  # daily / weekly only
+
+
+def test_price_range_and_split_flags(client: TestClient, fake_angel: FakeAngel) -> None:
+    setup(client, fake_angel)
+    stock = post(client).json()["stocks"][0]
+    assert 0 < float(stock["price_min"]) <= float(stock["price_max"])
+    assert stock["splits"] == []
+
+
+def test_members_at(client: TestClient, fake_angel: FakeAngel) -> None:
+    setup(client, fake_angel)
+    now = client.get("/api/indices/NIFTY50/members-at?day=2015-01-01").json()
+    assert now["dated"] is False and set(now["symbols"]) == {"RELIANCE", "TCS"}
+    assert client.get("/api/indices/NOPE/members-at?day=2015-01-01").status_code == 404

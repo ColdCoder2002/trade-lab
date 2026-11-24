@@ -16,7 +16,16 @@ from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
-from backend.services import candles, holidays, instruments, runs, sessions, storage, updates
+from backend.services import (
+    candles,
+    holidays,
+    index_history,
+    instruments,
+    runs,
+    sessions,
+    storage,
+    updates,
+)
 
 log = logging.getLogger("trade_lab.cron")
 IST = ZoneInfo("Asia/Kolkata")
@@ -59,6 +68,7 @@ class MasterOut(BaseModel):
 def sync_instruments(body: MasterIn, db: Annotated[Session, Depends(get_db)]) -> MasterOut:
     items = [instruments.MasterItem(**i.model_dump()) for i in body.instruments]
     n = instruments.replace_master(db, items, body.members)
+    index_history.record(db, body.members, datetime.now(IST).date())
     counts = instruments.member_counts(db)
     log.info("instruments_synced", extra={"count": n, "members": counts})
     return MasterOut(instruments=n, members=counts)

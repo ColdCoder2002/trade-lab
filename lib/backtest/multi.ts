@@ -117,3 +117,26 @@ export function stockStats(stocks: MultiStock[]): StockStats {
 export function capitalPerStock(capital: number, mode: Mode, stocks: number, slots: number): number {
   return Math.max(1, Math.floor(capital / Math.max(1, mode === "equal" ? stocks : slots)));
 }
+
+export type Affordability = { never: string[]; partly: string[]; suggested: number };
+
+/**
+ * NSE shares are whole: a stock whose price is above the rupees given to it cannot be bought.
+ * `suggested` is the total capital that fits one share of the dearest stock in every slot.
+ */
+export function affordability(stocks: MultiStock[], perStock: number, mode: Mode, slots: number): Affordability {
+  const never = stocks.filter((s) => Number(s.price_min) > perStock).map((s) => s.symbol);
+  const partly = stocks.filter((s) => Number(s.price_min) <= perStock && Number(s.price_max) > perStock).map((s) => s.symbol);
+  const dearest = Math.max(0, ...stocks.map((s) => Number(s.price_max)));
+  const parts = mode === "equal" ? stocks.length : slots;
+  const suggested = Math.ceil((dearest * 1.02 * parts) / 10000) * 10000;
+  return { never, partly, suggested };
+}
+
+/** The first day of the chosen period (for picking the index list in force then). */
+export function periodStart(period: string, today = new Date()): string | null {
+  const years: Record<string, number> = { "1Y": 1, "3Y": 3, "5Y": 5, "10Y": 10, "15Y": 15 };
+  if (!(period in years)) return null;
+  const d = new Date(today.getTime() - Math.round(365.25 * years[period]) * 86400000); // same as the server
+  return d.toISOString().slice(0, 10);
+}

@@ -1,10 +1,11 @@
 """Database tables."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -93,6 +94,17 @@ class IndexMember(Base):
 
     index_symbol: Mapped[str] = mapped_column(String(40), primary_key=True)
     token: Mapped[str] = mapped_column(String(16), primary_key=True, index=True)
+
+
+class IndexSnapshot(Base):
+    """Index members as published on a date (symbols, JSON list), kept to avoid survivorship
+    bias in multi-stock runs; a new row only when the list changes."""
+
+    __tablename__ = "index_snapshots"
+
+    index_symbol: Mapped[str] = mapped_column(String(40), primary_key=True)
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbols: Mapped[str] = mapped_column(Text)
 
 
 class CandleSeries(Base):

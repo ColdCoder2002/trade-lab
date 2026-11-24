@@ -344,8 +344,13 @@ export type MultiStock = {
   buy_hold_pct: string | null;
   start_t: number;
   end_t: number;
+  price_min: string;
+  price_max: string;
+  splits: { t: number; ratio: string }[];
   equity: [number, number][];
   trades: MultiTrade[];
 };
+
+export type MembersAt = { dated: boolean; as_of: string | null; recorded_since: string | null; symbols: string[] };
 
 export type MultiResponse = { stocks: MultiStock[]; skipped: { symbol: string; reason: string }[]; nifty: [number, number][] };

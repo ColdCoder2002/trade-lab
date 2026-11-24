@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { capitalPerStock, combineEqual, curveStats, replayShared, stockStats, weekKey } from "@/lib/backtest/multi";
+import { affordability, capitalPerStock, combineEqual, curveStats, periodStart, replayShared, stockStats, weekKey } from "@/lib/backtest/multi";
 import type { MultiStock, MultiTrade, ScanRow } from "@/lib/backtest/types";
 
 const DAY = 86400;
@@ -19,6 +19,9 @@ function stock(symbol: string, equity: [number, number][], trades: MultiTrade[] 
     buy_hold_pct: bh,
     start_t: equity[0]?.[0] ?? T0,
     end_t: equity[equity.length - 1]?.[0] ?? T0,
+    price_min: "1",
+    price_max: "1",
+    splits: [],
     equity,
     trades,
   };
@@ -66,5 +69,17 @@ describe("multi-stock portfolio", () => {
     expect(st).toMatchObject({ profitable: 2, beatBuyHold: 1, withBuyHold: 2, medianReturn: 5, trades: 4, wins: 2 });
     expect(capitalPerStock(1000000, "equal", 50, 10)).toBe(20000);
     expect(capitalPerStock(1000000, "shared", 50, 10)).toBe(100000);
+  });
+
+  it("flags stocks the capital cannot buy and suggests enough", () => {
+    const mk = (symbol: string, lo: string, hi: string) => ({ ...stock(symbol, [[T0, 1]]), price_min: lo, price_max: hi, splits: [] });
+    const list = [mk("CHEAP", "100", "400"), mk("MID", "1500", "2600"), mk("DEAR", "9000", "14000")];
+    const a = affordability(list, 2000, "equal", 10);
+    expect(a.never).toEqual(["DEAR"]);
+    expect(a.partly).toEqual(["MID"]);
+    expect(a.suggested).toBe(50000); // 14,000 x 1.02 x 3 stocks = 42,840, rounded up to ₹10,000
+    expect(affordability(list, 2000, "shared", 5).suggested).toBe(80000); // x 5 slots = 71,400
+    expect(periodStart("5Y", new Date("2026-11-24T00:00:00Z"))).toBe("2021-11-24");
+    expect(periodStart("max")).toBeNull();
   });
 });

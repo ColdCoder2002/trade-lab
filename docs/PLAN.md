@@ -198,6 +198,8 @@ NSE, SEBI and the budget change rules often, so every such value lives in versio
 - **Done when:** multi-leg F&O paper trades work end to end, including expiry.
 
 ## Phase 6: Backlog (user's future ideas; don't build early)
+- Dividends in backtests (2026-11-24): add dividend income to strategies and buy & hold and compare with the Nifty 50 TRI; needs a free, legal corporate-actions source (dates + amounts). Until then all three are price-only (like for like).
+- Past index member lists (2026-11-24): dated lists are recorded monthly from 2026-11 onward; older lists (to remove survivorship bias before that) only if a free source of historical constituents is found.
 - Intraday auto-strategies with the app closed (needs a paid/always-on server)
 - TradingView Advanced Charts library (free, needs an application to TradingView): full TradingView UI on our own Angel data via a datafeed. Only if approved; until then our Lightweight Charts pro chart + link-out.
 - Sector index weights for their heatmaps (currently equal weight), if a reliable source is found.

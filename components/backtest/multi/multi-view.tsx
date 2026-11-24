@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 
 import { ApiError, endpoints } from "@/lib/api";
 import { CATEGORY_LABEL, PERIOD_LABEL } from "@/lib/backtest/form";
-import { capitalPerStock, combineEqual, curveStats, MULTI_BATCH, replayShared, stockStats, type Mode, type Point } from "@/lib/backtest/multi";
+import { affordability, capitalPerStock, combineEqual, curveStats, MULTI_BATCH, periodStart, replayShared, stockStats, type Mode, type Point } from "@/lib/backtest/multi";
 import { labelsOf } from "@/lib/backtest/rules";
 import type { BacktestOptions, IndicatorSpec, MultiStock, Period, Strategy } from "@/lib/backtest/types";
 import { money } from "@/lib/format";
@@ -81,7 +81,8 @@ type Setup = {
   slots: string;
   ownRisk: boolean;
 };
-type Result = { setup: Setup; perStock: number; stocks: MultiStock[]; skipped: { symbol: string; reason: string }[]; nifty: Point[]; requested: number };
+type ListInfo = { dated: boolean; as_of: string | null; recorded_since: string | null } | null; // null: a watchlist
+type Result = { setup: Setup; perStock: number; stocks: MultiStock[]; skipped: { symbol: string; reason: string }[]; nifty: Point[]; requested: number; list: ListInfo };
 
 const isNum = (s: string) => s.trim() !== "" && Number.isFinite(Number(s));
 
@@ -112,9 +113,11 @@ function Lab({
   const running = progress !== null && progress.done < progress.total;
   const groups = [...new Set(universes.map((u) => u.group))];
 
-  async function symbolsOf(u: string): Promise<string[]> {
-    if (u.startsWith("list:")) return watchlists.find((w) => `list:${w.id}` === u)?.symbols ?? [];
-    return (await endpoints.members(u.slice("index:".length))).filter((i) => i.kind === "EQ").map((i) => i.symbol);
+  /** Watchlist symbols, or the index list in force when the period starts (when one was recorded). */
+  async function symbolsOf(u: string): Promise<{ symbols: string[]; list: ListInfo }> {
+    if (u.startsWith("list:")) return { symbols: watchlists.find((w) => `list:${w.id}` === u)?.symbols ?? [], list: null };
+    const m = await endpoints.membersAt(u.slice("index:".length), periodStart(s.period) ?? new Date().toISOString().slice(0, 10));
+    return { symbols: m.symbols, list: { dated: m.dated, as_of: m.as_of, recorded_since: m.recorded_since } };
   }
 
   async function run() {
@@ -124,13 +127,13 @@ function Lab({
     stop.current = false;
     setResult(null);
     try {
-      const symbols = await symbolsOf(s.universe);
+      const { symbols, list } = await symbolsOf(s.universe);
       if (!symbols.length) throw new Error("This list has no stocks.");
       const perStock = capitalPerStock(Number(s.capital), s.mode, symbols.length, Number(s.slots));
       const batches: string[][] = [];
       for (let i = 0; i < symbols.length; i += MULTI_BATCH) batches.push(symbols.slice(i, i + MULTI_BATCH));
       setProgress({ done: 0, total: batches.length });
-      const acc: Result = { setup: s, perStock, stocks: [], skipped: [], nifty: [], requested: symbols.length };
+      const acc: Result = { setup: s, perStock, stocks: [], skipped: [], nifty: [], requested: symbols.length, list };
       for (let i = 0; i < batches.length && !stop.current; i++) {
         const req = {
           strategy_id: s.strategyId,
@@ -304,6 +307,64 @@ function Lab({
   );
 }
 
+function Note({ tone: t, children }: { tone: "amber" | "sky" | "emerald"; children: React.ReactNode }) {
+  const cls = { amber: "border-amber-500/30 bg-amber-500/5 text-amber-300", sky: "border-sky-500/30 bg-sky-500/5 text-sky-300", emerald: "border-emerald-500/30 bg-emerald-500/5 text-emerald-300" }[t];
+  return <div className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${cls}`}>{children}</div>;
+}
+
+const lakh = (v: number) => `₹${money(v).replace(".00", "")}`;
+
+/** What could make this run look better or worse than it really was. */
+function Warnings({ r }: { r: Result }) {
+  const { setup, list } = r;
+  const afford = affordability(r.stocks, r.perStock, setup.mode, Number(setup.slots));
+  const split = r.stocks.filter((s) => s.splits.length);
+  return (
+    <div className="space-y-2">
+      {list?.dated ? (
+        <Note tone="emerald">✓ Uses the index list as published on {list.as_of}, so stocks that later left the index are included.</Note>
+      ) : (
+        <Note tone="amber">
+          ⚠ Uses today&apos;s stock list: stocks that left the index or were delisted in past years are missing, so older results look better than they were (survivorship bias). Old lists are not
+          available for free.{" "}
+          {list
+            ? list.recorded_since
+              ? `A dated copy of the list is kept every month since ${list.recorded_since}; runs that start after that date use the list of that time.`
+              : "From the next monthly update a dated copy of the list is kept, so later runs can use the list of their start date."
+            : "Watchlists are always today's list."}
+        </Note>
+      )}
+      {(afford.never.length > 0 || afford.partly.length > 0) && (
+        <Note tone="amber">
+          ⚠ Each stock gets {lakh(r.perStock)}, and shares can only be bought whole.{" "}
+          {afford.never.length > 0 && (
+            <>
+              {afford.never.length} stock{afford.never.length === 1 ? "" : "s"} ({afford.never.slice(0, 6).join(", ")}
+              {afford.never.length > 6 ? "…" : ""}) never cost less than that, so they could not trade at all.{" "}
+            </>
+          )}
+          {afford.partly.length > 0 && (
+            <>
+              {afford.partly.length} more cost more than that at times, so some of their trades were skipped.{" "}
+            </>
+          )}
+          Use at least <span className="font-semibold">{lakh(afford.suggested)}</span> total capital for a fair test.
+        </Note>
+      )}
+      {split.length > 0 && (
+        <Note tone="amber">
+          ⚠ Possible unadjusted split or bonus in {split.map((s) => s.symbol).join(", ")}: a price jump that matches a split ratio. Their results may be wrong; check the stock&apos;s chart.
+        </Note>
+      )}
+      <Note tone="sky">
+        Prices are adjusted for splits and bonuses (checked on all stored stocks). Dividends are not added to the strategy, to buy & hold or to the Nifty 50 (a price index), so the comparison is like
+        for like; real returns would be about 1-1.5% a year higher with dividends.
+        {setup.mode === "shared" && " Shared capital is replayed from each stock's trades: value moves when trades close, so the drawdown is on closed trades."}
+      </Note>
+    </div>
+  );
+}
+
 function Tile({ label, value, sub, className = "" }: { label: string; value: string; sub?: React.ReactNode; className?: string }) {
   return (
     <div className="min-w-0 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-3 sm:p-4">
@@ -345,10 +406,7 @@ function Results({ r, strategy, universe, running }: { r: Result; strategy: Stra
         </p>
       </div>
 
-      <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">
-        ⚠ Uses today&apos;s stock list. Stocks that dropped out of the index or were delisted in past years are missing, so older results look better than they really were (survivorship bias).
-        {setup.mode === "shared" && " Shared capital is replayed from each stock's trades: value moves when trades close, so the drawdown is on closed trades."}
-      </div>
+      <Warnings r={r} />
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Tile label="Portfolio return" value={pct(stats.returnPct)} className={tone(stats.returnPct)} sub={`₹${money(capital * (1 + stats.returnPct / 100)).replace(".00", "")} from ₹${money(capital).replace(".00", "")}`} />

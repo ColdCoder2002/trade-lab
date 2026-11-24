@@ -51,6 +51,11 @@ class TradeLite(BaseModel):
     is_open: bool
 
 
+class SplitOut(BaseModel):
+    t: int
+    ratio: str
+
+
 class StockOut(BaseModel):
     symbol: str
     name: str
@@ -59,6 +64,9 @@ class StockOut(BaseModel):
     buy_hold_pct: str | None
     start_t: int
     end_t: int
+    price_min: str
+    price_max: str
+    splits: list[SplitOut]
     equity: list[tuple[int, float]]
     trades: list[TradeLite]
 
@@ -126,6 +134,9 @@ def run_multi(body: MultiIn, found: Found, db: Db) -> MultiOut:
                 buy_hold_pct=None if res.buy_hold_pct is None else str(res.buy_hold_pct),
                 start_t=res.start_ts,
                 end_t=res.end_ts,
+                price_min=str(res.price_min),
+                price_max=str(res.price_max),
+                splits=[SplitOut(t=f.ts, ratio=str(f.ratio)) for f in res.splits],
                 equity=res.equity,
                 trades=[
                     TradeLite(

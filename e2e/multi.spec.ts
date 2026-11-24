@@ -14,6 +14,9 @@ test("one strategy on a whole index, as a portfolio and per stock", async ({ pag
 
   await expect(page.getByRole("heading", { name: /Results · Nifty 50/ })).toBeVisible();
   await expect(page.getByText(/survivorship bias/)).toBeVisible();
+  await expect(page.getByText(/next monthly update a dated copy/)).toBeVisible();
+  await expect(page.getByText(/adjusted for splits and bonuses/)).toBeVisible();
+  await expect(page.getByText(/shares can only be bought whole/)).toBeHidden(); // ₹5 lakh per stock is plenty
   await expect(page.getByText("Portfolio return")).toBeVisible();
   await expect(page.getByLabel("Portfolio against Nifty 50")).toBeVisible();
   const stocks = page.locator('[aria-label="Stocks"]:visible');
@@ -35,4 +38,12 @@ test("one strategy on a whole index, as a portfolio and per stock", async ({ pag
   await expect(page.getByText(/missed \(all slots full\)/)).toBeVisible();
   const second = calls.filter((r) => r.url().endsWith("/api/backtests/multi")).at(-1)?.postDataJSON() as { capital_per_stock: string };
   expect(second.capital_per_stock).toBe("200000");
+
+  // too little money per stock: ₹2,000 over 2 stocks is ₹1,000 each
+  await page.getByRole("radio", { name: "Equal capital per stock" }).click();
+  await page.getByLabel("Capital", { exact: true }).fill("2000");
+  await page.getByRole("button", { name: /Run on all stocks/ }).click();
+  await expect(page.getByText(/shares can only be bought whole/)).toBeVisible();
+  await expect(page.getByText(/1 more cost more than that at times/)).toBeVisible(); // RELIANCE ₹900-1,400
+  await expect(page.getByText("₹10,000", { exact: true })).toBeVisible(); // 1,400 x 1.02 x 1 stock, rounded up to ₹10,000
 });

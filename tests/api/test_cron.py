@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.services import candles, instruments
+from backend.services import candles, index_history, instruments
 from tests.conftest import FakeAngel
 
 SECRET = "s" * 40
@@ -130,6 +130,9 @@ def test_master_upload_replaces_members(
     with session_factory() as s:
         assert [i.symbol for i in instruments.members(s, "NIFTY50")] == ["INFY", "RELIANCE"]
         assert instruments.by_symbol(s, "infy") is not None
+        # the monthly upload also keeps a dated copy of each list
+        snap = index_history.members_at(s, "NIFTY50", date.today() + timedelta(days=1))
+        assert snap is not None and snap[1] == ["INFY", "RELIANCE", "UNKNOWN"]
 
 
 def test_master_validates_input(client: TestClient) -> None:

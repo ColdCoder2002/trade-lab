@@ -274,6 +274,9 @@ function multiResult(symbols: string[]) {
         buy_hold_pct: "25.00",
         start_t: t0,
         end_t: t0 + 99 * week,
+        price_min: "900",
+        price_max: "1400",
+        splits: [],
         equity,
         trades: [trade(2, 10, "20"), trade(30, 50, "16.33")],
       })),
@@ -399,6 +402,9 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     if (path.startsWith("/api/drawings/")) {
       if (req.method() === "PUT") drawings = (req.postDataJSON() as { items: unknown[] }).items;
       return json(200, { items: drawings });
+    }
+    if (path.startsWith("/api/indices/") && path.endsWith("/members-at")) {
+      return json(200, { dated: false, as_of: null, recorded_since: null, symbols: ["RELIANCE", "TCS"] });
     }
     if (path.startsWith("/api/indices/") && path.endsWith("/members")) {
       return json(200, INSTRUMENTS.filter((i) => i.kind === "EQ"));

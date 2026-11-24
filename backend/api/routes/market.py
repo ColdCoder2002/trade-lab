@@ -18,7 +18,7 @@ from backend.integrations.angel import (
     AngelClient,
     AngelError,
 )
-from backend.services import candles, holidays, instruments, series, weights
+from backend.services import candles, holidays, index_history, instruments, series, weights
 from backend.services.indices import BY_SYMBOL as INDEX_DEFS
 from backend.services.indices import INDICES
 from backend.services.series import Bar
@@ -104,6 +104,35 @@ def index_members(symbol: str, _: Found, db: Db) -> list[InstrumentOut]:
     if symbol.upper() not in INDEX_DEFS:
         raise ApiError(404, "unknown_index", f"Unknown index: {symbol[:20]}")
     return [_inst_out(i) for i in instruments.members(db, symbol.upper())]
+
+
+class MembersAtOut(BaseModel):
+    dated: bool  # True: the list as published on `as_of`; False: today's list
+    as_of: str | None
+    recorded_since: str | None  # first dated list kept for this index
+    symbols: list[str]
+
+
+@router.get("/indices/{symbol}/members-at", response_model=MembersAtOut)
+def index_members_at(symbol: str, day: date, _: Found, db: Db) -> MembersAtOut:
+    """Members on a past day when a dated list exists, else today's members."""
+    idx = symbol.upper()
+    if idx not in INDEX_DEFS:
+        raise ApiError(404, "unknown_index", f"Unknown index: {symbol[:20]}")
+    since = index_history.recorded_since(db, idx)
+    found = index_history.members_at(db, idx, day)
+    if found is not None:
+        as_of, symbols = found
+        return MembersAtOut(
+            dated=True,
+            as_of=as_of.isoformat(),
+            recorded_since=since.isoformat() if since else None,
+            symbols=symbols,
+        )
+    today = [i.symbol for i in instruments.members(db, idx) if i.kind == "EQ"]
+    return MembersAtOut(
+        dated=False, as_of=None, recorded_since=since.isoformat() if since else None, symbols=today
+    )
 
 
 # ---------- candles ----------
