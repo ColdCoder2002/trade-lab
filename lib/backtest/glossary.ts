@@ -50,6 +50,9 @@ export const GLOSSARY = {
   scanTimeframes: "Each strategy runs on every chosen candle size it supports. 1D / 1W are delivery (swing); 1h / 15m are intraday and are listed in their own section. 15m data covers the last 6 months, 1h the last 2 years.",
   testReturn: "Train / test: the period is split 70 / 30. Train = return in the first 70%, Test = return in the last 30% (data the ranking never saw when you rank on train). A strategy that only does well in train is probably fitted to old prices.",
   holdDays: "Average holding time per trade in calendar days (intraday trades close the same day, so they show candles instead).",
+  multi: "Runs one strategy on every stock of an index, sector or watchlist and adds them up as one portfolio. Only stocks already stored are used (the preload set covers all index members). Each stock also gets its own row, linked to its full report.",
+  universe: "The stocks to test. Index lists are today's members, so stocks that left the index in the past are not included (survivorship bias: old results look better than they were).",
+  multiMode: "Equal capital: your capital is split equally across all stocks and each trades on its own share. Shared capital: one pot of money, at most N positions open at once; a new signal gets an equal share of the free cash, and is skipped when all N slots are busy (ties on the same day go alphabetically).",
 } as const;
 
 export type Term = keyof typeof GLOSSARY;

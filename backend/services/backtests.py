@@ -183,9 +183,22 @@ def prepare(
     client: Callable[[], AngelClient],
     today: date,
 ) -> Prepared:
-    cs = corporate.adjust(
-        to_candles(load_bars(db, token, timeframe, client, today)), ADJUSTMENTS.get(token, ())
+    return from_bars(
+        token, timeframe, load_bars(db, token, timeframe, client, today), period, lo, hi, today
     )
+
+
+def from_bars(
+    token: str,
+    timeframe: Timeframe,
+    bars: list[series.Bar],
+    period: Period,
+    lo: date | None,
+    hi: date | None,
+    today: date,
+) -> Prepared:
+    """Same as `prepare`, for bars already loaded (multi-stock runs use stored data only)."""
+    cs = corporate.adjust(to_candles(bars), ADJUSTMENTS.get(token, ()))
     if len(cs) < MIN_BARS:
         raise NotEnoughDataError("Not enough candles for this stock and timeframe yet.")
     start, end = window(cs, period, lo, hi, today)

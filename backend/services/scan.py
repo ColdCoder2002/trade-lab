@@ -11,7 +11,7 @@ from backend.analytics.backtest.types import ExitReason, Trade
 from backend.analytics.strategy.schema import Strategy
 from backend.analytics.tax import compute as tax
 from backend.analytics.tax.trades import taxable
-from backend.services.backtests import Prepared, buy_hold, simulate
+from backend.services.backtests import Prepared, Runs, buy_hold, simulate
 
 TWO = Decimal("0.01")
 ZERO = Decimal(0)
@@ -79,32 +79,33 @@ def hold_stats(trades: list[Trade]) -> Hold:
     )
 
 
+def evaluate(p: Prepared, s: Strategy, settings: Settings, slab_pct: Decimal) -> tuple[Row, Runs]:
+    """One strategy on one prepared stock: the compact row plus the full runs."""
+    runs = simulate(p, s, settings, train_test=True)
+    summary = runs.full.summary
+    trades = runs.full.result.trades
+    tax_total = tax.compute(taxable(trades, p.product), slab_pct).total
+    pcts = [t.pnl_pct for t in trades]
+    row = Row(
+        strategy=s,
+        settings=settings,
+        summary=summary,
+        tax=tax_total,
+        after_tax_return_pct=metrics.pct(summary.net_pnl - tax_total, summary.capital),
+        best_pct=_q(max(pcts, default=ZERO)),
+        worst_pct=_q(min(pcts, default=ZERO)),
+        hold=hold_stats(trades),
+        exits=dict(Counter(t.exit_reason for t in trades)),
+        open_trades=sum(t.is_open for t in trades),
+        train_return_pct=runs.train.summary.return_pct if runs.train else None,
+        test_return_pct=runs.test.summary.return_pct if runs.test else None,
+    )
+    return row, runs
+
+
 def run(p: Prepared, strategies: list[Strategy], base: Settings, slab_pct: Decimal) -> list[Row]:
-    rows = []
     settings = plain(base)
-    for s in strategies:
-        runs = simulate(p, s, settings, train_test=True)
-        summary = runs.full.summary
-        trades = runs.full.result.trades
-        tax_total = tax.compute(taxable(trades, p.product), slab_pct).total
-        pcts = [t.pnl_pct for t in trades]
-        rows.append(
-            Row(
-                strategy=s,
-                settings=settings,
-                summary=summary,
-                tax=tax_total,
-                after_tax_return_pct=metrics.pct(summary.net_pnl - tax_total, summary.capital),
-                best_pct=_q(max(pcts, default=ZERO)),
-                worst_pct=_q(min(pcts, default=ZERO)),
-                hold=hold_stats(trades),
-                exits=dict(Counter(t.exit_reason for t in trades)),
-                open_trades=sum(t.is_open for t in trades),
-                train_return_pct=runs.train.summary.return_pct if runs.train else None,
-                test_return_pct=runs.test.summary.return_pct if runs.test else None,
-            )
-        )
-    return rows
+    return [evaluate(p, s, settings, slab_pct)[0] for s in strategies]
 
 
 def buy_hold_row(p: Prepared, base: Settings) -> BuyHoldRow | None:

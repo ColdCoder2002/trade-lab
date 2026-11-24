@@ -319,3 +319,33 @@ export type ScanResponse = {
   nifty_pct: string | null;
   rows: ScanRow[];
 };
+
+export type MultiRequest = {
+  strategy_id: string;
+  symbols: string[];
+  timeframe: "1D" | "1W";
+  period: Period;
+  start?: string;
+  end?: string;
+  capital_per_stock: string;
+  broker: string;
+  slippage_pct: string;
+  slab_pct: string;
+  use_strategy_risk: boolean;
+};
+
+export type MultiTrade = { entry_t: number; exit_t: number; entry_price: string; exit_price: string; net_pnl: string; pnl_pct: string; exit_reason: ExitReason; is_open: boolean };
+
+export type MultiStock = {
+  symbol: string;
+  name: string;
+  industry: string;
+  row: ScanRow;
+  buy_hold_pct: string | null;
+  start_t: number;
+  end_t: number;
+  equity: [number, number][];
+  trades: MultiTrade[];
+};
+
+export type MultiResponse = { stocks: MultiStock[]; skipped: { symbol: string; reason: string }[]; nifty: [number, number][] };

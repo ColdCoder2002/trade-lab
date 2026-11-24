@@ -108,7 +108,7 @@ def _s(v: Decimal | None) -> str | None:
     return None if v is None else str(v)
 
 
-def _row(r: scan.Row) -> ScanRowOut:
+def row_out(r: scan.Row) -> ScanRowOut:
     s, st, h = r.summary, r.summary.stats, r.hold
     return ScanRowOut(
         strategy_id=r.strategy.id,
@@ -221,5 +221,5 @@ def run_scan(body: ScanIn, found: Found, db: Db, angel: Angel) -> ScanOut:
             final_equity=str(bh.final_equity),
         ),
         nifty_pct=_s(nifty),
-        rows=[_row(r) for r in rows],
+        rows=[row_out(r) for r in rows],
     )

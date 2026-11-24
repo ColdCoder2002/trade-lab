@@ -258,6 +258,30 @@ function scanResult(timeframe: string, ids: string[]) {
   };
 }
 
+function multiResult(symbols: string[]) {
+  const t0 = 1640995200; // 2022-01-01
+  const week = 7 * 86400;
+  const equity = Array.from({ length: 100 }, (_, i) => [t0 + i * week, 1 + i * 0.004] as [number, number]);
+  const trade = (a: number, b: number, pct: string) => ({ entry_t: t0 + a * week, exit_t: t0 + b * week, entry_price: "100", exit_price: "110", net_pnl: "1000", pnl_pct: pct, exit_reason: "SIGNAL", is_open: false });
+  return {
+    stocks: symbols
+      .filter((s) => s === "RELIANCE")
+      .map((s) => ({
+        symbol: s,
+        name: "Reliance Industries Ltd.",
+        industry: "Oil Gas",
+        row: scanRow("rsi-30-70", 39.6, 2),
+        buy_hold_pct: "25.00",
+        start_t: t0,
+        end_t: t0 + 99 * week,
+        equity,
+        trades: [trade(2, 10, "20"), trade(30, 50, "16.33")],
+      })),
+    skipped: symbols.filter((s) => s !== "RELIANCE").map((s) => ({ symbol: s, reason: "not stored yet (open the stock once to download it)" })),
+    nifty: Array.from({ length: 100 }, (_, i) => [t0 + i * week, 1 + i * 0.002]),
+  };
+}
+
 export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]> {
   let user = opts.user ?? null;
   let recent: string[] = [];
@@ -426,6 +450,9 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         return json(200, r.item);
       }
       return json(200, { ...r.item, request: r.request, result: { ...r.result, cached: true } });
+    }
+    if (path === "/api/backtests/multi" && req.method() === "POST") {
+      return json(200, multiResult((req.postDataJSON() as { symbols: string[] }).symbols));
     }
     if (path === "/api/backtests/scan" && req.method() === "POST") {
       const body = req.postDataJSON() as { timeframe: string; strategy_ids: string[] };

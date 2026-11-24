@@ -291,6 +291,14 @@ export function SetupPanel({
         >
           Run all strategies on {form.symbol.trim().toUpperCase() || "this stock"} ↗
         </a>
+        <a
+          href={`/backtest/multi?strategy=${encodeURIComponent(form.strategyId)}&period=${form.period === "custom" ? "5Y" : form.period}&broker=${encodeURIComponent(form.broker)}&slippage=${encodeURIComponent(form.slippage)}`}
+          target="_blank"
+          rel="noopener"
+          className="rounded-lg border border-zinc-700 px-4 py-2.5 text-center text-sm hover:bg-zinc-900"
+        >
+          Run this strategy on many stocks ↗
+        </a>
         {error && (
           <p role="alert" className="text-sm text-red-400">
             {error}

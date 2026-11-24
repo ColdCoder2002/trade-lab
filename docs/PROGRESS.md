@@ -6,7 +6,7 @@
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
-| 2 Backtesting | ⏳ In progress (steps 1-3b, 4a done) |
+| 2 Backtesting | ⏳ In progress (steps 1-3b, 4a, 4b done) |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
@@ -100,6 +100,8 @@
 - Fixes (2026-11-24, owner): `/backtest/chart` on desktop is fixed to the window height, so the trade list scrolls on its own and the chart stays in place; scan and saved-run card grids get a fixed one-column base on phones (cards no longer push past the screen edge). Tests: Playwright 66 (+ chart scroll, + scan no-overflow check).
 
 - Fixes (2026-11-24, owner): trades chart no longer catches vertical swipes on phones (page scrolls over it) and hides the hover card on small screens; `/backtest/chart` opens a trade's details in the side panel (desktop: replaces the list, scrolls on its own, ← All trades, ‹ › to step through trades; phones: shown above the list and scrolled into view), details in one column there. Tests: Playwright 68.
+
+- Step 4b (2026-11-24): many stocks. `/backtest/multi` (link "Run this strategy on many stocks ↗" on `/backtest`): one built-in strategy (1D / 1W) on an index, sector or watchlist; `POST /api/backtests/multi` runs up to 25 stored stocks per call (never calls Angel; unstored stocks are listed as left out); the page sends batches with a progress bar and Stop. Portfolio modes: equal capital per stock (weekly lines averaged, cash before a stock starts) or shared capital with max N open positions (each stock's trades replayed in time order, a new trade gets an equal share of free cash, missed when all slots are busy, ties alphabetical; value moves on closed trades). Rupees per stock = capital / stocks (or / N) so fixed brokerage weighs right. Optional strategy's own stop / target / trailing (default pure rules). Report: portfolio return, CAGR, max drawdown, Nifty 50 over the same weeks, trades (+ missed), win rate, stocks profitable, stocks beating their buy & hold, portfolio vs Nifty chart, per-stock table / cards linked to each full report, survivorship-bias warning (index lists are today's members; dated snapshots are not available). Tests: pytest 313, vitest 224, Playwright 70.
 
 ## Code layout (2026-11-24)
 - `app/`: routes only (layout, pages, globals.css, icon).
