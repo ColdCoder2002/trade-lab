@@ -135,7 +135,11 @@ def test_secrets_never_stored_or_logged(
     caplog.set_level(logging.DEBUG)
     login(client, {**OWNER, "mpin": "0000"})
     login(client, OWNER)
-    logs = " ".join(str(r.__dict__) for r in caplog.records)
+    # timing fields (created, msecs, ...) are random numbers that can contain "0000"
+    timing = {"created", "msecs", "relativeCreated", "thread", "process", "taskName"}
+    logs = " ".join(
+        str({k: v for k, v in r.__dict__.items() if k not in timing}) for r in caplog.records
+    )
     for secret in ("1111", "0000", "123456"):
         assert secret not in logs
     raw = client.cookies.get("tl_session")
