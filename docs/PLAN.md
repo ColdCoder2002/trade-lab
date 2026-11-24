@@ -83,11 +83,70 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
 - [x] 1. Indicators (EMA, SMA, RSI, MACD, Supertrend, Bollinger, ATR, VWAP) in Python with hand-checked tests; MACD, Supertrend, ATR also in TS for the pro chart
 - [x] 1b. Pro chart indicators like TradingView (requested 2026-11-24): "ƒx Indicators" dialog with search (initials match, "/" shortcut), 33 indicators, each with Inputs / Style (colour + opacity, width, line style, levels, background) / Visibility (per candle size) settings, Defaults (reset / save as default), legend with values + hide / settings / remove / move pane; layout remembered in the browser
 - [x] 2. (done 2026-11-24) Strategy rules as JSON (Pydantic): conditions, crosses, AND/OR; 50-60 world-known default strategies (requested 2026-11-24: MA/EMA crosses, golden cross, RSI, MACD, Supertrend, Bollinger, Donchian/Turtle, Keltner, PSAR, ADX, Stochastic, CCI, Williams %R, MFI, Ichimoku, VWAP, ORB...) written in the same JSON; backend indicators expanded to ~25, each with hand-checked tests. Push + deploy only after all tests pass; owner then lists small follow-up additions
-- [ ] 3. Engine: capital, sizing (all-in, fixed qty, fixed ₹, % equity, risk-based), Angel One charges (editable), SL/target (% or ATR), next-bar-open fills, gap fills, SL wins if SL and target hit in one bar
-- [ ] 4. DB + API: saved strategies per user (save/edit/clone), saved runs, single + multi-stock runs, compare runs
-- [ ] 5. UI: `/backtest` page with strategy picker, no-code builder, animated report (equity curve, drawdown, win rate, CAGR, Sharpe, trades on chart, trade list), compare view; quick card on stock pages
+- Backtest settings agreed 2026-11-24 (owner's spec, personal use: no free/paid tiers, every feature on; spec followed for logic, engine stays Python):
+- [ ] 3. Engine + basic `/backtest` page + 15y daily data + storage guard
+  - First: move step 2 modules into the package layout ("Code structure" below) and move tests into mirrored folders; no behaviour change, all tests green
+  - Code: `backend/analytics/backtest/` (`types.py`, `run.py`, `fills.py`, `trailing.py`, `sizing.py`, `charges.py`, `metrics.py`); the old EMA-only `backtest.py` and its route are replaced
+  - Loop per bar: fill the pending order at this bar's open (gap aware) → check SL / target / trailing inside the bar (also on the entry bar) → read the signal at the close (no look-ahead) → equity = cash + qty x close
+  - Fills (long; short mirrored): open beyond SL / target → fill at the open; else at the level. SL and target in one bar → OHLC path rule (open nearer the high = high first) or "conservative" (SL first); ambiguous trades counted, best / worst range shown. Precise mode resolves the path from stored 1h (2y) / 15m (6mo) candles inside a daily bar. Slippage (default 0.05%) on market, SL-M and gap fills, not on target (limit) fills. Signal exit fills next open, after any intrabar SL
+  - Exit reasons: SIGNAL, SL, TARGET, TRAILING_SL, TIME, SQUAREOFF, END_OF_DATA
+  - Trailing SL (defaults per strategy, user can override): % (5%; intraday 1%), points, ATR k x ATR(n) (2 x ATR 14), indicator exit (close below EMA N, next open), indicator level (Supertrend / PSAR line as the stop), step (every +X% lift SL by Y%), breakeven at +X% (optionally entry + charges). Options: activation after +X% profit, trail from highest high or highest close. Check the old SL first, then trail; SL only moves in the trade's favour
+  - Sizing: 100% capital, fixed qty, fixed ₹, % of capital, risk-based (qty = floor(capital x risk% / (entry - SL)), needs an SL); always capped by cash; fixed capital or compounding
+  - Products: CNC (1D/1W, long only) and MIS (1h/15m, long + short, square-off 15:15). MTF in step 4
+  - Charges: broker profiles (discount ₹20/order, zero delivery brokerage, full-service 0.3%, custom) + rate tables with `effective_from` dates (brokerage, STT, stamp duty, exchange, SEBI, GST 18%, DP charge per scrip per sell day); contract-note rounding (STT and stamp to the rupee, the rest to paise); each charge shown separately
+  - Extras: cooldown bars after an SL, max holding bars (time exit), split / bonus gap detection (warns; adjustment table), benchmarks (stock buy & hold + Nifty 50), train / test split 70/30
+  - Setup defaults: capital ₹10,00,000, period 1Y / 3Y / 5Y / 10Y / 15Y / custom, SL 4%, target 10%, trailing ATR 2 x ATR(14), breakeven at +3% (off by default), slippage 0.05%, accuracy Realistic
+  - Report: gross / after charges, return, CAGR, max drawdown, win rate, profit factor, avg win / loss, expectancy, Sharpe, Sortino, Calmar, exposure, avg holding, longest losing streak, total charges, benchmarks; equity + drawdown, trades on chart, full trade list with exit reasons
+  - Basic `/backtest` page (all 60 strategies, setup form, report); polished in step 5
+  - Data: 1D history 5y → 15y for the preload set (Angel 2000 days per call, ~2-3 calls per stock, ~+16 MB)
+  - Storage guard (see "Data and storage budget"); no-look-ahead test (truncated data gives identical earlier signals)
+- [ ] 4. DB + API: strategies, runs, multi-stock, tax, MTF, Signal Board v1
+  - Saved strategies per user: clone a default, edit, save; every edit is a new version and runs point to their version
+  - Saved runs: settings, data version (last candle), config versions, metrics, trades, downsampled equity; cache key = hash(symbol + strategy version + params + range + capital + config versions + data version); unsaved runs expire after 30 days; notes and tags; CSV export
+  - Custom broker profile per user (DB)
+  - Multi-stock runs (Nifty 50 / sector / watchlist / Nifty 500): stored stocks direct, others downloaded for the run and not stored; portfolio modes: equal capital per stock, or shared capital with max N open positions; heavy runs go to GitHub Actions (Vercel limit 60s)
+  - Compare up to 4 runs (overlaid equity); strategy leaderboard (all strategies on one stock); parameter optimizer (grid + heatmap) with walk-forward / out-of-sample check
+  - After-tax view (estimate): FIFO lots, >12 months = LTCG, STCG 20% / LTCG 12.5% above ₹1.25L per FY from 23 Jul 2024 (before: 15% / 10% above ₹1L), 4% cess, STT not deductible, set-off (STCL → STCG + LTCG, LTCL → LTCG), 8-year carry-forward, intraday = speculative at slab rate (speculative losses only against speculative gains), per-FY table; rate tables with `effective_from`
+  - MTF (default 4x, editable): daily interest, equity net of the borrowed amount, forced exit when margin runs out
+  - Signal Board v1 (see "Signal Board")
+- [ ] 5. UI polish: no-code strategy builder, animated report, monthly returns heatmap, compare view, quick backtest card on stock pages
 - [ ] 6. Validate against hand-calculated samples; tests; docs; commit
 - **Done when:** results match hand-checked samples.
+
+### Signal Board (approved 2026-11-24; built in three versions)
+Every morning, without doing anything: Nifty 500 ranked by buy evidence (most at the top), plus a bearish board for exits.
+- Nightly scan (GitHub Actions, right after the daily data job, trading days only) on stored data: no extra Angel calls, no extra candle storage; only results are saved (~200 KB/day, 90 days kept)
+- Score 0-100, not a plain count: categories agreeing (trend, momentum, mean reversion, breakout, volume, patterns), weighted by how each strategy did on that stock over 15y ("proven", refreshed weekly on Sundays), fresh signals weigh more than old ones
+- Pattern states: Forming (partly built) → Confirmed (completed at the close) → Triggered (next bar breaks the pattern high = entry)
+- Auto paper positions on Triggered signals with score ≥ 70 (editable): next open, strategy SL / target / trailing, max 10 open, max 3 per sector, sizing from step 3, no duplicates, kill switch, per-user settings and wallet
+- Ready in the app by ~08:45 IST; Telegram top 10 from Phase 3
+- Board shows a note that signals are not a guarantee; paper only
+- v1 (Phase 2 step 4): strategies only, score, ranking, proven stats. v2 (Phase 3): auto paper positions, kill switch, Telegram. v3 (Phase 4): candlestick patterns + screener in the score
+
+### Data and storage budget (agreed 2026-11-24): keep ≥ 200 MB of Neon's 500 MB free
+Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1 MB (527 instruments); ~110 KB per stock with 15y daily.
+| Area | Max | Rule |
+|---|---|---|
+| Preload candles (527, 1D 15y + 1h 2y + 15m 6mo) | ~60 MB | always kept |
+| Searched stocks outside the preload set | 60 MB (~550 stocks) | LRU by `last_viewed_at`, evicted only when full |
+| Backtest runs | 40 MB | saved runs kept; unsaved expire after 30 days; per-user cap |
+| Paper trading | 20 MB | kept |
+| Patterns / screener / Signal Board | 20 MB | latest + 90 days |
+| Users, watchlists, drawings, audit | 20 MB | audit 90 days |
+| Postgres overhead | ~80 MB | margin |
+- Pinned (never evicted): watchlist stocks, stocks with drawings, open paper positions, stocks in saved strategies / runs
+- Eviction removes candles only; drawings, trades and runs are separate tables (drawings store time + price, so they reappear when the candles are fetched again)
+- Above 300 MB used: new stocks are shown but not stored (view-only) until space is freed
+- Nightly storage guard (GitHub Actions): measures sizes, cleans in order (expired runs → old history → LRU candles), alerts on the health page (Telegram from Phase 3); storage meter per area on the health page
+- Every new feature ships with its retention rule and a test
+- 1m candles are not stored (Angel gives 30 days per call; 5y would need ~2 GB); see backlog
+
+### Code structure for Phase 2 onward (clean, production level)
+- Backend analytics as packages, one job per module: `backend/analytics/indicators/` (split by family: moving averages, oscillators, bands, trend, volume, levels), `backend/analytics/strategy/` (schema, registry, signals, library), `backend/analytics/backtest/`, `backend/analytics/tax/`, `backend/analytics/scoring/` (Signal Board score); rate tables as versioned data files next to their code
+- HTTP stays thin in `backend/api/routes/` (`strategies.py`, `backtests.py`, `board.py`); DB work and orchestration in `backend/services/` (`backtests.py`, `strategies.py`, `storage_guard.py`, `signal_board.py`); jobs in `scripts/` + `.github/workflows/`
+- Frontend: routes in `app/backtest/`, `app/board/`; UI in `components/backtest/`, `components/board/`; pure logic + tests in `lib/backtest/`
+- Tests mirror the code: `tests/analytics/`, `tests/api/`, `tests/services/` (existing flat tests moved in the same refactor)
+- Every module small, typed (mypy strict / TS strict), with tests next to its feature; no dead code
 
 ## Phase 3: Stocks paper trading
 - [ ] Virtual wallet per user (reset option)
@@ -97,12 +156,14 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
 - [ ] Broker-style Buy/Sell order ticket (requested 2026-11-23): qty, market/limit/SL/SL-M, target + stop-loss, intraday/delivery, margin/charges preview; from stock page, watchlist and pro chart
 - [ ] Trading on the chart (requested 2026-11-23, like the owner's TradingView screenshot): entry, target and SL drawn as labelled lines with qty and live P&L in ₹; drag a line to modify the order, ✕ to cancel; filled positions show average price and running P&L
 - [ ] 1D strategy auto paper-trade (daily cron) with a kill switch; Telegram notifications
+- [ ] Signal Board v2: auto paper positions from Triggered signals, kill switch, Telegram morning top 10; storage guard alerts on Telegram; paper trading retention rule
 - **Done when:** manual and strategy trades fill correctly; P&L reconciles.
 
 ## Phase 4: Hardening + Candlestick patterns
 - [ ] Security review, dependency audit, backups (Neon branch/pg_dump via cron), health page
 - [ ] Pattern scanner (~60 patterns) on 1D candles, nightly cron + on demand
 - [ ] Screener UI, patterns on charts, alerts; patterns as strategy conditions
+- [ ] Signal Board v3: candlestick patterns (Forming / Confirmed / Triggered) and screener filters in the score; patterns retention rule
 - **Done when:** pattern alerts fire daily; security checklist passes.
 
 ## Phase 5: F&O + Index paper trading
@@ -122,6 +183,8 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
   - Never share Angel credentials between users.
 - Chart terminal follow-ups: per-cell indicator layouts in multi-chart mode (now one shared layout), watchlist/object tree panels on phones, chart layout synced across devices.
 - More chart indicators (Ichimoku, pivots, ZigZag, Connors RSI, etc.) and syncing the chart indicator layout across devices (now saved per browser).
+- On-demand 1m candles only for ambiguous trades of the last ~30 days (fetched live, never stored).
+- Signal Board / scanner on all NSE stocks (now Nifty 500): extra Angel calls and Actions minutes.
 - _(add ideas here)_
 
 ## Known limits

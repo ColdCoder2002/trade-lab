@@ -60,6 +60,7 @@
   - 60 built-in strategies (`backend/analytics/library.py`): MA/EMA crosses incl. golden cross, price vs SMA 200 / EMA 50, EMA pullback, triple EMA, Hull turn, VWMA, MACD (signal, zero, EMA 200 filter, + RSI), Supertrend (+ EMA 200), PSAR, ADX/DMI, Aroon, Ichimoku TK + cloud breakout, RSI 30/70, Connors RSI 2, RSI 50, RSI 40 pullback, Stochastic, Stoch RSI, CCI (reversal, breakout), Williams %R, ROC, Awesome, Bollinger (bounce, breakout, + RSI, squeeze), Keltner (breakout, reversion), Turtle 20/10 and 55/20, 52-week high, volume breakout, MFI, OBV, CMF, intraday ORB 15/30 (long + short), VWAP (long, short, + EMA), pivot R1 breakout / S1 bounce, Supertrend and EMA 9/21 intraday shorts.
   - API: `GET /api/strategies/defaults` (all built-ins as JSON), `GET /api/strategies/signals?id=&symbol=&timeframe=` (signals on stored candles; no Angel calls).
   - Tests: pytest 202.
+- Planning (2026-11-24): steps 3-4 scope, Signal Board (v1-v3), storage budget (≥ 200 MB free), 15y daily data and the code structure agreed; written in docs/PLAN.md.
 
 ## Code layout (2026-11-24)
 - `app/`: routes only (layout, pages, globals.css, icon).
