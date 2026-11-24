@@ -36,8 +36,9 @@ function Chart() {
   const t = selected !== null ? r.trades[selected] : undefined;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-3 px-3 py-4 lg:flex-row">
-      <div className="min-w-0 flex-1">
+    // desktop: fixed to the window height so only the trade list scrolls and the chart stays put
+    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-3 px-3 py-4 lg:h-[calc(100dvh-6.5rem)] lg:flex-none lg:flex-row lg:overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-lg font-semibold">
             {r.strategy.name} · {r.symbol}
@@ -47,16 +48,16 @@ function Chart() {
             <span className={Number(r.summary.return_pct) >= 0 ? "text-emerald-400" : "text-red-400"}>{signed(r.summary.return_pct)}%</span>
           </span>
         </div>
-        <TradesChart r={r} selected={selected} onSelect={setSelected} className="h-[60vh] lg:h-[calc(100vh-11rem)]" />
+        <TradesChart r={r} selected={selected} onSelect={setSelected} className="h-[60vh] lg:h-[calc(100dvh-13rem)]" />
       </div>
-      <aside className="flex w-full flex-col gap-2 lg:w-96">
+      <aside className="flex w-full flex-col gap-2 lg:min-h-0 lg:w-96">
         {t && selected !== null && (
-          <div className="rounded-xl border border-zinc-800 p-2">
+          <div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain rounded-xl border border-zinc-800 p-2">
             <p className="mb-2 px-1 text-sm font-semibold">Trade #{selected + 1}</p>
             <TradeDetails t={t} intraday={intraday} />
           </div>
         )}
-        <ul className="max-h-[50vh] overflow-y-auto rounded-xl border border-zinc-800 lg:max-h-none lg:flex-1" aria-label="Trades">
+        <ul className="max-h-[50vh] overflow-y-auto overscroll-contain rounded-xl border border-zinc-800 lg:max-h-none lg:min-h-0 lg:flex-1" aria-label="Trades">
           {r.trades.map((x, i) => (
             <li key={`${x.entry_t}-${i}`}>
               <button

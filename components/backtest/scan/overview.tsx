@@ -214,7 +214,7 @@ export function ScanOverview({
   const profitable = rows.filter((r) => Number(r.return_pct) > 0).length;
   const held = rows.filter(isHeldUp).length;
   return (
-    <div className="grid gap-3 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
       <div className="flex flex-col gap-3 lg:col-span-5">
         <Spotlight best={best} buyHold={buyHold[best.timeframe] ?? null} settings={settings} />
         <div className="grid flex-1 gap-4 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4 sm:grid-cols-3 sm:p-5 lg:grid-cols-1">

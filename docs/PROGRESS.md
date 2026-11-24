@@ -97,6 +97,8 @@
   - API: `GET /api/backtests/runs?saved=`, `GET|PATCH|DELETE /api/backtests/runs/{id}`, `GET|PUT|DELETE /api/backtests/broker-profile`; backtest replies carry `run_id`, `saved`, `cached`; options carry `my_broker`. All scoped to the user (tests check another user gets 404 and a separate cache).
   - Tests: pytest 310, vitest 221, Playwright 65.
 
+- Fixes (2026-11-24, owner): `/backtest/chart` on desktop is fixed to the window height, so the trade list scrolls on its own and the chart stays in place; scan and saved-run card grids get a fixed one-column base on phones (cards no longer push past the screen edge). Tests: Playwright 66 (+ chart scroll, + scan no-overflow check).
+
 ## Code layout (2026-11-24)
 - `app/`: routes only (layout, pages, globals.css, icon).
 - `components/`: `layout/` (navbar, providers, theme, search palette, ticker, mobile tabs), `auth/`, `markets/`, `instrument/`, `watchlist/`, `common/` (price, colour picker), `chart/` (terminal shell `pro-chart.tsx`, `chart-cell.tsx`, side panels, symbol search, `drawings/` engine + rail + settings, `studies/` indicator dialog, legend, settings, hook).

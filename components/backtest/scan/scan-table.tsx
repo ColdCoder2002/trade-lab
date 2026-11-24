@@ -105,7 +105,7 @@ export function BenchPanel({ benches, rows }: { benches: Bench[]; rows: ScanResu
   const list = benches.filter((b) => b.buyHold);
   if (!list.length) return null;
   return (
-    <div className="mb-4 grid gap-2" data-testid="buy-hold-row">
+    <div className="mb-4 grid grid-cols-1 gap-2" data-testid="buy-hold-row">
       {list.map((b) => {
         const bh = b.buyHold!;
         const mine = rows.filter((r) => r.timeframe === b.timeframe);
@@ -142,7 +142,7 @@ export function BenchPanel({ benches, rows }: { benches: Bench[]; rows: ScanResu
 
 function Card({ r, i, open, onToggle, settings, scale, benchmark }: { r: ScanResult; i: number; open: boolean; onToggle: () => void; settings: ScanSettings; scale: number; benchmark: number | null }) {
   return (
-    <li className={`rounded-xl border bg-zinc-950/40 ${i < 3 ? "border-zinc-700/80" : "border-zinc-800/80"}`}>
+    <li className={`min-w-0 rounded-xl border bg-zinc-950/40 ${i < 3 ? "border-zinc-700/80" : "border-zinc-800/80"}`}>
       <button type="button" onClick={onToggle} aria-expanded={open} className="w-full space-y-3 p-3 text-left">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 gap-2.5">
@@ -214,7 +214,7 @@ export function ScanTable({
   return (
     <>
       {/* phones: cards */}
-      <ul className="grid gap-2 md:grid-cols-2 lg:hidden" aria-label={label}>
+      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:hidden" aria-label={label}>
         {rows.map((r, i) => (
           <Card key={r.key} r={r} i={i} open={open === r.key} onToggle={() => toggle(r.key)} settings={settings} scale={scale} benchmark={benchmark} />
         ))}

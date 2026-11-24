@@ -18,6 +18,9 @@ test("scans all strategies on a stock, ranks, filters and links to the full repo
   await expect(swing.getByText("RSI 30/70 reversal")).toBeVisible();
   await expect(swing.getByText("EMA 20/50 crossover")).toBeHidden();
   await expect(page.getByText(/15m: Not enough candles/)).toBeVisible();
+  // cards never push the page wider than the screen (phones)
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
   // the swing section shows which dates its data covers
   await expect(page.getByText(/1,240 candles/).first()).toBeVisible();
 

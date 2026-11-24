@@ -42,7 +42,7 @@ function RunCard({ r, onEdit }: { r: RunItem; onEdit: (r: RunItem) => void }) {
   const remove = useMutation({ mutationFn: () => endpoints.deleteRun(r.id), onSuccess: refresh });
   const s = r.summary;
   return (
-    <li className="flex flex-col rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4">
+    <li className="flex min-w-0 flex-col rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <a href={`/backtest?open=${r.id}`} className="block truncate font-semibold hover:text-emerald-400">
@@ -215,7 +215,7 @@ function Runs() {
             {all.length ? "No run matches." : tab === "saved" ? "Nothing saved yet. Run a backtest and press ☆ Save run." : "No backtests in the last 30 days."}
           </p>
         )}
-        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Runs list">
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Runs list">
           {shown.map((r) => (
             <RunCard key={r.id} r={r} onEdit={setEditing} />
           ))}

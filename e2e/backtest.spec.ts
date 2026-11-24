@@ -148,3 +148,22 @@ test("system page shows the storage meter", async ({ page }) => {
   await expect(page.getByTestId("verified-broker_charges")).toContainText("verified 41 days ago · check now");
   await expect(page.getByTestId("verified-tax")).toContainText("verified 3 days ago");
 });
+
+test("full-page chart: the trade list scrolls on its own, the chart stays", async ({ page, isMobile }) => {
+  test.skip(isMobile, "side-by-side layout is desktop only");
+  await mockApi(page, { user: OWNER });
+  await page.goto("/backtest?strategy=rsi-30-70&run=1");
+  await expect(page.getByRole("heading", { name: /RSI 30\/70 reversal · RELIANCE/ })).toBeVisible();
+  await page.goto("/backtest/chart");
+  const chart = page.getByLabel("Trades on chart");
+  await expect(chart).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(500);
+  const before = (await chart.boundingBox())!.y;
+  const list = page.getByRole("list", { name: "Trades" });
+  await list.hover();
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(300);
+  expect((await chart.boundingBox())!.y).toBe(before);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
