@@ -228,7 +228,7 @@ DETAILS: dict[str, str] = {
         "Idea: a close above the upper band shows a strong burst of buying (volatility "
         "expansion).\n"
         "Buy: the close crosses above the upper band.\n"
-        "Sell: the close falls below the middle band, or the 3 x ATR trailing stop.\n"
+        "Sell: the close falls below the middle band, or the 3 x ATR trail (after +5%).\n"
         "Rides strong moves; many false breakouts in quiet markets."
     ),
     "bollinger-rsi": (
@@ -247,7 +247,7 @@ DETAILS: dict[str, str] = {
     "keltner-breakout": (
         "Idea: the Keltner Channel is EMA 20 +/- 2 x ATR; a close above it is a strong move.\n"
         "Buy: the close crosses above the upper band.\n"
-        "Sell: the close falls below the middle line, or the 3 x ATR trailing stop.\n"
+        "Sell: the close falls below the middle line, or the 3 x ATR trail (after +5%).\n"
         "Fewer false breakouts than Bollinger in noisy stocks."
     ),
     "keltner-reversion": (
@@ -272,14 +272,14 @@ DETAILS: dict[str, str] = {
     "high-52-week": (
         "Idea: stocks making new 52-week highs often keep going (momentum).\n"
         "Buy: the close is above the highest high of the previous 252 days.\n"
-        "Sell: the close falls below SMA 50, or the 3 x ATR trailing stop.\n"
+        "Sell: the close falls below SMA 50, or the 3 x ATR trail (after +5%).\n"
         "Classic momentum; buys at high prices by design."
     ),
     "volume-breakout": (
         "Idea: a breakout with heavy volume is more likely to be real.\n"
         "Buy: the close breaks the 20-candle high and volume is at least 1.5 x its 20-candle "
         "average.\n"
-        "Sell: the close falls below EMA 20, or the 2 x ATR stop / 3 x ATR trailing stop.\n"
+        "Sell: the close falls below EMA 20, or the 2 x ATR stop / 3 x ATR trail (after +5%).\n"
         "Filters weak breakouts; still fails when the move reverses next day."
     ),
     "mfi-20-80": (

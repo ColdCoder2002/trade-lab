@@ -108,6 +108,10 @@ test("trailing stop types can be switched", async ({ page }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/backtest");
   await page.getByRole("button", { name: /^Risk/ }).click();
+  await expect(page.getByText(/No trailing/)).toBeVisible(); // off by default
+  await page.getByRole("checkbox", { name: "Trailing stop-loss" }).check();
+  await expect(page.getByLabel("ATR multiple")).toHaveValue("3");
+  await expect(page.getByLabel("Activation")).toHaveValue("5");
   await page.getByLabel("Trailing type").selectOption("step");
   await expect(page.getByLabel("Step size")).toBeVisible();
   await page.getByLabel("Trailing type").selectOption("indicator_level");

@@ -114,7 +114,7 @@ const BACKTEST_OPTIONS = {
   slippage_pct: "0.05",
   stop_loss: { kind: "pct", value: 4, atr_period: 14 },
   target: { kind: "pct", value: 10, atr_period: 14 },
-  trailing: { kind: "atr", value: 2, atr_period: 14, activation_pct: 0, basis: "high" },
+  trailing: { kind: "atr", value: 3, atr_period: 14, activation_pct: 5, basis: "high" },
   breakeven: { trigger_pct: 3, plus_charges: false },
 };
 

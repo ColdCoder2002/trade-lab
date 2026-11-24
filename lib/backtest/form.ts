@@ -97,7 +97,7 @@ export function trailOf(kind: TrailKind): Trailing {
     case "points":
       return { kind, value: 10 };
     case "atr":
-      return { kind, value: 2, atr_period: 14 };
+      return { kind, value: 3, atr_period: 14, activation_pct: 5 };
     case "indicator_exit":
       return { kind, ma: "ema", period: 20 };
     case "indicator_level":
@@ -116,7 +116,7 @@ export function riskFor(strategy: Strategy, o: BacktestOptions) {
   return {
     stopLoss: pick(strategy.stop_loss, o.stop_loss, true),
     target: pick(strategy.target, o.target, true),
-    trailing: pick(strategy.trailing, o.trailing, true),
+    trailing: pick(strategy.trailing, o.trailing, false),
     breakeven: pick(strategy.breakeven, o.breakeven, false),
   };
 }

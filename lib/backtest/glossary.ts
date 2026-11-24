@@ -12,7 +12,7 @@ export const GLOSSARY = {
   broker: "Which brokerage plan to charge. Government charges (STT, stamp duty, exchange fee, SEBI fee, GST) are always added, using the rates in force on each trade date.",
   stopLoss: "Exit if the price moves against you by this much from the entry. %, price points, or a multiple of ATR (average candle range). If the price opens beyond the stop (a gap), the exit is at the open, which can be worse than the stop.",
   target: "Exit with a profit once the price reaches this distance from the entry. If the price gaps above it, the exit is at the (better) open.",
-  trailing: "A stop that follows the price up (down for shorts) and never moves back. It locks in profit: if the trade runs and then turns, you exit near the best price minus the trail distance. Each candle first checks the old stop, then moves it using that candle.",
+  trailing: "A stop that follows the price up (down for shorts) and never moves back. It locks in profit: if the trade runs and then turns, you exit near the best price minus the trail distance. Each candle first checks the old stop, then moves it using that candle. Tip: a tight trail from day one (5% or 2 × ATR) cuts winners early; on Nifty 50 over 5 years, starting the trail after +5% (\"Start after +%\") did much better.",
   trail_pct: "% trailing: stop = best price × (1 − x%). Example: best 120, 5% → stop 114.",
   trail_points: "Points trailing: stop = best price − x rupees.",
   trail_atr: "ATR trailing (Chandelier): stop = best price − k × ATR. Wider in volatile stocks, tighter in calm ones.",

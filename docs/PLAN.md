@@ -95,7 +95,7 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
   - Products: CNC (1D/1W, long only) and MIS (1h/15m, long + short, square-off 15:15). MTF in step 4
   - Charges: broker profiles (discount ₹20/order, zero delivery brokerage, full-service 0.3%, custom) + rate tables with `effective_from` dates (brokerage, STT, stamp duty, exchange, SEBI, GST 18%, DP charge per scrip per sell day); contract-note rounding (STT and stamp to the rupee, the rest to paise); each charge shown separately
   - Extras: cooldown bars after an SL, max holding bars (time exit), split / bonus gap detection (warns; adjustment table), benchmarks (stock buy & hold + Nifty 50), train / test split 70/30
-  - Setup defaults: capital ₹10,00,000, period 1Y / 3Y / 5Y / 10Y / 15Y / custom, SL 4%, target 10%, trailing ATR 2 x ATR(14), breakeven at +3% (off by default), slippage 0.05%, accuracy Realistic
+  - Setup defaults: capital ₹10,00,000, period 1Y / 3Y / 5Y / 10Y / 15Y / custom, SL 4%, target 10%, trailing off (when on: 3 x ATR(14) from +5% profit; changed 2026-11-24 after a Nifty 50 test), breakeven at +3% (off by default), slippage 0.05%, accuracy Realistic
   - Report: gross / after charges, return, CAGR, max drawdown, win rate, profit factor, avg win / loss, expectancy, Sharpe, Sortino, Calmar, exposure, avg holding, longest losing streak, total charges, benchmarks; equity + drawdown, trades on chart, full trade list with exit reasons
   - Basic `/backtest` page (all 60 strategies, setup form, report); polished in step 5
   - Data: 1D history 5y → 15y for the preload set (Angel 2000 days per call, ~2-3 calls per stock, ~+16 MB)

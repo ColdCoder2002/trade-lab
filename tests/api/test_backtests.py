@@ -96,4 +96,11 @@ def test_options(client: TestClient, fake_angel: FakeAngel) -> None:
     body = client.get(f"{URL}/options").json()
     assert body["default_broker"] == "angel_one" and len(body["brokers"]) == 4
     assert body["stop_loss"] == {"kind": "pct", "value": 4.0, "atr_period": 14}
-    assert body["trailing"]["kind"] == "atr" and body["capital"] == "1000000"
+    assert body["trailing"] == {
+        "kind": "atr",
+        "value": 3.0,
+        "atr_period": 14,
+        "activation_pct": 5.0,
+        "basis": "high",
+    }
+    assert body["capital"] == "1000000"

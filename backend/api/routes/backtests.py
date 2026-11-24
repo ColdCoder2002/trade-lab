@@ -372,7 +372,7 @@ class OptionsOut(BaseModel):
 
 @router.get("/options", response_model=OptionsOut)
 def options(_: Found) -> OptionsOut:
-    """Form defaults: used when a strategy has no default of its own."""
+    """Form defaults: used when a strategy has no default of its own (trailing starts off)."""
     return OptionsOut(
         brokers=[BrokerOut(id=p.id, name=p.name) for p in PROFILES.values()],
         default_broker=DEFAULT_PROFILE,
@@ -382,6 +382,6 @@ def options(_: Found) -> OptionsOut:
         slippage_pct="0.05",
         stop_loss=Stop(kind="pct", value=4),
         target=Stop(kind="pct", value=10),
-        trailing=AtrTrail(value=2, atr_period=14),
+        trailing=AtrTrail(value=3, atr_period=14, activation_pct=5),
         breakeven=Breakeven(trigger_pct=3),
     )

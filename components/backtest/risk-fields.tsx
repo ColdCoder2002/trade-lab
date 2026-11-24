@@ -147,7 +147,7 @@ export function TrailingField({
                     ...t,
                     value: {
                       ...trailOf(kind),
-                      activation_pct: v.activation_pct,
+                      activation_pct: trailOf(kind).activation_pct ?? v.activation_pct,
                       basis: v.basis,
                     },
                   })

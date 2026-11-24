@@ -12,7 +12,7 @@ const OPTIONS: BacktestOptions = {
   slippage_pct: "0.05",
   stop_loss: { kind: "pct", value: 4, atr_period: 14 },
   target: { kind: "pct", value: 10, atr_period: 14 },
-  trailing: { kind: "atr", value: 2, atr_period: 14, activation_pct: 0, basis: "high" },
+  trailing: { kind: "atr", value: 3, atr_period: 14, activation_pct: 5, basis: "high" },
   breakeven: { trigger_pct: 3, plus_charges: false },
 };
 
@@ -39,7 +39,7 @@ describe("backtest form", () => {
     const f = initialForm(strategy(), OPTIONS);
     expect(f.capital).toBe("1000000");
     expect(f.stopLoss).toEqual({ on: true, value: OPTIONS.stop_loss, fromStrategy: false });
-    expect(f.trailing.on).toBe(true);
+    expect(f.trailing.on).toBe(false); // trailing starts off unless the strategy has one
     expect(f.breakeven.on).toBe(false);
   });
 
