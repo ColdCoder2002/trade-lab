@@ -26,7 +26,7 @@ def test_board_api(client: TestClient, session_factory: sessionmaker[Session], m
 
     body = client.get("/api/board").json()
     assert body["day"] == LAST.isoformat() and body["days"] == [LAST.isoformat()]
-    assert body["score_version"] == 1 and body["stocks"] == 2
+    assert body["score_version"] == 2 and body["stocks"] == 2
     top = body["rows"][0]
     assert top["symbol"] == "RELIANCE" and top["indices"] == ["NIFTY50"]
     assert top["hits"][0]["name"] and top["hits"][0]["proven"] is not None

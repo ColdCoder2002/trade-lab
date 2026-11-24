@@ -179,8 +179,8 @@ function Board() {
           <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
             {[
               ["Scanned", String(data.stocks), `candles up to ${dayLabel(data.day)}`],
-              [side === "bull" ? "With buy signals" : "With sell signals", String(data.rows.length), "fresh in the last 5 days"],
-              ["Score 70+", String(strong), "many families agree"],
+              [side === "bull" ? "Net buy evidence" : "Net sell evidence", String(data.rows.length), "fresh signals, after the other side"],
+              ["Score 70+", String(strong), "strong, rare"],
             ].map(([k, v, sub]) => (
               <div key={k} className="min-w-0 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-3 sm:p-4">
                 <div className="truncate text-[11px] uppercase tracking-wide text-zinc-500">{k}</div>

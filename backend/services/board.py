@@ -135,24 +135,29 @@ class SideResult:
     score: int
 
 
+# exits of mean-reversion strategies mostly fire on strength (e.g. "close above SMA 5"):
+# taking profit, not a sign of weakness, so they are not sell evidence
+NOT_BEARISH = frozenset({"mean_reversion"})
+
+
 def scan_bars(bars: list[series.Bar], proven: dict[str, Proven]) -> list[SideResult]:
-    """Fresh entry (bull) and exit (bear) signals of every board strategy on the last candles."""
+    """Fresh entry (bull) and exit (bear) signals of every board strategy on the last candles;
+    each side is scored net of the other. Sides that score 0 are left out."""
     data = to_data(to_candles(bars[-LOOKBACK:]))
     ev = signals.Evaluator(data)
     bull: list[Hit] = []
     bear: list[Hit] = []
     for s in board_strategies():
         entry = [v is True for v in ev.rule(s.entry)]
-        exit_ = [v is True for v in ev.rule(s.exit)]
         if (age := fresh_age(entry, FRESH_BARS)) is not None:
             bull.append(Hit(s.id, s.category, age, proven.get(s.id)))
+        if s.category in NOT_BEARISH:
+            continue
+        exit_ = [v is True for v in ev.rule(s.exit)]
         if (age := fresh_age(exit_, FRESH_BARS)) is not None:
             bear.append(Hit(s.id, s.category, age, proven.get(s.id)))
-    return [
-        SideResult(side, hits, score(hits))
-        for side, hits in (("bull", bull), ("bear", bear))
-        if hits
-    ]
+    out = [SideResult("bull", bull, score(bull, bear)), SideResult("bear", bear, score(bear, bull))]
+    return [r for r in out if r.score > 0]
 
 
 def _rows(
