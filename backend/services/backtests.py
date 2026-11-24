@@ -29,6 +29,7 @@ YEARS = {"1Y": 1, "3Y": 3, "5Y": 5, "10Y": 10, "15Y": 15}
 BASE: dict[str, str] = {"1D": "1d", "1W": "1d", "1h": "1h", "15m": "15m"}
 TRAIN_SHARE = Decimal("0.7")
 MIN_BARS = 30
+INDEX_SLACK_DAYS = 10  # holidays at the start of a window
 
 
 class NotEnoughDataError(Exception):
@@ -154,6 +155,8 @@ def index_change_pct(
     inside = [b for b in bars if first <= series.ist(b.ts).date() <= last]
     if len(inside) < 2 or inside[0].o <= 0:
         return None
+    if (series.ist(inside[0].ts).date() - first).days > INDEX_SLACK_DAYS:
+        return None  # index history starts later than the stock's window: not comparable
     return metrics.pct(Decimal(inside[-1].c - inside[0].o), Decimal(inside[0].o))
 
 
