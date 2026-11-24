@@ -5,6 +5,10 @@ import type {
   BacktestRequest,
   BacktestResult,
   IndicatorSpec,
+  BrokerProfile,
+  RunDetail,
+  RunItem,
+  RunPatch,
   ScanRequest,
   ScanResponse,
   Strategy,
@@ -133,6 +137,18 @@ export const endpoints = {
   indicators: () => api<IndicatorSpec[]>("/api/strategies/indicators"),
   runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),
   scanBatch: (req: ScanRequest) => api<ScanResponse>("/api/backtests/scan", json("POST", req)),
+  runs: (saved: boolean) => api<RunItem[]>(`/api/backtests/runs?saved=${saved}`),
+  run: (id: number) => api<RunDetail>(`/api/backtests/runs/${id}`),
+  patchRun: (id: number, patch: RunPatch) => api<RunItem>(`/api/backtests/runs/${id}`, json("PATCH", patch)),
+  deleteRun: (id: number) =>
+    fetch(`/api/backtests/runs/${id}`, { method: "DELETE" }).then((r) => {
+      if (!r.ok) throw new ApiError("Could not delete the run.", r.status, "error");
+    }),
+  saveBrokerProfile: (p: Omit<BrokerProfile, "id">) => api<BrokerProfile>("/api/backtests/broker-profile", json("PUT", p)),
+  deleteBrokerProfile: () =>
+    fetch("/api/backtests/broker-profile", { method: "DELETE" }).then((r) => {
+      if (!r.ok) throw new ApiError("Could not remove your broker charges.", r.status, "error");
+    }),
 };
 
 export type SystemStatus = {

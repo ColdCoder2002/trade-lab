@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filterStrategies, fromParams, initialForm, withSuggestedRisk, toRequest, trailOf, validate, withStrategy } from "@/lib/backtest/form";
+import { filterStrategies, formFromRequest, fromParams, initialForm, withSuggestedRisk, toRequest, trailOf, validate, withStrategy } from "@/lib/backtest/form";
 import type { BacktestOptions, Strategy } from "@/lib/backtest/types";
 
 const OPTIONS: BacktestOptions = {
@@ -14,6 +14,7 @@ const OPTIONS: BacktestOptions = {
   target: { kind: "pct", value: 10, atr_period: 14 },
   trailing: { kind: "atr", value: 3, atr_period: 14, activation_pct: 5, basis: "high" },
   breakeven: { trigger_pct: 3, plus_charges: false },
+  my_broker: null,
 };
 
 function strategy(over: Partial<Strategy> = {}): Strategy {
@@ -113,5 +114,14 @@ describe("backtest form", () => {
     expect([f.timeframe, f.period, f.capital, f.broker, f.slab, f.trainTest]).toEqual(["1W", "10Y", "500000", "zerodha", "20", true]);
     const bad = fromParams(base, strategy(), new URLSearchParams("timeframe=15m&period=99Y"));
     expect([bad.timeframe, bad.period]).toEqual(["1D", "5Y"]);
+  });
+
+  it("rebuilds the form from a saved run's request", () => {
+    const f = { ...initialForm(strategy(), OPTIONS), capital: "250000", period: "custom" as const, start: "2020-01-01", end: "2024-12-31", trainTest: true };
+    const withStop = { ...f, stopLoss: { ...f.stopLoss, on: true, value: { kind: "pct" as const, value: 6 } } };
+    const back = formFromRequest(toRequest(withStop), strategy(), OPTIONS);
+    expect(back).toEqual({ ...withStop, symbol: "RELIANCE" });
+    const mine = formFromRequest({ ...toRequest(f), broker: { id: "my" } as unknown as string }, strategy(), OPTIONS);
+    expect(mine.broker).toBe("my");
   });
 });

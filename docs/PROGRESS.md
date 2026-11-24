@@ -6,7 +6,7 @@
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
-| 2 Backtesting | ⏳ In progress (steps 1-3b done) |
+| 2 Backtesting | ⏳ In progress (steps 1-3b, 4a done) |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
@@ -15,7 +15,7 @@
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)
 - Repo: https://github.com/ColdCoder2002/trade-lab (private)
 - Vercel project `trade-lab-nse` (team `alpha-centauri3`), functions pinned to `sin1` (Singapore, next to Neon)
-- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0008`
+- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0009`
 - Cron: `update-checklist.yml` 1st of every month 09:00 IST (opens a GitHub issue); `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
 - CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
@@ -89,6 +89,13 @@
 - Scan + trades chart redesign (2026-11-24, owner feedback): trades chart shows each trade as a soft band over its holding period (green win / red loss) with a coloured top strip, entry and exit dots joined by a dashed line, result labels (toggle), stop / target zones for the selected trade or all (toggle), and a hover card (side, dates, prices, P&L, days held, exit reason); `components/backtest/trade-overlay.ts` replaces the position-box primitive. Scan results: best-return spotlight (vs buy & hold), risk vs return map (dot per strategy, buy & hold line, hover / tap tooltip), tiles with meters (profitable, beat buy & hold, held up in test), filter chips (profitable, beats buy & hold, held up in test, min trades, category, timeframe) with number filters under "More filters" and an "N on" badge, data-coverage pills per timeframe (dates, years, candles; amber when shorter than the period), buy & hold panel (CAGR, drawdown, Nifty 50, strategies above it), leaderboard with medal ranks, tags, return / win-rate / drawdown bars, Train → Test with a ✓ when both made money, detail tiles. Tests: pytest 301, vitest 217, Playwright 61.
 
 - Scan polish (2026-11-24, owner feedback): Nifty 50 change is left out ("not enough data") when the index history starts after the stock's window (indices are backfilled last; before, a 15Y run showed the 5Y Nifty change). Layout: spotlight + stat meters left, risk vs return map right at its real pixel size (text stays 11px on any screen, fills the card height); leaderboard table from 1024px wide (cells top-aligned, separate Train 70% / Test 30% columns, fixed ✓ slot), cards below that (two per row on tablets); buy & hold panel stacks on phones. Tests: pytest 302, vitest 217, Playwright 61.
+
+- Step 4a (2026-11-24): saved runs.
+  - Every backtest is stored per user in `backtest_runs` (request, small summary, full report as zlib JSON; migration `0009`). The same request again (same stock, strategy, settings, stored candles incl. Nifty 50, reference rates and deploy) comes back instantly from this cache ("⚡ instant"). Unsaved runs are kept 30 days (refreshed on use) and at most 50 per user; saved runs have no expiry, max 200 per user. The nightly storage guard deletes expired runs; `/system` counts them under "Backtests".
+  - `/backtest`: ☆ Save run, ✎ Name & notes (name, tags, notes), ⤓ Trades CSV (IST times), "★ Saved runs" link; `/backtest?open=ID` reopens a run with its form. `/backtest/runs`: Saved / Recent (30 days) tabs, search (stock, strategy, name, notes, tags), tag chips, sort (newest, return, CAGR, drawdown), cards with key numbers, open / save / edit / delete.
+  - Own broker charges (`broker_profiles`): "+ Add my own broker charges" under the broker list (₹ per order or % with max / min, for delivery and intraday, DP charge); shows as "My charges: <name>" (broker `my`) in backtests and the scan.
+  - API: `GET /api/backtests/runs?saved=`, `GET|PATCH|DELETE /api/backtests/runs/{id}`, `GET|PUT|DELETE /api/backtests/broker-profile`; backtest replies carry `run_id`, `saved`, `cached`; options carry `my_broker`. All scoped to the user (tests check another user gets 404 and a separate cache).
+  - Tests: pytest 310, vitest 221, Playwright 65.
 
 ## Code layout (2026-11-24)
 - `app/`: routes only (layout, pages, globals.css, icon).

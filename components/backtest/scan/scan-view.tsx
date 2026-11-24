@@ -35,7 +35,7 @@ import { Info } from "@/components/backtest/info";
 import { ScanFilters } from "@/components/backtest/scan/scan-filters";
 import { ScanOverview } from "@/components/backtest/scan/overview";
 import { BenchPanel, ScanTable } from "@/components/backtest/scan/scan-table";
-import { SymbolField } from "@/components/backtest/setup-panel";
+import { BrokerPicker, SymbolField } from "@/components/backtest/setup-panel";
 import { istLabel } from "@/components/chart/chart-theme";
 
 export function ScanView() {
@@ -265,7 +265,7 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
               <TextInput inputMode="decimal" aria-label="Capital" value={settings.capital} onChange={(e) => set({ capital: e.target.value })} />
             </Label>
             <Label text="Broker charges" term="broker">
-              <Select label="Broker" value={settings.broker} onChange={(broker) => set({ broker })} options={options.brokers.map((b) => ({ value: b.id, label: b.name }))} />
+              <BrokerPicker value={settings.broker} onChange={(broker) => set({ broker })} options={options} />
             </Label>
             <Label text="Slippage %" term="slippage">
               <TextInput inputMode="decimal" aria-label="Slippage" value={settings.slippage} onChange={(e) => set({ slippage: e.target.value })} />

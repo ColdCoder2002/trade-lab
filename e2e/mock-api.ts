@@ -263,6 +263,9 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
   let recent: string[] = [];
   let lists = [{ id: 1, name: "My watchlist", symbols: [] as string[] }];
   let drawings: unknown[] = [];
+  let myBroker: Record<string, unknown> | null = null;
+  type Run = { item: Record<string, unknown>; request: unknown; result: Record<string, unknown> };
+  const runs: Run[] = [];
   const calls: Request[] = [];
   await page.route("**/api/**", async (route) => {
     const req = route.request();
@@ -395,7 +398,35 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         ],
       });
     }
-    if (path === "/api/backtests/options") return json(200, BACKTEST_OPTIONS);
+    if (path === "/api/backtests/options") return json(200, { ...BACKTEST_OPTIONS, my_broker: myBroker });
+    if (path === "/api/backtests/broker-profile") {
+      if (req.method() === "PUT") myBroker = { ...(req.postDataJSON() as object), id: "my" };
+      if (req.method() === "DELETE") {
+        myBroker = null;
+        return route.fulfill({ status: 204 });
+      }
+      return json(200, myBroker);
+    }
+    if (path === "/api/backtests/runs") {
+      const saved = url.searchParams.get("saved") !== "false";
+      return json(200, runs.filter((r) => r.item.saved === saved).map((r) => r.item));
+    }
+    const runMatch = path.match(/^\/api\/backtests\/runs\/(\d+)$/);
+    if (runMatch) {
+      const r = runs.find((x) => x.item.id === Number(runMatch[1]));
+      if (!r) return json(404, { error: { code: "not_found", message: "Run not found." } });
+      if (req.method() === "DELETE") {
+        runs.splice(runs.indexOf(r), 1);
+        return route.fulfill({ status: 204 });
+      }
+      if (req.method() === "PATCH") {
+        const patch = req.postDataJSON() as Record<string, unknown>;
+        Object.assign(r.item, patch, "saved" in patch ? { expires_at: patch.saved ? null : "2026-12-23T00:00:00Z" } : {});
+        r.result.saved = r.item.saved;
+        return json(200, r.item);
+      }
+      return json(200, { ...r.item, request: r.request, result: { ...r.result, cached: true } });
+    }
     if (path === "/api/backtests/scan" && req.method() === "POST") {
       const body = req.postDataJSON() as { timeframe: string; strategy_ids: string[] };
       if (body.timeframe === "15m") return json(409, { error: { code: "not_enough_data", message: "Not enough candles for this stock and timeframe yet." } });
@@ -404,7 +435,29 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     if (path === "/api/backtests" && req.method() === "POST") {
       const body = req.postDataJSON() as { symbol: string; strategy_id?: string; strategy?: { id: string } };
       if (body.symbol === "TCS") return json(409, { error: { code: "not_enough_data", message: "Not enough candles for this stock and timeframe yet." } });
-      return json(200, backtestResult(body.symbol, body.strategy_id ?? "", body.strategy));
+      const result = { ...backtestResult(body.symbol, body.strategy_id ?? "", body.strategy), run_id: runs.length + 1, saved: false, cached: false };
+      const s = result.summary as Record<string, unknown> & { stats: { trades: number; win_rate_pct: string } };
+      runs.push({
+        item: {
+          id: result.run_id,
+          symbol: result.symbol,
+          strategy_id: (result.strategy as { id: string }).id,
+          strategy_name: (result.strategy as { name: string }).name,
+          timeframe: result.timeframe,
+          period: result.period,
+          saved: false,
+          name: "",
+          notes: "",
+          tags: [],
+          summary: { return_pct: s.return_pct, cagr_pct: s.cagr_pct, max_drawdown_pct: s.max_drawdown_pct, trades: s.stats.trades, win_rate_pct: s.stats.win_rate_pct, net_pnl: s.net_pnl, after_tax_return_pct: "10.00", buy_hold_pct: result.buy_hold_pct, start_t: result.start_t, end_t: result.end_t, capital: s.capital },
+          created_at: "2026-11-24T10:00:00Z",
+          used_at: "2026-11-24T10:00:00Z",
+          expires_at: "2026-12-24T00:00:00Z",
+        },
+        request: body,
+        result,
+      });
+      return json(200, result);
     }
     return json(404, { error: { code: "not_found", message: "Not mocked" } });
   });

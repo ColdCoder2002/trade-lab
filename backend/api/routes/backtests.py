@@ -28,7 +28,7 @@ from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instr
 from backend.core.errors import ApiError
 from backend.integrations.angel import AngelClient
 from backend.reference.brokers import DEFAULT_PROFILE, PROFILES, BrokerProfile
-from backend.services import backtests
+from backend.services import backtests, broker_profiles, runs
 from backend.services.backtests import Period
 
 router = APIRouter(prefix="/api/backtests")
@@ -205,6 +205,10 @@ class BacktestOut(BaseModel):
     test: SummaryOut | None
     split_t: int | None
     tax: TaxOut
+    # filled per request, not stored with the result
+    run_id: int | None = None
+    saved: bool = False
+    cached: bool = False
 
 
 def _s(v: Decimal) -> str:
@@ -339,7 +343,7 @@ def _notes(o: backtests.Outcome) -> list[NoteOut]:
     return out
 
 
-def _settings(body: BacktestIn, strategy: Strategy) -> Settings:
+def _settings(body: BacktestIn, strategy: Strategy, broker: str | BrokerProfile) -> Settings:
     risk = {
         k: getattr(body, k) if k in body.model_fields_set else getattr(strategy, k)
         for k in RISK_FIELDS
@@ -348,7 +352,7 @@ def _settings(body: BacktestIn, strategy: Strategy) -> Settings:
         return Settings(
             capital=body.capital,
             sizing=body.sizing,
-            broker=body.broker,
+            broker=broker,
             slippage_pct=body.slippage_pct,
             accuracy=body.accuracy,
             same_bar=body.same_bar,
@@ -370,9 +374,23 @@ def run_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Backte
     if body.timeframe not in strategy.timeframes:
         allowed = ", ".join(strategy.timeframes)
         raise ApiError(422, "invalid_input", f"This strategy runs on {allowed} only.")
-    settings = _settings(body, strategy)
+    try:
+        broker = broker_profiles.resolve(db, user.id, body.broker)
+    except broker_profiles.NoProfileError as exc:
+        raise ApiError(422, "invalid_input", str(exc)) from exc
+    settings = _settings(body, strategy, broker)
     inst = instrument(db, body.symbol)
     today = datetime.now(IST).date()
+    request = body.model_dump(mode="json") | {"_set": sorted(body.model_fields_set)}
+    request["broker"] = broker if isinstance(broker, str) else broker.model_dump(mode="json")
+    strategy_json = strategy.model_dump(mode="json")
+    data = runs.data_version(db, inst.token)
+    key = runs.cache_key(request, strategy_json, data, today)
+    hit = runs.find(db, user.id, key)
+    if hit is not None:
+        db.commit()  # keeps the cached run fresh
+        out = BacktestOut.model_validate_json(runs.unpack(hit.result))
+        return out.model_copy(update={"run_id": hit.id, "saved": hit.saved, "cached": True})
     job = backtests.Job(
         strategy=strategy,
         timeframe=body.timeframe,
@@ -395,7 +413,7 @@ def run_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Backte
             o = backtests.run_job(db, inst.token, job, client, today)
     except backtests.NotEnoughDataError as exc:
         raise ApiError(409, "not_enough_data", str(exc)) from exc
-    return BacktestOut(
+    out = BacktestOut(
         strategy=strategy,
         symbol=inst.symbol,
         name=inst.name,
@@ -417,6 +435,41 @@ def run_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Backte
         split_t=o.split_ts,
         tax=_tax(o),
     )
+    # the data may have been downloaded just now: key on what is stored after the run
+    key = runs.cache_key(request, strategy_json, runs.data_version(db, inst.token), today)
+    row = runs.store(
+        db,
+        user.id,
+        key,
+        symbol=inst.symbol,
+        strategy_id=strategy.id,
+        strategy_name=strategy.name,
+        timeframe=body.timeframe,
+        period=body.period,
+        request=request,
+        summary=run_summary(out),
+        result_json=out.model_dump_json(exclude={"run_id", "saved", "cached"}),
+    )
+    db.commit()
+    return out.model_copy(update={"run_id": row.id, "saved": row.saved})
+
+
+def run_summary(out: BacktestOut) -> dict[str, object]:
+    """The few numbers a list of runs shows."""
+    s = out.summary
+    return {
+        "return_pct": s.return_pct,
+        "cagr_pct": s.cagr_pct,
+        "max_drawdown_pct": s.max_drawdown_pct,
+        "trades": s.stats.trades,
+        "win_rate_pct": s.stats.win_rate_pct,
+        "net_pnl": s.net_pnl,
+        "after_tax_return_pct": out.tax.after_tax_return_pct,
+        "buy_hold_pct": out.buy_hold_pct,
+        "start_t": out.start_t,
+        "end_t": out.end_t,
+        "capital": s.capital,
+    }
 
 
 # ---------- form options ----------
@@ -438,10 +491,11 @@ class OptionsOut(BaseModel):
     target: Stop
     trailing: AtrTrail
     breakeven: Breakeven
+    my_broker: BrokerProfile | None  # the user's own plan, used as broker "my"
 
 
 @router.get("/options", response_model=OptionsOut)
-def options(_: Found) -> OptionsOut:
+def options(found: Found, db: Db) -> OptionsOut:
     """Form defaults: used when a strategy has no default of its own (trailing starts off)."""
     return OptionsOut(
         brokers=[BrokerOut(id=p.id, name=p.name) for p in PROFILES.values()],
@@ -454,4 +508,5 @@ def options(_: Found) -> OptionsOut:
         target=DEFAULT_TARGET,
         trailing=DEFAULT_TRAIL,
         breakeven=DEFAULT_BREAKEVEN,
+        my_broker=broker_profiles.get(db, found[0].id),
     )

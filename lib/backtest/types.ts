@@ -92,7 +92,46 @@ export type BacktestOptions = {
   target: Stop;
   trailing: Trailing;
   breakeven: Breakeven;
+  my_broker: BrokerProfile | null;
 };
+
+/** Brokerage per executed order: `flat` rupees if set, else `pct` of the order value within [minimum, cap]. */
+export type Brokerage = { pct: string; cap: string | null; minimum: string; flat: string | null };
+export type BrokerProfile = { id: string; name: string; cnc: Brokerage; mis: Brokerage; dp_charge: string };
+
+export type RunSummary = {
+  return_pct: string;
+  cagr_pct: string;
+  max_drawdown_pct: string;
+  trades: number;
+  win_rate_pct: string;
+  net_pnl: string;
+  after_tax_return_pct: string;
+  buy_hold_pct: string | null;
+  start_t: number;
+  end_t: number;
+  capital: string;
+};
+
+export type RunItem = {
+  id: number;
+  symbol: string;
+  strategy_id: string;
+  strategy_name: string;
+  timeframe: Timeframe;
+  period: Period;
+  saved: boolean;
+  name: string;
+  notes: string;
+  tags: string[];
+  summary: RunSummary;
+  created_at: string;
+  used_at: string;
+  expires_at: string | null;
+};
+
+export type RunDetail = RunItem & { request: BacktestRequest & { strategy?: Strategy | null }; result: BacktestResult };
+export type RunPatch = { saved?: boolean; name?: string; notes?: string; tags?: string[] };
 
 export type ChargesBreakdown = {
   brokerage: string;
@@ -186,6 +225,9 @@ export type BacktestResult = {
   test: Summary | null;
   split_t: number | null;
   tax: TaxReport;
+  run_id: number | null;
+  saved: boolean;
+  cached: boolean;
 };
 
 export type TaxYear = {

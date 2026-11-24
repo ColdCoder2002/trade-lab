@@ -202,6 +202,36 @@ export function fromParams(f: FormState, strategy: Strategy, p: URLSearchParams)
   return out;
 }
 
+/** The form that produced a saved run (its stored request), so it can be changed and run again. */
+export function formFromRequest(req: BacktestRequest, strategy: Strategy, o: BacktestOptions): FormState {
+  const base = initialForm(strategy, o, req.symbol);
+  const toggle = <T,>(t: Toggle<T>, v: T | null | undefined): Toggle<T> => (v ? { ...t, on: true, value: v } : { ...t, on: false });
+  const broker = req.broker as string | { id?: string };
+  return {
+    ...base,
+    timeframe: strategy.timeframes.includes(req.timeframe) ? req.timeframe : base.timeframe,
+    period: req.period,
+    start: req.start ? req.start.slice(0, 10) : "",
+    end: req.end ? req.end.slice(0, 10) : "",
+    capital: String(req.capital),
+    sizingMode: req.sizing.mode,
+    sizingValue: String(req.sizing.value),
+    compounding: req.sizing.compounding,
+    broker: typeof broker === "string" ? broker : broker.id === "my" ? "my" : base.broker,
+    slippage: String(req.slippage_pct),
+    accuracy: req.accuracy,
+    sameBar: req.same_bar,
+    cooldown: String(req.cooldown_bars ?? 0),
+    maxHold: req.max_hold_bars ? String(req.max_hold_bars) : "",
+    stopLoss: toggle(base.stopLoss, req.stop_loss),
+    target: toggle(base.target, req.target),
+    trailing: toggle(base.trailing, req.trailing),
+    breakeven: toggle(base.breakeven, req.breakeven),
+    trainTest: req.train_test,
+    slab: String(req.slab_pct),
+  };
+}
+
 /** Switching strategy keeps the user's money settings but takes the new strategy's risk defaults. */
 export function withStrategy(f: FormState, strategy: Strategy, o: BacktestOptions): FormState {
   const timeframe = strategy.timeframes.includes(f.timeframe) ? f.timeframe : strategy.timeframes[0];

@@ -2,7 +2,17 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -153,5 +163,44 @@ class Drawing(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     symbol: Mapped[str] = mapped_column(String(40), primary_key=True)
+    data: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BacktestRun(Base):
+    """A finished backtest: the request, a small summary for lists and the full report
+    (zlib JSON). Unsaved runs work as a cache and expire; saved ones are kept."""
+
+    __tablename__ = "backtest_runs"
+    __table_args__ = (UniqueConstraint("user_id", "cache_key", name="uq_backtest_runs_user_key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cache_key: Mapped[str] = mapped_column(String(64))
+    symbol: Mapped[str] = mapped_column(String(40))
+    strategy_id: Mapped[str] = mapped_column(String(60))
+    strategy_name: Mapped[str] = mapped_column(String(80))
+    timeframe: Mapped[str] = mapped_column(String(4))
+    period: Mapped[str] = mapped_column(String(8))
+    request: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(Text)
+    result: Mapped[bytes] = mapped_column(LargeBinary)
+    saved: Mapped[bool] = mapped_column(Boolean, default=False)
+    name: Mapped[str] = mapped_column(String(80), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    tags: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class BrokerProfileRow(Base):
+    """A user's own brokerage plan (JSON validated by the BrokerProfile model)."""
+
+    __tablename__ = "broker_profiles"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
     data: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

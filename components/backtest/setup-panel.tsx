@@ -7,6 +7,7 @@ import { endpoints } from "@/lib/api";
 import { PERIOD_LABEL, SIZING_LABEL, stopText, trailText, type FormState } from "@/lib/backtest/form";
 import type { Accuracy, BacktestOptions, Period, SizingMode, Strategy, Timeframe } from "@/lib/backtest/types";
 import { Check, Collapsible, Label, Segmented, Select, TextInput } from "@/components/backtest/fields";
+import { BrokerSheet } from "@/components/backtest/broker-sheet";
 import { Info } from "@/components/backtest/info";
 import { BreakevenField, StopField, TrailingField } from "@/components/backtest/risk-fields";
 
@@ -99,6 +100,32 @@ function advancedSummary(f: FormState): string {
     .join(" · ");
 }
 
+/** Built-in broker plans plus the user's own ("My charges"), with an editor for it. */
+export function BrokerPicker({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: BacktestOptions }) {
+  const [editing, setEditing] = useState(false);
+  const mine = options.my_broker;
+  const list = [...options.brokers.map((b) => ({ value: b.id, label: b.name })), ...(mine ? [{ value: "my", label: `My charges: ${mine.name}` }] : [])];
+  return (
+    <div className="space-y-1">
+      <Select label="Broker" value={value} onChange={onChange} options={list} />
+      <button type="button" onClick={() => setEditing(true)} className="text-[11px] text-sky-400 hover:underline">
+        {mine ? "Edit my charges" : "+ Add my own broker charges"}
+      </button>
+      {editing && (
+        <BrokerSheet
+          current={mine}
+          onClose={() => setEditing(false)}
+          onSaved={(exists) => {
+            setEditing(false);
+            if (exists) onChange("my");
+            else if (value === "my") onChange(options.default_broker);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function SetupPanel({
   form,
   setForm,
@@ -188,7 +215,7 @@ export function SetupPanel({
           </Label>
         )}
         <Label text="Broker charges" term="broker">
-          <Select label="Broker" value={form.broker} onChange={(broker) => set({ broker })} options={options.brokers.map((b) => ({ value: b.id, label: b.name }))} />
+          <BrokerPicker value={form.broker} onChange={(broker) => set({ broker })} options={options} />
         </Label>
       </div>
 

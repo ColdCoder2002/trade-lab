@@ -16,7 +16,7 @@ from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
-from backend.services import candles, holidays, instruments, sessions, storage, updates
+from backend.services import candles, holidays, instruments, runs, sessions, storage, updates
 
 log = logging.getLogger("trade_lab.cron")
 IST = ZoneInfo("Asia/Kolkata")
@@ -156,6 +156,7 @@ class GuardOut(BaseModel):
     db_mb: float
     free_mb: float
     evicted: int
+    expired_runs: int
     view_only: bool
 
 
@@ -163,12 +164,15 @@ class GuardOut(BaseModel):
 def storage_guard(db: Annotated[Session, Depends(get_db)]) -> GuardOut:
     """Nightly: trim the candle cache back under its cap and report free space."""
     removed = storage.evict_cache(db)
+    expired = runs.purge_expired(db)
+    db.commit()
     rep = storage.report(db)
     out = GuardOut(
         ok=rep.ok,
         db_mb=round(rep.db_bytes / storage.MB, 1),
         free_mb=round(rep.free_bytes / storage.MB, 1),
         evicted=len(removed),
+        expired_runs=expired,
         view_only=rep.view_only,
     )
     log.info("storage_guard", extra=out.model_dump())

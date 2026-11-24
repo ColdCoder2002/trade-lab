@@ -6,15 +6,16 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { endpoints } from "@/lib/api";
-import { CATEGORY_LABEL, fromParams, initialForm, toRequest, validate, withStrategy, withSuggestedRisk, type FormState } from "@/lib/backtest/form";
+import { CATEGORY_LABEL, formFromRequest, fromParams, initialForm, toRequest, validate, withStrategy, withSuggestedRisk, type FormState } from "@/lib/backtest/form";
 import { saveLast, unusedSuggestions } from "@/lib/backtest/report";
 import { scanHref } from "@/lib/backtest/scan";
 import { labelsOf, type Labels } from "@/lib/backtest/rules";
-import type { BacktestOptions, BacktestResult, IndicatorSpec, Strategy } from "@/lib/backtest/types";
+import type { BacktestOptions, BacktestResult, IndicatorSpec, RunDetail, Strategy } from "@/lib/backtest/types";
 import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
 import { EquityChart } from "@/components/backtest/equity-chart";
 import { Info } from "@/components/backtest/info";
 import { ChargesPanel, HoldingSummary, Notes, SummaryCards, TrainTest } from "@/components/backtest/report";
+import { RunActions } from "@/components/backtest/run-actions";
 import { SetupPanel } from "@/components/backtest/setup-panel";
 import { StrategyDetails, StrategySheet } from "@/components/backtest/strategy-sheet";
 import { TaxPanel } from "@/components/backtest/tax-panel";
@@ -38,10 +39,28 @@ function Backtest() {
   const strategies = useQuery({ queryKey: ["strategies"], queryFn: endpoints.strategies, staleTime: Infinity });
   const options = useQuery({ queryKey: ["backtest-options"], queryFn: endpoints.backtestOptions, staleTime: Infinity });
   const indicators = useQuery({ queryKey: ["indicators"], queryFn: endpoints.indicators, staleTime: Infinity });
+  const openId = Number(params.get("open")) || null; // a saved / recent run from /backtest/runs
+  const opened = useQuery({ queryKey: ["run", openId], queryFn: () => endpoints.run(openId!), enabled: openId !== null });
 
-  const failed = strategies.error ?? options.error ?? indicators.error;
+  const failed = strategies.error ?? options.error ?? indicators.error ?? opened.error;
   if (failed) return <p className="mt-20 text-center text-sm text-red-400">{(failed as Error).message}</p>;
-  if (!strategies.data?.length || !options.data || !indicators.data) return <Spinner />;
+  if (!strategies.data?.length || !options.data || !indicators.data || (openId !== null && !opened.data)) return <Spinner />;
+  if (opened.data) {
+    const d = opened.data;
+    const strategy = strategies.data.find((s) => s.id === d.strategy_id) ?? d.result.strategy;
+    const list = strategies.data.some((s) => s.id === strategy.id) ? strategies.data : [...strategies.data, strategy];
+    return (
+      <Lab
+        key={`open-${d.id}`}
+        strategies={list}
+        options={options.data}
+        specs={indicators.data}
+        initial={formFromRequest(d.request, strategy, options.data)}
+        autoRun={false}
+        loaded={d}
+      />
+    );
+  }
   const wanted = strategies.data.find((s) => s.id === params.get("strategy")) ?? strategies.data[0];
   const symbol = params.get("symbol")?.toUpperCase() || "RELIANCE";
   const initial = fromParams(initialForm(wanted, options.data, symbol), wanted, new URLSearchParams(params.toString()));
@@ -91,12 +110,14 @@ function Lab({
   specs,
   initial,
   autoRun,
+  loaded = null,
 }: {
   strategies: Strategy[];
   options: BacktestOptions;
   specs: IndicatorSpec[];
   initial: FormState;
   autoRun: boolean;
+  loaded?: RunDetail | null;
 }) {
   const labels = useMemo(() => labelsOf(specs), [specs]);
   const [form, setForm] = useState<FormState>(initial);
@@ -148,14 +169,19 @@ function Lab({
     tabs.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  const result: BacktestResult | undefined = run.data;
+  const result: BacktestResult | undefined = run.data ?? loaded?.result;
   const suggests = result ? unusedSuggestions(result) : null;
 
   return (
     <Page>
-      <div className="mb-4">
-        <h1 className="text-2xl font-semibold">Backtest</h1>
-        <p className="text-sm text-zinc-500">Test a strategy on past prices with real charges, stops and trailing stops.</p>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-semibold">Backtest</h1>
+          <p className="text-sm text-zinc-500">Test a strategy on past prices with real charges, stops and trailing stops.</p>
+        </div>
+        <a href="/backtest/runs" className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-900">
+          ★ Saved runs
+        </a>
       </div>
 
       <Card>
@@ -190,7 +216,7 @@ function Lab({
         <AnimatePresence mode="wait">
           {result && (
             <motion.div
-              key={`${result.symbol}-${result.strategy.id}-${result.summary.final_equity}`}
+              key={`${result.run_id ?? ""}-${result.symbol}-${result.strategy.id}-${result.summary.final_equity}`}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: run.isPending ? 0.5 : 1, y: 0 }}
               exit={{ opacity: 0 }}
@@ -204,6 +230,9 @@ function Lab({
                   <span className="text-xs text-zinc-500">
                     {result.timeframe} · {result.product} · {istLabel(result.start_t, false)} → {istLabel(result.end_t, false)} · {result.bars} candles
                   </span>
+                </div>
+                <div className="mb-3">
+                  <RunActions key={result.run_id ?? "new"} r={result} item={!run.data && loaded ? loaded : null} />
                 </div>
                 <SummaryCards r={result} />
                 <div className="mt-3 space-y-3">

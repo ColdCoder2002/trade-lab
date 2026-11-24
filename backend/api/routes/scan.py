@@ -17,7 +17,7 @@ from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instr
 from backend.core.errors import ApiError
 from backend.integrations.angel import AngelClient
 from backend.reference.brokers import DEFAULT_PROFILE
-from backend.services import backtests, scan
+from backend.services import backtests, broker_profiles, scan
 from backend.services.backtests import Period
 
 router = APIRouter(prefix="/api/backtests")
@@ -171,9 +171,11 @@ def run_scan(body: ScanIn, found: Found, db: Db, angel: Angel) -> ScanOut:
         base = Settings(
             capital=body.capital,
             sizing=Sizing(compounding=False),
-            broker=body.broker,
+            broker=broker_profiles.resolve(db, user.id, body.broker),
             slippage_pct=body.slippage_pct,
         )
+    except broker_profiles.NoProfileError as exc:
+        raise ApiError(422, "invalid_input", str(exc)) from exc
     except ValidationError as exc:
         raise ApiError(422, "invalid_input", "Unknown broker profile.") from exc
     inst = instrument(db, body.symbol)
