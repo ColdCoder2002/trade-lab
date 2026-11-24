@@ -3,6 +3,7 @@
 from functools import cache
 from typing import Any
 
+from backend.analytics.strategy.details import DETAILS
 from backend.analytics.strategy.schema import Strategy
 
 J = dict[str, Any]
@@ -709,7 +710,9 @@ def _raw() -> list[J]:
 
 @cache
 def defaults() -> tuple[Strategy, ...]:
-    return tuple(Strategy.model_validate(raw) for raw in _raw())
+    return tuple(
+        Strategy.model_validate(raw | {"details": DETAILS.get(raw["id"], "")}) for raw in _raw()
+    )
 
 
 def by_id(strategy_id: str) -> Strategy | None:

@@ -1,40 +1,59 @@
 "use client";
 
-import { AreaSeries, createChart, LineSeries } from "lightweight-charts";
+import { BaselineSeries, createChart, LineSeries } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 
+import { shortRupees } from "@/lib/format";
 import type { BacktestResult } from "@/lib/backtest/types";
 import { DOWN, baseOptions, chartTime } from "@/components/chart/chart-theme";
 
-/** Equity curve (right scale) with the drawdown underneath (left scale, %). */
+/** Equity curve on top, drawdown (% below the last peak) in a smaller pane underneath. */
 export function EquityChart({ r }: { r: BacktestResult }) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!box.current) return;
-    const intraday = r.product === "MIS";
-    const c = createChart(box.current, {
-      ...baseOptions(intraday),
-      leftPriceScale: { visible: true, borderColor: "rgba(63,63,70,0.6)", scaleMargins: { top: 0.75, bottom: 0 } },
-      rightPriceScale: { borderColor: "rgba(63,63,70,0.6)", scaleMargins: { top: 0.05, bottom: 0.3 } },
-    });
-    const equity = c.addSeries(LineSeries, { color: "#34d399", lineWidth: 2, priceLineVisible: false, title: "Equity" });
-    const dd = c.addSeries(AreaSeries, {
-      priceScaleId: "left",
-      lineColor: DOWN,
-      topColor: "rgba(239,68,68,0.05)",
-      bottomColor: "rgba(239,68,68,0.35)",
-      lineWidth: 1,
+    const c = createChart(box.current, baseOptions(r.product === "MIS"));
+    const equity = c.addSeries(LineSeries, {
+      color: "#34d399",
+      lineWidth: 2,
       priceLineVisible: false,
-      lastValueVisible: false,
-      invertFilledArea: true,
-      title: "Drawdown %",
+      priceFormat: { type: "custom", formatter: shortRupees, minMove: 1 },
     });
+    const dd = c.addSeries(
+      BaselineSeries,
+      {
+        baseValue: { type: "price", price: 0 },
+        topLineColor: "rgba(0,0,0,0)",
+        topFillColor1: "rgba(0,0,0,0)",
+        topFillColor2: "rgba(0,0,0,0)",
+        bottomLineColor: DOWN,
+        bottomFillColor1: "rgba(239,68,68,0.05)",
+        bottomFillColor2: "rgba(239,68,68,0.4)",
+        lineWidth: 1,
+        priceLineVisible: false,
+        priceFormat: { type: "custom", formatter: (v: number) => `${v.toFixed(1)}%`, minMove: 0.01 },
+      },
+      1,
+    );
     equity.setData(r.equity.map((p) => ({ time: chartTime(p.t), value: Number(p.equity) })));
     dd.setData(r.equity.map((p) => ({ time: chartTime(p.t), value: Number(p.drawdown_pct) })));
+    c.panes()[1]?.setHeight(90);
     c.timeScale().fitContent();
     return () => c.remove();
   }, [r]);
 
-  return <div ref={box} className="h-72 w-full sm:h-80" aria-label="Equity and drawdown chart" />;
+  return (
+    <div>
+      <div className="mb-1 flex gap-4 text-[11px] text-zinc-500">
+        <span className="flex items-center gap-1">
+          <span className="h-0.5 w-3 bg-emerald-400" /> Equity
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2 w-3 bg-red-500/40" /> Drawdown % (below)
+        </span>
+      </div>
+      <div ref={box} className="h-80 w-full sm:h-96" aria-label="Equity and drawdown chart" />
+    </div>
+  );
 }

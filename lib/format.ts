@@ -16,3 +16,12 @@ export function rupees(value: string | number, withSign = false): string {
   const sign = n < 0 ? "-" : withSign ? "+" : "";
   return `${sign}₹${inr.format(Math.abs(n))}`;
 }
+
+/** Compact ₹ for chart axes: 1158400 -> "₹11.58L", 23400000 -> "₹2.34Cr". */
+export function shortRupees(v: number): string {
+  const a = Math.abs(v);
+  const sign = v < 0 ? "-" : "";
+  if (a >= 1e7) return `${sign}₹${(a / 1e7).toFixed(2)}Cr`;
+  if (a >= 1e5) return `${sign}₹${(a / 1e5).toFixed(2)}L`;
+  return `${sign}₹${inr.format(Math.round(a)).replace(".00", "")}`;
+}

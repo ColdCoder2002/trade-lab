@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { money, rupees, signed } from "@/lib/format";
+import { money, rupees, shortRupees, signed } from "@/lib/format";
 
 describe("format", () => {
   it("always shows two decimals in Indian grouping", () => {
@@ -18,5 +18,11 @@ describe("format", () => {
   it("signs plain numbers", () => {
     expect(signed("-26.5")).toBe("-26.50");
     expect(signed(0)).toBe("+0.00");
+  });
+
+  it("shortens rupees for chart axes", () => {
+    expect(shortRupees(1158400)).toBe("₹11.58L");
+    expect(shortRupees(23400000)).toBe("₹2.34Cr");
+    expect(shortRupees(-45000)).toBe("-₹45,000");
   });
 });

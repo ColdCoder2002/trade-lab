@@ -1,6 +1,6 @@
 /** Typed client for our /api. All prices arrive as exact decimal strings. */
 
-import type { BacktestOptions, BacktestRequest, BacktestResult, Strategy } from "@/lib/backtest/types";
+import type { BacktestOptions, BacktestRequest, BacktestResult, IndicatorSpec, Strategy } from "@/lib/backtest/types";
 import type { Drawing } from "@/lib/drawings/types";
 
 export class ApiError extends Error {
@@ -122,6 +122,7 @@ export const endpoints = {
   strategies: () => api<Strategy[]>("/api/strategies/defaults"),
   system: () => api<SystemStatus>("/api/system/status"),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
+  indicators: () => api<IndicatorSpec[]>("/api/strategies/indicators"),
   runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),
 };
 

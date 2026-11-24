@@ -49,6 +49,7 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   breakout: "Breakout",
   volume: "Volume",
   intraday: "Intraday",
+  custom: "Custom",
 };
 
 export const REASON_LABEL: Record<ExitReason, string> = {

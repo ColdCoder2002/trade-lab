@@ -66,3 +66,34 @@ def test_signals_errors(client: TestClient) -> None:
         params={"id": "rsi-30-70", "symbol": "RELIANCE", "timeframe": "5m"},
     )
     assert bad_tf.status_code == 422
+
+
+def test_indicator_catalogue(client: TestClient) -> None:
+    assert client.get("/api/strategies/indicators").status_code == 401
+    client.post("/api/auth/login", json=OWNER)
+    body = client.get("/api/strategies/indicators").json()
+    by_name = {i["name"]: i for i in body}
+    assert len(body) == 34
+    assert by_name["ema"]["params"] == [
+        {"name": "period", "default": 20, "lo": 1, "hi": 500, "integer": True}
+    ]
+    assert by_name["vwap"]["intraday_only"] and by_name["macd"]["outputs"] == [
+        "macd",
+        "signal",
+        "hist",
+    ]
+
+
+def test_bad_custom_rule_message(client: TestClient) -> None:
+    client.post("/api/auth/login", json=OWNER)
+    strategy = {
+        "id": "bad-one",
+        "name": "Bad",
+        "category": "custom",
+        "timeframes": ["1D"],
+        "entry": {"op": "gt", "left": {"kind": "price"}, "right": {"kind": "ind", "name": "nope"}},
+        "exit": {"op": "lt", "left": {"kind": "price"}, "right": {"kind": "value", "value": 1}},
+    }
+    res = client.post("/api/backtests", json={"strategy": strategy, "symbol": "RELIANCE"})
+    assert res.status_code == 422
+    assert "unknown indicator" in res.json()["error"]["message"].lower()

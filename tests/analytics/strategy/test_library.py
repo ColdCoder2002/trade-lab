@@ -40,3 +40,14 @@ def test_golden_cross_matches_manual_check() -> None:
     sig = signals.evaluate(strategy, d)
     assert sig.entry == manual
     assert 1 <= sum(sig.entry) <= 20
+
+
+def test_every_default_explains_how_it_works() -> None:
+    from backend.analytics.strategy.details import DETAILS
+
+    ids = {s.id for s in library.defaults()}
+    assert set(DETAILS) == ids
+    for s in library.defaults():
+        lines = s.details.split("\n")
+        assert len(lines) == 4, s.id
+        assert lines[0].startswith("Idea:"), s.id

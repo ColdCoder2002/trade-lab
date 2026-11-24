@@ -49,6 +49,9 @@ function candles(n: number, stepSec: number) {
   });
 }
 
+const ema = (period: number) => ({ kind: "ind", name: "ema", params: { period }, output: "value", source: "close" });
+const rsi = { kind: "ind", name: "rsi", params: { period: 14 }, output: "value", source: "close" };
+
 const STRATEGIES = [
   {
     id: "ema-20-50-cross",
@@ -61,8 +64,9 @@ const STRATEGIES = [
     target: null,
     trailing: null,
     breakeven: null,
-    entry: {},
-    exit: {},
+    details: "Idea: EMAs weight recent prices more.\nBuy: EMA 20 crosses above EMA 50.\nSell: EMA 20 crosses below EMA 50.\nGood for swing trends.",
+    entry: { op: "crosses_above", left: ema(20), right: ema(50) },
+    exit: { op: "crosses_below", left: ema(20), right: ema(50) },
   },
   {
     id: "rsi-30-70",
@@ -75,8 +79,26 @@ const STRATEGIES = [
     target: null,
     trailing: null,
     breakeven: null,
-    entry: {},
-    exit: {},
+    details: "Idea: RSI below 30 is oversold.\nBuy: RSI 14 rises back above 30.\nSell: RSI 14 reaches 70.\nWorks in ranges.",
+    entry: { op: "crosses_above", left: rsi, right: { kind: "value", value: 30 } },
+    exit: { op: "crosses_above", left: rsi, right: { kind: "value", value: 70 } },
+  },
+];
+
+const INDICATORS = [
+  { name: "ema", label: "EMA", params: [{ name: "period", default: 20, lo: 1, hi: 500, integer: true }], outputs: ["value"], uses_source: true, intraday_only: false },
+  { name: "rsi", label: "RSI", params: [{ name: "period", default: 14, lo: 1, hi: 200, integer: true }], outputs: ["value"], uses_source: true, intraday_only: false },
+  {
+    name: "macd",
+    label: "MACD",
+    params: [
+      { name: "fast", default: 12, lo: 1, hi: 200, integer: true },
+      { name: "slow", default: 26, lo: 2, hi: 400, integer: true },
+      { name: "signal", default: 9, lo: 1, hi: 200, integer: true },
+    ],
+    outputs: ["macd", "signal", "hist"],
+    uses_source: true,
+    intraday_only: false,
   },
 ];
 
@@ -124,10 +146,10 @@ function summary(ret: string) {
   };
 }
 
-function backtestResult(symbol: string, strategyId: string) {
+function backtestResult(symbol: string, strategyId: string, custom?: unknown) {
   const start = Math.floor(Date.UTC(2026, 0, 1) / 1000);
   const day = 86400;
-  const strategy = STRATEGIES.find((s) => s.id === strategyId) ?? STRATEGIES[0];
+  const strategy = custom ?? STRATEGIES.find((s) => s.id === strategyId) ?? STRATEGIES[0];
   return {
     strategy,
     symbol,
@@ -274,6 +296,7 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       return json(200, INSTRUMENTS.filter((i) => i.kind === "EQ"));
     }
     if (path === "/api/strategies/defaults") return json(200, STRATEGIES);
+    if (path === "/api/strategies/indicators") return json(200, INDICATORS);
     if (path === "/api/system/status") {
       return json(200, {
         db_mb: 61.2, limit_mb: 500, free_mb: 438.8, keep_free_mb: 200, ok: true, view_only: false, cached_stocks: 3,
@@ -289,9 +312,9 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     }
     if (path === "/api/backtests/options") return json(200, BACKTEST_OPTIONS);
     if (path === "/api/backtests" && req.method() === "POST") {
-      const body = req.postDataJSON() as { symbol: string; strategy_id: string };
+      const body = req.postDataJSON() as { symbol: string; strategy_id?: string; strategy?: { id: string } };
       if (body.symbol === "TCS") return json(409, { error: { code: "not_enough_data", message: "Not enough candles for this stock and timeframe yet." } });
-      return json(200, backtestResult(body.symbol, body.strategy_id));
+      return json(200, backtestResult(body.symbol, body.strategy_id ?? "", body.strategy));
     }
     return json(404, { error: { code: "not_found", message: "Not mocked" } });
   });

@@ -149,7 +149,10 @@ class Strategy(_Model):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$")
     name: str = Field(min_length=1, max_length=80)
     description: str = Field("", max_length=500)
-    category: Literal["trend", "momentum", "mean_reversion", "breakout", "volume", "intraday"]
+    details: str = Field("", max_length=3000)  # how it works, shown on demand
+    category: Literal[
+        "trend", "momentum", "mean_reversion", "breakout", "volume", "intraday", "custom"
+    ]
     side: Literal["long", "short"] = "long"
     timeframes: list[Timeframe] = Field(min_length=1, max_length=4)
     entry: Rule

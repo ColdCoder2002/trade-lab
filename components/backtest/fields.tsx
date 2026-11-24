@@ -2,15 +2,46 @@
 
 /** Small form controls shared by the backtest setup. */
 
-export function Label({ text, hint, children }: { text: string; hint?: string; children: React.ReactNode }) {
+import type { Term } from "@/lib/backtest/glossary";
+import { Info } from "@/components/backtest/info";
+
+export function Label({ text, hint, term, children }: { text: string; hint?: string; term?: Term; children: React.ReactNode }) {
   return (
-    <label className="block text-xs text-zinc-400">
+    <div className="block min-w-0 text-xs text-zinc-400">
       <span className="mb-1 flex items-center justify-between gap-2">
-        <span>{text}</span>
-        {hint && <span className="text-[10px] text-zinc-500">{hint}</span>}
+        <span className="flex items-center gap-1.5">
+          {text}
+          {term && <Info term={term} label={text} />}
+        </span>
+        {hint && <span className="truncate text-[10px] text-zinc-500">{hint}</span>}
       </span>
       {children}
-    </label>
+    </div>
+  );
+}
+
+export function Collapsible({
+  title,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  summary: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-zinc-800">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-left">
+        <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{summary}</span>
+        <span className={`text-zinc-500 transition-transform ${open ? "rotate-180" : ""}`}>▾</span>
+      </button>
+      {open && <div className="border-t border-zinc-800 p-3">{children}</div>}
+    </div>
   );
 }
 
@@ -84,11 +115,3 @@ export function Check({ checked, onChange, children }: { checked: boolean; onCha
   );
 }
 
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="space-y-3 border-t border-zinc-800/80 pt-4 first:border-t-0 first:pt-0">
-      <legend className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{title}</legend>
-      {children}
-    </fieldset>
-  );
-}

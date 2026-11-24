@@ -1,8 +1,9 @@
 /** Shapes of /api/backtests and /api/strategies (money and ratios arrive as decimal strings). */
 
+export type Side = "long" | "short";
 export type Timeframe = "1D" | "1W" | "1h" | "15m";
 export type Period = "1Y" | "3Y" | "5Y" | "10Y" | "15Y" | "max" | "custom";
-export type Category = "trend" | "momentum" | "mean_reversion" | "breakout" | "volume" | "intraday";
+export type Category = "trend" | "momentum" | "mean_reversion" | "breakout" | "volume" | "intraday" | "custom";
 
 export type Stop = { kind: "pct" | "points" | "atr"; value: number; atr_period?: number };
 type TrailBase = { activation_pct?: number; basis?: "high" | "close" };
@@ -18,10 +19,30 @@ export type Trailing = TrailBase &
 export type TrailKind = Trailing["kind"];
 export type Breakeven = { trigger_pct: number; plus_charges?: boolean };
 
+export type PriceField = "open" | "high" | "low" | "close" | "volume" | "hl2" | "hlc3" | "ohlc4" | "time";
+export type Source = Exclude<PriceField, "time">;
+export type Operand =
+  | { kind: "price"; field: PriceField; shift?: number; factor?: number }
+  | { kind: "value"; value: number }
+  | { kind: "ind"; name: string; params: Record<string, number>; output?: string; source?: Source; shift?: number; factor?: number };
+export type Op = "gt" | "gte" | "lt" | "lte" | "crosses_above" | "crosses_below";
+export type Compare = { op: Op; left: Operand; right: Operand };
+export type Rule = Compare | { all: Rule[] } | { any: Rule[] } | { not: Rule };
+
+export type IndicatorSpec = {
+  name: string;
+  label: string;
+  params: { name: string; default: number; lo: number; hi: number; integer: boolean }[];
+  outputs: string[];
+  uses_source: boolean;
+  intraday_only: boolean;
+};
+
 export type Strategy = {
   id: string;
   name: string;
   description: string;
+  details?: string;
   category: Category;
   side: "long" | "short";
   timeframes: Timeframe[];
@@ -29,15 +50,16 @@ export type Strategy = {
   target: Stop | null;
   trailing: Trailing | null;
   breakeven: Breakeven | null;
-  entry: unknown;
-  exit: unknown;
+  entry: Rule;
+  exit: Rule;
 };
 
 export type SizingMode = "all_in" | "fixed_qty" | "fixed_amount" | "pct_capital" | "risk";
 export type Accuracy = "fast" | "realistic" | "precise";
 
 export type BacktestRequest = {
-  strategy_id: string;
+  strategy_id?: string;
+  strategy?: Strategy;
   symbol: string;
   timeframe: Timeframe;
   period: Period;

@@ -28,8 +28,8 @@ function strategy(over: Partial<Strategy> = {}): Strategy {
     target: null,
     trailing: null,
     breakeven: null,
-    entry: {},
-    exit: {},
+    entry: { op: "gt", left: { kind: "price", field: "close" }, right: { kind: "value", value: 1 } },
+    exit: { op: "lt", left: { kind: "price", field: "close" }, right: { kind: "value", value: 1 } },
     ...over,
   };
 }

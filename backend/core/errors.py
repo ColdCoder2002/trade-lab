@@ -25,6 +25,13 @@ def install(app: FastAPI) -> None:
     # Never echo the submitted values back (they may contain an MPIN).
     @app.exception_handler(RequestValidationError)
     async def _invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
-        fields = sorted({str(e["loc"][-1]) for e in exc.errors() if e.get("loc")})
-        msg = "Please check: " + ", ".join(fields) if fields else "Invalid request."
+        errs = exc.errors()
+        rule = next((e for e in errs if e.get("type") == "value_error"), None)
+        if rule is not None:
+            # our own validators (e.g. strategy rules) explain the problem themselves
+            text = str(rule.get("msg", "")).removeprefix("Value error, ")
+            msg = text[:1].upper() + text[1:200]
+        else:
+            fields = sorted({str(e["loc"][-1]) for e in errs if e.get("loc")})
+            msg = "Please check: " + ", ".join(fields) if fields else "Invalid request."
         return JSONResponse(status_code=422, content=_body("invalid_input", msg))

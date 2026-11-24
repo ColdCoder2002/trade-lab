@@ -5,7 +5,6 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { BacktestCard } from "@/components/instrument/backtest-card";
 import { money } from "@/lib/format";
 import { endpoints, type Instrument, type Kind } from "@/lib/api";
 import { Heatmap } from "@/components/markets/heatmap";
@@ -113,6 +112,14 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
                 {d?.industry && ` · ${d.industry}`}
               </p>
             </div>
+            {kind === "EQ" && (
+              <Link
+                href={`/backtest?symbol=${encodeURIComponent(symbol)}`}
+                className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium on-accent hover:bg-emerald-500"
+              >
+                Backtest it
+              </Link>
+            )}
             <WatchButton symbol={symbol} />
           </div>
           <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -171,11 +178,6 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
       </motion.div>
 
       {kind === "INDEX" && <Constituents index={symbol} />}
-      {kind === "EQ" && (
-        <div className="mt-6">
-          <BacktestCard symbol={symbol} />
-        </div>
-      )}
 
       <AnimatePresence>
         {pro && (

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from backend.analytics.strategy import library, signals
-from backend.analytics.strategy.registry import Data
+from backend.analytics.strategy.registry import REGISTRY, Data
 from backend.analytics.strategy.schema import Strategy, Timeframe
 from backend.api.deps import Db, Found, instrument
 from backend.core.errors import ApiError
@@ -22,6 +22,42 @@ def load_data(db: Db, token: str, timeframe: Timeframe) -> Data:
     if timeframe == "1W":
         bars = series.weekly(bars)
     return backtests.to_data(backtests.to_candles(bars))
+
+
+class ParamOut(BaseModel):
+    name: str
+    default: float
+    lo: float
+    hi: float
+    integer: bool
+
+
+class IndicatorOut(BaseModel):
+    name: str
+    label: str
+    params: list[ParamOut]
+    outputs: list[str]
+    uses_source: bool
+    intraday_only: bool
+
+
+@router.get("/indicators", response_model=list[IndicatorOut])
+def indicators(_: Found) -> list[IndicatorOut]:
+    """The indicator allowlist with parameter limits (for the custom strategy builder)."""
+    return [
+        IndicatorOut(
+            name=name,
+            label=spec.label,
+            params=[
+                ParamOut(name=k, default=p.default, lo=p.lo, hi=p.hi, integer=p.integer)
+                for k, p in spec.params.items()
+            ],
+            outputs=list(spec.outputs),
+            uses_source=spec.uses_source,
+            intraday_only=spec.intraday_only,
+        )
+        for name, spec in REGISTRY.items()
+    ]
 
 
 @router.get("/defaults", response_model=list[Strategy])

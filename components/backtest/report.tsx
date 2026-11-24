@@ -1,9 +1,12 @@
 "use client";
 
 import { motion } from "motion/react";
+import { useState } from "react";
 
 import { money, rupees, signed } from "@/lib/format";
+import type { Term } from "@/lib/backtest/glossary";
 import type { BacktestResult, ChargesBreakdown, Summary } from "@/lib/backtest/types";
+import { Info } from "@/components/backtest/info";
 import { istLabel } from "@/components/chart/chart-theme";
 
 const tone = (v: string | number | null) => (v === null ? "" : Number(v) >= 0 ? "text-emerald-400" : "text-red-400");
@@ -11,44 +14,57 @@ const pct = (v: string | null) => (v === null ? "—" : `${signed(v)}%`);
 
 const item = { hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.25 } } };
 
-function Stat({ label, value, className = "", sub }: { label: string; value: string; className?: string; sub?: string }) {
+function Stat({ label, term, value, className = "", sub }: { label: string; term: Term; value: string; className?: string; sub?: string }) {
   return (
     <motion.div variants={item} className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-3">
-      <div className="text-[11px] text-zinc-500">{label}</div>
+      <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+        <span className="truncate">{label}</span>
+        <Info term={term} label={label} />
+      </div>
       <div className={`text-base font-semibold tabular-nums sm:text-lg ${className}`}>{value}</div>
-      {sub && <div className="text-[11px] text-zinc-500 tabular-nums">{sub}</div>}
+      {sub && <div className="truncate text-[11px] text-zinc-500 tabular-nums">{sub}</div>}
     </motion.div>
   );
 }
 
 export function SummaryCards({ r }: { r: BacktestResult }) {
+  const [more, setMore] = useState(false);
   const s = r.summary;
   const st = s.stats;
   return (
-    <motion.div
-      key={`${r.symbol}-${r.strategy.id}-${s.final_equity}`}
-      initial="hidden"
-      animate="show"
-      transition={{ staggerChildren: 0.03 }}
-      className="grid grid-cols-2 gap-2 sm:grid-cols-4"
-    >
-      <Stat label="Net return (after charges)" value={pct(s.return_pct)} className={tone(s.return_pct)} sub={rupees(s.net_pnl, true)} />
-      <Stat label="Gross return" value={pct(s.gross_return_pct)} className={tone(s.gross_return_pct)} sub={rupees(s.gross_pnl, true)} />
-      <Stat label="Final value" value={rupees(s.final_equity)} sub={`from ${rupees(s.capital)}`} />
-      <Stat label="CAGR" value={pct(s.cagr_pct)} className={tone(s.cagr_pct)} />
-      <Stat label="Max drawdown" value={`-${money(s.max_drawdown_pct)}%`} className="text-red-400" sub={rupees(`-${s.max_drawdown}`)} />
-      <Stat label="Win rate" value={`${money(st.win_rate_pct)}%`} sub={`${st.wins} won · ${st.losses} lost`} />
-      <Stat label="Profit factor" value={st.profit_factor ?? "∞"} />
-      <Stat label="Trades" value={String(st.trades)} sub={`avg ${money(st.avg_bars_held)} bars held`} />
-      <Stat label="Sharpe / Sortino" value={`${s.sharpe.toFixed(2)} / ${s.sortino.toFixed(2)}`} />
-      <Stat label="Calmar" value={s.calmar ?? "—"} />
-      <Stat label="Expectancy / trade" value={rupees(st.expectancy, true)} className={tone(st.expectancy)} />
-      <Stat label="Exposure" value={`${money(s.exposure_pct)}%`} sub={`losing streak ${st.longest_losing_streak}`} />
-      <Stat label="Buy & hold (stock)" value={pct(r.buy_hold_pct)} className={tone(r.buy_hold_pct)} />
-      <Stat label="Nifty 50" value={pct(r.nifty_pct)} className={tone(r.nifty_pct)} />
-      <Stat label="Avg win / loss" value={`${rupees(st.avg_win)} / ${rupees(st.avg_loss)}`} />
-      <Stat label="Total charges" value={rupees(s.charges.total)} />
-    </motion.div>
+    <div>
+      <motion.div
+        key={`${r.symbol}-${r.strategy.id}-${s.final_equity}`}
+        initial="hidden"
+        animate="show"
+        transition={{ staggerChildren: 0.03 }}
+        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+      >
+        <Stat label="Net return" term="netReturn" value={pct(s.return_pct)} className={tone(s.return_pct)} sub={rupees(s.net_pnl, true)} />
+        <Stat label="CAGR" term="cagr" value={pct(s.cagr_pct)} className={tone(s.cagr_pct)} />
+        <Stat label="Max drawdown" term="maxDrawdown" value={`-${money(s.max_drawdown_pct)}%`} className="text-red-400" sub={rupees(`-${s.max_drawdown}`)} />
+        <Stat label="Win rate" term="winRate" value={`${money(st.win_rate_pct)}%`} sub={`${st.wins} won · ${st.losses} lost`} />
+        <Stat label="Trades" term="trades" value={String(st.trades)} sub={`avg ${money(st.avg_bars_held)} bars`} />
+        <Stat label="Profit factor" term="profitFactor" value={st.profit_factor ?? "∞"} />
+        <Stat label="Buy & hold" term="buyHold" value={pct(r.buy_hold_pct)} className={tone(r.buy_hold_pct)} />
+        <Stat label="Nifty 50" term="nifty" value={pct(r.nifty_pct)} className={tone(r.nifty_pct)} />
+        {more && (
+          <>
+            <Stat label="Gross return" term="grossReturn" value={pct(s.gross_return_pct)} className={tone(s.gross_return_pct)} sub={rupees(s.gross_pnl, true)} />
+            <Stat label="Final value" term="finalValue" value={rupees(s.final_equity)} sub={`from ${rupees(s.capital)}`} />
+            <Stat label="Sharpe / Sortino" term="sharpe" value={`${s.sharpe.toFixed(2)} / ${s.sortino.toFixed(2)}`} />
+            <Stat label="Calmar" term="calmar" value={s.calmar ?? "—"} />
+            <Stat label="Expectancy" term="expectancy" value={rupees(st.expectancy, true)} className={tone(st.expectancy)} />
+            <Stat label="Exposure" term="exposure" value={`${money(s.exposure_pct)}%`} sub={`losing streak ${st.longest_losing_streak}`} />
+            <Stat label="Avg win / loss" term="avgWinLoss" value={`${rupees(st.avg_win)} / ${rupees(st.avg_loss)}`} />
+            <Stat label="Total charges" term="charges" value={rupees(s.charges.total)} />
+          </>
+        )}
+      </motion.div>
+      <button type="button" onClick={() => setMore(!more)} className="mt-2 text-xs text-sky-400 hover:underline" aria-expanded={more}>
+        {more ? "Fewer stats" : "More stats"}
+      </button>
+    </div>
   );
 }
 
