@@ -40,6 +40,7 @@ export type FormState = {
   cooldown: string;
   maxHold: string;
   trainTest: boolean;
+  slab: string; // income tax slab % for intraday profits
 };
 
 export const CATEGORY_LABEL: Record<Category, string> = {
@@ -140,6 +141,7 @@ export function initialForm(strategy: Strategy, o: BacktestOptions, symbol = "RE
     cooldown: "0",
     maxHold: "",
     trainTest: false,
+    slab: "30",
     ...riskFor(strategy, o),
   };
 }
@@ -165,6 +167,7 @@ export function validate(f: FormState): string | null {
   if (f.period === "custom" && f.start && f.end && f.start > f.end) return "Start date must be before the end date.";
   if (f.cooldown && (!Number.isInteger(Number(f.cooldown)) || Number(f.cooldown) < 0)) return "Cooldown must be whole bars.";
   if (f.maxHold && (!Number.isInteger(Number(f.maxHold)) || Number(f.maxHold) < 1)) return "Max holding must be 1 bar or more.";
+  if (!isNum(f.slab) || Number(f.slab) < 0 || Number(f.slab) > 50) return "Tax slab must be 0-50%.";
   return null;
 }
 
@@ -191,6 +194,7 @@ export function toRequest(f: FormState): BacktestRequest {
     trailing: f.trailing.on ? f.trailing.value : null,
     breakeven: f.breakeven.on ? f.breakeven.value : null,
     train_test: f.trainTest,
+    slab_pct: f.slab,
   };
 }
 

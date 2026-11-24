@@ -105,6 +105,8 @@ const INDICATORS = [
 const BACKTEST_OPTIONS = {
   brokers: [
     { id: "angel_one", name: "Angel One" },
+    { id: "zerodha", name: "Zerodha" },
+    { id: "groww", name: "Groww" },
     { id: "zero_delivery", name: "Zero delivery brokerage" },
   ],
   default_broker: "angel_one",
@@ -170,14 +172,14 @@ function backtestResult(symbol: string, strategyId: string, custom?: unknown) {
       {
         side: "long", entry_t: start + 10 * day, entry_price: "1010.00", exit_t: start + 30 * day, exit_price: "1040.00", qty: 990,
         exit_reason: "TARGET", gross_pnl: "29700.00", charges: "700.00", net_pnl: "29000.00", pnl_pct: "2.90", bars_held: 20,
-        is_open: false, ambiguous: true, days_held: 20, charges_detail: CHARGES,
+        is_open: false, ambiguous: true, days_held: 20, charges_detail: CHARGES, initial_stop: "969.60", target: "1040.00",
         entry_reasons: ["Signal on the close of the previous candle; bought at this candle's open ₹1,010.00.", "RSI(14) crossed above 30 (28.3 -> 32.3; 30)"],
         exit_reasons: ["Target ₹1,040.00 reached (3.0% from the buy price)."],
       },
       {
         side: "long", entry_t: start + 50 * day, entry_price: "1060.00", exit_t: start + 55 * day, exit_price: "1046.00", qty: 950,
         exit_reason: "SL", gross_pnl: "-13300.00", charges: "857.00", net_pnl: "-14157.00", pnl_pct: "-1.41", bars_held: 5,
-        is_open: false, ambiguous: false, days_held: 5, charges_detail: CHARGES,
+        is_open: false, ambiguous: false, days_held: 5, charges_detail: CHARGES, initial_stop: "1050.00", target: null,
         entry_reasons: ["Signal on the close of the previous candle; bought at this candle's open ₹1,060.00."],
         exit_reasons: ["Opened at ₹1,046.00, beyond the stop-loss ₹1,050.00 (a gap): sold at the open."],
       },
@@ -187,6 +189,19 @@ function backtestResult(symbol: string, strategyId: string, custom?: unknown) {
     train: summary("10.00"),
     test: summary("5.00"),
     split_t: start + 70 * day,
+    tax: {
+      years: [
+        {
+          fy: "2025-26", stcg: "14843.00", ltcg: "0.00", speculative: "0.00", losses_used: "14157.00", exemption_used: "0.00",
+          taxable_stcg: "14843.00", taxable_ltcg: "0.00", taxable_speculative: "0.00", tax_stcg: "2968.60", tax_ltcg: "0.00",
+          tax_speculative: "0.00", cess: "118.74", total: "3087.34", carry_forward: "0.00", rates: ["STCG 20%"],
+        },
+      ],
+      total: "3087.34",
+      slab_pct: "30",
+      after_tax_pnl: "156912.66",
+      after_tax_return_pct: "15.69",
+    },
   };
 }
 

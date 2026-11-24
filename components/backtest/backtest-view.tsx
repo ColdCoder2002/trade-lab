@@ -16,6 +16,7 @@ import { Info } from "@/components/backtest/info";
 import { ChargesPanel, HoldingSummary, Notes, SummaryCards, TrainTest } from "@/components/backtest/report";
 import { SetupPanel } from "@/components/backtest/setup-panel";
 import { StrategyDetails, StrategySheet } from "@/components/backtest/strategy-sheet";
+import { TaxPanel } from "@/components/backtest/tax-panel";
 import { TradeTable } from "@/components/backtest/trade-table";
 import { TradesChart } from "@/components/backtest/trades-chart";
 import { istLabel } from "@/components/chart/chart-theme";
@@ -28,7 +29,7 @@ export function BacktestView() {
   );
 }
 
-const TABS = ["Trades on chart", "Trade list", "Equity", "Charges", "Train / test"] as const;
+const TABS = ["Trades on chart", "Trade list", "Equity", "Charges", "Tax", "Train / test"] as const;
 type Tab = (typeof TABS)[number];
 
 function Backtest() {
@@ -204,6 +205,7 @@ function Lab({ strategies, options, specs, initial }: { strategies: Strategy[]; 
                 {tab === "Trade list" && <TradeTable r={result} onChart={showOnChart} />}
                 {tab === "Equity" && <EquityChart r={result} />}
                 {tab === "Charges" && <ChargesPanel r={result} />}
+                {tab === "Tax" && <TaxPanel r={result} />}
                 {tab === "Train / test" && <TrainTest r={result} />}
               </Card>
             </motion.div>

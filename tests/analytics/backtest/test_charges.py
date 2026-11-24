@@ -54,3 +54,16 @@ def test_old_trade_uses_old_rates() -> None:
 
 def test_zero_quantity_is_free() -> None:
     assert order_charges(ANGEL, "CNC", "buy", 0, D(100), DAY).total == 0
+
+
+def test_zerodha_and_groww() -> None:
+    zerodha, groww = PROFILES["zerodha"], PROFILES["groww"]
+    # Zerodha: free delivery; DP 13 + 18% GST on the sell
+    buy = order_charges(zerodha, "CNC", "buy", 100, D(1000), DAY)
+    assert buy.brokerage == 0
+    sell = order_charges(zerodha, "CNC", "sell", 100, D(1000), DAY)
+    assert sell.dp == D(13) and sell.gst == D("2.89")  # 18% of 0 + 2.97 + 0.10 + 13
+    # Groww: 0.1% capped at Rs 20, at least Rs 5
+    assert order_charges(groww, "CNC", "buy", 100, D(1000), DAY).brokerage == D(20)
+    assert order_charges(groww, "CNC", "buy", 1, D(1000), DAY).brokerage == D(5)
+    assert order_charges(groww, "MIS", "buy", 10, D(100), DAY).brokerage == D(5)

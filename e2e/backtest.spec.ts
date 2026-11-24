@@ -24,6 +24,15 @@ test("picks a default strategy, reads how it works and runs it", async ({ page }
   await expect(page.getByText("+16.00%").first()).toBeVisible();
   await expect(page.getByText(/hit stop and target in the same candle/)).toBeVisible();
   await expect(page.getByText("Buy (number = trade #)")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Long / Short positions" })).toBeChecked();
+  await expect(page.getByText(/target zone/)).toBeVisible();
+  await page.getByRole("radio", { name: "Lines" }).click();
+  await expect(page.getByText("entry to exit")).toBeVisible();
+  await page.getByRole("tab", { name: "Tax" }).click();
+  await expect(page.getByText("FY 2025-26")).toBeVisible();
+  await expect(page.getByText("Rates used: STCG 20%")).toBeVisible();
+  await page.getByRole("button", { name: /LTCG exemption/ }).click();
+  await expect(page.getByText(/first ₹1.25 lakh of long-term gains/)).toBeVisible();
   await page.getByRole("tab", { name: "Train / test" }).click();
   await expect(page.getByText("Test (last 30%)")).toBeVisible();
   await page.getByRole("button", { name: "More stats" }).click();

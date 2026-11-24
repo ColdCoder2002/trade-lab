@@ -225,6 +225,9 @@ export function SetupPanel({
           <Label text="Cooldown after SL" term="cooldown">
             <TextInput inputMode="numeric" aria-label="Cooldown" value={form.cooldown} onChange={(e) => set({ cooldown: e.target.value })} />
           </Label>
+          <Label text="Tax slab % (intraday)" term="slab">
+            <TextInput inputMode="decimal" aria-label="Tax slab" value={form.slab} onChange={(e) => set({ slab: e.target.value })} />
+          </Label>
           <Label text="Max holding (bars)" term="maxHold">
             <TextInput inputMode="numeric" aria-label="Max holding" placeholder="No limit" value={form.maxHold} onChange={(e) => set({ maxHold: e.target.value })} />
           </Label>

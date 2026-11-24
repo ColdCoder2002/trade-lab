@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from backend.analytics.backtest import explain
+from backend.analytics.backtest import explain, metrics
 from backend.analytics.backtest.charges import Charges
 from backend.analytics.backtest.metrics import Summary
 from backend.analytics.backtest.settings import Accuracy, Settings, Sizing
@@ -55,6 +55,7 @@ class BacktestIn(_In):
     trailing: Trailing | None = None
     breakeven: Breakeven | None = None
     train_test: bool = False
+    slab_pct: Annotated[Decimal, Field(ge=0, le=50)] = Decimal(30)  # income tax slab for intraday
 
     @model_validator(mode="after")
     def _one_strategy(self) -> "BacktestIn":
@@ -131,6 +132,8 @@ class TradeOut(BaseModel):
     is_open: bool
     ambiguous: bool
     charges_detail: ChargesOut
+    initial_stop: str | None  # stop-loss level when the trade opened
+    target: str | None
     entry_reasons: list[str]
     exit_reasons: list[str]
 
@@ -144,6 +147,33 @@ class PointOut(BaseModel):
 class NoteOut(BaseModel):
     code: str
     message: str
+
+
+class TaxYearOut(BaseModel):
+    fy: str
+    stcg: str
+    ltcg: str
+    speculative: str
+    losses_used: str
+    exemption_used: str
+    taxable_stcg: str
+    taxable_ltcg: str
+    taxable_speculative: str
+    tax_stcg: str
+    tax_ltcg: str
+    tax_speculative: str
+    cess: str
+    total: str
+    carry_forward: str
+    rates: list[str]
+
+
+class TaxOut(BaseModel):
+    years: list[TaxYearOut]
+    total: str
+    slab_pct: str
+    after_tax_pnl: str
+    after_tax_return_pct: str
 
 
 class BacktestOut(BaseModel):
@@ -166,6 +196,7 @@ class BacktestOut(BaseModel):
     train: SummaryOut | None
     test: SummaryOut | None
     split_t: int | None
+    tax: TaxOut
 
 
 def _s(v: Decimal) -> str:
@@ -241,6 +272,8 @@ def _trade(t: Trade, why: explain.Reasons) -> TradeOut:
         is_open=t.is_open,
         ambiguous=t.ambiguous,
         charges_detail=_charges(t.charges),
+        initial_stop=None if t.initial_stop is None else _s(t.initial_stop),
+        target=None if t.target is None else _s(t.target),
         entry_reasons=why.entry,
         exit_reasons=why.exit,
     )
@@ -255,6 +288,24 @@ def _points(o: backtests.Outcome) -> list[PointOut]:
     return [
         PointOut(t=eq[i].ts, equity=_s(eq[i].equity), drawdown_pct=_s(o.drawdown[i])) for i in keep
     ]
+
+
+def _tax(o: backtests.Outcome) -> TaxOut:
+    s = o.full.summary
+    after = s.net_pnl - o.tax.total
+    years = [
+        TaxYearOut.model_validate(
+            {k: _s(v) if isinstance(v, Decimal) else v for k, v in vars(y).items()}
+        )
+        for y in o.tax.years
+    ]
+    return TaxOut(
+        years=years,
+        total=_s(o.tax.total),
+        slab_pct=_s(o.tax.slab_pct),
+        after_tax_pnl=_s(after),
+        after_tax_return_pct=_s(metrics.pct(after, s.capital)),
+    )
 
 
 def _notes(o: backtests.Outcome) -> list[NoteOut]:
@@ -322,6 +373,7 @@ def run_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Backte
         start=body.start.date() if body.start else None,
         end=body.end.date() if body.end else None,
         train_test=body.train_test,
+        slab_pct=body.slab_pct,
     )
     clients: list[AngelClient] = []
 
@@ -355,6 +407,7 @@ def run_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Backte
         train=None if o.train is None else _summary(o.train.summary),
         test=None if o.test is None else _summary(o.test.summary),
         split_t=o.split_ts,
+        tax=_tax(o),
     )
 
 

@@ -44,6 +44,8 @@ export const GLOSSARY = {
   avgWinLoss: "Average net profit of winning trades and average net loss of losing trades.",
   charges: "Brokerage + STT + exchange fee + SEBI fee + stamp duty + GST + DP charges over all trades.",
   ambiguous: "Trades where stop and target were both inside one candle. The report shows the range between both outcomes.",
+  slab: "Your income tax slab. Intraday profits are business income, so they are taxed at this rate (delivery trades use the capital gains rates instead).",
+  afterTax: "Net profit after charges minus the estimated income tax (STCG / LTCG / intraday), as % of capital.",
 } as const;
 
 export type Term = keyof typeof GLOSSARY;

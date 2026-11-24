@@ -106,7 +106,7 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
   - Custom broker profile per user (DB)
   - Multi-stock runs (Nifty 50 / sector / watchlist / Nifty 500): stored stocks direct, others downloaded for the run and not stored; portfolio modes: equal capital per stock, or shared capital with max N open positions; heavy runs go to GitHub Actions (Vercel limit 60s)
   - Compare up to 4 runs (overlaid equity); strategy leaderboard (all strategies on one stock); parameter optimizer (grid + heatmap) with walk-forward / out-of-sample check
-  - After-tax view (estimate): FIFO lots, >12 months = LTCG, STCG 20% / LTCG 12.5% above ₹1.25L per FY from 23 Jul 2024 (before: 15% / 10% above ₹1L), 4% cess, STT not deductible, set-off (STCL → STCG + LTCG, LTCL → LTCG), 8-year carry-forward, intraday = speculative at slab rate (speculative losses only against speculative gains), per-FY table; rate tables with `effective_from`
+  - After-tax view (estimate; built early on 2026-11-24, step 4 keeps refinements such as FIFO for partial exits): FIFO lots, >12 months = LTCG, STCG 20% / LTCG 12.5% above ₹1.25L per FY from 23 Jul 2024 (before: 15% / 10% above ₹1L), 4% cess, STT not deductible, set-off (STCL → STCG + LTCG, LTCL → LTCG), 8-year carry-forward, intraday = speculative at slab rate (speculative losses only against speculative gains), per-FY table; rate tables with `effective_from`
   - MTF (default 4x, editable): daily interest, equity net of the borrowed amount, forced exit when margin runs out
   - Signal Board v1 (see "Signal Board")
 - [ ] 5. UI polish: no-code strategy builder, animated report, monthly returns heatmap, compare view, quick backtest card on stock pages

@@ -85,6 +85,8 @@ describe("backtest form", () => {
     expect(validate({ ...f, sizingMode: "fixed_qty", sizingValue: "2.5" })).toMatch(/whole/);
     expect(validate({ ...f, period: "custom", start: "2023-01-01", end: "2022-01-01" })).toMatch(/before/);
     expect(validate({ ...f, symbol: " " })).toMatch(/stock/);
+    expect(validate({ ...f, slab: "70" })).toMatch(/slab/);
+    expect(toRequest(f).slab_pct).toBe("30");
   });
 
   it("filters strategies", () => {

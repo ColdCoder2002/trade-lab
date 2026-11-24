@@ -1,4 +1,5 @@
-"""Broker brokerage profiles. Users can also pass a custom profile."""
+"""Broker brokerage profiles (published equity tariffs as of 2026-11; check the broker's page
+when they change and add the new numbers). Users can also pass a custom profile."""
 
 from decimal import Decimal
 from typing import Annotated
@@ -40,6 +41,20 @@ PROFILES: dict[str, BrokerProfile] = {
             cnc=Brokerage(pct=D("0.1"), cap=D(20), minimum=D(2)),
             mis=Brokerage(pct=D("0.03"), cap=D(20)),
             dp_charge=D(20),
+        ),
+        BrokerProfile(
+            id="zerodha",
+            name="Zerodha",
+            cnc=Brokerage(),  # free delivery
+            mis=Brokerage(pct=D("0.03"), cap=D(20)),
+            dp_charge=D(13),  # Rs 3.50 CDSL + Rs 9.50 Zerodha, GST added on top
+        ),
+        BrokerProfile(
+            id="groww",
+            name="Groww",
+            cnc=Brokerage(pct=D("0.1"), cap=D(20), minimum=D(5)),
+            mis=Brokerage(pct=D("0.1"), cap=D(20), minimum=D(5)),
+            dp_charge=D("13.5"),
         ),
         BrokerProfile(
             id="discount_20",

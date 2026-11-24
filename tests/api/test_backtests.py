@@ -99,7 +99,7 @@ def test_not_enough_data(client: TestClient, fake_angel: FakeAngel) -> None:
 def test_options(client: TestClient, fake_angel: FakeAngel) -> None:
     login(client, fake_angel)
     body = client.get(f"{URL}/options").json()
-    assert body["default_broker"] == "angel_one" and len(body["brokers"]) == 4
+    assert body["default_broker"] == "angel_one" and len(body["brokers"]) == 6
     assert body["stop_loss"] == {"kind": "pct", "value": 4.0, "atr_period": 14}
     assert body["trailing"] == {
         "kind": "atr",
@@ -109,3 +109,16 @@ def test_options(client: TestClient, fake_angel: FakeAngel) -> None:
         "basis": "high",
     }
     assert body["capital"] == "1000000"
+
+
+def test_tax_estimate(client: TestClient, fake_angel: FakeAngel) -> None:
+    login(client, fake_angel)
+    body = post(client, strategy_id="ema-20-50-cross", capital="100000", slab_pct="20").json()
+    tax = body["tax"]
+    assert tax["slab_pct"] == "20"
+    assert Decimal(tax["total"]) == sum(Decimal(y["total"]) for y in tax["years"])
+    assert Decimal(tax["after_tax_pnl"]) == Decimal(body["summary"]["net_pnl"]) - Decimal(
+        tax["total"]
+    )
+    assert all(y["fy"][4] == "-" for y in tax["years"])
+    assert post(client, strategy_id="ema-20-50-cross", slab_pct="60").status_code == 422

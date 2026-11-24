@@ -78,6 +78,7 @@ export type BacktestRequest = {
   trailing: Trailing | null;
   breakeven: Breakeven | null;
   train_test: boolean;
+  slab_pct: string;
 };
 
 export type BacktestOptions = {
@@ -145,6 +146,8 @@ export type BacktestTrade = {
   side: "long" | "short";
   days_held: number;
   charges_detail: ChargesBreakdown;
+  initial_stop: string | null;
+  target: string | null;
   entry_reasons: string[];
   exit_reasons: string[];
   entry_t: number;
@@ -182,4 +185,32 @@ export type BacktestResult = {
   train: Summary | null;
   test: Summary | null;
   split_t: number | null;
+  tax: TaxReport;
+};
+
+export type TaxYear = {
+  fy: string;
+  stcg: string;
+  ltcg: string;
+  speculative: string;
+  losses_used: string;
+  exemption_used: string;
+  taxable_stcg: string;
+  taxable_ltcg: string;
+  taxable_speculative: string;
+  tax_stcg: string;
+  tax_ltcg: string;
+  tax_speculative: string;
+  cess: string;
+  total: string;
+  carry_forward: string;
+  rates: string[];
+};
+
+export type TaxReport = {
+  years: TaxYear[];
+  total: string;
+  slab_pct: string;
+  after_tax_pnl: string;
+  after_tax_return_pct: string;
 };

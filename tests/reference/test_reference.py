@@ -44,4 +44,11 @@ def test_old_rates_stay_for_old_dates() -> None:
 
 def test_profiles() -> None:
     assert DEFAULT_PROFILE in PROFILES
-    assert set(PROFILES) == {"angel_one", "discount_20", "zero_delivery", "full_service"}
+    assert set(PROFILES) == {
+        "angel_one",
+        "zerodha",
+        "groww",
+        "discount_20",
+        "zero_delivery",
+        "full_service",
+    }

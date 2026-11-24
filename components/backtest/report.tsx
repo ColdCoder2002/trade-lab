@@ -60,6 +60,7 @@ export function SummaryCards({ r }: { r: BacktestResult }) {
             <Stat label="Exposure" term="exposure" value={`${money(s.exposure_pct)}%`} sub={`losing streak ${st.longest_losing_streak}`} />
             <Stat label="Avg win / loss" term="avgWinLoss" value={`${rupees(st.avg_win)} / ${rupees(st.avg_loss)}`} />
             <Stat label="Total charges" term="charges" value={rupees(s.charges.total)} />
+            <Stat label="After tax (est.)" term="afterTax" value={pct(r.tax.after_tax_return_pct)} className={tone(r.tax.after_tax_return_pct)} sub={`tax ${rupees(r.tax.total)}`} />
           </>
         )}
       </motion.div>

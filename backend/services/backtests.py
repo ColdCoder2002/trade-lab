@@ -16,6 +16,8 @@ from backend.analytics.backtest.types import Candle, Intrabar, RunResult
 from backend.analytics.strategy import signals
 from backend.analytics.strategy.registry import Data
 from backend.analytics.strategy.schema import INTRADAY, Strategy, Timeframe
+from backend.analytics.tax import compute as tax
+from backend.analytics.tax.trades import taxable
 from backend.integrations.angel import AngelClient
 from backend.reference.charges import Product
 from backend.reference.corporate_actions import ADJUSTMENTS
@@ -42,6 +44,7 @@ class Job:
     start: date | None = None
     end: date | None = None
     train_test: bool = False
+    slab_pct: Decimal = Decimal(30)
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,7 @@ class Outcome:
     test: Part | None
     split_ts: int | None
     reasons: list[explain.Reasons]
+    tax: tax.TaxReport
 
 
 def to_candles(bars: list[series.Bar]) -> list[Candle]:
@@ -206,4 +210,5 @@ def run_job(
         test=test,
         split_ts=split_ts,
         reasons=[explain.explain(t, job.strategy, ev, cs, index) for t in full.result.trades],
+        tax=tax.compute(taxable(full.result.trades, product), job.slab_pct),
     )
