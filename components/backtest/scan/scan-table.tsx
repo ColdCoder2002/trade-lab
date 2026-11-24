@@ -2,44 +2,47 @@
 
 import { Fragment, useState } from "react";
 
-import { CATEGORY_LABEL, REASON_LABEL, stopText, trailText } from "@/lib/backtest/form";
+import { REASON_LABEL, stopText, trailText } from "@/lib/backtest/form";
 import { holdLabel } from "@/lib/backtest/report";
-import { reportHref, type Bench, type ScanResult, type ScanSettings, type SortKey } from "@/lib/backtest/scan";
+import { isHeldUp, reportHref, type Bench, type ScanResult, type ScanSettings, type SortKey } from "@/lib/backtest/scan";
 import type { ExitReason } from "@/lib/backtest/types";
 import { money, rupees } from "@/lib/format";
-
-export const tone = (v: string | null) => (v === null ? "text-zinc-500" : Number(v) >= 0 ? "text-emerald-400" : "text-red-400");
-export const pct = (v: string | null) => (v === null ? "—" : `${Number(v) >= 0 ? "+" : ""}${money(v)}%`);
+import { Meter, pct, RankBadge, ReturnBar, StrategyTags, Tag, tone } from "@/components/backtest/scan/ui";
 
 type Col = { key: SortKey; label: string; hint: string };
-export const COLS: Col[] = [
+const COLS: Col[] = [
   { key: "return", label: "Return", hint: "Net return after charges over the whole period" },
   { key: "cagr", label: "CAGR", hint: "Yearly growth rate" },
+  { key: "win_rate", label: "Win rate", hint: "Share of trades that made money" },
   { key: "trades", label: "Trades", hint: "Number of trades" },
-  { key: "win_rate", label: "Win %", hint: "Share of trades that made money" },
   { key: "max_dd", label: "Max DD", hint: "Biggest fall from a peak in equity" },
   { key: "profit_factor", label: "PF", hint: "Profit factor: gross profit / gross loss (above 1 = profitable)" },
   { key: "after_tax", label: "After tax", hint: "Return after estimated income tax" },
-  { key: "train", label: "Train", hint: "Return in the first 70% of the period" },
-  { key: "test", label: "Test", hint: "Return in the last 30% of the period" },
+  { key: "test", label: "Train → Test", hint: "Return in the first 70% → the last 30% of the period (sorts by test)" },
 ];
 
-const MEDAL = ["🥇", "🥈", "🥉"];
+const pf = (r: ScanResult) => (r.profit_factor === null ? (r.wins ? "∞" : "—") : money(r.profit_factor));
 
-function Rank({ i }: { i: number }) {
-  return i < 3 ? <span aria-label={`Rank ${i + 1}`}>{MEDAL[i]}</span> : <span className="text-zinc-500">{i + 1}</span>;
+function TrainTest({ r }: { r: ScanResult }) {
+  return (
+    <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap tabular-nums">
+      <span className={tone(r.train_return_pct)}>{pct(r.train_return_pct)}</span>
+      <span className="text-zinc-600">→</span>
+      <span className={tone(r.test_return_pct)}>{pct(r.test_return_pct)}</span>
+      {isHeldUp(r) && (
+        <span title="Profit in both parts" className="rounded bg-violet-500/15 px-1 text-[10px] font-semibold text-violet-400">
+          ✓
+        </span>
+      )}
+    </span>
+  );
 }
 
-/** Return with a bar: green right of zero, red left; the dashed line is buy & hold. */
-function ReturnBar({ value, scale, benchmark }: { value: string; scale: number; benchmark: number | null }) {
-  const v = Number(value);
-  const w = scale ? Math.min(50, (Math.abs(v) / scale) * 50) : 0;
-  const mark = benchmark !== null && scale ? 50 + Math.max(-50, Math.min(50, (benchmark / scale) * 50)) : null;
+function Mini({ label, value, className = "" }: { label: string; value: React.ReactNode; className?: string }) {
   return (
-    <div className="relative h-1.5 w-full rounded-full bg-zinc-800/70" aria-hidden>
-      <div className={`absolute top-0 h-full rounded-full ${v >= 0 ? "bg-emerald-500/80" : "bg-red-500/80"}`} style={v >= 0 ? { left: "50%", width: `${w}%` } : { right: "50%", width: `${w}%` }} />
-      <div className="absolute -top-0.5 left-1/2 h-2.5 w-px bg-zinc-600" />
-      {mark !== null && <div className="absolute -top-1 h-3.5 border-l border-dashed border-sky-400" style={{ left: `${mark}%` }} />}
+    <div className="min-w-0 rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-2.5 py-2">
+      <div className="text-[10px] uppercase tracking-wide text-zinc-500">{label}</div>
+      <div className={`mt-0.5 break-words text-xs font-medium tabular-nums sm:text-sm ${className}`}>{value}</div>
     </div>
   );
 }
@@ -47,108 +50,124 @@ function ReturnBar({ value, scale, benchmark }: { value: string; scale: number; 
 function Detail({ r, settings }: { r: ScanResult; settings: ScanSettings }) {
   const intraday = r.timeframe === "1h" || r.timeframe === "15m";
   const h = r.hold;
-  const hold = intraday
-    ? `${money(h.avg_bars)} candles (shortest ${h.min_bars}, longest ${h.max_bars})`
-    : `${holdLabel(Math.round(Number(h.avg_days)))} (shortest ${holdLabel(h.min_days)}, longest ${holdLabel(h.max_days)})`;
   const reasons = (Object.entries(r.exit_reasons) as [ExitReason, number][]).sort((a, b) => b[1] - a[1]);
   const usedRisk = r.stop_loss || r.target || r.trailing;
-  const items: [string, React.ReactNode][] = [
-    ["Wins / losses", `${r.wins} / ${r.losses}${r.open_trades ? ` (+${r.open_trades} still open)` : ""}`],
-    ["Best trade", <span key="b" className={tone(r.best)}>{`${rupees(r.best, true)} (${pct(r.best_pct)})`}</span>],
-    ["Worst trade", <span key="w" className={tone(r.worst)}>{`${rupees(r.worst, true)} (${pct(r.worst_pct)})`}</span>],
-    ["Avg win / loss", `${rupees(r.avg_win)} / ${rupees(r.avg_loss)}`],
-    ["Holding", r.trades ? hold : "—"],
-    ["Exits", reasons.length ? reasons.map(([k, n]) => `${REASON_LABEL[k]} ${n}`).join(" · ") : "—"],
-    ["Net P&L", <span key="p" className={tone(r.net_pnl)}>{rupees(r.net_pnl, true)}</span>],
-    ["Charges · tax (est.)", `${rupees(r.charges)} · ${rupees(r.tax)}`],
-    ["Sharpe · time in market", `${r.sharpe.toFixed(2)} · ${money(r.exposure_pct)}%`],
-    ["Risk used", usedRisk ? `SL ${stopText(r.stop_loss)} · Target ${stopText(r.target)} · Trailing ${trailText(r.trailing)}` : "none (pure buy / sell rules)"],
-  ];
-  if (r.suggests) items.push(["Strategy suggests", r.suggests]);
+  const avgHold = intraday ? `${money(h.avg_bars)} candles` : holdLabel(Math.round(Number(h.avg_days)));
+  const range = intraday ? `${h.min_bars} – ${h.max_bars} candles` : `${holdLabel(h.min_days)} – ${holdLabel(h.max_days)}`;
   return (
-    <div className="space-y-3 rounded-xl bg-zinc-900/50 p-3">
-      <dl className="grid gap-x-8 gap-y-1.5 text-xs sm:grid-cols-2">
-        {items.map(([k, v]) => (
-          <div key={k} className="flex min-w-0 justify-between gap-3">
-            <dt className="shrink-0 text-zinc-500">{k}</dt>
-            <dd className="min-w-0 text-right tabular-nums text-zinc-200">{v}</dd>
+    <div className="space-y-3 rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Mini label="Net P&L" value={rupees(r.net_pnl, true)} className={tone(r.net_pnl)} />
+        <Mini label="Wins / losses" value={`${r.wins} / ${r.losses}${r.open_trades ? ` (+${r.open_trades} open)` : ""}`} />
+        <Mini label="Best trade" value={`${pct(r.best_pct)} · ${rupees(r.best, true)}`} className={tone(r.best)} />
+        <Mini label="Worst trade" value={`${pct(r.worst_pct)} · ${rupees(r.worst, true)}`} className={tone(r.worst)} />
+        <Mini label="Avg hold" value={r.trades ? avgHold : "—"} />
+        <Mini label="Shortest – longest" value={r.trades ? range : "—"} />
+        <Mini label="Charges · tax (est.)" value={`${rupees(r.charges)} · ${rupees(r.tax)}`} />
+        <Mini label="Sharpe · in market" value={`${r.sharpe.toFixed(2)} · ${money(r.exposure_pct)}%`} />
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="mr-1 text-zinc-500">Exits</span>
+        {reasons.length ? reasons.map(([k, n]) => <Tag key={k}>{`${REASON_LABEL[k]} ${n}`}</Tag>) : <span className="text-zinc-500">—</span>}
+      </div>
+      <div className="space-y-0.5 text-xs text-zinc-400">
+        <div>
+          <span className="text-zinc-500">Risk used: </span>
+          {usedRisk ? `SL ${stopText(r.stop_loss)} · Target ${stopText(r.target)} · Trailing ${trailText(r.trailing)}` : "none (pure buy / sell rules)"}
+        </div>
+        {r.suggests && (
+          <div>
+            <span className="text-zinc-500">Strategy suggests: </span>
+            <span className="text-sky-300">{r.suggests}</span>
           </div>
-        ))}
-      </dl>
-      <a href={reportHref(r, settings)} target="_blank" rel="noopener" className="inline-block rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium on-accent hover:bg-emerald-500">
+        )}
+      </div>
+      <a href={reportHref(r, settings)} target="_blank" rel="noopener" className="inline-block rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium on-accent hover:bg-emerald-500">
         Open full report ↗
       </a>
     </div>
   );
 }
 
-function BenchStrip({ benches }: { benches: Bench[] }) {
-  if (!benches.length) return null;
+/** Buy & hold and Nifty 50 for the section, plus how many strategies beat buy & hold. */
+export function BenchPanel({ benches, rows }: { benches: Bench[]; rows: ScanResult[] }) {
+  const list = benches.filter((b) => b.buyHold);
+  if (!list.length) return null;
   return (
-    <div className="mb-3 flex flex-wrap gap-2" data-testid="buy-hold-row">
-      {benches.map((b) => (
-        <div key={b.timeframe} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-xl border border-sky-800/40 bg-sky-500/5 px-3 py-2 text-xs">
-          <span className="font-medium text-sky-300">Buy & hold · {b.timeframe}</span>
-          {b.buyHold && (
-            <>
-              <span>
-                Return <span className={`font-semibold tabular-nums ${tone(b.buyHold.return_pct)}`}>{pct(b.buyHold.return_pct)}</span>
-              </span>
-              <span>
-                CAGR <span className={`tabular-nums ${tone(b.buyHold.cagr_pct)}`}>{pct(b.buyHold.cagr_pct)}</span>
-              </span>
-              <span>
-                Max DD <span className="tabular-nums text-red-400">-{money(b.buyHold.max_drawdown_pct)}%</span>
-              </span>
-            </>
-          )}
-          {b.niftyPct !== null && (
-            <span>
-              Nifty 50 <span className={`tabular-nums ${tone(b.niftyPct)}`}>{pct(b.niftyPct)}</span>
-            </span>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Stat({ label, value, className = "" }: { label: string; value: string; className?: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-[10px] uppercase tracking-wide text-zinc-500">{label}</div>
-      <div className={`truncate text-sm tabular-nums ${className}`}>{value}</div>
+    <div className="mb-4 grid gap-2" data-testid="buy-hold-row">
+      {list.map((b) => {
+        const bh = b.buyHold!;
+        const mine = rows.filter((r) => r.timeframe === b.timeframe);
+        const beat = mine.filter((r) => Number(r.return_pct) > Number(bh.return_pct)).length;
+        return (
+          <div key={b.timeframe} className="grid gap-3 rounded-xl border border-sky-500/25 bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent p-3 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-6">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">Buy & hold · {b.timeframe}</div>
+              <div className={`text-2xl font-bold tabular-nums ${tone(bh.return_pct)}`}>{pct(bh.return_pct)}</div>
+            </div>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-4">
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-zinc-500">CAGR</div>
+                <div className={`font-semibold tabular-nums ${tone(bh.cagr_pct)}`}>{pct(bh.cagr_pct)}</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-zinc-500">Max drawdown</div>
+                <div className="font-semibold tabular-nums text-red-400">−{money(bh.max_drawdown_pct)}%</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-zinc-500">Nifty 50</div>
+                <div className={`font-semibold tabular-nums ${tone(b.niftyPct)}`}>{pct(b.niftyPct)}</div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] uppercase tracking-wide text-zinc-500">Strategies above it</div>
+                <div className="font-semibold tabular-nums text-zinc-200">
+                  {beat} <span className="font-normal text-zinc-500">/ {mine.length}</span>
+                </div>
+                <div className="mt-1 max-w-32">
+                  <Meter value={beat} max={mine.length} className="bg-sky-500" />
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 function Card({ r, i, open, onToggle, settings, scale, benchmark }: { r: ScanResult; i: number; open: boolean; onToggle: () => void; settings: ScanSettings; scale: number; benchmark: number | null }) {
   return (
-    <li className="rounded-xl border border-zinc-800/80 bg-zinc-950/40">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="w-full space-y-2.5 p-3 text-left">
+    <li className={`rounded-xl border bg-zinc-950/40 ${i < 3 ? "border-zinc-700/80" : "border-zinc-800/80"}`}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="w-full space-y-3 p-3 text-left">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 gap-2">
-            <span className="w-6 shrink-0 text-center text-sm">
-              <Rank i={i} />
-            </span>
-            <span className="min-w-0">
+          <div className="flex min-w-0 gap-2.5">
+            <RankBadge i={i} />
+            <span className="min-w-0 space-y-1">
               <span className="block truncate font-medium">{r.name}</span>
-              <span className="block truncate text-[11px] text-zinc-500">
-                {r.timeframe} · {CATEGORY_LABEL[r.category]}
-                {r.side === "short" ? " · Short" : ""}
-              </span>
+              <StrategyTags r={r} />
             </span>
           </div>
-          <span className={`shrink-0 text-lg font-semibold tabular-nums ${tone(r.return_pct)}`}>{pct(r.return_pct)}</span>
+          <span className={`shrink-0 text-lg font-bold tabular-nums ${tone(r.return_pct)}`}>{pct(r.return_pct)}</span>
         </div>
-        <ReturnBar value={r.return_pct} scale={scale} benchmark={benchmark} />
-        <div className="grid grid-cols-3 gap-2">
-          <Stat label="CAGR" value={pct(r.cagr_pct)} className={tone(r.cagr_pct)} />
-          <Stat label="Trades" value={`${r.trades}`} />
-          <Stat label="Win %" value={r.trades ? `${money(r.win_rate_pct)}%` : "—"} />
-          <Stat label="Max DD" value={`-${money(r.max_drawdown_pct)}%`} className="text-red-400" />
-          <Stat label="After tax" value={pct(r.after_tax_return_pct)} className={tone(r.after_tax_return_pct)} />
-          <Stat label="Test 30%" value={pct(r.test_return_pct)} className={tone(r.test_return_pct)} />
+        <ReturnBar value={Number(r.return_pct)} scale={scale} benchmark={benchmark} />
+        <div className="grid grid-cols-3 gap-2 text-xs">
+          {[
+            ["CAGR", pct(r.cagr_pct), tone(r.cagr_pct)],
+            ["Win rate", r.trades ? `${money(r.win_rate_pct)}%` : "—", ""],
+            ["Trades", String(r.trades), ""],
+            ["Max DD", `−${money(r.max_drawdown_pct)}%`, "text-red-400"],
+            ["After tax", pct(r.after_tax_return_pct), tone(r.after_tax_return_pct)],
+            ["PF", pf(r), ""],
+          ].map(([k, v, c]) => (
+            <div key={k} className="min-w-0">
+              <div className="text-[10px] uppercase tracking-wide text-zinc-500">{k}</div>
+              <div className={`truncate text-sm tabular-nums ${c}`}>{v}</div>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-[10px] uppercase tracking-wide text-zinc-500">Train → test</span>
+          <TrainTest r={r} />
         </div>
       </button>
       {open && (
@@ -162,118 +181,121 @@ function Card({ r, i, open, onToggle, settings, scale, benchmark }: { r: ScanRes
 
 export function ScanTable({
   rows,
-  benches,
   settings,
   sort,
   desc,
   onSort,
   label,
+  benchmark,
 }: {
   rows: ScanResult[];
-  benches: Bench[];
   settings: ScanSettings;
   sort: SortKey;
   desc: boolean;
   onSort: (k: SortKey) => void;
   label: string;
+  benchmark: number | null;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (k: string) => setOpen(open === k ? null : k);
-  const scale = Math.max(1, ...rows.map((r) => Math.abs(Number(r.return_pct))));
-  const bh = benches.find((b) => b.buyHold)?.buyHold;
-  const benchmark = bh ? Number(bh.return_pct) : null;
-  const arrow = (k: SortKey) => (sort === k ? (desc ? " ↓" : " ↑") : "");
+  const scale = Math.max(1, ...rows.map((r) => Math.abs(Number(r.return_pct))), Math.abs(benchmark ?? 0));
+  const ddMax = Math.max(1, ...rows.map((r) => Number(r.max_drawdown_pct)));
+  const arrow = (k: SortKey) => (sort === k || (k === "test" && sort === "train") ? (desc ? " ↓" : " ↑") : "");
 
+  if (!rows.length) return <p className="rounded-xl border border-dashed border-zinc-800 py-8 text-center text-sm text-zinc-500">No strategy matches the filters.</p>;
   return (
     <>
-      <BenchStrip benches={benches} />
-      {!rows.length && <p className="py-6 text-center text-xs text-zinc-500">No strategy matches the filters.</p>}
-
       {/* phones: cards */}
-      {rows.length > 0 && (
-        <ul className="space-y-2 md:hidden" aria-label={label}>
-          {rows.map((r, i) => (
-            <Card key={r.key} r={r} i={i} open={open === r.key} onToggle={() => toggle(r.key)} settings={settings} scale={scale} benchmark={benchmark} />
-          ))}
-        </ul>
-      )}
+      <ul className="space-y-2 md:hidden" aria-label={label}>
+        {rows.map((r, i) => (
+          <Card key={r.key} r={r} i={i} open={open === r.key} onToggle={() => toggle(r.key)} settings={settings} scale={scale} benchmark={benchmark} />
+        ))}
+      </ul>
 
       {/* desktop: table */}
-      {rows.length > 0 && (
-        <div className="hidden md:block">
-          <table className="w-full text-sm" aria-label={label}>
-            <thead className="text-[11px] uppercase tracking-wide text-zinc-500">
-              <tr className="border-b border-zinc-800">
-                <th scope="col" className="w-10 px-2 py-2 text-left font-medium">
-                  #
-                </th>
-                <th scope="col" className="px-2 py-2 text-left font-medium">
-                  <button type="button" onClick={() => onSort("name")} className={`uppercase hover:text-zinc-200 ${sort === "name" ? "text-zinc-200" : ""}`}>
-                    Strategy{arrow("name")}
+      <div className="hidden overflow-hidden rounded-xl border border-zinc-800/70 md:block">
+        <table className="w-full text-sm" aria-label={label}>
+          <thead className="bg-zinc-900/60 text-[11px] uppercase tracking-wide text-zinc-500">
+            <tr>
+              <th scope="col" className="w-12 px-3 py-2.5 text-left font-medium">
+                #
+              </th>
+              <th scope="col" className="px-2 py-2.5 text-left font-medium">
+                <button type="button" onClick={() => onSort("name")} className={`uppercase hover:text-zinc-200 ${sort === "name" ? "text-zinc-200" : ""}`}>
+                  Strategy{arrow("name")}
+                </button>
+              </th>
+              {COLS.map((c) => (
+                <th key={c.key} scope="col" className="whitespace-nowrap px-2 py-2.5 text-right font-medium" aria-sort={sort === c.key ? (desc ? "descending" : "ascending") : "none"}>
+                  <button type="button" title={c.hint} onClick={() => onSort(c.key)} className={`uppercase hover:text-zinc-200 ${sort === c.key || (c.key === "test" && sort === "train") ? "text-zinc-200" : ""}`}>
+                    {c.label}
+                    {arrow(c.key)}
                   </button>
                 </th>
-                {COLS.map((c) => (
-                  <th key={c.key} scope="col" className="whitespace-nowrap px-2 py-2 text-right font-medium" aria-sort={sort === c.key ? (desc ? "descending" : "ascending") : "none"}>
-                    <button type="button" title={c.hint} onClick={() => onSort(c.key)} className={`uppercase hover:text-zinc-200 ${sort === c.key ? "text-zinc-200" : ""}`}>
-                      {c.label}
-                      {arrow(c.key)}
-                    </button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {rows.map((r, i) => (
-                <Fragment key={r.key}>
-                  <tr className={`cursor-pointer border-b border-zinc-800/50 transition-colors hover:bg-zinc-900/60 ${open === r.key ? "bg-zinc-900/60" : ""}`} onClick={() => toggle(r.key)}>
-                    <td className="px-2 py-2.5 text-center text-sm">
-                      <Rank i={i} />
-                    </td>
-                    <td className="max-w-[280px] px-2 py-2.5">
-                      <button type="button" aria-expanded={open === r.key} className="flex w-full min-w-0 items-center gap-2 text-left">
-                        <span className={`text-zinc-500 transition-transform ${open === r.key ? "rotate-90" : ""}`}>›</span>
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">{r.name}</span>
-                          <span className="block truncate text-[11px] text-zinc-500">
-                            {r.timeframe} · {CATEGORY_LABEL[r.category]}
-                            {r.side === "short" ? " · Short" : ""}
-                          </span>
-                        </span>
-                      </button>
-                    </td>
-                    <td className="w-40 px-2 py-2.5 text-right">
-                      <div className={`font-semibold ${tone(r.return_pct)}`}>{pct(r.return_pct)}</div>
-                      <div className="mt-1">
-                        <ReturnBar value={r.return_pct} scale={scale} benchmark={benchmark} />
-                      </div>
-                    </td>
-                    <td className={`px-2 py-2.5 text-right ${tone(r.cagr_pct)}`}>{pct(r.cagr_pct)}</td>
-                    <td className="px-2 py-2.5 text-right">{r.trades}</td>
-                    <td className="px-2 py-2.5 text-right">{r.trades ? `${money(r.win_rate_pct)}%` : "—"}</td>
-                    <td className="px-2 py-2.5 text-right text-red-400">-{money(r.max_drawdown_pct)}%</td>
-                    <td className="px-2 py-2.5 text-right">{r.profit_factor === null ? (r.wins ? "∞" : "—") : money(r.profit_factor)}</td>
-                    <td className={`px-2 py-2.5 text-right ${tone(r.after_tax_return_pct)}`}>{pct(r.after_tax_return_pct)}</td>
-                    <td className={`px-2 py-2.5 text-right ${tone(r.train_return_pct)}`}>{pct(r.train_return_pct)}</td>
-                    <td className={`px-2 py-2.5 text-right ${tone(r.test_return_pct)}`}>{pct(r.test_return_pct)}</td>
-                  </tr>
-                  {open === r.key && (
-                    <tr className="border-b border-zinc-800/50">
-                      <td colSpan={COLS.length + 2} className="px-2 py-2">
-                        <Detail r={r} settings={settings} />
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {rows.length > 0 && (
-        <p className="mt-3 text-[11px] text-zinc-500">
-          Bar: green = profit, red = loss{benchmark !== null ? ", dashed blue line = buy & hold" : ""}. Train = first 70% of the period, Test = last 30%. PF = profit factor. Tap a row for details.
-        </p>
-      )}
+            </tr>
+          </thead>
+          <tbody className="tabular-nums">
+            {rows.map((r, i) => (
+              <Fragment key={r.key}>
+                <tr
+                  className={`cursor-pointer border-t border-zinc-800/60 transition-colors hover:bg-zinc-900/50 ${open === r.key ? "bg-zinc-900/50" : ""} ${i < 3 ? "bg-gradient-to-r from-emerald-500/[0.04] to-transparent" : ""}`}
+                  onClick={() => toggle(r.key)}
+                >
+                  <td className="px-3 py-3">
+                    <RankBadge i={i} />
+                  </td>
+                  <td className="max-w-[300px] px-2 py-3">
+                    <button type="button" aria-expanded={open === r.key} className="flex w-full min-w-0 items-center gap-2 text-left">
+                      <span className={`text-zinc-500 transition-transform ${open === r.key ? "rotate-90" : ""}`}>›</span>
+                      <span className="min-w-0 space-y-1">
+                        <span className="block truncate font-medium">{r.name}</span>
+                        <StrategyTags r={r} />
+                      </span>
+                    </button>
+                  </td>
+                  <td className="w-40 px-2 py-3 text-right">
+                    <div className={`font-semibold ${tone(r.return_pct)}`}>{pct(r.return_pct)}</div>
+                    <div className="mt-1.5">
+                      <ReturnBar value={Number(r.return_pct)} scale={scale} benchmark={benchmark} />
+                    </div>
+                  </td>
+                  <td className={`px-2 py-3 text-right ${tone(r.cagr_pct)}`}>{pct(r.cagr_pct)}</td>
+                  <td className="w-24 px-2 py-3 text-right">
+                    <div>{r.trades ? `${money(r.win_rate_pct)}%` : "—"}</div>
+                    <div className="ml-auto mt-1.5 w-14">
+                      <Meter value={Number(r.win_rate_pct)} className="bg-emerald-500/80" />
+                    </div>
+                  </td>
+                  <td className="px-2 py-3 text-right">{r.trades}</td>
+                  <td className="w-24 px-2 py-3 text-right">
+                    <div className="text-red-400">−{money(r.max_drawdown_pct)}%</div>
+                    <div className="ml-auto mt-1.5 w-14">
+                      <Meter value={Number(r.max_drawdown_pct)} max={ddMax} className="bg-red-500/70" />
+                    </div>
+                  </td>
+                  <td className="px-2 py-3 text-right">{pf(r)}</td>
+                  <td className={`px-2 py-3 text-right ${tone(r.after_tax_return_pct)}`}>{pct(r.after_tax_return_pct)}</td>
+                  <td className="px-3 py-3 text-right">
+                    <TrainTest r={r} />
+                  </td>
+                </tr>
+                {open === r.key && (
+                  <tr>
+                    <td colSpan={COLS.length + 2} className="px-3 pb-3">
+                      <Detail r={r} settings={settings} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-[11px] text-zinc-500">
+        Bar: green = profit, red = loss{benchmark !== null ? ", dotted blue = buy & hold" : ""}. Train → Test = return in the first 70% → last 30% of the period;{" "}
+        <span className="text-violet-400">✓</span> = profit in both. Tap a row for details.
+      </p>
     </>
   );
 }

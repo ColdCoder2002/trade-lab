@@ -7,8 +7,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, endpoints } from "@/lib/api";
 import { PERIOD_LABEL } from "@/lib/backtest/form";
 import {
+  activeFilters,
   applyFilters,
   benchOf,
+  buyHoldBy,
+  coverage,
   DEFAULT_FILTERS,
   loadScan,
   planBatches,
@@ -27,10 +30,11 @@ import {
 } from "@/lib/backtest/scan";
 import type { BacktestOptions, Period, Strategy, Timeframe } from "@/lib/backtest/types";
 import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
-import { Collapsible, Label, Segmented, Select, TextInput } from "@/components/backtest/fields";
+import { Label, Segmented, Select, TextInput } from "@/components/backtest/fields";
 import { Info } from "@/components/backtest/info";
 import { ScanFilters } from "@/components/backtest/scan/scan-filters";
-import { pct, ScanTable, tone } from "@/components/backtest/scan/scan-table";
+import { ScanOverview } from "@/components/backtest/scan/overview";
+import { BenchPanel, ScanTable } from "@/components/backtest/scan/scan-table";
 import { SymbolField } from "@/components/backtest/setup-panel";
 import { istLabel } from "@/components/chart/chart-theme";
 
@@ -95,7 +99,6 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const [openFilters, setOpenFilters] = useState(false);
   const [sort, setSort] = useState<SortKey>("return");
   const [desc, setDesc] = useState(true);
   const stop = useRef(false);
@@ -181,7 +184,11 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
     }
   }
 
-  const shown = sortRows(applyFilters(results, filters), sort, desc);
+  const bhBy = buyHoldBy(benches);
+  const shown = sortRows(applyFilters(results, filters, bhBy), sort, desc);
+  const swingBenches = benches.filter((b) => sectionOf(b.timeframe) === "swing");
+  const intradayBenches = benches.filter((b) => sectionOf(b.timeframe) === "intraday");
+  const swingBench = filters.timeframe === "1W" ? (bhBy["1W"] ?? null) : (bhBy["1D"] ?? bhBy["1W"] ?? null);
   const swing = shown.filter((r) => sectionOf(r.timeframe) === "swing");
   const intraday = shown.filter((r) => sectionOf(r.timeframe) === "intraday");
   const ranTfs = ran?.timeframes ?? [];
@@ -299,17 +306,27 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
       </Card>
 
       {ran && (
-        <div className="mt-4 space-y-4">
-          <Summary rows={shown} benches={benches} />
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm">
-                <span className="font-semibold">{ran.symbol}</span>{" "}
-                <span className="text-zinc-500">
-                  · {PERIOD_LABEL[ran.period]} · {results.length} results{hidden > 0 ? ` (${hidden} hidden by filters)` : ""}
-                  {running && progress ? ` · group ${progress.done}/${progress.total}` : ""}
-                </span>
+        <div className="mt-6 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-xl font-semibold">
+                Results · <span className="text-emerald-400">{ran.symbol}</span>
+              </h2>
+              <p className="text-xs text-zinc-500">
+                {PERIOD_LABEL[ran.period]} · {shown.length} of {results.length} shown{hidden > 0 ? ` (${hidden} hidden by filters)` : ""}
+                {running && progress ? ` · scanning group ${progress.done}/${progress.total}…` : ""}
               </p>
+            </div>
+          </div>
+
+          <ScanOverview rows={shown} buyHold={bhBy} settings={ran} />
+
+          <Card>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                Filters
+                {activeFilters(filters) > 0 && <span className="rounded-full bg-emerald-500/15 px-2 py-px text-[11px] font-semibold text-emerald-400">{activeFilters(filters)} on</span>}
+              </h3>
               <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
                 <span className="flex items-center gap-1.5">
                   Sort
@@ -329,36 +346,23 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
                 <Info term="testReturn" label="Train / test" />
               </div>
             </div>
-            <div className="mt-3">
-              <Collapsible
-                title="Filters"
-                summary={`min ${filters.minTrades || 0} trades${filters.profitableOnly ? " · profitable only" : ""}`}
-                open={openFilters}
-                onToggle={() => setOpenFilters(!openFilters)}
-              >
-                <ScanFilters f={filters} onChange={setFilters} />
-              </Collapsible>
-            </div>
-            {shortData(ran, benches).map((m) => (
-              <p key={m} className="mt-2 text-xs text-amber-400">
-                {m}
-              </p>
-            ))}
+            <ScanFilters f={filters} onChange={setFilters} timeframes={ranTfs} />
             {failures.map((f) => (
-              <p key={f.timeframe} className="mt-2 text-xs text-amber-400">
-                {f.timeframe}: {f.message}
+              <p key={f.timeframe} className="mt-3 text-xs text-amber-400">
+                ⚠ {f.timeframe}: {f.message}
               </p>
             ))}
           </Card>
 
           {hasSwing && (
-            <Section title="Swing (delivery, CNC)" benches={benches.filter((b) => sectionOf(b.timeframe) === "swing")}>
-              <ScanTable rows={swing} benches={benches.filter((b) => sectionOf(b.timeframe) === "swing")} settings={ran} sort={sort} desc={desc} onSort={onSort} label="Swing strategies" />
+            <Section title="Swing" sub="Delivery (CNC) · long only · held overnight" benches={swingBenches} settings={ran} filter={filters.timeframe}>
+              <BenchPanel benches={swingBenches.filter((b) => filters.timeframe === "all" || b.timeframe === filters.timeframe)} rows={swing} />
+              <ScanTable rows={swing} settings={ran} sort={sort} desc={desc} onSort={onSort} label="Swing strategies" benchmark={swingBench} />
             </Section>
           )}
           {hasIntraday && (
-            <Section title="Intraday (MIS)" benches={benches.filter((b) => sectionOf(b.timeframe) === "intraday")}>
-              <ScanTable rows={intraday} benches={[]} settings={ran} sort={sort} desc={desc} onSort={onSort} label="Intraday strategies" />
+            <Section title="Intraday" sub="MIS · long and short · closed by 15:15" benches={intradayBenches} settings={ran} filter={filters.timeframe}>
+              <ScanTable rows={intraday} settings={ran} sort={sort} desc={desc} onSort={onSort} label="Intraday strategies" benchmark={null} />
             </Section>
           )}
           <p className="text-xs text-zinc-500">Past results on one stock are not a promise. Results are kept in this browser only.</p>
@@ -381,62 +385,57 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: "name", label: "Name" },
 ];
 
-const YEARS: Partial<Record<Period, number>> = { "1Y": 1, "3Y": 3, "5Y": 5, "10Y": 10, "15Y": 15 };
-
-/** "1D data starts 12 Nov 2021" when the stored history is shorter than the chosen period. */
-function shortData(s: ScanSettings, benches: Bench[]): string[] {
-  const years = YEARS[s.period];
-  if (!years) return [];
-  const wanted = Date.now() / 1000 - years * 365.25 * 86400;
-  return benches
-    .filter((b) => b.start_t - wanted > 45 * 86400)
-    .map((b) => {
-      const got = ((b.end_t - b.start_t) / (365.25 * 86400)).toFixed(1);
-      return `${b.timeframe} data starts ${istLabel(b.start_t, false)}, so this covers about ${got} years, not ${years}.`;
-    });
-}
-
-function Tile({ label, value, sub, className = "" }: { label: string; value: string; sub?: string; className?: string }) {
+/** Dates each timeframe's data covers; amber when shorter than the chosen period. */
+function Coverage({ b, settings }: { b: Bench; settings: ScanSettings }) {
+  const c = coverage(b, settings.period);
   return (
-    <div className="min-w-0 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-3 sm:p-4">
-      <div className="text-[11px] uppercase tracking-wide text-zinc-500">{label}</div>
-      <div className={`mt-1 truncate text-lg font-semibold tabular-nums sm:text-xl ${className}`}>{value}</div>
-      {sub && <div className="truncate text-xs text-zinc-500">{sub}</div>}
-    </div>
+    <span
+      title={c.short ? `Stored data is shorter than ${PERIOD_LABEL[settings.period]}` : undefined}
+      className={`inline-flex flex-wrap items-center gap-x-1.5 rounded-full border px-2.5 py-1 text-[11px] tabular-nums ${
+        c.short ? "border-amber-500/40 bg-amber-500/10 text-amber-300" : "border-zinc-800 bg-zinc-900/60 text-zinc-400"
+      }`}
+    >
+      <span className="font-semibold text-zinc-200">{b.timeframe}</span>
+      <span>
+        {istLabel(b.start_t, false)} → {istLabel(b.end_t, false)}
+      </span>
+      <span className="text-zinc-500">·</span>
+      <span>{c.years < 1 ? `${Math.round(c.years * 12)} months` : `${c.years.toFixed(1)} yrs`}</span>
+      <span className="text-zinc-500">·</span>
+      <span>{b.bars.toLocaleString("en-IN")} candles</span>
+      {c.short && c.wanted !== null && <span>⚠ only this much stored (asked {c.wanted}Y)</span>}
+    </span>
   );
 }
 
-function Summary({ rows, benches }: { rows: ScanResult[]; benches: Bench[] }) {
-  if (!rows.length) return null;
-  const best = rows.reduce((a, b) => (Number(b.return_pct) > Number(a.return_pct) ? b : a));
-  const bh = benches.find((b) => b.buyHold);
-  const swing = rows.filter((r) => sectionOf(r.timeframe) === "swing");
-  const beat = bh?.buyHold ? swing.filter((r) => Number(r.return_pct) > Number(bh.buyHold!.return_pct)).length : null;
-  const profitable = rows.filter((r) => Number(r.return_pct) > 0).length;
-  const heldUp = rows.filter((r) => Number(r.train_return_pct ?? -1) > 0 && Number(r.test_return_pct ?? -1) > 0).length;
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-      <Tile label="Best return" value={pct(best.return_pct)} sub={`${best.name} · ${best.timeframe}`} className={tone(best.return_pct)} />
-      <Tile
-        label="Buy & hold"
-        value={bh?.buyHold ? pct(bh.buyHold.return_pct) : "—"}
-        sub={beat !== null ? `${beat} of ${swing.length} swing strategies beat it` : "intraday only"}
-        className={bh?.buyHold ? tone(bh.buyHold.return_pct) : ""}
-      />
-      <Tile label="Profitable" value={`${profitable} / ${rows.length}`} sub="made money after charges" />
-      <Tile label="Held up in test" value={`${heldUp} / ${rows.length}`} sub="profit in both train and test" />
-    </div>
-  );
-}
-
-function Section({ title, benches, children }: { title: string; benches: Bench[]; children: React.ReactNode }) {
+function Section({
+  title,
+  sub,
+  benches,
+  settings,
+  filter,
+  children,
+}: {
+  title: string;
+  sub: string;
+  benches: Bench[];
+  settings: ScanSettings;
+  filter: Timeframe | "all";
+  children: React.ReactNode;
+}) {
+  const shownBenches = benches.filter((b) => filter === "all" || b.timeframe === filter);
   return (
     <Card>
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        <span className="text-xs text-zinc-500">
-          {benches.map((b) => `${b.timeframe}: ${istLabel(b.start_t, false)} → ${istLabel(b.end_t, false)} (${b.bars} candles)`).join(" · ")}
-        </span>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{title}</h2>
+          <p className="text-xs text-zinc-500">{sub}</p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {shownBenches.map((b) => (
+            <Coverage key={b.timeframe} b={b} settings={settings} />
+          ))}
+        </div>
       </div>
       {children}
     </Card>

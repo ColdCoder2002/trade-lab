@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  activeFilters,
   applyFilters,
+  buyHoldBy,
+  coverage,
   DEFAULT_FILTERS,
   planBatches,
   reportHref,
@@ -132,5 +135,27 @@ describe("strategy scan", () => {
     expect(Object.fromEntries(report.searchParams)).toMatchObject({ strategy: "a", symbol: "RELIANCE", timeframe: "1D", period: "5Y", capital: "100000", run: "1" });
     const scan = new URL(scanHref(SETTINGS), "https://x");
     expect(settingsFrom(scan.searchParams, { ...SETTINGS, symbol: "TCS", timeframes: ["1W"] })).toEqual(SETTINGS);
+  });
+
+  it("filters on buy & hold and on holding up in test", () => {
+    const rows = results([row("a", { return_pct: "30" }), row("b", { return_pct: "12", test_return_pct: "-1" })]);
+    const bh = buyHoldBy([{ timeframe: "1D", buyHold: { return_pct: "20", cagr_pct: "4", max_drawdown_pct: "10", final_equity: "1" }, niftyPct: null, start_t: 0, end_t: 1, bars: 2 }]);
+    expect(applyFilters(rows, { ...DEFAULT_FILTERS, beatsBuyHold: true }, bh).map((r) => r.strategy_id)).toEqual(["a"]);
+    expect(applyFilters(rows, { ...DEFAULT_FILTERS, heldUp: true }).map((r) => r.strategy_id)).toEqual(["a"]);
+    // intraday rows have no buy & hold, so that filter keeps them
+    const intra = results([row("a", { return_pct: "1" })], "15m");
+    expect(applyFilters(intra, { ...DEFAULT_FILTERS, beatsBuyHold: true }, bh)).toHaveLength(1);
+    expect(activeFilters(DEFAULT_FILTERS)).toBe(0);
+    expect(activeFilters({ ...DEFAULT_FILTERS, heldUp: true, minTrades: "" })).toBe(2);
+  });
+
+  it("says when stored data is shorter than the period", () => {
+    const now = 1_800_000_000;
+    const year = 365.25 * 86400;
+    const bench = { timeframe: "1D" as const, buyHold: null, niftyPct: null, start_t: now - 5 * year, end_t: now, bars: 1240 };
+    expect(coverage(bench, "5Y", now)).toMatchObject({ short: false, wanted: 5 });
+    expect(coverage(bench, "15Y", now)).toMatchObject({ short: true, wanted: 15 });
+    expect(coverage(bench, "max", now).short).toBe(false);
+    expect(coverage(bench, "5Y", now).years).toBeCloseTo(5);
   });
 });

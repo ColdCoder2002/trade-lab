@@ -23,11 +23,12 @@ test("picks a default strategy, reads how it works and runs it", async ({ page }
   await expect(page.getByRole("heading", { name: /RSI 30\/70 reversal · RELIANCE/ })).toBeVisible();
   await expect(page.getByText("+16.00%").first()).toBeVisible();
   await expect(page.getByText(/hit stop and target in the same candle/)).toBeVisible();
-  await expect(page.getByText("Buy (number = trade #)")).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Long / Short positions" })).toBeChecked();
-  await expect(page.getByText(/target zone/)).toBeVisible();
-  await page.getByRole("radio", { name: "Lines" }).click();
-  await expect(page.getByText("entry to exit")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Result labels" })).toHaveAttribute("aria-pressed", "true");
+  const zonesBtn = page.getByRole("button", { name: "SL / target zones" });
+  await expect(zonesBtn).toHaveAttribute("aria-pressed", "false");
+  await zonesBtn.click();
+  await expect(zonesBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/winning trade \(\d+\)/)).toBeVisible();
   await page.getByRole("tab", { name: "Tax" }).click();
   await expect(page.getByText("FY 2025-26")).toBeVisible();
   await expect(page.getByText("Rates used: STCG 20%")).toBeVisible();
@@ -62,6 +63,7 @@ test("picks a default strategy, reads how it works and runs it", async ({ page }
   await expect(page.getByText(/Held 20 days/).filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: "Show this trade on the chart →" }).filter({ visible: true }).click();
   await expect(page.getByText("Trade #1 selected")).toBeVisible();
+  await expect(page.getByTestId("trade-card")).toContainText("#1 Long");
 
   // charges: each one opens to explain itself
   await page.getByRole("tab", { name: "Charges" }).click();

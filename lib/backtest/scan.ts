@@ -75,6 +75,8 @@ export type Filters = {
   category: Category | "all";
   timeframe: Timeframe | "all";
   profitableOnly: boolean;
+  beatsBuyHold: boolean; // swing rows only; rows without a buy & hold (intraday) are kept
+  heldUp: boolean; // profit in both train (first 70%) and test (last 30%)
 };
 
 export const DEFAULT_FILTERS: Filters = {
@@ -88,11 +90,27 @@ export const DEFAULT_FILTERS: Filters = {
   category: "all",
   timeframe: "all",
   profitableOnly: false,
+  beatsBuyHold: false,
+  heldUp: false,
 };
+
+/** How many filters differ from the defaults (for the "Filters (3)" badge). */
+export function activeFilters(f: Filters): number {
+  return (Object.keys(DEFAULT_FILTERS) as (keyof Filters)[]).filter((k) => f[k] !== DEFAULT_FILTERS[k]).length;
+}
+
+/** Buy & hold return per timeframe, for the "beats buy & hold" filter and markers. */
+export function buyHoldBy(benches: Bench[]): Partial<Record<Timeframe, number>> {
+  const out: Partial<Record<Timeframe, number>> = {};
+  for (const b of benches) if (b.buyHold) out[b.timeframe] = Number(b.buyHold.return_pct);
+  return out;
+}
+
+export const isHeldUp = (r: ScanResult) => Number(r.train_return_pct ?? -1) > 0 && Number(r.test_return_pct ?? -1) > 0;
 
 const num = (s: string): number | null => (s.trim() !== "" && Number.isFinite(Number(s)) ? Number(s) : null);
 
-export function applyFilters(rows: ScanResult[], f: Filters): ScanResult[] {
+export function applyFilters(rows: ScanResult[], f: Filters, buyHold: Partial<Record<Timeframe, number>> = {}): ScanResult[] {
   const minTrades = num(f.minTrades);
   const minWin = num(f.minWinRate);
   const maxDd = num(f.maxDrawdown);
@@ -111,7 +129,9 @@ export function applyFilters(rows: ScanResult[], f: Filters): ScanResult[] {
       (holdMax === null || Number(r.hold.avg_days) <= holdMax) &&
       (f.category === "all" || r.category === f.category) &&
       (f.timeframe === "all" || r.timeframe === f.timeframe) &&
-      (!f.profitableOnly || Number(r.return_pct) > 0),
+      (!f.profitableOnly || Number(r.return_pct) > 0) &&
+      (!f.beatsBuyHold || buyHold[r.timeframe] === undefined || Number(r.return_pct) > buyHold[r.timeframe]!) &&
+      (!f.heldUp || isHeldUp(r)),
   );
 }
 
@@ -194,6 +214,19 @@ export function settingsFrom(params: URLSearchParams, fallback: ScanSettings): S
     slippage: get("slippage") ?? fallback.slippage,
     slab: get("slab") ?? fallback.slab,
   };
+}
+
+const YEARS: Partial<Record<Period, number>> = { "1Y": 1, "3Y": 3, "5Y": 5, "10Y": 10, "15Y": 15 };
+const YEAR_S = 365.25 * 86400;
+
+export type Coverage = { years: number; wanted: number | null; short: boolean };
+
+/** How many years a timeframe's data covers, and whether that is less than the chosen period. */
+export function coverage(b: Bench, period: Period, now = Date.now() / 1000): Coverage {
+  const years = (b.end_t - b.start_t) / YEAR_S;
+  const wanted = YEARS[period] ?? null;
+  const short = wanted !== null && b.start_t - (now - wanted * YEAR_S) > 45 * 86400;
+  return { years, wanted, short };
 }
 
 export type SavedScan = { settings: ScanSettings; results: ScanResult[]; benches: Bench[]; failed: { timeframe: Timeframe; message: string }[]; at: number };

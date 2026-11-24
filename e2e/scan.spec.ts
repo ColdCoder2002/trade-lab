@@ -18,12 +18,19 @@ test("scans all strategies on a stock, ranks, filters and links to the full repo
   await expect(swing.getByText("RSI 30/70 reversal")).toBeVisible();
   await expect(swing.getByText("EMA 20/50 crossover")).toBeHidden();
   await expect(page.getByText(/15m: Not enough candles/)).toBeVisible();
+  // the swing section shows which dates its data covers
+  await expect(page.getByText(/1,240 candles/).first()).toBeVisible();
 
-  await page.getByRole("button", { name: /Filters/ }).click();
-  await page.getByLabel("Min trades").fill("0");
+  await expect(page.getByText("Risk vs return")).toBeVisible();
+  await page.getByRole("button", { name: "Any", exact: true }).click(); // min trades: any
   await expect(swing.getByText("EMA 20/50 crossover")).toBeVisible();
   const order = await swing.locator("li, tbody tr").allTextContents();
   expect(order.findIndex((t) => t.includes("RSI"))).toBeLessThan(order.findIndex((t) => t.includes("EMA")));
+
+  await page.getByRole("button", { name: "Beats buy & hold" }).click();
+  await expect(swing.getByText("EMA 20/50 crossover")).toBeHidden();
+  await page.getByRole("button", { name: /Beats buy & hold/ }).click();
+  await expect(swing.getByText("EMA 20/50 crossover")).toBeVisible();
 
   await page.getByLabel("Sort by").selectOption("trades");
   await page.getByRole("button", { name: "Highest first" }).click(); // now lowest first
@@ -31,7 +38,8 @@ test("scans all strategies on a stock, ranks, filters and links to the full repo
   expect(byTrades.findIndex((t) => t.includes("EMA"))).toBeLessThan(byTrades.findIndex((t) => t.includes("RSI")));
 
   await swing.getByRole("button", { name: /RSI 30\/70 reversal/ }).click();
-  await expect(swing.getByText("Signal 6 · Stop-loss 6")).toBeVisible();
+  await expect(swing.getByText("Signal 6")).toBeVisible();
+  await expect(swing.getByText("Stop-loss 6")).toBeVisible();
   await expect(swing.getByText("none (pure buy / sell rules)")).toBeVisible();
   await expect(swing.getByText("stop-loss 8%")).toBeVisible(); // what the strategy suggests
   const report = swing.getByRole("link", { name: "Open full report ↗" });
