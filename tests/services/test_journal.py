@@ -1,5 +1,6 @@
-"""Signal Journal: results, mood, recording and own picks."""
+"""Signal Journal rule v2: results, exits, size segment, recording and own picks."""
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -13,6 +14,7 @@ from tests.conftest import seed_instruments
 
 IST = ZoneInfo("Asia/Kolkata")
 D0 = date(2026, 1, 2)  # signal day (Friday)
+D = Decimal
 
 
 def trading_days(start: date, n: int) -> list[date]:
@@ -39,28 +41,82 @@ def path(start: float, step: float, n: int, first: date) -> list[series.Bar]:
     return out
 
 
-def test_evaluate_bull_target_and_horizons() -> None:
+def closes(first: date, prices: Sequence[float]) -> list[series.Bar]:
+    """Candles whose open = previous close, high / low 0.5 around the range."""
+    out: list[series.Bar] = []
+    prev = prices[0]
+    for d, c in zip(trading_days(first, len(prices)), prices, strict=True):
+        out.append(bar(d, prev, max(prev, c) + 0.5, min(prev, c) - 0.5, c))
+        prev = c
+    return out
+
+
+def test_horizons_and_benchmark() -> None:
     days = trading_days(D0, 30)
-    bars = [bar(days[0], 100, 101, 99, 100), *path(100, 1, 29, days[1])]  # +1 a day
-    nifty = [bar(days[0], 1000, 1000, 1000, 1000), *path(1000, 2, 29, days[1])]
-    r = journal.evaluate(bars, nifty, "bull", D0, Decimal(5), Decimal(10))
+    bars = [bar(days[0], 100, 101, 99, 100), *path(100, 1, 29, days[1])]
+    bench = [bar(days[0], 1000, 1000, 1000, 1000), *path(1000, 2, 29, days[1])]
+    r = journal.evaluate(bars, bench, "bull", D0, D(5), D(10))
     assert r.entry_day == days[1] and r.entry_price == 10000
-    assert r.returns == {5: 500, 10: 1000, 20: 2000}  # close of the k-th day after entry
-    assert r.nifty == {5: 100, 10: 200, 20: 400}
-    assert r.first_hit == "TARGET" and r.first_hit_day == days[10]  # high 110 on day 10
-    assert r.status == "done" and r.max_up == 2000 and r.max_down == -100  # high 120 on day 20
+    assert r.returns == {5: 500, 10: 1000, 20: 2000}
+    assert r.bench == {5: 100, 10: 200, 20: 400}
+    assert r.max_up == 2000 and r.max_down == -100
+    assert r.exit is None and r.status == "open"  # still rising: no fixed target sells it
 
 
-def test_evaluate_waiting_open_bear_and_same_candle() -> None:
-    days = trading_days(D0, 8)
-    only = [bar(days[0], 100, 100, 100, 100)]
-    assert journal.evaluate(only, [], "bull", D0, Decimal(5), Decimal(10)).status == "waiting"
-    falling = [bar(days[0], 100, 100, 100, 100), *path(100, -2, 6, days[1])]
-    bear = journal.evaluate(falling, [], "bear", D0, Decimal(5), Decimal(10))
-    assert bear.status == "open" and bear.returns[5] == -1000 and bear.returns[20] is None
-    assert bear.first_hit == "TARGET"  # a fall of 10% is the bear target
-    wide = [bar(days[0], 100, 100, 100, 100), bar(days[1], 100, 120, 80, 100)]
-    assert journal.evaluate(wide, [], "bull", D0, Decimal(5), Decimal(10)).first_hit == "SL"
+def test_trailing_stop_lets_a_winner_run_then_exits() -> None:
+    prices = [
+        100,
+        100,
+        *[100 + 3 * i for i in range(1, 16)],
+        140,
+        130,
+        120,
+    ]  # up to 145, then falls
+    bars = closes(D0, prices)
+    r = journal.evaluate(bars, [], "bull", D0, D(5), D(10))
+    assert r.exit is not None and r.exit.reason == "TRAIL"
+    assert r.exit.price == int(Decimal(14500) * D("0.9"))  # 10% under the best close of 145
+    assert r.exit.price > 12000  # kept far more than a 10% target would have
+
+
+def test_stop_gap_time_bear_and_target() -> None:
+    days = trading_days(D0, 3)
+    falling = [bar(days[0], 100, 100, 100, 100), bar(days[1], 100, 101, 94, 95)]
+    s = journal.evaluate(falling, [], "bull", D0, D(5), D(10)).exit
+    assert s is not None and s.reason == "STOP" and s.price == 9500 and s.held == 1
+    gap = [
+        bar(days[0], 100, 100, 100, 100),
+        bar(days[1], 100, 101, 99, 100),
+        bar(days[2], 90, 91, 89, 90),
+    ]
+    g = journal.evaluate(gap, [], "bull", D0, D(5), D(10)).exit
+    assert g is not None and g.price == 9000  # opened below the stop: out at the open
+    flat = closes(D0, [100.0] * 70)
+    t = journal.evaluate(flat, [], "bull", D0, D(5), D(10))
+    assert (
+        t.exit is not None
+        and t.exit.reason == "TIME"
+        and t.exit.held == journal.MAX_HOLD
+        and t.status == "done"
+    )
+    down = closes(D0, [100, 100, *[100 - 2 * i for i in range(1, 12)], 85, 95])
+    b = journal.evaluate(down, [], "bear", D0, D(5), D(8)).exit
+    assert b is not None and b.reason == "TRAIL" and b.price > 7800  # trail above the lowest close
+    up = closes(D0, [100, 100, 104, 108, 112, 116])
+    tg = journal.evaluate(up, [], "bull", D0, D(5), D(10), target=D(10)).exit
+    assert tg is not None and tg.reason == "TARGET" and tg.price == 11000
+
+
+def test_atr_sizes_the_stops() -> None:
+    calm = closes(D0, [100 + (i % 2) * 0.4 for i in range(40)])
+    wild = closes(D0, [100 + (i % 2) * 8 for i in range(40)])
+    last = trading_days(D0, 40)[-1]
+    a_calm, a_wild = journal.atr_pct(calm, last), journal.atr_pct(wild, last)
+    assert a_calm < a_wild
+    assert journal.stop_pct(a_calm) == D(3)  # floor
+    assert journal.stop_pct(D(4)) == D(8) and journal.trail_pct(D(4)) == D(12)
+    assert journal.stop_pct(D(10)) == D(12) and journal.trail_pct(D(10)) == D(20)  # caps
+    assert journal.atr_pct(calm[:5], last) == journal.DEFAULT_ATR
 
 
 def test_market_mood() -> None:
@@ -90,6 +146,13 @@ def board(db: Session, day: date, scores: dict[str, int], side: str = "bull") ->
     db.commit()
 
 
+def test_size_segments(session_factory: sessionmaker[Session]) -> None:
+    seed_instruments(session_factory)
+    with session_factory() as db:
+        assert journal.context(db, "2885") == journal.Context("large", "NIFTY100", "")
+        assert journal.context(db, "3045") == journal.Context("small", "NIFTY500", "BANKNIFTY")
+
+
 def test_record_board_once_top_rows_only(session_factory: sessionmaker[Session]) -> None:
     seed_instruments(session_factory)
     with session_factory() as db:
@@ -100,7 +163,13 @@ def test_record_board_once_top_rows_only(session_factory: sessionmaker[Session])
         assert (
             e is not None and e.symbol == "RELIANCE" and e.source == "system" and e.user_id is None
         )
-        assert e.strategies == '["rsi-30-70"]' and e.score_version == 2 and e.status == "waiting"
+        assert e.cap == "large" and e.bench == "NIFTY100" and e.rule_version == 2
+        assert (
+            e.atr_pct == journal.DEFAULT_ATR
+            and e.sl_pct == D(5)
+            and e.trail_pct == D("7.5")
+            and e.target_pct is None
+        )
         assert journal.record_board(db, date(2026, 1, 9)) == 0  # no board that day
 
 
@@ -111,25 +180,25 @@ def test_fill_and_own_picks(session_factory: sessionmaker[Session]) -> None:
         candles.save(
             db, "2885", "1d", [bar(days[0], 100, 101, 99, 100), *path(100, 1, 24, days[1])]
         )
-        candles.save(db, "99926000", "1d", path(1000, 1, 25, D0))
+        candles.save(db, "99926012", "1d", path(1000, 1, 25, D0))  # Nifty 100
         db.commit()
         board(db, D0, {"2885": 80})
         journal.record_board(db, D0)
         assert journal.fill(db) == 1
         e = db.query(JournalEntry).one()
-        assert e.status == "done" and e.r5 == 500 and e.first_hit == "TARGET" and e.n5 is not None
-        assert journal.fill(db) == 0  # finished rows are left alone
+        assert e.status == "open" and e.r5 == 500 and e.n5 is not None and e.exit_day is None
         inst = db.query(Instrument).filter_by(symbol="RELIANCE").one()
-        mine = journal.add_manual(
-            db, 1, inst, "bull", Decimal(3), Decimal(9), " breakout of a base "
-        )
+        mine = journal.add_manual(db, 1, inst, "bull", None, D(25), " breakout of a base ")
         assert (
             mine.day == days[-1]
             and mine.reason == "breakout of a base"
             and mine.status == "waiting"
         )
+        assert mine.sl_pct == journal.stop_pct(
+            mine.atr_pct or journal.DEFAULT_ATR
+        ) and mine.target_pct == D(25)
         with pytest.raises(ValueError):
-            journal.add_manual(db, 1, inst, "bull", Decimal(3), Decimal(9), "again")
+            journal.add_manual(db, 1, inst, "bull", D(3), None, "again")
         tcs = db.query(Instrument).filter_by(symbol="TCS").one()
         with pytest.raises(ValueError):
-            journal.add_manual(db, 1, tcs, "bull", Decimal(3), Decimal(9), "no candles")
+            journal.add_manual(db, 1, tcs, "bull", D(3), None, "no candles")

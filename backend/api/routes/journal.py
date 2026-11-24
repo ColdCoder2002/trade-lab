@@ -45,11 +45,17 @@ class EntryOut(BaseModel):
     strategy_names: list[str]
     reason: str
     mood: str
+    cap: str
+    bench: str
+    sector: str
+    sector_mood: str
     score_version: int | None
     rule_version: int
     signal_close: str
     sl_pct: str
-    target_pct: str
+    target_pct: str | None
+    atr_pct: str | None
+    trail_pct: str
     entry_day: date | None
     entry_price: str | None
     r5: int | None
@@ -60,8 +66,11 @@ class EntryOut(BaseModel):
     n20: int | None
     max_up: int | None
     max_down: int | None
-    first_hit: str | None
-    first_hit_day: date | None
+    exit_day: date | None
+    exit_price: str | None
+    exit_ret: int | None
+    exit_reason: str | None
+    held: int | None
     status: str
 
 
@@ -82,11 +91,17 @@ def _out(e: JournalEntry, names: dict[str, str]) -> EntryOut:
         strategy_names=[names.get(i, i) for i in ids],
         reason=e.reason,
         mood=e.mood,
+        cap=e.cap,
+        bench=e.bench,
+        sector=e.sector,
+        sector_mood=e.sector_mood,
         score_version=e.score_version,
         rule_version=e.rule_version,
         signal_close=_rs(e.signal_close) or "0",
         sl_pct=str(e.sl_pct),
-        target_pct=str(e.target_pct),
+        target_pct=None if e.target_pct is None else str(e.target_pct),
+        atr_pct=None if e.atr_pct is None else str(e.atr_pct),
+        trail_pct=str(e.trail_pct),
         entry_day=e.entry_day,
         entry_price=_rs(e.entry_price),
         r5=e.r5,
@@ -97,8 +112,11 @@ def _out(e: JournalEntry, names: dict[str, str]) -> EntryOut:
         n20=e.n20,
         max_up=e.max_up,
         max_down=e.max_down,
-        first_hit=e.first_hit,
-        first_hit_day=e.first_hit_day,
+        exit_day=e.exit_day,
+        exit_price=_rs(e.exit_price),
+        exit_ret=e.exit_ret,
+        exit_reason=e.exit_reason,
+        held=e.held,
         status=e.status,
     )
 
@@ -118,8 +136,8 @@ class PickIn(BaseModel):
 
     symbol: Annotated[str, Field(min_length=1, max_length=40)]
     side: Literal["bull", "bear"] = "bull"
-    sl_pct: Annotated[Decimal, Field(ge=Decimal("0.5"), le=50)] = journal.SL_PCT
-    target_pct: Annotated[Decimal, Field(ge=Decimal("0.5"), le=100)] = journal.TARGET_PCT
+    sl_pct: Annotated[Decimal | None, Field(ge=Decimal("0.5"), le=50)] = None  # None: ATR stop
+    target_pct: Annotated[Decimal | None, Field(ge=Decimal("0.5"), le=500)] = None  # None: trail
     reason: Annotated[str, Field(min_length=3, max_length=1000)]
 
 

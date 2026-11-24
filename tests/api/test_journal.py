@@ -28,16 +28,17 @@ def test_journal_api(
     rows = client.get("/api/journal").json()
     assert len(rows) == 1 and rows[0]["source"] == "system"
     assert rows[0]["strategy_names"] == ["RSI 30/70 reversal"] and rows[0]["entry_price"]
+    assert rows[0]["bench"] == "NIFTY100" and rows[0]["rule_version"] == 2
 
     pick = {
         "symbol": "RELIANCE",
         "side": "bull",
         "sl_pct": "3",
-        "target_pct": "9",
         "reason": "Cup and handle",
     }
     res = client.post("/api/journal", json=pick)
     assert res.status_code == 201 and res.json()["source"] == "manual"
+    assert res.json()["target_pct"] is None and res.json()["cap"] == "large"  # trailing exit
     assert client.post("/api/journal", json=pick).status_code == 409
     assert client.post("/api/journal", json=pick | {"symbol": "NIFTY50"}).status_code == 422
     assert client.post("/api/journal", json=pick | {"reason": ""}).status_code == 422

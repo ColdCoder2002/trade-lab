@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { endpoints } from "@/lib/api";
-import { ENOUGH, fyQuarter, gain, groupBy, month, moodLabel, scoreBand, stats, type Group, type Stats } from "@/lib/journal/report";
+import { benchLabel, capLabel, ENOUGH, exitLabel, fyQuarter, gain, groupBy, month, moodLabel, scoreBand, stats, type Group, type Stats } from "@/lib/journal/report";
 import type { Horizon, JournalEntry, PickRequest } from "@/lib/journal/types";
 import { money } from "@/lib/format";
 import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
@@ -49,13 +49,16 @@ function EnoughBadge({ s }: { s: Stats }) {
   );
 }
 
+const hLabel = (h: Horizon) => (h === "exit" ? "trade (to the exit)" : `${h}-day`);
+
 function Tiles({ s, h }: { s: Stats; h: Horizon }) {
+  const ex = s.exits;
   const items: [string, string, string, string?][] = [
-    ["Tracked", String(s.count), `${s.results} with a ${h}-day result`],
+    ["Tracked", String(s.count), `${s.results} with a ${hLabel(h)} result`],
     ["Hit rate", s.hitRate === null ? "—" : `${s.hitRate.toFixed(0)}%`, "moved the suggested way", s.hitRate === null ? "" : s.hitRate >= 50 ? "text-emerald-400" : "text-red-400"],
-    [`Avg ${h}-day move`, pct(s.avgGain), "in the suggested direction", tone(s.avgGain)],
-    ["vs Nifty 50", pct(s.avgEdge), "after the Nifty's move", tone(s.avgEdge)],
-    ["Target / stop first", `${s.targets} / ${s.stops}`, "10% target vs 5% stop"],
+    [h === "exit" ? "Avg trade" : `Avg ${h}-day move`, pct(s.avgGain), "in the suggested direction", tone(s.avgGain)],
+    h === "exit" ? ["Avg holding", s.avgHeld === null ? "—" : `${s.avgHeld.toFixed(0)} days`, "trading days to the exit"] : ["vs its index", pct(s.avgEdge), "Nifty 100 / Midcap 100 / 500", tone(s.avgEdge)],
+    ["Exits", `${ex.TRAIL ?? 0} / ${ex.STOP ?? 0} / ${ex.TIME ?? 0}`, "trailing / stop / 60 days"],
   ];
   return (
     <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
@@ -124,7 +127,8 @@ function EntryCard({ e }: { e: JournalEntry }) {
             <span className="rounded border border-zinc-800 px-1.5 py-px text-[10px] text-zinc-400">{e.source === "system" ? `Board ${e.score}` : "My pick"}</span>
           </div>
           <div className="mt-0.5 text-zinc-500">
-            {e.day} · {moodLabel(e.mood)} · entry {e.entry_price ? `₹${money(e.entry_price)} on ${e.entry_day}` : "next open"} · SL {Number(e.sl_pct)}% / target {Number(e.target_pct)}%
+            {e.day} · {capLabel(e.cap)} ({benchLabel(e.bench)} {moodLabel(e.mood).toLowerCase()}) · entry {e.entry_price ? `₹${money(e.entry_price)} on ${e.entry_day}` : "next open"} · stop {Number(e.sl_pct)}%, trail {Number(e.trail_pct)}%
+            {e.target_pct ? `, target ${Number(e.target_pct)}%` : ""}
           </div>
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${e.status === "done" ? "bg-zinc-800 text-zinc-300" : e.status === "open" ? "bg-sky-500/15 text-sky-300" : "bg-zinc-900 text-zinc-500"}`}>{e.status}</span>
@@ -143,9 +147,12 @@ function EntryCard({ e }: { e: JournalEntry }) {
           </div>
         ))}
         <div>
-          <div className="text-[10px] uppercase tracking-wide text-zinc-500">First hit</div>
-          <span className={e.first_hit === "TARGET" ? "text-emerald-400" : e.first_hit === "SL" ? "text-red-400" : "text-zinc-500"}>{e.first_hit === "TARGET" ? "Target" : e.first_hit === "SL" ? "Stop" : "—"}</span>
+          <div className="text-[10px] uppercase tracking-wide text-zinc-500">Full trade</div>
+          <Ret v={e.exit_ret} side={e.side} />
         </div>
+      </div>
+      <div className="mt-1.5 text-zinc-500">
+        {e.exit_day ? `Out on ${e.exit_day} by ${exitLabel(e.exit_reason).toLowerCase()} after ${e.held} day${e.held === 1 ? "" : "s"}` : e.entry_day ? "Still holding (trailing stop follows the best close)" : "Waiting for the next open"}
       </div>
       {e.source === "system" && e.strategy_names.length > 0 && <div className="mt-2 truncate text-zinc-500">{e.strategy_names.join(" · ")}</div>}
       {e.reason && <div className="mt-2 text-zinc-300">“{e.reason}”</div>}
@@ -155,9 +162,9 @@ function EntryCard({ e }: { e: JournalEntry }) {
 
 function PickSheet({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
-  const [p, setP] = useState<PickRequest>({ symbol: "", side: "bull", sl_pct: "5", target_pct: "10", reason: "" });
+  const [p, setP] = useState({ symbol: "", side: "bull" as PickRequest["side"], sl: "", target: "", reason: "" });
   const add = useMutation({
-    mutationFn: () => endpoints.addPick({ ...p, symbol: p.symbol.trim().toUpperCase() }),
+    mutationFn: () => endpoints.addPick({ symbol: p.symbol.trim().toUpperCase(), side: p.side, sl_pct: p.sl.trim() || null, target_pct: p.target.trim() || null, reason: p.reason }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["journal"] });
       onClose();
@@ -178,7 +185,7 @@ function PickSheet({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="space-y-3 text-xs text-zinc-400">
-        <p>Your own idea is tracked exactly like the board&apos;s: entry at the next open after the last stored candle, then results after 5, 10 and 20 trading days.</p>
+        <p>Your own idea is tracked like the board&apos;s: entry at the next open after the last stored candle, results after 5, 10 and 20 trading days, and the full trade until the stop, the trailing stop, your target or 60 days.</p>
         <label className="block">
           <span className="mb-1 block">Stock</span>
           <SymbolField value={p.symbol} onChange={(symbol) => setP({ ...p, symbol })} />
@@ -192,12 +199,12 @@ function PickSheet({ onClose }: { onClose: () => void }) {
         </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="block">
-            <span className="mb-1 block">Stop-loss %</span>
-            <input inputMode="decimal" aria-label="Stop-loss %" value={p.sl_pct} onChange={(e) => setP({ ...p, sl_pct: e.target.value })} className={box} />
+            <span className="mb-1 block">Stop-loss % (blank = 2 × ATR)</span>
+            <input inputMode="decimal" aria-label="Stop-loss %" placeholder="auto" value={p.sl} onChange={(e) => setP({ ...p, sl: e.target.value })} className={box} />
           </label>
           <label className="block">
-            <span className="mb-1 block">Target %</span>
-            <input inputMode="decimal" aria-label="Target %" value={p.target_pct} onChange={(e) => setP({ ...p, target_pct: e.target.value })} className={box} />
+            <span className="mb-1 block">Target % (blank = let it run)</span>
+            <input inputMode="decimal" aria-label="Target %" placeholder="none" value={p.target} onChange={(e) => setP({ ...p, target: e.target.value })} className={box} />
           </label>
         </div>
         <label className="block">
@@ -304,7 +311,7 @@ function Journal() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Seg label="Source" value={source} onChange={setSource} options={[["all", "All"], ["system", "Board"], ["manual", "My picks"]]} />
         <Seg label="Side" value={side} onChange={setSide} options={[["all", "Buy + sell"], ["bull", "Buy"], ["bear", "Sell"]]} />
-        <Seg label="Horizon" value={h} onChange={setH} options={[[5, "5 days"], [10, "10 days"], [20, "20 days"]]} />
+        <Seg label="Horizon" value={h} onChange={setH} options={[[5, "5 days"], [10, "10 days"], [20, "20 days"], ["exit", "Full trade"]]} />
         <EnoughBadge s={s} />
       </div>
 
@@ -322,7 +329,9 @@ function Journal() {
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <GroupTable title="By score" groups={groupBy(list, h, (e) => [scoreBand(e)])} />
             <GroupTable title="Board vs my picks" groups={groupBy(list, h, (e) => [e.source === "system" ? "Board" : "My picks"])} />
-            <GroupTable title="By market mood" groups={groupBy(list, h, (e) => [moodLabel(e.mood)])} />
+            <GroupTable title="By size" groups={groupBy(list, h, (e) => [capLabel(e.cap)])} />
+            <GroupTable title="By market mood (its size index)" groups={groupBy(list, h, (e) => [`${capLabel(e.cap)}, ${moodLabel(e.mood).toLowerCase()}`])} />
+            <GroupTable title="By sector mood" groups={groupBy(list.filter((e) => e.sector), h, (e) => [`${e.sector} ${moodLabel(e.sector_mood).toLowerCase()}`])} />
             <GroupTable title="By strategy" groups={groupBy(list.filter((e) => e.source === "system"), h, (e) => e.strategy_names)} limit={10} />
           </div>
 
@@ -340,7 +349,7 @@ function Journal() {
           <Card>
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Entries</h3>
-              <span className="text-[11px] text-zinc-500">{withResult.length} with a {h}-day result</span>
+              <span className="text-[11px] text-zinc-500">{withResult.length} with a {hLabel(h)} result</span>
             </div>
             <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2" aria-label="Journal entries">
               {(showAll ? list : list.slice(0, 30)).map((e) => (
@@ -360,8 +369,9 @@ function Journal() {
         <ChangeLog />
       </div>
       <p className="mt-4 text-xs text-zinc-500">
-        Rule v1 for every row: entry at the next open, stop-loss and target from the entry (board rows 5% / 10%), results are price moves after 5 / 10 / 20 trading days compared with the Nifty 50 over
-        the same days; when stop and target fall in one candle the stop counts first. Charges are not taken off. Rows are never edited or deleted.
+        Rule v2 for every board row: entry at the next open; first stop 2 × ATR(14) away (3-12%); no fixed target: a trailing stop 3 × ATR (4-20%) behind the best close; out after 60 trading days at
+        the latest; a stop inside a candle counts before a target. 5 / 10 / 20-day moves are compared with the stock&apos;s size index (large: Nifty 100, mid: Nifty Midcap 100, small: Nifty 500 — no
+        small-cap index in the data). Charges are not taken off. Rows are never edited or deleted.
       </p>
 
       {adding && <PickSheet onClose={() => setAdding(false)} />}

@@ -18,17 +18,23 @@ test("signal journal: results, breakdowns, own picks and change log", async ({ p
   await page.getByRole("radio", { name: "5 days" }).click();
   await expect(page.getByText("+4.00%").first()).toBeVisible(); // a 4% fall is a gain for a sell signal
   await page.getByRole("radio", { name: "Buy + sell" }).click();
+  await page.getByRole("radio", { name: "Full trade" }).click();
+  await expect(page.getByText("Avg trade")).toBeVisible();
+  await expect(entries.getByText(/Out on 2026-12-30 by trailing stop after 26 days/)).toBeVisible();
+  await expect(page.getByText("By size")).toBeVisible();
+  await expect(page.getByText("Small cap").first()).toBeVisible();
 
   await page.getByRole("button", { name: "+ Add my pick" }).click();
   const sheet = page.getByRole("dialog", { name: "Add my pick" });
   await sheet.getByLabel("Stock").fill("TCS");
   await sheet.getByLabel("Stock").press("Enter");
+  await expect(sheet.getByLabel("Target %")).toHaveAttribute("placeholder", "none");
   await sheet.getByLabel("Reason").fill("Results beat, base breakout");
   await sheet.getByRole("button", { name: "Add to journal" }).click();
   await expect(sheet).toBeHidden();
   await expect(entries.getByText("“Results beat, base breakout”")).toBeVisible();
   const sent = calls.find((r) => r.url().endsWith("/api/journal") && r.method() === "POST")?.postDataJSON() as { symbol: string; side: string };
-  expect(sent).toMatchObject({ symbol: "TCS", side: "bull" });
+  expect(sent).toMatchObject({ symbol: "TCS", side: "bull", sl_pct: null, target_pct: null });
   await expect(page.getByRole("button", { name: /Edit|Delete/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "+ Add change" }).click();

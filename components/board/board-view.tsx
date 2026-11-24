@@ -10,6 +10,7 @@ import type { BoardRow, BoardSide } from "@/lib/board/types";
 import { money } from "@/lib/format";
 import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
 import { Info } from "@/components/backtest/info";
+import { MiniChart } from "@/components/board/mini-chart";
 
 export function BoardView() {
   return (
@@ -64,7 +65,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-function RowCard({ r, i, side }: { r: BoardRow; i: number; side: BoardSide }) {
+function RowCard({ r, i, side, day }: { r: BoardRow; i: number; side: BoardSide; day: string }) {
   const [open, setOpen] = useState(false);
   const chg = Number(r.change_pct);
   return (
@@ -94,7 +95,8 @@ function RowCard({ r, i, side }: { r: BoardRow; i: number; side: BoardSide }) {
         <span className={`shrink-0 text-zinc-500 transition-transform ${open ? "rotate-90" : ""}`}>›</span>
       </button>
       {open && (
-        <div className="space-y-2 border-t border-zinc-800/70 px-3 pb-3 pt-2 sm:px-4">
+        <div className="space-y-2 border-t border-zinc-800/70 px-3 pb-3 pt-3 sm:px-4">
+          <MiniChart symbol={r.symbol} day={day} hits={r.hits} side={side} />
           <ul className="space-y-1.5">
             {r.hits.map((h) => (
               <li key={h.strategy_id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-0.5 rounded-lg bg-zinc-900/50 px-3 py-2 text-xs">
@@ -112,7 +114,7 @@ function RowCard({ r, i, side }: { r: BoardRow; i: number; side: BoardSide }) {
             ))}
           </ul>
           <Link href={`/stock/${r.symbol}`} className="inline-block text-xs text-sky-400 hover:underline">
-            Open {r.symbol} chart →
+            Full {r.symbol} chart and indicators →
           </Link>
         </div>
       )}
@@ -236,7 +238,7 @@ function Board() {
           {!shown.length && <p className="rounded-2xl border border-dashed border-zinc-800 py-10 text-center text-sm text-zinc-500">No stock matches.</p>}
           <ul className="grid grid-cols-1 items-start gap-2 lg:grid-cols-2" aria-label="Board">
             {shown.map((r, i) => (
-              <RowCard key={r.symbol} r={r} i={i} side={side} />
+              <RowCard key={r.symbol} r={r} i={i} side={side} day={data.day ?? ""} />
             ))}
           </ul>
 

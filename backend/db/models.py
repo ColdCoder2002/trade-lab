@@ -286,24 +286,35 @@ class JournalEntry(Base):
     score: Mapped[int | None] = mapped_column(SmallInteger)
     strategies: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of ids
     reason: Mapped[str] = mapped_column(Text, default="")
-    mood: Mapped[str] = mapped_column(String(10), default="")  # "up" | "down" | "sideways"
+    mood: Mapped[str] = mapped_column(String(10), default="")  # of `bench`: up | down | sideways
+    cap: Mapped[str] = mapped_column(String(6), default="")  # "large" | "mid" | "small"
+    bench: Mapped[str] = mapped_column(String(20), default="")  # index the row is compared with
+    sector: Mapped[str] = mapped_column(String(20), default="")  # sector index, if a member
+    sector_mood: Mapped[str] = mapped_column(String(10), default="")
     score_version: Mapped[int | None] = mapped_column(SmallInteger)
     rule_version: Mapped[int] = mapped_column(SmallInteger, default=1)
     signal_close: Mapped[int] = mapped_column(BigInteger)
-    sl_pct: Mapped[Decimal] = mapped_column(Numeric(6, 2))
-    target_pct: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    sl_pct: Mapped[Decimal] = mapped_column(Numeric(6, 2))  # first stop below (above) the entry
+    target_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))  # own picks only
+    atr_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))  # ATR(14) as % of the close
+    trail_pct: Mapped[Decimal] = mapped_column(
+        Numeric(6, 2)
+    )  # trailing distance from the best close
     entry_day: Mapped[date | None] = mapped_column(Date)
     entry_price: Mapped[int | None] = mapped_column(BigInteger)
     r5: Mapped[int | None] = mapped_column(Integer)
     r10: Mapped[int | None] = mapped_column(Integer)
     r20: Mapped[int | None] = mapped_column(Integer)
-    n5: Mapped[int | None] = mapped_column(Integer)  # Nifty 50 over the same days
+    n5: Mapped[int | None] = mapped_column(Integer)  # `bench` over the same days
     n10: Mapped[int | None] = mapped_column(Integer)
     n20: Mapped[int | None] = mapped_column(Integer)
     max_up: Mapped[int | None] = mapped_column(Integer)  # best high within 20 days
     max_down: Mapped[int | None] = mapped_column(Integer)  # worst low within 20 days
-    first_hit: Mapped[str | None] = mapped_column(String(8))  # "TARGET" | "SL" | null
-    first_hit_day: Mapped[date | None] = mapped_column(Date)
+    exit_day: Mapped[date | None] = mapped_column(Date)
+    exit_price: Mapped[int | None] = mapped_column(BigInteger)
+    exit_ret: Mapped[int | None] = mapped_column(Integer)  # bp, price change entry -> exit
+    exit_reason: Mapped[str | None] = mapped_column(String(8))  # STOP | TRAIL | TARGET | TIME
+    held: Mapped[int | None] = mapped_column(Integer)  # trading days from entry to exit
     status: Mapped[str] = mapped_column(String(8), default="waiting")  # waiting | open | done
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

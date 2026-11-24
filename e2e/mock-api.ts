@@ -295,12 +295,14 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
   const jEntry = (id: number, over: Record<string, unknown>) => ({
     id, source: "system", side: "bull", day: "2026-11-23", symbol: "RELIANCE", score: 82, strategies: ["rsi-30-70"], strategy_names: ["RSI 30/70 reversal"], reason: "", mood: "down",
     score_version: 2, rule_version: 1, signal_close: "1351.00", sl_pct: "5.00", target_pct: "10.00", entry_day: "2026-11-24", entry_price: "1355.00",
-    r5: 320, r10: 610, r20: 1050, n5: 100, n10: 150, n20: 200, max_up: 1200, max_down: -150, first_hit: "TARGET", first_hit_day: "2026-12-12", status: "done", ...over,
+    cap: "large", bench: "NIFTY100", sector: "NIFTYENERGY", sector_mood: "up", atr_pct: "1.80", trail_pct: "5.40",
+    r5: 320, r10: 610, r20: 1050, n5: 100, n10: 150, n20: 200, max_up: 1800, max_down: -150,
+    exit_day: "2026-12-30", exit_price: "1580.00", exit_ret: 1660, exit_reason: "TRAIL", held: 26, status: "done", ...over,
   });
   const journal: Record<string, unknown>[] = [
     jEntry(1, {}),
-    jEntry(2, { symbol: "TCS", score: 45, r5: -200, r10: -350, r20: -600, first_hit: "SL", mood: "up" }),
-    jEntry(3, { symbol: "SBIN", side: "bear", score: 74, r5: -400, r10: null, r20: null, n5: 50, n10: null, n20: null, first_hit: null, status: "open" }),
+    jEntry(2, { symbol: "TCS", score: 45, r5: -200, r10: -350, r20: -600, exit_ret: -500, exit_reason: "STOP", held: 4, mood: "up", cap: "large" }),
+    jEntry(3, { symbol: "SBIN", side: "bear", score: 74, r5: -400, r10: null, r20: null, n5: 50, n10: null, n20: null, exit_day: null, exit_price: null, exit_ret: null, exit_reason: null, held: null, status: "open", cap: "small", bench: "NIFTY500", sector: "BANKNIFTY", sector_mood: "down" }),
   ];
   const changes: Record<string, unknown>[] = [];
   const runs: Run[] = [];
@@ -471,7 +473,7 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     if (path === "/api/journal") {
       if (req.method() === "POST") {
         const p = req.postDataJSON() as { symbol: string; side: string; sl_pct: string; target_pct: string; reason: string };
-        const e = jEntry(journal.length + 1, { source: "manual", symbol: p.symbol, side: p.side, score: null, strategies: [], strategy_names: [], reason: p.reason, sl_pct: p.sl_pct, target_pct: p.target_pct, entry_day: null, entry_price: null, r5: null, r10: null, r20: null, n5: null, n10: null, n20: null, max_up: null, max_down: null, first_hit: null, status: "waiting", day: "2026-11-25" });
+        const e = jEntry(journal.length + 1, { source: "manual", symbol: p.symbol, side: p.side, score: null, strategies: [], strategy_names: [], reason: p.reason, sl_pct: p.sl_pct, target_pct: p.target_pct, entry_day: null, entry_price: null, r5: null, r10: null, r20: null, n5: null, n10: null, n20: null, max_up: null, max_down: null, exit_day: null, exit_price: null, exit_ret: null, exit_reason: null, held: null, status: "waiting", day: "2026-11-25" });
         journal.unshift(e);
         return json(201, e);
       }
