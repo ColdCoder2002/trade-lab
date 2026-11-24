@@ -17,7 +17,9 @@ def upgrade() -> None:
     op.create_table(
         "journal_entries",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=True),
+        sa.Column(
+            "user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+        ),
         sa.Column("user_key", sa.Integer(), nullable=False),
         sa.Column("source", sa.String(8), nullable=False),
         sa.Column("side", sa.String(4), nullable=False),
@@ -55,7 +57,9 @@ def upgrade() -> None:
     op.create_table(
         "journal_changes",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("title", sa.String(120), nullable=False),
         sa.Column("before", sa.Text(), nullable=False),
         sa.Column("after", sa.Text(), nullable=False),

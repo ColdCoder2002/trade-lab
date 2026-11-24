@@ -36,5 +36,17 @@ def downgrade() -> None:
         b.add_column(sa.Column("first_hit_day", sa.Date(), nullable=True))
         b.add_column(sa.Column("first_hit", sa.String(8), nullable=True))
         b.alter_column("target_pct", existing_type=sa.Numeric(6, 2), nullable=False)
-        for col in ("held", "exit_reason", "exit_ret", "exit_price", "exit_day", "trail_pct", "atr_pct", "sector_mood", "sector", "bench", "cap"):
+        for col in (
+            "held",
+            "exit_reason",
+            "exit_ret",
+            "exit_price",
+            "exit_day",
+            "trail_pct",
+            "atr_pct",
+            "sector_mood",
+            "sector",
+            "bench",
+            "cap",
+        ):
             b.drop_column(col)
