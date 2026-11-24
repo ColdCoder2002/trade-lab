@@ -389,6 +389,10 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
           { name: "Holiday calendar", as_of: "covers 2026", stale: false },
           { name: "Nifty 50 weights", as_of: "2026-11-18", stale: false },
         ],
+        verified: [
+          { key: "broker_charges", name: "Broker charges (Angel One, Zerodha, Groww)", verified_on: "2026-10-01", days: 41, max_age_days: 30, due: true, check: "Each broker's pricing page" },
+          { key: "tax", name: "Income tax on trading", verified_on: "2026-11-24", days: 3, max_age_days: 120, due: false, check: "Union Budget" },
+        ],
       });
     }
     if (path === "/api/backtests/options") return json(200, BACKTEST_OPTIONS);

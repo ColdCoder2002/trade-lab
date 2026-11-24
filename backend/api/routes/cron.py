@@ -16,7 +16,7 @@ from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
-from backend.services import candles, holidays, instruments, sessions, storage
+from backend.services import candles, holidays, instruments, sessions, storage, updates
 
 log = logging.getLogger("trade_lab.cron")
 IST = ZoneInfo("Asia/Kolkata")
@@ -175,3 +175,19 @@ def storage_guard(db: Annotated[Session, Depends(get_db)]) -> GuardOut:
     if not rep.ok:
         log.warning("storage_low", extra={"free_mb": out.free_mb})
     return out
+
+
+# ---------- monthly update checklist ----------
+
+
+class UpdateChecksOut(BaseModel):
+    title: str
+    body: str
+    problems: int
+
+
+@router.post("/update-checks", response_model=UpdateChecksOut, dependencies=[Depends(require_cron)])
+def update_checks(db: Annotated[Session, Depends(get_db)]) -> UpdateChecksOut:
+    """Text for the monthly GitHub issue (the workflow opens it)."""
+    title, body, problems = updates.issue(db, datetime.now(IST).date())
+    return UpdateChecksOut(title=title, body=body, problems=problems)

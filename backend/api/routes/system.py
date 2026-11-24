@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from backend.api.deps import Db, Found
 from backend.db.models import CandleSeries, Instrument
 from backend.reference import charges
-from backend.services import holidays, storage, weights
+from backend.services import holidays, storage, updates, weights
 
 router = APIRouter(prefix="/api/system")
 
@@ -26,6 +26,16 @@ class DatasetOut(BaseModel):
     stale: bool
 
 
+class VerifiedOut(BaseModel):
+    key: str
+    name: str
+    verified_on: str
+    days: int
+    max_age_days: int
+    due: bool
+    check: str
+
+
 class SystemOut(BaseModel):
     db_mb: float
     limit_mb: float
@@ -36,6 +46,7 @@ class SystemOut(BaseModel):
     cached_stocks: int
     areas: list[AreaOut]
     datasets: list[DatasetOut]
+    verified: list[VerifiedOut]
 
 
 def _mb(b: int) -> float:
@@ -86,4 +97,16 @@ def status(_: Found, db: Db) -> SystemOut:
             for a in rep.areas
         ],
         datasets=datasets,
+        verified=[
+            VerifiedOut(
+                key=i.source.key,
+                name=i.source.name,
+                verified_on=i.source.verified_on.isoformat(),
+                days=i.days,
+                max_age_days=i.source.max_age_days,
+                due=i.due,
+                check=i.source.check,
+            )
+            for i in updates.items(today)
+        ],
     )

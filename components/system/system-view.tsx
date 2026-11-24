@@ -82,6 +82,26 @@ function Status() {
             </tbody>
           </table>
         </Card>
+        <Card className="lg:col-span-2">
+          <h2 className="font-semibold">Last checked against the source</h2>
+          <p className="mb-3 text-xs text-zinc-500">
+            Rates and lists kept by hand. A GitHub issue lists them on the 1st of every month; amber means a check is overdue.
+          </p>
+          <ul className="divide-y divide-zinc-800/60 text-sm">
+            {data.verified.map((v) => (
+              <li key={v.key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2" data-testid={`verified-${v.key}`}>
+                <span className="min-w-0">
+                  <span className="block text-zinc-300">{v.name}</span>
+                  <span className="block text-xs text-zinc-500">{v.check}</span>
+                </span>
+                <span className={`shrink-0 tabular-nums ${v.due ? "text-amber-400" : "text-zinc-500"}`}>
+                  {v.days === 0 ? "verified today" : `verified ${v.days} day${v.days === 1 ? "" : "s"} ago`}
+                  {v.due && ` · check now (every ${v.max_age_days} days)`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       </div>
     </Page>
   );

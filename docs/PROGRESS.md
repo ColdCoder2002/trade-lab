@@ -6,7 +6,7 @@
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
-| 2 Backtesting | ⏳ In progress (steps 1-3 done) |
+| 2 Backtesting | ⏳ In progress (steps 1-3b done) |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
@@ -16,7 +16,7 @@
 - Repo: https://github.com/ColdCoder2002/trade-lab (private)
 - Vercel project `trade-lab-nse` (team `alpha-centauri3`), functions pinned to `sin1` (Singapore, next to Neon)
 - Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0008`
-- Cron: `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
+- Cron: `update-checklist.yml` 1st of every month 09:00 IST (opens a GitHub issue); `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
 - CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
 ## Phase 0 delivered
@@ -78,6 +78,11 @@
 - Positions view, tax and more brokers (2026-11-24, owner request before step 4): trades chart can show each trade as a Long / Short Position box (green target zone, red stop-loss zone, dashed exit line, label; `components/backtest/position-boxes.ts` primitive) or as lines; estimated income tax per financial year (`backend/reference/tax.py` dated rates, `backend/analytics/tax/`): STCG 15% / 20% (from 23 Jul 2024), LTCG 10% / 12.5% above the yearly exemption (Rs 1L / Rs 1.25L), intraday as speculative income at the user's slab (default 30%), STT not deductible from capital gains, set-off rules, carry forward (8 / 4 years), 4% cess; Tax tab with FY cards and rule dropdowns, after-tax return; Zerodha and Groww broker profiles. Checked on real data (BSE, RSI 30/70, 5y): FY 2025-26 STCG 11,02,507 x 20% x 1.04 = 2,29,321. Tests: pytest 291, vitest 207, Playwright 57.
 - Planning (2026-11-24): steps 3-4 scope, Signal Board (v1-v3), storage budget (≥ 200 MB free), 15y daily data and the code structure agreed; written in docs/PLAN.md.
 - Roadmap (2026-11-24, owner accepted): strategy scan + update checklist before step 4; slim step 4 (saved runs, multi-stock with survivorship care, Signal Board v1 + Signal Journal with manual entries and quarterly reviews); Phase 3 paper trading starts the 1-1.5 year test; owner's own strategies after Phase 4 patterns + fundamentals data. Goal: personal test first, SaaS only if the journal proves it (SEBI RA / IA rules, Angel data terms, Vercel Pro needed then).
+
+- Step 3b (2026-11-24): strategy scan + update checklist.
+  - Strategy scan: "Run all strategies on X ↗" on `/backtest` opens `/backtest/scan` (new tab, starts at once). `POST /api/backtests/scan` runs up to 12 built-in strategies per call on one stock and timeframe; candles and indicators are loaded once per call (`services/backtests.prepare` + `simulate`, shared with single runs). The page sends groups of 10 one after another with a progress bar and Stop; Angel "busy" is retried once; a timeframe without data is reported and skipped. Each strategy uses the same risk the form starts with (its own defaults, else SL 4% + target 10%), so "Open full report" (new tab, `/backtest` reads the settings from the URL and runs) gives the same numbers. Timeframes 1D / 1W / 1h / 15m (default 1D + 15m = all 60 strategies); swing and intraday in separate sections; buy & hold row (return, CAGR, price drawdown) + Nifty 50. Columns: return, CAGR, trades, win %, max DD, profit factor, after tax, train 70% / test 30%; sort by any column, "Rank on: full period / first 70%". Row dropdown: wins / losses, best / worst trade (Rs and %), holding avg / shortest / longest (candles for intraday), exit reasons, net P&L, charges, tax, Sharpe / exposure, risk used. Filters: min trades (5), win rate, max drawdown, best / worst trade, average hold, category, timeframe, profitable only. Last scan kept in the browser. Measured: 50 daily strategies on 15 years (~3,700 candles) in ~6.4 s locally.
+  - Update checklist: `docs/UPDATES-CHECKLIST.md` (what, when, where to check, code, request to make). `backend/reference/verified.py` holds the last verified date and limit per source (broker charges 30 days, statutory 30, tax 120, holidays 120, index lists 200, corporate actions 60, SmartAPI 60, free tiers 90). `POST /api/cron/update-checks` builds the issue (automatic checks: holidays for this / next year, DB free space, overdue sources, Nifty 50 weights age, last candle sync; dated reminders: Budget, Finance Act, rebalancing, holidays, Muhurat, 60-day workflow rule); `update-checklist.yml` opens it on the 1st (assigned to the owner, skips if this month's is open). `/system` card "Last checked against the source" (days ago, amber when overdue).
+  - Tests: pytest 300, vitest 214, Playwright 59.
 
 ## Code layout (2026-11-24)
 - `app/`: routes only (layout, pages, globals.css, icon).

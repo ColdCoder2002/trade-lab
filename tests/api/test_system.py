@@ -18,3 +18,7 @@ def test_status(client: TestClient) -> None:
     assert sum(a["budget_mb"] for a in body["areas"]) == 300
     datasets = {d["name"] for d in body["datasets"]}
     assert {"Holiday calendar", "Nifty 50 weights", "Instrument master"} <= datasets
+    verified = {v["key"]: v for v in body["verified"]}
+    broker = verified["broker_charges"]
+    assert broker["max_age_days"] == 30 and broker["days"] >= 0
+    assert broker["due"] == (broker["days"] > 30)

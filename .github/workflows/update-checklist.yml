@@ -1,0 +1,33 @@
+name: Update checklist
+
+on:
+  schedule:
+    - cron: "30 3 1 * *" # 09:00 IST on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  checklist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open this month's checklist issue
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://trade-lab-nse.vercel.app/api/cron/update-checks)
+          title=$(echo "$resp" | jq -r .title)
+          month=$(echo "$title" | cut -d' ' -f1-4)
+          if gh issue list --state open --search "\"$month\" in:title" --json number -q '.[0].number' | grep -q .; then
+            echo "Already open: $month"
+            exit 0
+          fi
+          echo "$resp" | jq -r .body > body.md
+          gh issue create --title "$title" --body-file body.md --assignee "$OWNER"

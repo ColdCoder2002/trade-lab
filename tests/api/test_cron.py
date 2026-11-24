@@ -143,3 +143,13 @@ def test_storage_guard(client: TestClient) -> None:
     assert res.status_code == 200
     body = res.json()
     assert body["ok"] is True and body["evicted"] == 0 and body["view_only"] is False
+
+
+def test_update_checks(client: TestClient) -> None:
+    url = "/api/cron/update-checks"
+    assert client.post(url).status_code == 401
+    res = client.post(url, headers=auth())
+    assert res.status_code == 200
+    body = res.json()
+    assert body["title"].startswith("Update checklist:") and "## Automatic checks" in body["body"]
+    assert body["problems"] >= 1  # no candles synced in the test database

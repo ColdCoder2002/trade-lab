@@ -135,4 +135,6 @@ test("system page shows the storage meter", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "System status" })).toBeVisible();
   await expect(page.getByText(/61.2 MB of 500 MB used/)).toBeVisible();
   await expect(page.getByText("Candles: preload set (527)")).toBeVisible();
+  await expect(page.getByTestId("verified-broker_charges")).toContainText("verified 41 days ago · check now");
+  await expect(page.getByTestId("verified-tax")).toContainText("verified 3 days ago");
 });

@@ -145,6 +145,7 @@ export type SystemStatus = {
   cached_stocks: number;
   areas: { name: string; used_mb: number; budget_mb: number }[];
   datasets: { name: string; as_of: string; stale: boolean }[];
+  verified: { key: string; name: string; verified_on: string; days: number; max_age_days: number; due: boolean; check: string }[];
 };
 
 /** Where a symbol lives in the app. */
