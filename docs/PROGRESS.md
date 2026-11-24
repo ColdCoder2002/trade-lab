@@ -99,6 +99,8 @@
 
 - Fixes (2026-11-24, owner): `/backtest/chart` on desktop is fixed to the window height, so the trade list scrolls on its own and the chart stays in place; scan and saved-run card grids get a fixed one-column base on phones (cards no longer push past the screen edge). Tests: Playwright 66 (+ chart scroll, + scan no-overflow check).
 
+- Fixes (2026-11-24, owner): trades chart no longer catches vertical swipes on phones (page scrolls over it) and hides the hover card on small screens; `/backtest/chart` opens a trade's details in the side panel (desktop: replaces the list, scrolls on its own, ← All trades, ‹ › to step through trades; phones: shown above the list and scrolled into view), details in one column there. Tests: Playwright 68.
+
 ## Code layout (2026-11-24)
 - `app/`: routes only (layout, pages, globals.css, icon).
 - `components/`: `layout/` (navbar, providers, theme, search palette, ticker, mobile tabs), `auth/`, `markets/`, `instrument/`, `watchlist/`, `common/` (price, colour picker), `chart/` (terminal shell `pro-chart.tsx`, `chart-cell.tsx`, side panels, symbol search, `drawings/` engine + rail + settings, `studies/` indicator dialog, legend, settings, hook).

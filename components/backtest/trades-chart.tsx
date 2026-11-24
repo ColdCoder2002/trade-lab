@@ -67,6 +67,8 @@ export function TradesChart({
     const bars = toOhlcv(data.candles.filter((c) => c.t >= r.start_t && c.t <= r.end_t));
     times.current = bars.map((b) => b.time);
     const c = createChart(box.current, baseOptions(r.product === "MIS"));
+    // a vertical swipe on a phone scrolls the page instead of panning the price axis
+    c.applyOptions({ handleScroll: { vertTouchDrag: false } });
     const price = c.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN });
     price.setData(bars);
     const prim = new TradeOverlay();
@@ -150,7 +152,7 @@ export function TradesChart({
         <div ref={box} className="absolute inset-0" aria-label="Trades on chart" />
         {t && shown !== null && (
           <div
-            className="pointer-events-none absolute left-2 top-3 z-10 w-64 rounded-xl border border-zinc-700/80 bg-zinc-950/90 p-3 text-xs shadow-xl backdrop-blur"
+            className="pointer-events-none absolute left-2 top-3 z-10 hidden w-64 rounded-xl border border-zinc-700/80 bg-zinc-950/90 p-3 text-xs shadow-xl backdrop-blur sm:block"
             data-testid="trade-card"
           >
             <div className="flex items-baseline justify-between gap-2">

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { REASON_LABEL } from "@/lib/backtest/form";
 import { holdLabel, loadLast } from "@/lib/backtest/report";
@@ -23,6 +23,11 @@ export function ChartView() {
 function Chart() {
   const [r] = useState<BacktestResult | null>(() => loadLast());
   const [selected, setSelected] = useState<number | null>(null);
+  const details = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // phones: the details open above the list, so bring them into view
+    if (selected !== null && window.innerWidth < 1024) details.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [selected]);
   if (!r)
     return (
       <div className="mx-auto mt-20 max-w-sm text-center text-sm text-zinc-400">
@@ -52,12 +57,38 @@ function Chart() {
       </div>
       <aside className="flex w-full flex-col gap-2 lg:min-h-0 lg:w-96">
         {t && selected !== null && (
-          <div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain rounded-xl border border-zinc-800 p-2">
-            <p className="mb-2 px-1 text-sm font-semibold">Trade #{selected + 1}</p>
-            <TradeDetails t={t} intraday={intraday} />
-          </div>
+          <section ref={details} aria-label={`Trade ${selected + 1} details`} className="flex scroll-mt-28 flex-col rounded-xl border border-zinc-800 lg:min-h-0 lg:flex-1">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2">
+              <button type="button" onClick={() => setSelected(null)} className="text-xs text-sky-400 hover:underline">
+                ← All trades
+              </button>
+              <span className="text-sm font-semibold">
+                Trade #{selected + 1} <span className="font-normal text-zinc-500">of {r.trades.length}</span>
+              </span>
+              <span className="flex gap-1">
+                <button type="button" aria-label="Previous trade" disabled={selected === 0} onClick={() => setSelected(selected - 1)} className="rounded-md border border-zinc-800 px-2 py-0.5 text-sm hover:bg-zinc-900 disabled:opacity-40">
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next trade"
+                  disabled={selected === r.trades.length - 1}
+                  onClick={() => setSelected(selected + 1)}
+                  className="rounded-md border border-zinc-800 px-2 py-0.5 text-sm hover:bg-zinc-900 disabled:opacity-40"
+                >
+                  ›
+                </button>
+              </span>
+            </div>
+            <div className="p-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain" data-testid="trade-details-scroll">
+              <TradeDetails t={t} intraday={intraday} stacked />
+            </div>
+          </section>
         )}
-        <ul className="max-h-[50vh] overflow-y-auto overscroll-contain rounded-xl border border-zinc-800 lg:max-h-none lg:min-h-0 lg:flex-1" aria-label="Trades">
+        <ul
+          className={`max-h-[50vh] overflow-y-auto overscroll-contain rounded-xl border border-zinc-800 lg:max-h-none lg:min-h-0 lg:flex-1 ${t ? "lg:hidden" : ""}`}
+          aria-label="Trades"
+        >
           {r.trades.map((x, i) => (
             <li key={`${x.entry_t}-${i}`}>
               <button

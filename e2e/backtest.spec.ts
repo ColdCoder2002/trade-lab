@@ -167,3 +167,27 @@ test("full-page chart: the trade list scrolls on its own, the chart stays", asyn
   expect((await chart.boundingBox())!.y).toBe(before);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
+
+test("full-page chart: a trade opens its details in the side panel and they scroll", async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1280, height: 560 });
+  await mockApi(page, { user: OWNER });
+  await page.goto("/backtest?strategy=rsi-30-70&run=1");
+  await expect(page.getByRole("heading", { name: /RSI 30\/70 reversal · RELIANCE/ })).toBeVisible();
+  await page.goto("/backtest/chart");
+  await page.getByRole("list", { name: "Trades" }).getByRole("button").first().click();
+  const panel = page.getByRole("region", { name: "Trade 1 details" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText(/Why it bought/)).toBeVisible();
+  if (!isMobile) {
+    await expect(page.getByRole("list", { name: "Trades" })).toBeHidden();
+    const scroller = page.getByTestId("trade-details-scroll");
+    await scroller.hover();
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(panel.getByText("Total")).toBeInViewport();
+  }
+  await panel.getByRole("button", { name: "Next trade" }).click();
+  await expect(page.getByRole("region", { name: "Trade 2 details" })).toBeVisible();
+  await page.getByRole("button", { name: "← All trades" }).click();
+  await expect(page.getByRole("list", { name: "Trades" })).toBeVisible();
+});

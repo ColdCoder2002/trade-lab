@@ -11,9 +11,9 @@ import { istLabel } from "@/components/chart/chart-theme";
 const pnlTone = (v: string) => (Number(v) >= 0 ? "text-emerald-400" : "text-red-400");
 
 /** Why the trade happened, how long it lasted and what it cost. */
-export function TradeDetails({ t, intraday, onChart }: { t: BacktestTrade; intraday: boolean; onChart?: () => void }) {
+export function TradeDetails({ t, intraday, onChart, stacked = false }: { t: BacktestTrade; intraday: boolean; onChart?: () => void; stacked?: boolean }) {
   return (
-    <div className="grid gap-3 rounded-lg bg-zinc-900/60 p-3 text-xs leading-relaxed sm:grid-cols-2">
+    <div className={`grid grid-cols-1 gap-3 rounded-lg bg-zinc-900/60 p-3 text-xs leading-relaxed ${stacked ? "" : "sm:grid-cols-2"}`}>
       <div className="space-y-2">
         <div>
           <p className="font-semibold text-sky-300">
