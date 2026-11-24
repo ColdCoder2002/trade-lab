@@ -195,6 +195,7 @@ NSE, SEBI and the budget change rules often, so every such value lives in versio
 - Custom strategy builder (moved here by the owner on 2026-11-24): build rules from indicators / prices / numbers with ALL / ANY, long or intraday short, "customize a copy" of a built-in, saved per user in the DB. A working browser-only version existed in commit 8a9e537 (`components/backtest/builder.tsx`, `lib/backtest/custom-store.ts`); the backend already accepts custom strategy JSON in `POST /api/backtests` and lists indicators at `/api/strategies/indicators`.
 - Optional auto mode for Signal Board paper positions (off by default, kill switch); not approved, board is manual for now.
 - Signal Board / scanner on all NSE stocks (now Nifty 500): extra Angel calls and Actions minutes.
+- Watchlist upgrades (owner request 2026-11-24): a lot of work planned on watchlists; owner will list the details.
 - _(add ideas here)_
 
 ## Known limits
