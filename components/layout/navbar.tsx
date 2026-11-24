@@ -105,12 +105,14 @@ function UserChip({ onLogout }: { onLogout?: () => void }) {
   const name = state.me.name || state.me.client_code;
   return (
     <div className="flex items-center gap-2">
-      <span
-        title={`${name} (${state.me.client_code})`}
+      <Link
+        href="/system"
+        title={`${name} (${state.me.client_code}) · System status`}
+        aria-label="System status"
         className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-sky-500 text-sm font-semibold text-white"
       >
         {name.charAt(0).toUpperCase()}
-      </span>
+      </Link>
       <button
         onClick={() => {
           onLogout?.();

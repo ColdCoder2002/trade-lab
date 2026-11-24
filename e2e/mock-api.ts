@@ -49,6 +49,111 @@ function candles(n: number, stepSec: number) {
   });
 }
 
+const STRATEGIES = [
+  {
+    id: "ema-20-50-cross",
+    name: "EMA 20/50 crossover",
+    description: "Buy when EMA 20 crosses above EMA 50; sell when it crosses below.",
+    category: "trend",
+    side: "long",
+    timeframes: ["1D", "1W", "1h", "15m"],
+    stop_loss: null,
+    target: null,
+    trailing: null,
+    breakeven: null,
+    entry: {},
+    exit: {},
+  },
+  {
+    id: "rsi-30-70",
+    name: "RSI 30/70 reversal",
+    description: "Classic RSI: buy when RSI 14 rises back above 30; sell when it reaches 70.",
+    category: "mean_reversion",
+    side: "long",
+    timeframes: ["1D", "1h"],
+    stop_loss: { kind: "pct", value: 8, atr_period: 14 },
+    target: null,
+    trailing: null,
+    breakeven: null,
+    entry: {},
+    exit: {},
+  },
+];
+
+const BACKTEST_OPTIONS = {
+  brokers: [
+    { id: "angel_one", name: "Angel One" },
+    { id: "zero_delivery", name: "Zero delivery brokerage" },
+  ],
+  default_broker: "angel_one",
+  periods: ["1Y", "3Y", "5Y", "10Y", "15Y", "max", "custom"],
+  timeframes: ["1D", "1W", "1h", "15m"],
+  capital: "1000000",
+  slippage_pct: "0.05",
+  stop_loss: { kind: "pct", value: 4, atr_period: 14 },
+  target: { kind: "pct", value: 10, atr_period: 14 },
+  trailing: { kind: "atr", value: 2, atr_period: 14, activation_pct: 0, basis: "high" },
+  breakeven: { trigger_pct: 3, plus_charges: false },
+};
+
+function summary(ret: string) {
+  return {
+    capital: "1000000",
+    final_equity: (1000000 * (1 + Number(ret) / 100)).toFixed(2),
+    net_pnl: (10000 * Number(ret)).toFixed(2),
+    gross_pnl: (10000 * Number(ret) + 1500).toFixed(2),
+    charges: { brokerage: "80.00", stt: "1200", exchange: "60.00", sebi: "2.00", stamp: "150", gst: "25.00", dp: "40.00", total: "1557.00" },
+    return_pct: ret,
+    gross_return_pct: (Number(ret) + 0.15).toFixed(2),
+    cagr_pct: "4.20",
+    max_drawdown: "52000.00",
+    max_drawdown_pct: "5.10",
+    sharpe: 1.12,
+    sortino: 1.6,
+    calmar: "0.82",
+    exposure_pct: "61.00",
+    stats: {
+      trades: 2, wins: 1, losses: 1, win_rate_pct: "50.00", profit_factor: "2.10", avg_win: "30000.00",
+      avg_loss: "-14000.00", expectancy: "8000.00", best: "30000.00", worst: "-14000.00",
+      longest_losing_streak: 1, avg_bars_held: "12.50",
+    },
+    ambiguous: 1,
+    resolved_by_intrabar: 0,
+    ambiguous_best: "30000.00",
+    ambiguous_worst: "10000.00",
+  };
+}
+
+function backtestResult(symbol: string, strategyId: string) {
+  const start = Math.floor(Date.UTC(2026, 0, 1) / 1000);
+  const day = 86400;
+  const strategy = STRATEGIES.find((s) => s.id === strategyId) ?? STRATEGIES[0];
+  return {
+    strategy,
+    symbol,
+    name: symbol,
+    timeframe: "1D",
+    product: "CNC",
+    period: "5Y",
+    start_t: start,
+    end_t: start + 99 * day,
+    bars: 100,
+    settings: {},
+    summary: summary("16.00"),
+    buy_hold_pct: "12.50",
+    nifty_pct: "8.00",
+    trades: [
+      { side: "long", entry_t: start + 10 * day, entry_price: "1010.00", exit_t: start + 30 * day, exit_price: "1040.00", qty: 990, exit_reason: "TARGET", gross_pnl: "29700.00", charges: "700.00", net_pnl: "29000.00", pnl_pct: "2.90", bars_held: 20, is_open: false, ambiguous: true },
+      { side: "long", entry_t: start + 50 * day, entry_price: "1060.00", exit_t: start + 55 * day, exit_price: "1046.00", qty: 950, exit_reason: "SL", gross_pnl: "-13300.00", charges: "857.00", net_pnl: "-14157.00", pnl_pct: "-1.41", bars_held: 5, is_open: false, ambiguous: false },
+    ],
+    equity: Array.from({ length: 100 }, (_, i) => ({ t: start + i * day, equity: (1000000 + i * 1600).toFixed(2), drawdown_pct: i % 20 === 5 ? "-2.00" : "0.00" })),
+    notes: [{ code: "ambiguous", message: "1 trade(s) hit stop and target in the same candle; net P&L could range from Rs 10000.00 to Rs 30000.00." }],
+    train: summary("10.00"),
+    test: summary("5.00"),
+    split_t: start + 70 * day,
+  };
+}
+
 /** Mocks every /api call so the UI can be tested without Angel or a DB. */
 export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]> {
   let user = opts.user ?? null;
@@ -168,8 +273,25 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     if (path.startsWith("/api/indices/") && path.endsWith("/members")) {
       return json(200, INSTRUMENTS.filter((i) => i.kind === "EQ"));
     }
-    if (path.startsWith("/api/backtest/")) {
-      return json(409, { error: { code: "not_enough_data", message: "Not enough data yet." } });
+    if (path === "/api/strategies/defaults") return json(200, STRATEGIES);
+    if (path === "/api/system/status") {
+      return json(200, {
+        db_mb: 61.2, limit_mb: 500, free_mb: 438.8, keep_free_mb: 200, ok: true, view_only: false, cached_stocks: 3,
+        areas: [
+          { name: "preload_candles", used_mb: 48.1, budget_mb: 60 },
+          { name: "cached_candles", used_mb: 0.4, budget_mb: 60 },
+        ],
+        datasets: [
+          { name: "Holiday calendar", as_of: "covers 2026", stale: false },
+          { name: "Nifty 50 weights", as_of: "2026-11-18", stale: false },
+        ],
+      });
+    }
+    if (path === "/api/backtests/options") return json(200, BACKTEST_OPTIONS);
+    if (path === "/api/backtests" && req.method() === "POST") {
+      const body = req.postDataJSON() as { symbol: string; strategy_id: string };
+      if (body.symbol === "TCS") return json(409, { error: { code: "not_enough_data", message: "Not enough candles for this stock and timeframe yet." } });
+      return json(200, backtestResult(body.symbol, body.strategy_id));
     }
     return json(404, { error: { code: "not_found", message: "Not mocked" } });
   });

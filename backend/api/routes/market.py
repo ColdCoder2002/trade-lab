@@ -48,7 +48,6 @@ BASE: dict[str, str] = {
     "1w": "1d",
     "1mo": "1d",
 }
-ON_DEMAND_THROTTLE = 0.35  # seconds between Angel calls when filling a stock on first view
 
 
 class InstrumentOut(BaseModel):
@@ -181,19 +180,19 @@ def get_candles(
         return _candles_out(inst, "5m", "1d", [b for b in live if series.ist(b.ts).date() == day])
 
     base = BASE[interval]
-    stored = candles.load(db, inst.token, base)
     with angel_errors(user, "candles"):
-        filler: AngelClient | None = None
-        if stored is None:
-            filler = angel_client(angel, session)
-            filler.throttle(ON_DEMAND_THROTTLE)
-            candles.sync_instrument(db, filler, inst.token, now.date())
+        clients: list[AngelClient] = []
+
+        def client() -> AngelClient:
+            if not clients:
+                clients.append(angel_client(angel, session))
+            return clients[0]
+
+        bars, filled = candles.stored_or_fill(db, client, inst.token, base, now.date())
+        if filled:
             log.info("on_demand_fill", extra={"user_id": user.id, "symbol": inst.symbol})
-            stored = candles.load(db, inst.token, base)
-        bars: list[Bar] = stored or []
         if base != "1d" and (not bars or series.ist(bars[-1].ts).date() < now.date()):
-            filler = filler or angel_client(angel, session)
-            bars = series.merge(bars, _today_live(filler, inst, base, now))
+            bars = series.merge(bars, _today_live(client(), inst, base, now))
 
     if range != "all":
         bars = series.since(bars, series.days_ago_ts(now, RANGE_DAYS[range]))

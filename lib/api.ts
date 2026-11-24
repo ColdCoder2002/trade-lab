@@ -1,5 +1,6 @@
 /** Typed client for our /api. All prices arrive as exact decimal strings. */
 
+import type { BacktestOptions, BacktestRequest, BacktestResult, Strategy } from "@/lib/backtest/types";
 import type { Drawing } from "@/lib/drawings/types";
 
 export class ApiError extends Error {
@@ -118,6 +119,22 @@ export const endpoints = {
     api<{ items: Drawing[] }>(`/api/drawings/${q(symbol)}`, json("PUT", { items })),
   recent: () => api<string[]>("/api/recent"),
   addRecent: (symbol: string) => api<string[]>("/api/recent", json("POST", { symbol })),
+  strategies: () => api<Strategy[]>("/api/strategies/defaults"),
+  system: () => api<SystemStatus>("/api/system/status"),
+  backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
+  runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),
+};
+
+export type SystemStatus = {
+  db_mb: number;
+  limit_mb: number;
+  free_mb: number;
+  keep_free_mb: number;
+  ok: boolean;
+  view_only: boolean;
+  cached_stocks: number;
+  areas: { name: string; used_mb: number; budget_mb: number }[];
+  datasets: { name: string; as_of: string; stale: boolean }[];
 };
 
 /** Where a symbol lives in the app. */

@@ -5,35 +5,23 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from backend.analytics import library, signals
-from backend.analytics.registry import Data
-from backend.analytics.strategy import Strategy, Timeframe
+from backend.analytics.strategy import library, signals
+from backend.analytics.strategy.registry import Data
+from backend.analytics.strategy.schema import Strategy, Timeframe
 from backend.api.deps import Db, Found, instrument
 from backend.core.errors import ApiError
-from backend.services import candles, series
+from backend.services import backtests, candles, series
 
 router = APIRouter(prefix="/api/strategies")
 
 MAX_SIGNALS = 200
 
 
-def _rupees(p: int) -> float:
-    return p / 100
-
-
 def load_data(db: Db, token: str, timeframe: Timeframe) -> Data:
-    base = {"1D": "1d", "1W": "1d", "1h": "1h", "15m": "15m"}[timeframe]
-    bars = candles.load(db, token, base) or []
+    bars = candles.load(db, token, backtests.BASE[timeframe]) or []
     if timeframe == "1W":
         bars = series.weekly(bars)
-    return Data(
-        ts=[b.ts for b in bars],
-        open=[_rupees(b.o) for b in bars],
-        high=[_rupees(b.h) for b in bars],
-        low=[_rupees(b.low) for b in bars],
-        close=[_rupees(b.c) for b in bars],
-        volume=[b.v for b in bars],
-    )
+    return backtests.to_data(backtests.to_candles(bars))
 
 
 @router.get("/defaults", response_model=list[Strategy])

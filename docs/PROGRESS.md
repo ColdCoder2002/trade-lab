@@ -6,7 +6,7 @@
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
-| 2 Backtesting | ⏳ In progress (steps 1-2 done) |
+| 2 Backtesting | ⏳ In progress (steps 1-3 done) |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
@@ -15,8 +15,8 @@
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)
 - Repo: https://github.com/ColdCoder2002/trade-lab (private)
 - Vercel project `trade-lab-nse` (team `alpha-centauri3`), functions pinned to `sin1` (Singapore, next to Neon)
-- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0007`
-- Cron: `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
+- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0008`
+- Cron: `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
 - CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
 ## Phase 0 delivered
@@ -60,6 +60,18 @@
   - 60 built-in strategies (`backend/analytics/library.py`): MA/EMA crosses incl. golden cross, price vs SMA 200 / EMA 50, EMA pullback, triple EMA, Hull turn, VWMA, MACD (signal, zero, EMA 200 filter, + RSI), Supertrend (+ EMA 200), PSAR, ADX/DMI, Aroon, Ichimoku TK + cloud breakout, RSI 30/70, Connors RSI 2, RSI 50, RSI 40 pullback, Stochastic, Stoch RSI, CCI (reversal, breakout), Williams %R, ROC, Awesome, Bollinger (bounce, breakout, + RSI, squeeze), Keltner (breakout, reversion), Turtle 20/10 and 55/20, 52-week high, volume breakout, MFI, OBV, CMF, intraday ORB 15/30 (long + short), VWAP (long, short, + EMA), pivot R1 breakout / S1 bounce, Supertrend and EMA 9/21 intraday shorts.
   - API: `GET /api/strategies/defaults` (all built-ins as JSON), `GET /api/strategies/signals?id=&symbol=&timeframe=` (signals on stored candles; no Angel calls).
   - Tests: pytest 202.
+- Step 3 (2026-11-24): backtest engine, `/backtest` page, 15y daily data, storage guard.
+  - Code layout: `backend/analytics/indicators/` (core, moving_averages, oscillators, bands, trend, volume, levels), `backend/analytics/strategy/` (schema, registry, risk, signals, library), `backend/analytics/backtest/` (settings, types, charges, sizing, trailing, fills, run, metrics, corporate), `backend/reference/` (versioned rates: charges, brokers, session, corporate actions), `backend/services/backtests.py`, `backend/services/storage.py`; tests mirror the code (`tests/analytics`, `tests/api`, `tests/services`, `tests/core`, `tests/db`, `tests/integrations`, `tests/reference`). Old EMA-only backtest and `/api/backtest/ema-crossover` removed.
+  - Engine: pending order fills at the next open (gap aware); stop / target checked inside the candle, also on the entry candle; OHLC path rule or SL-first for stop + target in one candle (ambiguous trades counted with a best / worst range); precise mode reads stored finer candles (1W <- 1D, 1D <- 1h / 15m, 1h <- 15m); slippage on market / SL-M / gap fills only; exit reasons SIGNAL, SL, TARGET, TRAILING_SL, TIME, SQUAREOFF, END_OF_DATA; MIS square-off at 15:15 (or the session's last candle), late signals never carry overnight; shorts intraday only; cooldown after a stop; max holding bars; trading window inside a longer warm-up series.
+  - Trailing: %, points, ATR, close below EMA / SMA (next open), Supertrend / PSAR line as the stop, step, plus breakeven (optionally + charges); activation %, high or close basis; old stop checked first, stops never loosen. Strategies carry defaults (breakouts ATR 3 x 14, intraday 1% after +1%).
+  - Sizing: 100% capital, fixed qty, fixed Rs, % capital, risk-based; capped by cash incl. charges; compounding option.
+  - Charges: Angel One / discount Rs 20 / zero delivery / full-service 0.3% / custom profiles; STT, stamp, exchange, SEBI, GST, DP from dated rate tables (old trades use old rates); STT and stamp rounded to the rupee.
+  - Report: net and gross return, CAGR, max drawdown, win rate, profit factor, expectancy, avg win / loss, Sharpe, Sortino, Calmar, exposure, losing streak, charges breakdown, stock buy & hold, Nifty 50, train / test 70/30, split / bonus warnings.
+  - API: `POST /api/backtests` (built-in id or custom strategy JSON; left-out risk fields use the strategy default, null switches off), `GET /api/backtests/options`; `GET /api/system/status` (storage meter, reference data dates); cron `POST /api/cron/storage-guard` + workflow `storage-guard.yml` (18:30 IST).
+  - UI: `/backtest` (strategy picker with search + categories, stock search, timeframe, period 1Y-15Y / max / custom, capital, sizing, broker, SL / target / 6 trailing types / breakeven, accuracy, slippage, same-candle rule, cooldown, max holding, train / test; report with summary cards, notes, equity + drawdown, trades on chart, trade list, charges); stock page quick card links to it; `/system` page (avatar link) with the storage meter.
+  - Data: daily history 5y -> 15y (backfilled once per stock on the next nightly sync; newly listed stocks are not refetched); storage guard: `candle_usage` (last opened), cache cap 60 MB with LRU eviction, pinned stocks (preload, watchlists, drawings), view-only above 300 MB used. Migration `0008`.
+  - Checked on real data (RELIANCE 1D, 5y): buy & hold +15.98%; Angel's daily history is already adjusted for the Oct 2024 1:1 bonus (no split flagged).
+  - Tests: pytest 273, vitest 200, Playwright 50 (desktop + mobile). CI fails a month before the holiday list runs out.
 - Planning (2026-11-24): steps 3-4 scope, Signal Board (v1-v3), storage budget (≥ 200 MB free), 15y daily data and the code structure agreed; written in docs/PLAN.md.
 
 ## Code layout (2026-11-24)
@@ -67,7 +79,7 @@
 - `components/`: `layout/` (navbar, providers, theme, search palette, ticker, mobile tabs), `auth/`, `markets/`, `instrument/`, `watchlist/`, `common/` (price, colour picker), `chart/` (terminal shell `pro-chart.tsx`, `chart-cell.tsx`, side panels, symbol search, `drawings/` engine + rail + settings, `studies/` indicator dialog, legend, settings, hook).
 - `lib/`: pure logic with unit tests next to it: `api.ts`, `format.ts`, `market.ts`, `color.ts`, `indicators/` (maths, catalogue, storage), `drawings/` (types, coordinates, primitives, 85 tools in `tools-*.ts`).
 - `hooks/`: `live.ts`, `use-market-clock.ts`.
-- `backend/`: `main.py` (app factory), `api/deps.py` + `api/routes/` (HTTP only), `core/` (config, crypto, errors, logs, rate limit), `db/` (session, models), `integrations/angel.py`, `services/` (business logic), `analytics/` (indicators, indicator registry, strategy schema, signals, built-in strategies, backtest maths).
+- `backend/`: `main.py` (app factory), `api/deps.py` + `api/routes/` (HTTP only), `core/` (config, crypto, errors, logs, rate limit), `db/` (session, models), `integrations/angel.py`, `services/` (business logic), `analytics/` (`indicators/`, `strategy/`, `backtest/` packages), `reference/` (versioned NSE / broker rates).
 - `api/index.py` (Vercel entry), `migrations/`, `tests/` (pytest), `e2e/` (Playwright), `scripts/`, `data/`.
 - Repo hygiene: `README.md`, locked Python deps (`requirements*.in` → `pip-compile` → `requirements*.txt`), Dependabot, `.editorconfig`, optional pre-commit hooks.
 - Imports use the `@/` alias.

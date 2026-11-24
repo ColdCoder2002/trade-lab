@@ -53,7 +53,7 @@ test("markets home shows indices, movers and sectors", async ({ page }) => {
   await expect(page.getByRole("link", { name: /Nifty 50/ }).first()).toBeVisible();
   await expect(page.getByText("Top gainers")).toBeVisible();
   await expect(page.getByText("Sectors today")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Backtest/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Paper/ })).toHaveCount(0);
 });
 
 test("no horizontal scroll", async ({ page }) => {

@@ -9,12 +9,13 @@ from pydantic import BaseModel
 
 from backend.api.routes import (
     auth,
-    backtest,
+    backtests,
     cron,
     drawings,
     market,
     recent,
     strategies,
+    system,
     watchlists,
 )
 from backend.core import errors, logs
@@ -33,7 +34,7 @@ def create_app() -> FastAPI:
     logs.setup()
     app = FastAPI(title="Trade-Lab API", docs_url="/api/docs", openapi_url="/api/openapi.json")
     errors.install(app)
-    for module in (auth, market, backtest, strategies, cron, recent, watchlists, drawings):
+    for module in (auth, market, strategies, backtests, system, cron, recent, watchlists, drawings):
         app.include_router(module.router)
 
     @app.get("/api/health", response_model=Health)

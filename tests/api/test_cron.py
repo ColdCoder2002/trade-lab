@@ -1,0 +1,145 @@
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
+
+from backend.services import candles, instruments
+from tests.conftest import FakeAngel
+
+SECRET = "s" * 40
+OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
+FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}
+BATCH = "/api/cron/sync-batch"
+MASTER = "/api/cron/instruments"
+
+
+@pytest.fixture(autouse=True)
+def _secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+
+
+def auth(secret: str = SECRET) -> dict[str, str]:
+    return {"Authorization": f"Bearer {secret}"}
+
+
+def daily_rows(n: int) -> list[list[object]]:
+    d = date.today() - timedelta(days=1)
+    out: list[list[object]] = []
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append([f"{d.isoformat()}T00:00:00+05:30", 10, 11, 9, 10, 100])
+        d -= timedelta(days=1)
+    return sorted(out, key=lambda r: str(r[0]))
+
+
+@pytest.mark.parametrize("url", [BATCH, MASTER])
+def test_rejects_missing_or_wrong_secret(client: TestClient, url: str) -> None:
+    assert client.post(url, json={}).status_code == 401
+    assert client.post(url, json={}, headers=auth("x" * 40)).status_code == 401
+
+
+def test_not_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CRON_SECRET", "too-short")
+    assert client.post(BATCH, json={}, headers=auth()).status_code == 503
+
+
+def test_skips_without_owner_session(client: TestClient, fake_angel: FakeAngel) -> None:
+    res = client.post(BATCH, json={}, headers=auth())
+    assert res.json()["status"] == "skipped" and res.json()["reason"] == "no_owner_session"
+    assert fake_angel.calls == []
+
+
+def test_never_uses_friend_session(client: TestClient, fake_angel: FakeAngel) -> None:
+    client.post("/api/auth/login", json=FRIEND)
+    calls = len(fake_angel.calls)
+    assert client.post(BATCH, json={}, headers=auth()).json()["reason"] == "no_owner_session"
+    assert len(fake_angel.calls) == calls
+
+
+def test_batch_syncs_preload_set_and_resumes(
+    client: TestClient, fake_angel: FakeAngel, session_factory: sessionmaker[Session]
+) -> None:
+    fake_angel.candles = daily_rows(30)
+    client.post("/api/auth/login", json=OWNER)
+    # tiny budget: one instrument per call, then continue from the cursor
+    seen = []
+    cursor = None
+    for _ in range(10):
+        body = client.post(BATCH, json={"cursor": cursor, "budget_s": 1}, headers=auth()).json()
+        assert body["status"] == "ok"
+        seen.append(body["next_cursor"])
+        cursor = body["next_cursor"]
+        if body["done"]:
+            break
+    with session_factory() as s:
+        preload = instruments.preload_tokens(s)
+        assert set(candles.cached_tokens(s)) == set(preload)
+    # all 3 seeded members + 2 indices
+    assert len(preload) == 5
+
+
+def test_rerun_skips_fresh_instruments(client: TestClient, fake_angel: FakeAngel) -> None:
+    fake_angel.candles = daily_rows(30)
+    client.post("/api/auth/login", json=OWNER)
+    first = client.post(BATCH, json={}, headers=auth()).json()
+    assert first["done"] and first["synced"] == 5
+    calls = len(fake_angel.calls)
+    second = client.post(BATCH, json={}, headers=auth()).json()
+    # freshness needs the last session closed; either way nothing breaks
+    assert second["done"]
+    assert second["synced"] + second["fresh"] == 5
+    if second["fresh"] == 5:
+        assert len(fake_angel.calls) == calls
+
+
+def test_session_expired_stops(client: TestClient, fake_angel: FakeAngel) -> None:
+    client.post("/api/auth/login", json=OWNER)
+    fake_angel.reject_candles = True  # AG8001
+    res = client.post(BATCH, json={}, headers=auth()).json()
+    assert res == {**res, "status": "skipped", "reason": "angel_session_expired"}
+
+
+def test_angel_busy_returns_partial(client: TestClient, fake_angel: FakeAngel) -> None:
+    client.post("/api/auth/login", json=OWNER)
+    fake_angel.busy = True
+    res = client.post(BATCH, json={}, headers=auth()).json()
+    assert res["status"] == "partial" and res["reason"] == "angel_busy" and not res["done"]
+
+
+def test_master_upload_replaces_members(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    payload = {
+        "instruments": [
+            {
+                "token": "2885",
+                "symbol": "RELIANCE",
+                "name": "Reliance",
+                "kind": "EQ",
+                "industry": "Oil",
+            },
+            {"token": "1594", "symbol": "INFY", "name": "Infosys", "kind": "EQ", "industry": "IT"},
+            {"token": "99926000", "symbol": "NIFTY50", "name": "Nifty 50", "kind": "INDEX"},
+        ],
+        "members": {"NIFTY50": ["INFY", "RELIANCE", "UNKNOWN"]},
+    }
+    res = client.post(MASTER, json=payload, headers=auth())
+    assert res.status_code == 200
+    assert res.json()["members"] == {"NIFTY50": 2}
+    with session_factory() as s:
+        assert [i.symbol for i in instruments.members(s, "NIFTY50")] == ["INFY", "RELIANCE"]
+        assert instruments.by_symbol(s, "infy") is not None
+
+
+def test_master_validates_input(client: TestClient) -> None:
+    bad = {"instruments": [{"token": "x1", "symbol": "A", "kind": "EQ"}]}
+    assert client.post(MASTER, json=bad, headers=auth()).status_code == 422
+
+
+def test_storage_guard(client: TestClient) -> None:
+    assert client.post("/api/cron/storage-guard").status_code == 401
+    res = client.post("/api/cron/storage-guard", headers=auth())
+    assert res.status_code == 200
+    body = res.json()
+    assert body["ok"] is True and body["evicted"] == 0 and body["view_only"] is False

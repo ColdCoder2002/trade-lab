@@ -1,5 +1,6 @@
 """Candle download (Angel -> compact series in the DB) and reads."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from backend.db.models import CandleSeries, utcnow
 from backend.integrations.angel import AngelClient
-from backend.services import series
+from backend.services import series, storage
 from backend.services.series import Bar
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -24,11 +25,12 @@ class FetchSpec:
 
 
 STORED: dict[str, FetchSpec] = {
-    "1d": FetchSpec("ONE_DAY", 1990, 5 * 366 + 7),
+    "1d": FetchSpec("ONE_DAY", 1990, 15 * 366 + 7),
     "1h": FetchSpec("ONE_HOUR", 395, 2 * 366),
     "15m": FetchSpec("FIFTEEN_MINUTE", 195, 183),
 }
 LIVE_5M = FetchSpec("FIVE_MINUTE", 95, 0)
+BACKFILL_SLACK = 7 * 86400  # newly listed stocks start later; a week of slack avoids refetching
 
 
 def chunks(start: date, end: date, max_days: int) -> list[tuple[date, date]]:
@@ -58,7 +60,9 @@ def load(db: Session, token: str, interval: str) -> list[Bar] | None:
     return series.decode(row.data) if row else None
 
 
-def save(db: Session, token: str, interval: str, bars: list[Bar]) -> None:
+def save(
+    db: Session, token: str, interval: str, bars: list[Bar], fetched_from: int | None = None
+) -> None:
     if not bars:
         return
     row = db.get(CandleSeries, (token, interval))
@@ -71,6 +75,8 @@ def save(db: Session, token: str, interval: str, bars: list[Bar]) -> None:
     row.first_ts = bars[0].ts
     row.last_ts = bars[-1].ts
     row.updated_at = utcnow()
+    if fetched_from is not None:
+        row.fetched_from = fetched_from
 
 
 def _cutoff(spec: FetchSpec, today: date) -> int:
@@ -84,12 +90,24 @@ def sync_interval(
     """Fetch what is missing: full history the first time, then from the last stored day
     (that day is fetched again so a partial candle gets corrected)."""
     spec = STORED[interval]
-    old = load(db, token, interval) or []
-    start = series.ist(old[-1].ts).date() if old else today - timedelta(days=spec.keep_days)
+    row = db.get(CandleSeries, (token, interval))
+    old = series.decode(row.data) if row else []
+    want_from = today - timedelta(days=spec.keep_days)
+    start = series.ist(old[-1].ts).date() if old else want_from
     new = fetch(client, exchange, token, spec, start, today)
+    have_from = (row.fetched_from or row.first_ts) if row else None
+    if have_from is not None and have_from > _cutoff(spec, today) + BACKFILL_SLACK:
+        # history window grew (e.g. 5y -> 15y daily): fetch the older part once
+        new += fetch(client, exchange, token, spec, want_from, series.ist(have_from).date())
     merged = series.since(series.merge(old, new), _cutoff(spec, today))
-    save(db, token, interval, merged)
+    save(db, token, interval, merged, fetched_from=_cutoff(spec, today))
     return len(new)
+
+
+def fetch_history(client: AngelClient, token: str, interval: str, today: date) -> list[Bar]:
+    """Full stored-length history straight from Angel, not saved (view-only mode)."""
+    spec = STORED[interval]
+    return fetch(client, "NSE", token, spec, today - timedelta(days=spec.keep_days), today)
 
 
 def rebuild_hourly_tail(db: Session, token: str, today: date) -> int:
@@ -194,3 +212,27 @@ def close_on(db: Session, token: str, day: date) -> int | None:
             found = b.c
         _close_cache[key] = found
     return _close_cache[key]
+
+
+ON_DEMAND_THROTTLE = 0.35  # seconds between Angel calls when filling a stock on first view
+
+
+def stored_or_fill(
+    db: Session, client: Callable[[], AngelClient], token: str, interval: str, today: date
+) -> tuple[list[Bar], bool]:
+    """Stored candles, downloading the stock on its first view.
+
+    Returns (bars, filled_now). Near the storage limit the download is shown but not saved;
+    after a saved download the cache is trimmed back under its cap.
+    """
+    storage.touch(db, token)
+    stored = load(db, token, interval)
+    if stored is not None:
+        return stored, False
+    angel = client()
+    angel.throttle(ON_DEMAND_THROTTLE)
+    if storage.view_only(db):
+        return fetch_history(angel, token, interval, today), True
+    sync_instrument(db, angel, token, today)
+    storage.evict_cache(db)
+    return load(db, token, interval) or [], True

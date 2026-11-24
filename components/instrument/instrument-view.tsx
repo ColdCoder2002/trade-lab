@@ -173,7 +173,7 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
       {kind === "INDEX" && <Constituents index={symbol} />}
       {kind === "EQ" && (
         <div className="mt-6">
-          <BacktestCard symbol={symbol} onResult={() => {}} />
+          <BacktestCard symbol={symbol} />
         </div>
       )}
 

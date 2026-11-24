@@ -35,3 +35,8 @@ def previous_trading_day(d: date) -> date:
     while not is_trading_day(d):
         d -= timedelta(days=1)
     return d
+
+
+def last_covered_year() -> int:
+    """Last calendar year the holiday list covers (add the next year when NSE publishes it)."""
+    return max(d.year for d in NSE_HOLIDAYS)

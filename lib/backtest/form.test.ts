@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+
+import { filterStrategies, initialForm, toRequest, trailOf, validate, withStrategy } from "@/lib/backtest/form";
+import type { BacktestOptions, Strategy } from "@/lib/backtest/types";
+
+const OPTIONS: BacktestOptions = {
+  brokers: [{ id: "angel_one", name: "Angel One" }],
+  default_broker: "angel_one",
+  periods: ["1Y", "3Y", "5Y", "10Y", "15Y", "max", "custom"],
+  timeframes: ["1D", "1W", "1h", "15m"],
+  capital: "1000000",
+  slippage_pct: "0.05",
+  stop_loss: { kind: "pct", value: 4, atr_period: 14 },
+  target: { kind: "pct", value: 10, atr_period: 14 },
+  trailing: { kind: "atr", value: 2, atr_period: 14, activation_pct: 0, basis: "high" },
+  breakeven: { trigger_pct: 3, plus_charges: false },
+};
+
+function strategy(over: Partial<Strategy> = {}): Strategy {
+  return {
+    id: "ema-20-50-cross",
+    name: "EMA 20/50 crossover",
+    description: "Buy when EMA 20 crosses above EMA 50",
+    category: "trend",
+    side: "long",
+    timeframes: ["1D", "1W"],
+    stop_loss: null,
+    target: null,
+    trailing: null,
+    breakeven: null,
+    entry: {},
+    exit: {},
+    ...over,
+  };
+}
+
+describe("backtest form", () => {
+  it("uses the spec defaults when the strategy has none", () => {
+    const f = initialForm(strategy(), OPTIONS);
+    expect(f.capital).toBe("1000000");
+    expect(f.stopLoss).toEqual({ on: true, value: OPTIONS.stop_loss, fromStrategy: false });
+    expect(f.trailing.on).toBe(true);
+    expect(f.breakeven.on).toBe(false);
+  });
+
+  it("prefers the strategy's own risk defaults", () => {
+    const own = { kind: "pct" as const, value: 1, activation_pct: 1 };
+    const f = initialForm(strategy({ trailing: own, stop_loss: { kind: "pct", value: 1 } }), OPTIONS);
+    expect(f.trailing).toEqual({ on: true, value: own, fromStrategy: true });
+    expect(f.stopLoss.value.value).toBe(1);
+  });
+
+  it("switching strategy keeps money settings and fixes the timeframe", () => {
+    const f = { ...initialForm(strategy(), OPTIONS), capital: "50000", timeframe: "1W" as const };
+    const next = withStrategy(f, strategy({ id: "orb-15-long", timeframes: ["15m"] }), OPTIONS);
+    expect(next.capital).toBe("50000");
+    expect(next.timeframe).toBe("15m");
+    expect(next.strategyId).toBe("orb-15-long");
+  });
+
+  it("sends explicit risk fields (off = null)", () => {
+    const f = initialForm(strategy(), OPTIONS);
+    const req = toRequest({ ...f, target: { ...f.target, on: false }, symbol: " infy " });
+    expect(req.symbol).toBe("INFY");
+    expect(req.stop_loss).toEqual(OPTIONS.stop_loss);
+    expect(req.target).toBeNull();
+    expect(req.breakeven).toBeNull();
+    expect(req.start).toBeUndefined();
+    expect(req.sizing).toEqual({ mode: "all_in", value: "100", compounding: true });
+  });
+
+  it("custom period sends dates", () => {
+    const f = { ...initialForm(strategy(), OPTIONS), period: "custom" as const, start: "2020-01-01", end: "2022-12-31" };
+    const req = toRequest(f);
+    expect(req.start).toBe("2020-01-01T00:00:00");
+    expect(req.end).toBe("2022-12-31T00:00:00");
+  });
+
+  it("validates", () => {
+    const f = initialForm(strategy(), OPTIONS);
+    expect(validate(f)).toBeNull();
+    expect(validate({ ...f, capital: "0" })).toMatch(/Capital/);
+    expect(validate({ ...f, sizingMode: "pct_capital", sizingValue: "120" })).toMatch(/100/);
+    expect(validate({ ...f, sizingMode: "risk", sizingValue: "1", stopLoss: { ...f.stopLoss, on: false } })).toMatch(/stop-loss/);
+    expect(validate({ ...f, sizingMode: "fixed_qty", sizingValue: "2.5" })).toMatch(/whole/);
+    expect(validate({ ...f, period: "custom", start: "2023-01-01", end: "2022-01-01" })).toMatch(/before/);
+    expect(validate({ ...f, symbol: " " })).toMatch(/stock/);
+  });
+
+  it("filters strategies", () => {
+    const list = [strategy(), strategy({ id: "rsi-30-70", name: "RSI 30/70 reversal", category: "mean_reversion", description: "" })];
+    expect(filterStrategies(list, "rsi", "all").map((s) => s.id)).toEqual(["rsi-30-70"]);
+    expect(filterStrategies(list, "", "trend").map((s) => s.id)).toEqual(["ema-20-50-cross"]);
+    expect(filterStrategies(list, "ema 50", "all")).toHaveLength(1);
+  });
+
+  it("makes a default rule for each trailing kind", () => {
+    for (const k of ["pct", "points", "atr", "indicator_exit", "indicator_level", "step"] as const) {
+      expect(trailOf(k).kind).toBe(k);
+    }
+  });
+});

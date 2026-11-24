@@ -97,6 +97,19 @@ class CandleSeries(Base):
     first_ts: Mapped[int] = mapped_column(BigInteger)
     last_ts: Mapped[int] = mapped_column(BigInteger)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # oldest start date already asked from Angel (epoch); stops repeated history backfills
+    fetched_from: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class CandleUsage(Base):
+    """When a stock's candles were last opened (the storage guard evicts the oldest)."""
+
+    __tablename__ = "candle_usage"
+
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    last_viewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
 
 
 class RecentView(Base):

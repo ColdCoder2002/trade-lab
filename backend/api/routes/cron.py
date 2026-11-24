@@ -16,7 +16,7 @@ from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
-from backend.services import candles, holidays, instruments, sessions
+from backend.services import candles, holidays, instruments, sessions, storage
 
 log = logging.getLogger("trade_lab.cron")
 IST = ZoneInfo("Asia/Kolkata")
@@ -145,4 +145,33 @@ def sync_batch(
         out.next_cursor = token
     out.done = out.remaining == 0 and out.status == "ok"
     log.info("sync_batch", extra=out.model_dump())
+    return out
+
+
+# ---------- storage guard ----------
+
+
+class GuardOut(BaseModel):
+    ok: bool
+    db_mb: float
+    free_mb: float
+    evicted: int
+    view_only: bool
+
+
+@router.post("/storage-guard", response_model=GuardOut, dependencies=[Depends(require_cron)])
+def storage_guard(db: Annotated[Session, Depends(get_db)]) -> GuardOut:
+    """Nightly: trim the candle cache back under its cap and report free space."""
+    removed = storage.evict_cache(db)
+    rep = storage.report(db)
+    out = GuardOut(
+        ok=rep.ok,
+        db_mb=round(rep.db_bytes / storage.MB, 1),
+        free_mb=round(rep.free_bytes / storage.MB, 1),
+        evicted=len(removed),
+        view_only=rep.view_only,
+    )
+    log.info("storage_guard", extra=out.model_dump())
+    if not rep.ok:
+        log.warning("storage_low", extra={"free_mb": out.free_mb})
     return out

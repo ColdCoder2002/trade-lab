@@ -9,7 +9,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/", label: "Markets" },
   { href: "/sectors", label: "Sectors" },
   { href: "/watchlist", label: "Watchlist" },
-  { href: "/backtest", label: "Backtest", soon: true },
+  { href: "/backtest", label: "Backtest" },
   { href: "/paper", label: "Paper", soon: true },
 ];
 

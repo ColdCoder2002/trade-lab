@@ -1,0 +1,159 @@
+/** Shapes of /api/backtests and /api/strategies (money and ratios arrive as decimal strings). */
+
+export type Timeframe = "1D" | "1W" | "1h" | "15m";
+export type Period = "1Y" | "3Y" | "5Y" | "10Y" | "15Y" | "max" | "custom";
+export type Category = "trend" | "momentum" | "mean_reversion" | "breakout" | "volume" | "intraday";
+
+export type Stop = { kind: "pct" | "points" | "atr"; value: number; atr_period?: number };
+type TrailBase = { activation_pct?: number; basis?: "high" | "close" };
+export type Trailing = TrailBase &
+  (
+    | { kind: "pct"; value: number }
+    | { kind: "points"; value: number }
+    | { kind: "atr"; value: number; atr_period: number }
+    | { kind: "indicator_exit"; ma: "ema" | "sma"; period: number }
+    | { kind: "indicator_level"; level: "supertrend" | "psar"; period: number; mult: number }
+    | { kind: "step"; value: number; lift: number }
+  );
+export type TrailKind = Trailing["kind"];
+export type Breakeven = { trigger_pct: number; plus_charges?: boolean };
+
+export type Strategy = {
+  id: string;
+  name: string;
+  description: string;
+  category: Category;
+  side: "long" | "short";
+  timeframes: Timeframe[];
+  stop_loss: Stop | null;
+  target: Stop | null;
+  trailing: Trailing | null;
+  breakeven: Breakeven | null;
+  entry: unknown;
+  exit: unknown;
+};
+
+export type SizingMode = "all_in" | "fixed_qty" | "fixed_amount" | "pct_capital" | "risk";
+export type Accuracy = "fast" | "realistic" | "precise";
+
+export type BacktestRequest = {
+  strategy_id: string;
+  symbol: string;
+  timeframe: Timeframe;
+  period: Period;
+  start?: string;
+  end?: string;
+  capital: string;
+  sizing: { mode: SizingMode; value: string; compounding: boolean };
+  broker: string;
+  slippage_pct: string;
+  accuracy: Accuracy;
+  same_bar: "path" | "conservative";
+  cooldown_bars: number;
+  max_hold_bars: number | null;
+  stop_loss: Stop | null;
+  target: Stop | null;
+  trailing: Trailing | null;
+  breakeven: Breakeven | null;
+  train_test: boolean;
+};
+
+export type BacktestOptions = {
+  brokers: { id: string; name: string }[];
+  default_broker: string;
+  periods: Period[];
+  timeframes: Timeframe[];
+  capital: string;
+  slippage_pct: string;
+  stop_loss: Stop;
+  target: Stop;
+  trailing: Trailing;
+  breakeven: Breakeven;
+};
+
+export type ChargesBreakdown = {
+  brokerage: string;
+  stt: string;
+  exchange: string;
+  sebi: string;
+  stamp: string;
+  gst: string;
+  dp: string;
+  total: string;
+};
+
+export type Summary = {
+  capital: string;
+  final_equity: string;
+  net_pnl: string;
+  gross_pnl: string;
+  charges: ChargesBreakdown;
+  return_pct: string;
+  gross_return_pct: string;
+  cagr_pct: string;
+  max_drawdown: string;
+  max_drawdown_pct: string;
+  sharpe: number;
+  sortino: number;
+  calmar: string | null;
+  exposure_pct: string;
+  stats: {
+    trades: number;
+    wins: number;
+    losses: number;
+    win_rate_pct: string;
+    profit_factor: string | null;
+    avg_win: string;
+    avg_loss: string;
+    expectancy: string;
+    best: string;
+    worst: string;
+    longest_losing_streak: number;
+    avg_bars_held: string;
+  };
+  ambiguous: number;
+  resolved_by_intrabar: number;
+  ambiguous_best: string;
+  ambiguous_worst: string;
+};
+
+export type ExitReason = "SIGNAL" | "SL" | "TARGET" | "TRAILING_SL" | "TIME" | "SQUAREOFF" | "END_OF_DATA";
+
+export type BacktestTrade = {
+  side: "long" | "short";
+  entry_t: number;
+  entry_price: string;
+  exit_t: number;
+  exit_price: string;
+  qty: number;
+  exit_reason: ExitReason;
+  gross_pnl: string;
+  charges: string;
+  net_pnl: string;
+  pnl_pct: string;
+  bars_held: number;
+  is_open: boolean;
+  ambiguous: boolean;
+};
+
+export type BacktestResult = {
+  strategy: Strategy;
+  symbol: string;
+  name: string;
+  timeframe: Timeframe;
+  product: "CNC" | "MIS";
+  period: Period;
+  start_t: number;
+  end_t: number;
+  bars: number;
+  settings: Record<string, unknown>;
+  summary: Summary;
+  buy_hold_pct: string | null;
+  nifty_pct: string | null;
+  trades: BacktestTrade[];
+  equity: { t: number; equity: string; drawdown_pct: string }[];
+  notes: { code: string; message: string }[];
+  train: Summary | null;
+  test: Summary | null;
+  split_t: number | null;
+};
