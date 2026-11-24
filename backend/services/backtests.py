@@ -131,15 +131,17 @@ def intrabar_lookup(db: Session, token: str, tf: Timeframe) -> Intrabar | None:
     return lambda c: groups.get(bucket(c.ts))
 
 
-def window(cs: list[Candle], job: Job, today: date) -> tuple[int, int]:
+def window(
+    cs: list[Candle], period: Period, lo: date | None, hi: date | None, today: date
+) -> tuple[int, int]:
     days = [engine.ist_day(c.ts) for c in cs]
-    if job.period == "custom":
-        lo = job.start or days[0]
-        hi = job.end or today
-    elif job.period == "max":
+    if period == "custom":
+        lo = lo or days[0]
+        hi = hi or today
+    elif period == "max":
         lo, hi = days[0], today
     else:
-        lo, hi = today - timedelta(days=round(365.25 * YEARS[job.period])), today
+        lo, hi = today - timedelta(days=round(365.25 * YEARS[period])), today
     start = next((i for i, d in enumerate(days) if d >= lo), len(cs))
     end = next((i for i, d in enumerate(days) if d > hi), len(cs))
     return start, end
@@ -155,60 +157,120 @@ def index_change_pct(
     return metrics.pct(Decimal(inside[-1].c - inside[0].o), Decimal(inside[0].o))
 
 
-def run_job(
-    db: Session, token: str, job: Job, client: Callable[[], AngelClient], today: date
-) -> Outcome:
+@dataclass(frozen=True)
+class Prepared:
+    """Candles and signals for one stock and timeframe, shared by every strategy run on it."""
+
+    token: str
+    timeframe: Timeframe
+    candles: list[Candle]  # whole stored series (warm-up included)
+    start: int
+    end: int
+    evaluator: signals.Evaluator
+    product: Product
+
+
+def prepare(
+    db: Session,
+    token: str,
+    timeframe: Timeframe,
+    period: Period,
+    lo: date | None,
+    hi: date | None,
+    client: Callable[[], AngelClient],
+    today: date,
+) -> Prepared:
     cs = corporate.adjust(
-        to_candles(load_bars(db, token, job.timeframe, client, today)), ADJUSTMENTS.get(token, ())
+        to_candles(load_bars(db, token, timeframe, client, today)), ADJUSTMENTS.get(token, ())
     )
     if len(cs) < MIN_BARS:
         raise NotEnoughDataError("Not enough candles for this stock and timeframe yet.")
-    start, end = window(cs, job, today)
+    start, end = window(cs, period, lo, hi, today)
     if end - start < 2:
         raise NotEnoughDataError("No candles in the chosen period.")
-    ev = signals.Evaluator(to_data(cs))
-    entries = [v is True for v in ev.rule(job.strategy.entry)]
-    exits = [v is True for v in ev.rule(job.strategy.exit)]
-    product: Product = "MIS" if job.timeframe in INTRADAY else "CNC"
-    precise = job.settings.accuracy == "precise"
-    intrabar = intrabar_lookup(db, token, job.timeframe) if precise else None
+    product: Product = "MIS" if timeframe in INTRADAY else "CNC"
+    return Prepared(token, timeframe, cs, start, end, signals.Evaluator(to_data(cs)), product)
+
+
+@dataclass(frozen=True)
+class Runs:
+    entries: list[bool]
+    exits: list[bool]
+    full: Part
+    train: Part | None
+    test: Part | None
+    split_ts: int | None
+
+
+def simulate(
+    p: Prepared,
+    strategy: Strategy,
+    settings: Settings,
+    train_test: bool,
+    intrabar: Intrabar | None = None,
+) -> Runs:
+    entries = [v is True for v in p.evaluator.rule(strategy.entry)]
+    exits = [v is True for v in p.evaluator.rule(strategy.exit)]
 
     def part(a: int, b: int) -> Part:
         res = engine.run(
-            cs,
+            p.candles,
             entries,
             exits,
-            job.settings,
-            job.strategy.side,
-            product,
+            settings,
+            strategy.side,
+            p.product,
             start=a,
             end=b,
             intrabar=intrabar,
         )
         return Part(res, metrics.summarize(res))
 
-    full = part(start, end)
-    inside = cs[start:end]
+    full = part(p.start, p.end)
     train = test = None
     split_ts = None
-    if job.train_test and end - start >= 2 * MIN_BARS:
-        split = start + int((end - start) * TRAIN_SHARE)
-        train, test, split_ts = part(start, split), part(split, end), cs[split].ts
-    first, last = engine.ist_day(inside[0].ts), engine.ist_day(inside[-1].ts)
-    index = {c.ts: k for k, c in enumerate(cs)}
+    if train_test and p.end - p.start >= 2 * MIN_BARS:
+        split = p.start + int((p.end - p.start) * TRAIN_SHARE)
+        train, test, split_ts = part(p.start, split), part(split, p.end), p.candles[split].ts
+    return Runs(entries, exits, full, train, test, split_ts)
+
+
+def buy_hold(p: Prepared, settings: Settings) -> metrics.BuyHold | None:
+    inside = p.candles[p.start : p.end]
+    if p.product != "CNC":
+        return None
+    return metrics.buy_and_hold(inside, settings.capital, settings.profile, p.product)
+
+
+def nifty_pct(db: Session, p: Prepared) -> Decimal | None:
+    inside = p.candles[p.start : p.end]
+    return index_change_pct(db, engine.ist_day(inside[0].ts), engine.ist_day(inside[-1].ts))
+
+
+def run_job(
+    db: Session, token: str, job: Job, client: Callable[[], AngelClient], today: date
+) -> Outcome:
+    p = prepare(db, token, job.timeframe, job.period, job.start, job.end, client, today)
+    precise = job.settings.accuracy == "precise"
+    intrabar = intrabar_lookup(db, token, job.timeframe) if precise else None
+    runs = simulate(p, job.strategy, job.settings, job.train_test, intrabar)
+    full = runs.full
+    inside = p.candles[p.start : p.end]
+    index = {c.ts: k for k, c in enumerate(p.candles)}
     return Outcome(
         candles=inside,
-        product=product,
+        product=p.product,
         full=full,
-        drawdown=metrics.drawdown_series([p.equity for p in full.result.equity]),
-        buy_hold=metrics.buy_and_hold(inside, job.settings.capital, job.settings.profile, product)
-        if product == "CNC"
-        else None,
-        nifty_pct=index_change_pct(db, first, last),
+        drawdown=metrics.drawdown_series([pt.equity for pt in full.result.equity]),
+        buy_hold=buy_hold(p, job.settings),
+        nifty_pct=nifty_pct(db, p),
         splits=corporate.detect_splits(inside),
-        train=train,
-        test=test,
-        split_ts=split_ts,
-        reasons=[explain.explain(t, job.strategy, ev, cs, index) for t in full.result.trades],
-        tax=tax.compute(taxable(full.result.trades, product), job.slab_pct),
+        train=runs.train,
+        test=runs.test,
+        split_ts=runs.split_ts,
+        reasons=[
+            explain.explain(t, job.strategy, p.evaluator, p.candles, index)
+            for t in full.result.trades
+        ],
+        tax=tax.compute(taxable(full.result.trades, p.product), job.slab_pct),
     )

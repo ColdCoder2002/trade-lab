@@ -146,6 +146,28 @@ export function initialForm(strategy: Strategy, o: BacktestOptions, symbol = "RE
   };
 }
 
+/** Settings passed in the URL (from a scan row's "Open full report"); unknown values are ignored. */
+export function fromParams(f: FormState, strategy: Strategy, p: URLSearchParams): FormState {
+  const out = { ...f };
+  const tf = p.get("timeframe") as Timeframe | null;
+  if (tf && strategy.timeframes.includes(tf)) out.timeframe = tf;
+  const period = p.get("period") as Period | null;
+  if (period && period in PERIOD_LABEL) out.period = period;
+  for (const [key, field] of [
+    ["start", "start"],
+    ["end", "end"],
+    ["capital", "capital"],
+    ["broker", "broker"],
+    ["slippage", "slippage"],
+    ["slab", "slab"],
+  ] as const) {
+    const v = p.get(key);
+    if (v) out[field] = v;
+  }
+  if (p.get("train") === "1") out.trainTest = true;
+  return out;
+}
+
 /** Switching strategy keeps the user's money settings but takes the new strategy's risk defaults. */
 export function withStrategy(f: FormState, strategy: Strategy, o: BacktestOptions): FormState {
   const timeframe = strategy.timeframes.includes(f.timeframe) ? f.timeframe : strategy.timeframes[0];

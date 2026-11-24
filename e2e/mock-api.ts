@@ -206,6 +206,58 @@ function backtestResult(symbol: string, strategyId: string, custom?: unknown) {
 }
 
 /** Mocks every /api call so the UI can be tested without Angel or a DB. */
+function scanRow(id: string, ret: number, trades: number) {
+  return {
+    strategy_id: id,
+    return_pct: String(ret),
+    cagr_pct: String(ret / 5),
+    net_pnl: String(ret * 10000),
+    final_equity: String(1000000 + ret * 10000),
+    max_drawdown_pct: "12.5",
+    sharpe: 0.8,
+    exposure_pct: "40",
+    trades,
+    wins: Math.ceil(trades / 2),
+    losses: Math.floor(trades / 2),
+    open_trades: 0,
+    win_rate_pct: "50",
+    profit_factor: "1.4",
+    expectancy: "1000",
+    avg_win: "5000",
+    avg_loss: "-3000",
+    best: "25000",
+    worst: "-12000",
+    best_pct: "18.2",
+    worst_pct: "-6.1",
+    charges: "2400",
+    tax: "8000",
+    after_tax_return_pct: String(ret - 1),
+    hold: { avg_days: "21", min_days: 2, max_days: 90, avg_bars: "15", min_bars: 2, max_bars: 63 },
+    exit_reasons: { SIGNAL: Math.ceil(trades / 2), SL: Math.floor(trades / 2) },
+    train_return_pct: String(ret / 2),
+    test_return_pct: String(ret / 4),
+    stop_loss: { kind: "pct", value: 4, atr_period: 14 },
+    target: { kind: "pct", value: 10, atr_period: 14 },
+    trailing: null,
+    breakeven: null,
+  };
+}
+
+function scanResult(timeframe: string, ids: string[]) {
+  return {
+    symbol: "RELIANCE",
+    name: "Reliance Industries",
+    timeframe,
+    product: timeframe === "1h" || timeframe === "15m" ? "MIS" : "CNC",
+    start_t: 1700000000,
+    end_t: 1760000000,
+    bars: 1240,
+    buy_hold: timeframe === "1D" ? { return_pct: "15.98", cagr_pct: "3.01", max_drawdown_pct: "28.4", final_equity: "1159800" } : null,
+    nifty_pct: "70.1",
+    rows: ids.map((id) => (id === "rsi-30-70" ? scanRow(id, 42.5, 12) : scanRow(id, 8.25, 3))),
+  };
+}
+
 export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]> {
   let user = opts.user ?? null;
   let recent: string[] = [];
@@ -340,6 +392,11 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       });
     }
     if (path === "/api/backtests/options") return json(200, BACKTEST_OPTIONS);
+    if (path === "/api/backtests/scan" && req.method() === "POST") {
+      const body = req.postDataJSON() as { timeframe: string; strategy_ids: string[] };
+      if (body.timeframe === "15m") return json(409, { error: { code: "not_enough_data", message: "Not enough candles for this stock and timeframe yet." } });
+      return json(200, scanResult(body.timeframe, body.strategy_ids));
+    }
     if (path === "/api/backtests" && req.method() === "POST") {
       const body = req.postDataJSON() as { symbol: string; strategy_id?: string; strategy?: { id: string } };
       if (body.symbol === "TCS") return json(409, { error: { code: "not_enough_data", message: "Not enough candles for this stock and timeframe yet." } });

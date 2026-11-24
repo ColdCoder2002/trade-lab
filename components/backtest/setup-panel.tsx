@@ -18,7 +18,7 @@ const ACCURACY: { value: Accuracy; label: string }[] = [
 ];
 const UNIT: Record<SizingMode, string> = { all_in: "", fixed_qty: "shares", fixed_amount: "₹", pct_capital: "%", risk: "% risked" };
 
-function SymbolField({ value, onChange }: { value: string; onChange: (s: string) => void }) {
+export function SymbolField({ value, onChange }: { value: string; onChange: (s: string) => void }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const q = text.trim();
@@ -110,6 +110,7 @@ export function SetupPanel({
   busy,
   error,
   onRun,
+  scanLink,
 }: {
   form: FormState;
   setForm: (f: FormState) => void;
@@ -119,6 +120,7 @@ export function SetupPanel({
   busy: boolean;
   error: string | null;
   onRun: () => void;
+  scanLink: string;
 }) {
   const [openRisk, setOpenRisk] = useState(false);
   const [openAdv, setOpenAdv] = useState(false);
@@ -256,6 +258,14 @@ export function SetupPanel({
         >
           {busy ? "Running…" : "▶ Run backtest"}
         </button>
+        <a
+          href={scanLink}
+          target="_blank"
+          rel="noopener"
+          className="rounded-lg border border-zinc-700 px-4 py-2.5 text-center text-sm hover:bg-zinc-900"
+        >
+          Run all strategies on {form.symbol.trim().toUpperCase() || "this stock"} ↗
+        </a>
         {error && (
           <p role="alert" className="text-sm text-red-400">
             {error}

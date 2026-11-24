@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from backend.analytics.strategy.risk import Breakeven, Stop, Trailing
+from backend.analytics.strategy.risk import AtrTrail, Breakeven, Stop, Trailing
 from backend.reference.brokers import DEFAULT_PROFILE, PROFILES, BrokerProfile
 
 
@@ -65,3 +65,11 @@ class Settings(_Model):
     @property
     def profile(self) -> BrokerProfile:
         return PROFILES[self.broker] if isinstance(self.broker, str) else self.broker
+
+
+# form defaults for strategies without their own: stop and target start on, trailing and
+# breakeven start off (when switched on: 3 x ATR(14) from +5% profit)
+DEFAULT_STOP = Stop(kind="pct", value=4)
+DEFAULT_TARGET = Stop(kind="pct", value=10)
+DEFAULT_TRAIL = AtrTrail(value=3, atr_period=14, activation_pct=5)
+DEFAULT_BREAKEVEN = Breakeven(trigger_pct=3)

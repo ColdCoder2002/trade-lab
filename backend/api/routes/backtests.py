@@ -11,7 +11,15 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from backend.analytics.backtest import explain, metrics
 from backend.analytics.backtest.charges import Charges
 from backend.analytics.backtest.metrics import Summary
-from backend.analytics.backtest.settings import Accuracy, Settings, Sizing
+from backend.analytics.backtest.settings import (
+    DEFAULT_BREAKEVEN,
+    DEFAULT_STOP,
+    DEFAULT_TARGET,
+    DEFAULT_TRAIL,
+    Accuracy,
+    Settings,
+    Sizing,
+)
 from backend.analytics.backtest.types import ExitReason, Trade
 from backend.analytics.strategy import library
 from backend.analytics.strategy.risk import AtrTrail, Breakeven, Stop, Trailing
@@ -442,8 +450,8 @@ def options(_: Found) -> OptionsOut:
         timeframes=["1D", "1W", "1h", "15m"],
         capital="1000000",
         slippage_pct="0.05",
-        stop_loss=Stop(kind="pct", value=4),
-        target=Stop(kind="pct", value=10),
-        trailing=AtrTrail(value=3, atr_period=14, activation_pct=5),
-        breakeven=Breakeven(trigger_pct=3),
+        stop_loss=DEFAULT_STOP,
+        target=DEFAULT_TARGET,
+        trailing=DEFAULT_TRAIL,
+        breakeven=DEFAULT_BREAKEVEN,
     )

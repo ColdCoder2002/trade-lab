@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filterStrategies, initialForm, toRequest, trailOf, validate, withStrategy } from "@/lib/backtest/form";
+import { filterStrategies, fromParams, initialForm, toRequest, trailOf, validate, withStrategy } from "@/lib/backtest/form";
 import type { BacktestOptions, Strategy } from "@/lib/backtest/types";
 
 const OPTIONS: BacktestOptions = {
@@ -100,5 +100,13 @@ describe("backtest form", () => {
     for (const k of ["pct", "points", "atr", "indicator_exit", "indicator_level", "step"] as const) {
       expect(trailOf(k).kind).toBe(k);
     }
+  });
+
+  it("takes settings from the URL and ignores what the strategy cannot run", () => {
+    const base = initialForm(strategy(), OPTIONS);
+    const f = fromParams(base, strategy(), new URLSearchParams("timeframe=1W&period=10Y&capital=500000&broker=zerodha&slab=20&train=1"));
+    expect([f.timeframe, f.period, f.capital, f.broker, f.slab, f.trainTest]).toEqual(["1W", "10Y", "500000", "zerodha", "20", true]);
+    const bad = fromParams(base, strategy(), new URLSearchParams("timeframe=15m&period=99Y"));
+    expect([bad.timeframe, bad.period]).toEqual(["1D", "5Y"]);
   });
 });

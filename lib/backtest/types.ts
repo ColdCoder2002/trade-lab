@@ -214,3 +214,66 @@ export type TaxReport = {
   after_tax_pnl: string;
   after_tax_return_pct: string;
 };
+
+export type ScanRequest = {
+  symbol: string;
+  timeframe: Timeframe;
+  strategy_ids: string[];
+  period: Period;
+  start?: string;
+  end?: string;
+  capital: string;
+  broker: string;
+  slippage_pct: string;
+  slab_pct: string;
+};
+
+export type ScanRow = {
+  strategy_id: string;
+  return_pct: string;
+  cagr_pct: string;
+  net_pnl: string;
+  final_equity: string;
+  max_drawdown_pct: string;
+  sharpe: number;
+  exposure_pct: string;
+  trades: number;
+  wins: number;
+  losses: number;
+  open_trades: number;
+  win_rate_pct: string;
+  profit_factor: string | null;
+  expectancy: string;
+  avg_win: string;
+  avg_loss: string;
+  best: string;
+  worst: string;
+  best_pct: string;
+  worst_pct: string;
+  charges: string;
+  tax: string;
+  after_tax_return_pct: string;
+  hold: { avg_days: string; min_days: number; max_days: number; avg_bars: string; min_bars: number; max_bars: number };
+  exit_reasons: Partial<Record<ExitReason, number>>;
+  train_return_pct: string | null;
+  test_return_pct: string | null;
+  stop_loss: Stop | null;
+  target: Stop | null;
+  trailing: Trailing | null;
+  breakeven: Breakeven | null;
+};
+
+export type ScanBuyHold = { return_pct: string; cagr_pct: string; max_drawdown_pct: string; final_equity: string };
+
+export type ScanResponse = {
+  symbol: string;
+  name: string;
+  timeframe: Timeframe;
+  product: string;
+  start_t: number;
+  end_t: number;
+  bars: number;
+  buy_hold: ScanBuyHold | null;
+  nifty_pct: string | null;
+  rows: ScanRow[];
+};

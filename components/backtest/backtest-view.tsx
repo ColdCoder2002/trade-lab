@@ -6,8 +6,9 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { endpoints } from "@/lib/api";
-import { CATEGORY_LABEL, initialForm, toRequest, validate, withStrategy, type FormState } from "@/lib/backtest/form";
+import { CATEGORY_LABEL, fromParams, initialForm, toRequest, validate, withStrategy, type FormState } from "@/lib/backtest/form";
 import { saveLast } from "@/lib/backtest/report";
+import { scanHref } from "@/lib/backtest/scan";
 import { labelsOf, type Labels } from "@/lib/backtest/rules";
 import type { BacktestOptions, BacktestResult, IndicatorSpec, Strategy } from "@/lib/backtest/types";
 import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
@@ -43,7 +44,8 @@ function Backtest() {
   if (!strategies.data?.length || !options.data || !indicators.data) return <Spinner />;
   const wanted = strategies.data.find((s) => s.id === params.get("strategy")) ?? strategies.data[0];
   const symbol = params.get("symbol")?.toUpperCase() || "RELIANCE";
-  return <Lab strategies={strategies.data} options={options.data} specs={indicators.data} initial={initialForm(wanted, options.data, symbol)} />;
+  const initial = fromParams(initialForm(wanted, options.data, symbol), wanted, new URLSearchParams(params.toString()));
+  return <Lab strategies={strategies.data} options={options.data} specs={indicators.data} initial={initial} autoRun={params.get("run") === "1"} />;
 }
 
 function StrategyButton({ s, onOpen, labels }: { s: Strategy | undefined; onOpen: () => void; labels: Labels }) {
@@ -82,7 +84,19 @@ function StrategyButton({ s, onOpen, labels }: { s: Strategy | undefined; onOpen
   );
 }
 
-function Lab({ strategies, options, specs, initial }: { strategies: Strategy[]; options: BacktestOptions; specs: IndicatorSpec[]; initial: FormState }) {
+function Lab({
+  strategies,
+  options,
+  specs,
+  initial,
+  autoRun,
+}: {
+  strategies: Strategy[];
+  options: BacktestOptions;
+  specs: IndicatorSpec[];
+  initial: FormState;
+  autoRun: boolean;
+}) {
   const labels = useMemo(() => labelsOf(specs), [specs]);
   const [form, setForm] = useState<FormState>(initial);
   const [picking, setPicking] = useState(false);
@@ -103,6 +117,15 @@ function Lab({ strategies, options, specs, initial }: { strategies: Strategy[]; 
   useEffect(() => {
     if (run.data && window.innerWidth < 1024) results.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [run.data]);
+
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!autoRun || autoRan.current) return;
+    autoRan.current = true;
+    submit();
+    // runs once when opened from a scan row
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function submit() {
     const bad = !strategy ? "Pick a strategy." : validate(form);
@@ -135,6 +158,17 @@ function Lab({ strategies, options, specs, initial }: { strategies: Strategy[]; 
           busy={run.isPending}
           error={problem ?? (run.error ? (run.error as Error).message : null)}
           onRun={submit}
+          scanLink={scanHref({
+            symbol: form.symbol.trim().toUpperCase() || "RELIANCE",
+            timeframes: ["1D", "15m"],
+            period: form.period,
+            start: form.start,
+            end: form.end,
+            capital: form.capital,
+            broker: form.broker,
+            slippage: form.slippage,
+            slab: form.slab,
+          })}
         />
       </Card>
 
