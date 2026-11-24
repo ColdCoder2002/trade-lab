@@ -40,6 +40,12 @@ class Trade:
     is_open: bool = False
     ambiguous: bool = False
     alt_gross_pnl: Decimal | None = None  # P&L if the other level had been hit first
+    # what the exit looked like, for plain-language reasons
+    initial_stop: Decimal | None = None
+    stop: Decimal | None = None  # stop level when the trade closed
+    target: Decimal | None = None
+    best_price: Decimal | None = None  # best high (low for shorts) while open
+    gap: bool = False
 
     @property
     def net_pnl(self) -> Decimal:

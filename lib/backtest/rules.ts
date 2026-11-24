@@ -1,6 +1,6 @@
-/** Strategy rules as readable text, and the flat condition model used by the builder. */
+/** Strategy rules as readable text. */
 
-import type { Category, Compare, IndicatorSpec, Op, Operand, Rule, Side, Strategy, Timeframe } from "@/lib/backtest/types";
+import type { Compare, IndicatorSpec, Op, Operand, Rule } from "@/lib/backtest/types";
 
 export const OP_LABEL: Record<Op, string> = {
   gt: ">",
@@ -61,105 +61,4 @@ export function describeRule(r: Rule, labels: Labels = {}, nested = false): stri
   const parts = "all" in r ? r.all : r.any;
   const text = parts.map((p) => describeRule(p, labels, true)).join("all" in r ? " AND " : " OR ");
   return nested && parts.length > 1 ? `(${text})` : text;
-}
-
-// ---- builder model: one group of conditions joined by AND or OR ----
-
-export type Group = { join: "all" | "any"; conds: Compare[] };
-
-export type Draft = {
-  id: string;
-  name: string;
-  description: string;
-  side: Side;
-  timeframes: Timeframe[];
-  entry: Group;
-  exit: Group;
-};
-
-/** A rule as one flat group, or null when it nests AND inside OR (not editable in the builder). */
-export function toGroup(r: Rule): Group | null {
-  if ("op" in r) return { join: "all", conds: [r] };
-  if ("not" in r) return null;
-  const join = "all" in r ? "all" : "any";
-  const conds: Compare[] = [];
-  for (const part of "all" in r ? r.all : r.any) {
-    if ("op" in part) conds.push(part);
-    else {
-      const inner = toGroup(part);
-      if (!inner || (inner.join !== join && inner.conds.length > 1)) return null;
-      conds.push(...inner.conds);
-    }
-  }
-  return { join, conds };
-}
-
-export function fromGroup(g: Group): Rule {
-  return g.conds.length === 1 ? g.conds[0] : g.join === "all" ? { all: g.conds } : { any: g.conds };
-}
-
-export function slug(text: string): string {
-  const s = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
-  return s.length >= 3 ? s : `custom-${s || "strategy"}`;
-}
-
-const CUSTOM: Category = "custom";
-
-export function draftToStrategy(d: Draft): Strategy {
-  return {
-    id: d.id || slug(d.name),
-    name: d.name.trim() || "My strategy",
-    description: d.description.trim(),
-    category: CUSTOM,
-    side: d.side,
-    timeframes: d.timeframes,
-    entry: fromGroup(d.entry),
-    exit: fromGroup(d.exit),
-    stop_loss: null,
-    target: null,
-    trailing: null,
-    breakeven: null,
-  };
-}
-
-/** Start the builder from a strategy (a built-in to customise, or a saved custom one). */
-export function strategyToDraft(s: Strategy, copy: boolean): Draft | null {
-  const entry = toGroup(s.entry);
-  const exit = toGroup(s.exit);
-  if (!entry || !exit) return null;
-  return {
-    id: copy ? slug(`my-${s.id}`) : s.id,
-    name: copy ? `My ${s.name}` : s.name,
-    description: s.description,
-    side: s.side,
-    timeframes: [...s.timeframes],
-    entry,
-    exit,
-  };
-}
-
-export function emptyDraft(): Draft {
-  const close: Operand = { kind: "price", field: "close" };
-  const ema: Operand = { kind: "ind", name: "ema", params: { period: 20 }, output: "value", source: "close" };
-  return {
-    id: "",
-    name: "My strategy",
-    description: "",
-    side: "long",
-    timeframes: ["1D"],
-    entry: { join: "all", conds: [{ op: "crosses_above", left: close, right: ema }] },
-    exit: { join: "all", conds: [{ op: "crosses_below", left: close, right: ema }] },
-  };
-}
-
-/** First builder problem the user can fix before sending, or null. */
-export function draftProblem(d: Draft): string | null {
-  if (!d.name.trim()) return "Give the strategy a name.";
-  if (!d.timeframes.length) return "Pick at least one timeframe.";
-  if (!d.entry.conds.length || !d.exit.conds.length) return "Add at least one buy and one sell condition.";
-  if (d.side === "short" && d.timeframes.some((t) => t === "1D" || t === "1W")) return "Short strategies work on 1h / 15m only.";
-  for (const c of [...d.entry.conds, ...d.exit.conds]) {
-    if (c.left.kind === "value" && c.right.kind === "value") return "Each condition needs a price or an indicator.";
-  }
-  return null;
 }

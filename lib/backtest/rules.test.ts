@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  describeRule,
-  draftProblem,
-  draftToStrategy,
-  emptyDraft,
-  fromGroup,
-  slug,
-  strategyToDraft,
-  toGroup,
-} from "@/lib/backtest/rules";
-import type { Compare, Operand, Rule, Strategy } from "@/lib/backtest/types";
+import { describeRule } from "@/lib/backtest/rules";
+import type { Compare, Operand, Rule } from "@/lib/backtest/types";
 
 const close: Operand = { kind: "price", field: "close" };
 const ema = (period: number): Operand => ({ kind: "ind", name: "ema", params: { period }, output: "value", source: "close" });
@@ -43,45 +34,5 @@ describe("describe rules", () => {
     const r: Rule = { any: [cross, { all: [above, cross] }] };
     expect(describeRule(r, labels)).toContain("OR (Close > EMA(200) AND");
     expect(describeRule({ not: above }, labels)).toBe("NOT (Close > EMA(200))");
-  });
-});
-
-describe("builder groups", () => {
-  it("flattens AND inside AND, rejects AND inside OR", () => {
-    expect(toGroup(cross)).toEqual({ join: "all", conds: [cross] });
-    expect(toGroup({ all: [cross, { all: [above, above] }] })?.conds).toHaveLength(3);
-    expect(toGroup({ any: [cross, { all: [above, cross] }] })).toBeNull();
-    expect(toGroup({ not: cross })).toBeNull();
-    expect(fromGroup({ join: "any", conds: [cross, above] })).toEqual({ any: [cross, above] });
-    expect(fromGroup({ join: "all", conds: [cross] })).toEqual(cross);
-  });
-
-  it("round-trips a strategy through a draft", () => {
-    const s: Strategy = {
-      id: "ema-9-21-cross", name: "EMA 9/21", description: "x", category: "trend", side: "long", timeframes: ["1D"],
-      entry: cross, exit: { op: "crosses_below", left: ema(9), right: ema(21) },
-      stop_loss: null, target: null, trailing: null, breakeven: null,
-    };
-    const d = strategyToDraft(s, true);
-    expect(d?.name).toBe("My EMA 9/21");
-    expect(d?.id).toBe("my-ema-9-21-cross");
-    const back = draftToStrategy(d!);
-    expect(back.category).toBe("custom");
-    expect(back.entry).toEqual(cross);
-  });
-
-  it("checks drafts", () => {
-    const d = emptyDraft();
-    expect(draftProblem(d)).toBeNull();
-    expect(draftProblem({ ...d, name: " " })).toMatch(/name/);
-    expect(draftProblem({ ...d, side: "short" })).toMatch(/1h/);
-    expect(draftProblem({ ...d, timeframes: [] })).toMatch(/timeframe/);
-    const bad: Compare = { op: "gt", left: { kind: "value", value: 1 }, right: { kind: "value", value: 2 } };
-    expect(draftProblem({ ...d, entry: { join: "all", conds: [bad] } })).toMatch(/price or an indicator/);
-  });
-
-  it("makes ids", () => {
-    expect(slug("My RSI + EMA idea!")).toBe("my-rsi-ema-idea");
-    expect(slug("a")).toBe("custom-a");
   });
 });

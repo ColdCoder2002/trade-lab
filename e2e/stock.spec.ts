@@ -224,6 +224,7 @@ test("chart symbol search changes the stock", async ({ page, isMobile }) => {
     await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
     await page.keyboard.press("r");
     await expect(dlg.getByLabel("Symbol", { exact: true })).toHaveValue("R");
+    await expect(dlg.getByRole("option", { name: /RELIANCE/ })).toBeVisible(); // results first, then Enter
     await page.keyboard.press("Enter");
     await expect(pro.getByRole("button", { name: "Symbol search (RELIANCE)" })).toBeVisible();
   } else {

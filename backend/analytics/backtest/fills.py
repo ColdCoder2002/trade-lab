@@ -24,6 +24,7 @@ class Fill:
     ambiguous: bool = False
     alt_price: Decimal | None = None  # the other level, for best / worst ranges
     by_intrabar: bool = False
+    gap: bool = False  # the candle opened beyond the level
 
 
 def slipped(price: Decimal, side: Side, slip: Decimal, closing: bool) -> Decimal:
@@ -67,9 +68,9 @@ def check(
     if accuracy != "fast" and not entered_at_open:
         gap = _gap(bar, side, stop, target)
         if gap == "stop":
-            return Fill(stop_fill(bar.open), "stop")
+            return Fill(stop_fill(bar.open), "stop", gap=True)
         if gap == "target":
-            return Fill(bar.open, "target")
+            return Fill(bar.open, "target", gap=True)
 
     hit_stop, hit_target = _touched(bar, side, stop, target)
     if hit_stop and hit_target and stop is not None and target is not None:

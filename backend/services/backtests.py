@@ -9,7 +9,7 @@ from typing import Literal
 
 from sqlalchemy.orm import Session
 
-from backend.analytics.backtest import corporate, metrics
+from backend.analytics.backtest import corporate, explain, metrics
 from backend.analytics.backtest import run as engine
 from backend.analytics.backtest.settings import Settings
 from backend.analytics.backtest.types import Candle, Intrabar, RunResult
@@ -62,6 +62,7 @@ class Outcome:
     train: Part | None
     test: Part | None
     split_ts: int | None
+    reasons: list[explain.Reasons]
 
 
 def to_candles(bars: list[series.Bar]) -> list[Candle]:
@@ -161,7 +162,9 @@ def run_job(
     start, end = window(cs, job, today)
     if end - start < 2:
         raise NotEnoughDataError("No candles in the chosen period.")
-    sig = signals.evaluate(job.strategy, to_data(cs))
+    ev = signals.Evaluator(to_data(cs))
+    entries = [v is True for v in ev.rule(job.strategy.entry)]
+    exits = [v is True for v in ev.rule(job.strategy.exit)]
     product: Product = "MIS" if job.timeframe in INTRADAY else "CNC"
     precise = job.settings.accuracy == "precise"
     intrabar = intrabar_lookup(db, token, job.timeframe) if precise else None
@@ -169,8 +172,8 @@ def run_job(
     def part(a: int, b: int) -> Part:
         res = engine.run(
             cs,
-            sig.entry,
-            sig.exit,
+            entries,
+            exits,
             job.settings,
             job.strategy.side,
             product,
@@ -188,6 +191,7 @@ def run_job(
         split = start + int((end - start) * TRAIN_SHARE)
         train, test, split_ts = part(start, split), part(split, end), cs[split].ts
     first, last = engine.ist_day(inside[0].ts), engine.ist_day(inside[-1].ts)
+    index = {c.ts: k for k, c in enumerate(cs)}
     return Outcome(
         candles=inside,
         product=product,
@@ -201,4 +205,5 @@ def run_job(
         train=train,
         test=test,
         split_ts=split_ts,
+        reasons=[explain.explain(t, job.strategy, ev, cs, index) for t in full.result.trades],
     )

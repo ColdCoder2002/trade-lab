@@ -64,14 +64,12 @@ export function StrategySheet({
   selected,
   labels,
   onPick,
-  onCustomize,
   onClose,
 }: {
   strategies: Strategy[];
   selected: string;
   labels: Labels;
   onPick: (s: Strategy) => void;
-  onCustomize: (s: Strategy) => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState("");
@@ -126,9 +124,6 @@ export function StrategySheet({
             <div className="mt-2 flex gap-3 text-xs">
               <button type="button" onClick={() => setOpen(open === s.id ? null : s.id)} className="text-sky-400 hover:underline" aria-expanded={open === s.id}>
                 {open === s.id ? "Hide how it works" : "Show how it works"}
-              </button>
-              <button type="button" onClick={() => onCustomize(s)} className="text-zinc-400 hover:text-zinc-200 hover:underline">
-                Customize a copy
               </button>
             </div>
             {open === s.id && <StrategyDetails s={s} labels={labels} />}

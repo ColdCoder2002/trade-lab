@@ -23,6 +23,9 @@ test("picks a default strategy, reads how it works and runs it", async ({ page }
   await expect(page.getByRole("heading", { name: /RSI 30\/70 reversal · RELIANCE/ })).toBeVisible();
   await expect(page.getByText("+16.00%").first()).toBeVisible();
   await expect(page.getByText(/hit stop and target in the same candle/)).toBeVisible();
+  await expect(page.getByText("Buy (number = trade #)")).toBeVisible();
+  await page.getByRole("tab", { name: "Train / test" }).click();
+  await expect(page.getByText("Test (last 30%)")).toBeVisible();
   await page.getByRole("button", { name: "More stats" }).click();
   await expect(page.getByText("Total charges")).toBeVisible();
 
@@ -31,10 +34,36 @@ test("picks a default strategy, reads how it works and runs it", async ({ page }
   expect(body.strategy_id).toBe("rsi-30-70");
   expect(body.stop_loss).toEqual({ kind: "pct", value: 8, atr_period: 14 });
 
+  await expect(page.getByText("Average hold")).toBeVisible();
+
+  // trade list: tap a trade to see why it bought and sold
   await page.getByRole("tab", { name: /Trade list/ }).click();
-  await expect(page.getByRole("cell", { name: /Target/ })).toBeVisible();
+  const first = page.getByRole("button", { name: /#1 · Target/ }).or(page.getByRole("row", { name: /Target/ })).first();
+  await first.click();
+  await expect(page.getByText("RSI(14) crossed above 30 (28.3 -> 32.3; 30)").filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/Target ₹1,040.00 reached/).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/Held 20 days/).filter({ visible: true })).toBeVisible();
+  await page.getByRole("button", { name: "Show this trade on the chart →" }).filter({ visible: true }).click();
+  await expect(page.getByText("Trade #1 selected")).toBeVisible();
+
+  // charges: each one opens to explain itself
   await page.getByRole("tab", { name: "Charges" }).click();
-  await expect(page.getByRole("cell", { name: "STT" })).toBeVisible();
+  await page.getByRole("button", { name: /STT \(Securities Transaction Tax\)/ }).click();
+  await expect(page.getByText(/Delivery: 0.1% on both buy and sell/)).toBeVisible();
+  await expect(page.getByText(/Charged by:/)).toBeVisible();
+
+  // the chart opens on its own page too
+  await page.goto("/backtest/chart");
+  await expect(page.getByRole("heading", { name: /RSI 30\/70 reversal · RELIANCE/ })).toBeVisible();
+  await page.getByRole("list", { name: "Trades" }).getByRole("button").nth(1).click();
+  await expect(page.getByText("Trade #2")).toBeVisible();
+  await expect(page.getByText(/a gap/)).toBeVisible();
+});
+
+test("chart page without a backtest says so", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/backtest/chart");
+  await expect(page.getByText("No backtest to show yet.")).toBeVisible();
 });
 
 test("info icons explain settings", async ({ page }) => {
@@ -48,49 +77,6 @@ test("info icons explain settings", async ({ page }) => {
   await page.getByRole("button", { name: /^Risk/ }).click();
   await page.getByRole("button", { name: "What is Trailing stop-loss?" }).click();
   await expect(page.getByRole("tooltip")).toContainText("never moves back");
-});
-
-test("builds and runs a custom strategy", async ({ page }) => {
-  const calls = await mockApi(page, { user: OWNER });
-  await page.goto("/backtest");
-  await page.getByRole("radio", { name: /^Custom \(/ }).click();
-  const builder = page.getByRole("dialog", { name: "New custom strategy" });
-  await builder.getByLabel("Strategy name").fill("My RSI dip");
-  await builder.getByLabel("Buy when 1 right type").selectOption("value");
-  await builder.getByLabel("Buy when 1 right number").fill("30");
-  await builder.getByLabel("Buy when 1 left type").selectOption("ind");
-  await builder.getByLabel("Buy when 1 left indicator").selectOption("rsi");
-  await builder.getByRole("button", { name: "+ Add condition" }).first().click();
-  await builder.getByRole("radio", { name: "ANY is enough" }).click();
-  await builder.getByRole("button", { name: "Save & use" }).click();
-  await expect(builder).toBeHidden();
-  await expect(page.getByLabel("My strategy")).toHaveValue("my-rsi-dip");
-  await page.getByRole("button", { name: "Show rules" }).click();
-  await expect(page.getByText(/RSI\(14\) crosses above 30 OR/)).toBeVisible();
-
-  await page.getByRole("button", { name: /Run backtest/ }).click();
-  await expect(page.getByRole("heading", { name: /My RSI dip · RELIANCE/ })).toBeVisible();
-  const sent = calls.find((r) => r.url().endsWith("/api/backtests") && r.method() === "POST");
-  const body = sent?.postDataJSON() as { strategy_id?: string; strategy: { category: string; entry: { any: unknown[] } } };
-  expect(body.strategy_id).toBeUndefined();
-  expect(body.strategy.category).toBe("custom");
-  expect(body.strategy.entry.any).toHaveLength(2);
-
-  // saved in this browser
-  await page.reload();
-  await page.getByRole("radio", { name: /Custom \(1\)/ }).click();
-  await expect(page.getByLabel("My strategy")).toHaveValue("my-rsi-dip");
-});
-
-test("customizes a copy of a default strategy", async ({ page }) => {
-  await mockApi(page, { user: OWNER });
-  await page.goto("/backtest");
-  await page.getByRole("button", { name: "Choose strategy" }).click();
-  await page.getByRole("button", { name: "Customize a copy" }).first().click();
-  const builder = page.getByRole("dialog", { name: /custom strategy/ });
-  await expect(builder.getByLabel("Strategy name")).toHaveValue("My EMA 20/50 crossover");
-  await builder.getByRole("button", { name: "Save & use" }).click();
-  await expect(page.getByRole("radio", { name: /Custom \(1\)/ })).toBeChecked();
 });
 
 test("form problems and server errors are shown", async ({ page }) => {

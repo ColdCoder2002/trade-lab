@@ -101,7 +101,7 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
   - Data: 1D history 5y → 15y for the preload set (Angel 2000 days per call, ~2-3 calls per stock, ~+16 MB)
   - Storage guard (see "Data and storage budget"); no-look-ahead test (truncated data gives identical earlier signals)
 - [ ] 4. DB + API: strategies, runs, multi-stock, tax, MTF, Signal Board v1
-  - Saved strategies per user: clone a default, edit, save; every edit is a new version and runs point to their version
+  - Saved runs per user (custom strategies moved to Phase 6 on 2026-11-24)
   - Saved runs: settings, data version (last candle), config versions, metrics, trades, downsampled equity; cache key = hash(symbol + strategy version + params + range + capital + config versions + data version); unsaved runs expire after 30 days; notes and tags; CSV export
   - Custom broker profile per user (DB)
   - Multi-stock runs (Nifty 50 / sector / watchlist / Nifty 500): stored stocks direct, others downloaded for the run and not stored; portfolio modes: equal capital per stock, or shared capital with max N open positions; heavy runs go to GitHub Actions (Vercel limit 60s)
@@ -192,6 +192,7 @@ NSE, SEBI and the budget change rules often, so every such value lives in versio
 - Chart terminal follow-ups: per-cell indicator layouts in multi-chart mode (now one shared layout), watchlist/object tree panels on phones, chart layout synced across devices.
 - More chart indicators (Ichimoku, pivots, ZigZag, Connors RSI, etc.) and syncing the chart indicator layout across devices (now saved per browser).
 - On-demand 1m candles only for ambiguous trades of the last ~30 days (fetched live, never stored).
+- Custom strategy builder (moved here by the owner on 2026-11-24): build rules from indicators / prices / numbers with ALL / ANY, long or intraday short, "customize a copy" of a built-in, saved per user in the DB. A working browser-only version existed in commit 8a9e537 (`components/backtest/builder.tsx`, `lib/backtest/custom-store.ts`); the backend already accepts custom strategy JSON in `POST /api/backtests` and lists indicators at `/api/strategies/indicators`.
 - Optional auto mode for Signal Board paper positions (off by default, kill switch); not approved, board is manual for now.
 - Signal Board / scanner on all NSE stocks (now Nifty 500): extra Angel calls and Actions minutes.
 - _(add ideas here)_

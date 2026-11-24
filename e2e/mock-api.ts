@@ -118,6 +118,8 @@ const BACKTEST_OPTIONS = {
   breakeven: { trigger_pct: 3, plus_charges: false },
 };
 
+const CHARGES = { brokerage: "40.00", stt: "600", exchange: "30.00", sebi: "1.00", stamp: "75", gst: "12.50", dp: "20.00", total: "778.50" };
+
 function summary(ret: string) {
   return {
     capital: "1000000",
@@ -165,11 +167,23 @@ function backtestResult(symbol: string, strategyId: string, custom?: unknown) {
     buy_hold_pct: "12.50",
     nifty_pct: "8.00",
     trades: [
-      { side: "long", entry_t: start + 10 * day, entry_price: "1010.00", exit_t: start + 30 * day, exit_price: "1040.00", qty: 990, exit_reason: "TARGET", gross_pnl: "29700.00", charges: "700.00", net_pnl: "29000.00", pnl_pct: "2.90", bars_held: 20, is_open: false, ambiguous: true },
-      { side: "long", entry_t: start + 50 * day, entry_price: "1060.00", exit_t: start + 55 * day, exit_price: "1046.00", qty: 950, exit_reason: "SL", gross_pnl: "-13300.00", charges: "857.00", net_pnl: "-14157.00", pnl_pct: "-1.41", bars_held: 5, is_open: false, ambiguous: false },
+      {
+        side: "long", entry_t: start + 10 * day, entry_price: "1010.00", exit_t: start + 30 * day, exit_price: "1040.00", qty: 990,
+        exit_reason: "TARGET", gross_pnl: "29700.00", charges: "700.00", net_pnl: "29000.00", pnl_pct: "2.90", bars_held: 20,
+        is_open: false, ambiguous: true, days_held: 20, charges_detail: CHARGES,
+        entry_reasons: ["Signal on the close of the previous candle; bought at this candle's open ₹1,010.00.", "RSI(14) crossed above 30 (28.3 -> 32.3; 30)"],
+        exit_reasons: ["Target ₹1,040.00 reached (3.0% from the buy price)."],
+      },
+      {
+        side: "long", entry_t: start + 50 * day, entry_price: "1060.00", exit_t: start + 55 * day, exit_price: "1046.00", qty: 950,
+        exit_reason: "SL", gross_pnl: "-13300.00", charges: "857.00", net_pnl: "-14157.00", pnl_pct: "-1.41", bars_held: 5,
+        is_open: false, ambiguous: false, days_held: 5, charges_detail: CHARGES,
+        entry_reasons: ["Signal on the close of the previous candle; bought at this candle's open ₹1,060.00."],
+        exit_reasons: ["Opened at ₹1,046.00, beyond the stop-loss ₹1,050.00 (a gap): sold at the open."],
+      },
     ],
     equity: Array.from({ length: 100 }, (_, i) => ({ t: start + i * day, equity: (1000000 + i * 1600).toFixed(2), drawdown_pct: i % 20 === 5 ? "-2.00" : "0.00" })),
-    notes: [{ code: "ambiguous", message: "1 trade(s) hit stop and target in the same candle; net P&L could range from Rs 10000.00 to Rs 30000.00." }],
+    notes: [{ code: "ambiguous", message: "1 trade(s) hit stop and target in the same candle; net P&L could range from ₹10000.00 to ₹30000.00." }],
     train: summary("10.00"),
     test: summary("5.00"),
     split_t: start + 70 * day,

@@ -143,6 +143,10 @@ export type ExitReason = "SIGNAL" | "SL" | "TARGET" | "TRAILING_SL" | "TIME" | "
 
 export type BacktestTrade = {
   side: "long" | "short";
+  days_held: number;
+  charges_detail: ChargesBreakdown;
+  entry_reasons: string[];
+  exit_reasons: string[];
   entry_t: number;
   entry_price: string;
   exit_t: number;

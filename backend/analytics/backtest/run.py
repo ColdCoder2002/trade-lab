@@ -190,6 +190,11 @@ class Engine:
                     bars_held=i - p.entry_i,
                     ambiguous=fill.ambiguous if fill else False,
                     alt_gross_pnl=alt,
+                    initial_stop=p.trail.initial_stop,
+                    stop=p.stop,
+                    target=p.target,
+                    best_price=p.trail.peak,
+                    gap=fill.gap if fill else False,
                 )
             )
             if fill is not None and fill.ambiguous:
@@ -286,6 +291,10 @@ class Engine:
                     charges=pos.entry_charges,
                     bars_held=end - 1 - pos.entry_i,
                     is_open=True,
+                    initial_stop=pos.trail.initial_stop,
+                    stop=pos.stop,
+                    target=pos.target,
+                    best_price=pos.trail.peak,
                 )
             )
         return out

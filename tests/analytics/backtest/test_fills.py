@@ -29,11 +29,11 @@ def test_plain_hits() -> None:
 
 
 def test_gap_fills_at_open() -> None:
-    assert go(bar(93, 96, 92)) == Fill(D(93), "stop")
-    assert go(bar(107, 108, 104)) == Fill(D(107), "target")
+    assert go(bar(93, 96, 92)) == Fill(D(93), "stop", gap=True)
+    assert go(bar(107, 108, 104)) == Fill(D(107), "target", gap=True)
     # slippage 0.1% on the stop: 93 x 0.999 = 92.907 -> 92.91; none on the target
-    assert go(bar(93, 96, 92), slip=D("0.001")) == Fill(D("92.91"), "stop")
-    assert go(bar(107, 108, 104), slip=D("0.001")) == Fill(D(107), "target")
+    assert go(bar(93, 96, 92), slip=D("0.001")) == Fill(D("92.91"), "stop", gap=True)
+    assert go(bar(107, 108, 104), slip=D("0.001")) == Fill(D(107), "target", gap=True)
 
 
 def test_entry_bar_has_no_gap() -> None:
@@ -64,7 +64,8 @@ def test_fast_ignores_gaps() -> None:
 
 def test_short_mirror() -> None:
     # short: stop 105 above, target 95 below
-    assert go(bar(106, 107, 104), stop=105, target=95, side="short") == Fill(D(106), "stop")
+    got = go(bar(106, 107, 104), stop=105, target=95, side="short")
+    assert got == Fill(D(106), "stop", gap=True)
     assert go(bar(100, 101, 94), stop=105, target=95, side="short") == Fill(D(95), "target")
     # open nearer the high -> high first -> the short's stop
     got = go(bar(100, 104, 94), stop=103.5, target=95, side="short")

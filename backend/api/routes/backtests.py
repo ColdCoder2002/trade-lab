@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from backend.analytics.backtest import explain
 from backend.analytics.backtest.charges import Charges
 from backend.analytics.backtest.metrics import Summary
 from backend.analytics.backtest.settings import Accuracy, Settings, Sizing
@@ -115,6 +116,7 @@ class SummaryOut(BaseModel):
 
 class TradeOut(BaseModel):
     side: str
+    days_held: int  # calendar days from buy to sell
     entry_t: int
     entry_price: str
     exit_t: int
@@ -128,6 +130,9 @@ class TradeOut(BaseModel):
     bars_held: int
     is_open: bool
     ambiguous: bool
+    charges_detail: ChargesOut
+    entry_reasons: list[str]
+    exit_reasons: list[str]
 
 
 class PointOut(BaseModel):
@@ -218,9 +223,10 @@ def _summary(s: Summary) -> SummaryOut:
     )
 
 
-def _trade(t: Trade) -> TradeOut:
+def _trade(t: Trade, why: explain.Reasons) -> TradeOut:
     return TradeOut(
         side=t.side,
+        days_held=(t.exit_ts - t.entry_ts) // 86400,
         entry_t=t.entry_ts,
         entry_price=_s(t.entry_price),
         exit_t=t.exit_ts,
@@ -234,6 +240,9 @@ def _trade(t: Trade) -> TradeOut:
         bars_held=t.bars_held,
         is_open=t.is_open,
         ambiguous=t.ambiguous,
+        charges_detail=_charges(t.charges),
+        entry_reasons=why.entry,
+        exit_reasons=why.exit,
     )
 
 
@@ -263,7 +272,7 @@ def _notes(o: backtests.Outcome) -> list[NoteOut]:
             NoteOut(
                 code="ambiguous",
                 message=f"{s.ambiguous} trade(s) hit stop and target in the same candle; "
-                f"net P&L could range from Rs {s.ambiguous_worst} to Rs {s.ambiguous_best}.",
+                f"net P&L could range from ₹{s.ambiguous_worst} to ₹{s.ambiguous_best}.",
             )
         )
     if o.product == "MIS":
@@ -340,7 +349,7 @@ def run_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Backte
         summary=_summary(o.full.summary),
         buy_hold_pct=None if o.buy_hold is None else _s(o.buy_hold.return_pct),
         nifty_pct=None if o.nifty_pct is None else _s(o.nifty_pct),
-        trades=[_trade(t) for t in o.full.result.trades],
+        trades=[_trade(t, w) for t, w in zip(o.full.result.trades, o.reasons, strict=True)],
         equity=_points(o),
         notes=_notes(o),
         train=None if o.train is None else _summary(o.train.summary),

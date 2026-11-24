@@ -38,6 +38,11 @@ def test_runs_a_builtin_strategy(client: TestClient, fake_angel: FakeAngel) -> N
     for t in body["trades"]:
         assert t["entry_t"] <= t["exit_t"]
         assert Decimal(t["net_pnl"]) == Decimal(t["gross_pnl"]) - Decimal(t["charges"])
+        assert t["charges_detail"]["total"] == t["charges"]
+        assert t["days_held"] == (t["exit_t"] - t["entry_t"]) // 86400
+        assert t["entry_reasons"][0].startswith("Signal on the close")
+        assert any("EMA(20) crossed above EMA(50)" in line for line in t["entry_reasons"])
+        assert t["exit_reasons"]
     assert body["equity"][0]["t"] == body["start_t"] and body["equity"][-1]["t"] == body["end_t"]
     assert body["buy_hold_pct"] is not None
     assert body["settings"]["stop_loss"] is None  # this strategy has no default stop

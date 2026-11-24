@@ -1,7 +1,6 @@
 /** Plain-language help for every backtest setting and report number (shown behind ⓘ). */
 
 export const GLOSSARY = {
-  mode: "Default: the 60 well-known strategies built into the app. Custom: rules you build yourself from indicators, prices and numbers.",
   strategy: "The buy and sell rules being tested. Signals are read at the close of each candle and filled at the next candle's open, so the test never uses future prices.",
   stock: "The NSE stock to test on. Its stored history is used; a stock opened for the first time is downloaded once.",
   timeframe: "Candle size. 1D / 1W are delivery (CNC, long only). 1h / 15m are intraday (MIS): every position is closed by 15:15 and short selling is allowed.",
