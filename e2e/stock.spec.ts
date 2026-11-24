@@ -253,3 +253,9 @@ test("indicator legend collapses when many are added", async ({ page }) => {
   await pro.getByRole("button", { name: "Show indicator legend" }).click();
   await expect(pro.getByTestId("study-legend")).toHaveCount(3);
 });
+
+test("?chart=pro opens the advanced chart straight away", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/stock/RELIANCE?chart=pro");
+  await expect(page.getByRole("dialog", { name: /advanced chart/ })).toBeVisible();
+});

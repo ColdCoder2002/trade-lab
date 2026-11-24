@@ -14,8 +14,11 @@ test("signal board: ranked buy and sell signals with their reasons", async ({ pa
 
   await page.getByRole("button", { name: "70+" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await list.getByRole("button", { name: /RELIANCE/ }).click();
-  await expect(page.getByLabel("RELIANCE chart with signals")).toBeVisible();
+  // the card opens the stock's advanced chart in a new tab; "why" lists the signals
+  const card = list.getByRole("link", { name: "Open RELIANCE chart" });
+  await expect(card).toHaveAttribute("href", "/stock/RELIANCE?chart=pro");
+  await expect(card).toHaveAttribute("target", "_blank");
+  await list.getByRole("button", { name: /2 buy signals: why/ }).click();
   await expect(page.getByText("On RELIANCE: 12 trades · 67% wins · PF 1.8 · +45% (buy & hold +30%)").first()).toBeVisible();
   await expect(page.getByText(/buy signal today/)).toBeVisible();
   await expect(list.getByRole("link", { name: "Backtest ↗" }).first()).toHaveAttribute("href", /strategy=rsi-30-70&symbol=RELIANCE/);

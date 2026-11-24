@@ -63,7 +63,8 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
     queryFn: () => endpoints.candles(symbol, "1d", "1y"),
     enabled: detail.isSuccess,
   });
-  const [pro, setPro] = useState(false);
+  // "?chart=pro" (e.g. from the Signal Board) opens the advanced chart straight away
+  const [pro, setPro] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("chart") === "pro");
   const closePro = useCallback(() => setPro(false), []);
 
   // Remember this symbol for the ticker tape.

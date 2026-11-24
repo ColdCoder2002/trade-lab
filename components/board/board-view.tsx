@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useState } from "react";
 
 import { endpoints } from "@/lib/api";
@@ -10,7 +9,6 @@ import type { BoardRow, BoardSide } from "@/lib/board/types";
 import { money } from "@/lib/format";
 import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
 import { Info } from "@/components/backtest/info";
-import { MiniChart } from "@/components/board/mini-chart";
 
 export function BoardView() {
   return (
@@ -65,12 +63,15 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-function RowCard({ r, i, side, day }: { r: BoardRow; i: number; side: BoardSide; day: string }) {
+/** The stock's own page with its advanced chart, in a new tab. */
+const chartHref = (symbol: string) => `/stock/${encodeURIComponent(symbol)}?chart=pro`;
+
+function RowCard({ r, i, side }: { r: BoardRow; i: number; side: BoardSide }) {
   const [open, setOpen] = useState(false);
   const chg = Number(r.change_pct);
   return (
     <li className="min-w-0 rounded-2xl border border-zinc-800/80 bg-zinc-950/60">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 p-3 text-left sm:p-4">
+      <a href={chartHref(r.symbol)} target="_blank" rel="noopener" aria-label={`Open ${r.symbol} chart`} className="flex w-full items-center gap-3 p-3 text-left hover:bg-zinc-900/40 sm:p-4">
         <span className="w-6 shrink-0 text-center text-xs text-zinc-500">{i + 1}</span>
         <ScoreBadge score={r.score} />
         <span className="min-w-0 flex-1">
@@ -80,9 +81,6 @@ function RowCard({ r, i, side, day }: { r: BoardRow; i: number; side: BoardSide;
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
             <FamilyDots families={r.families} />
-            <span>
-              {r.hits.length} signal{r.hits.length === 1 ? "" : "s"}
-            </span>
           </span>
         </span>
         <span className="shrink-0 text-right tabular-nums">
@@ -92,31 +90,33 @@ function RowCard({ r, i, side, day }: { r: BoardRow; i: number; side: BoardSide;
             {money(chg)}%
           </span>
         </span>
-        <span className={`shrink-0 text-zinc-500 transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+        <span className="shrink-0 text-xs text-sky-400" aria-hidden>
+          ↗
+        </span>
+      </a>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center justify-between border-t border-zinc-800/70 px-3 py-2 text-xs text-zinc-400 hover:text-zinc-200 sm:px-4">
+        <span>
+          {r.hits.length} {side === "bull" ? "buy" : "sell"} signal{r.hits.length === 1 ? "" : "s"}: why
+        </span>
+        <span className={`transition-transform ${open ? "rotate-180" : ""}`}>▾</span>
       </button>
       {open && (
-        <div className="space-y-2 border-t border-zinc-800/70 px-3 pb-3 pt-3 sm:px-4">
-          <MiniChart symbol={r.symbol} day={day} hits={r.hits} side={side} />
-          <ul className="space-y-1.5">
-            {r.hits.map((h) => (
-              <li key={h.strategy_id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-0.5 rounded-lg bg-zinc-900/50 px-3 py-2 text-xs">
-                <span className="min-w-0">
-                  <span className="font-medium text-zinc-200">{h.name}</span>{" "}
-                  <span className="text-zinc-500">
-                    · {FAMILY_LABEL[h.family] ?? h.family} · {side === "bull" ? "buy" : "sell"} signal {ageLabel(h.age)}
-                  </span>
-                  <span className="block text-zinc-400">On {r.symbol}: {provenLabel(h)}</span>
+        <ul className="space-y-1.5 px-3 pb-3 sm:px-4">
+          {r.hits.map((h) => (
+            <li key={h.strategy_id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-0.5 rounded-lg bg-zinc-900/50 px-3 py-2 text-xs">
+              <span className="min-w-0">
+                <span className="font-medium text-zinc-200">{h.name}</span>{" "}
+                <span className="text-zinc-500">
+                  · {FAMILY_LABEL[h.family] ?? h.family} · {side === "bull" ? "buy" : "sell"} signal {ageLabel(h.age)}
                 </span>
-                <a href={`/backtest?strategy=${h.strategy_id}&symbol=${r.symbol}&period=max&train=1&run=1`} target="_blank" rel="noopener" className="shrink-0 text-sky-400 hover:underline">
-                  Backtest ↗
-                </a>
-              </li>
-            ))}
-          </ul>
-          <Link href={`/stock/${r.symbol}`} className="inline-block text-xs text-sky-400 hover:underline">
-            Full {r.symbol} chart and indicators →
-          </Link>
-        </div>
+                <span className="block text-zinc-400">On {r.symbol}: {provenLabel(h)}</span>
+              </span>
+              <a href={`/backtest?strategy=${h.strategy_id}&symbol=${r.symbol}&period=max&train=1&run=1`} target="_blank" rel="noopener" className="shrink-0 text-sky-400 hover:underline">
+                Backtest ↗
+              </a>
+            </li>
+          ))}
+        </ul>
       )}
     </li>
   );
@@ -238,7 +238,7 @@ function Board() {
           {!shown.length && <p className="rounded-2xl border border-dashed border-zinc-800 py-10 text-center text-sm text-zinc-500">No stock matches.</p>}
           <ul className="grid grid-cols-1 items-start gap-2 lg:grid-cols-2" aria-label="Board">
             {shown.map((r, i) => (
-              <RowCard key={r.symbol} r={r} i={i} side={side} day={data.day ?? ""} />
+              <RowCard key={r.symbol} r={r} i={i} side={side} />
             ))}
           </ul>
 
