@@ -118,10 +118,10 @@ Every morning, without doing anything: Nifty 500 ranked by buy evidence (most at
 - Nightly scan (GitHub Actions, right after the daily data job, trading days only) on stored data: no extra Angel calls, no extra candle storage; only results are saved (~200 KB/day, 90 days kept)
 - Score 0-100, not a plain count: categories agreeing (trend, momentum, mean reversion, breakout, volume, patterns), weighted by how each strategy did on that stock over 15y ("proven", refreshed weekly on Sundays), fresh signals weigh more than old ones
 - Pattern states: Forming (partly built) → Confirmed (completed at the close) → Triggered (next bar breaks the pattern high = entry)
-- Auto paper positions on Triggered signals with score ≥ 70 (editable): next open, strategy SL / target / trailing, max 10 open, max 3 per sector, sizing from step 3, no duplicates, kill switch, per-user settings and wallet
+- Paper positions are manual (owner decision 2026-11-24): the board highlights Triggered signals (score ≥ 70, editable) and a one-click "Paper buy" opens a prefilled ticket (qty from step 3 sizing, strategy SL / target / trailing) that the user confirms; nothing is placed automatically. Guard rails on confirm: max 10 open, max 3 per sector, no duplicates; per-user settings and wallet
 - Ready in the app by ~08:45 IST; Telegram top 10 from Phase 3
 - Board shows a note that signals are not a guarantee; paper only
-- v1 (Phase 2 step 4): strategies only, score, ranking, proven stats. v2 (Phase 3): auto paper positions, kill switch, Telegram. v3 (Phase 4): candlestick patterns + screener in the score
+- v1 (Phase 2 step 4): strategies only, score, ranking, proven stats. v2 (Phase 3): one-click paper buy from the board, Telegram. v3 (Phase 4): candlestick patterns + screener in the score
 
 ### Data and storage budget (agreed 2026-11-24): keep ≥ 200 MB of Neon's 500 MB free
 Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1 MB (527 instruments); ~110 KB per stock with 15y daily.
@@ -141,6 +141,14 @@ Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1
 - Every new feature ships with its retention rule and a test
 - 1m candles are not stored (Angel gives 30 days per call; 5y would need ~2 GB); see backlog
 
+### NSE changes: nothing market-specific is hard-coded (agreed 2026-11-24)
+NSE, SEBI and the budget change rules often, so every such value lives in versioned reference data with an `effective_from` date, and a backtest uses the rule that applied on each trade date.
+- Reference data (data files in git + small DB tables where users edit): charges and taxes (STT, stamp, exchange, SEBI, GST, DP, STCG / LTCG, exemption), broker profiles, session times (09:15 open, 15:15 square-off, 15:30 close, special / muhurat sessions), holiday calendar per year, index member lists with dated snapshots, Nifty 50 weights, MTF leverage and interest, F&O lot sizes and expiry rules (Phase 5), tick size and circuit bands where used
+- Instruments are keyed by Angel token, not symbol; symbol renames, mergers, delistings and new listings come from the monthly instrument job and keep a history, so saved drawings, runs and trades stay linked
+- Update paths: monthly job (scrip master, index lists), a reminder list for manual updates (holidays when NSE publishes the next year, weights after March / September rebalancing, budget changes to STT / tax), each update a small reviewed commit
+- Checks: CI fails a month before the holiday list runs out; the health page shows each dataset's "as of" date and flags stale ones; tests pin old rates to old dates so a new rate never changes past results
+- Saved runs record the reference-data versions they used (already in the cache key), so results stay reproducible after a change
+
 ### Code structure for Phase 2 onward (clean, production level)
 - Backend analytics as packages, one job per module: `backend/analytics/indicators/` (split by family: moving averages, oscillators, bands, trend, volume, levels), `backend/analytics/strategy/` (schema, registry, signals, library), `backend/analytics/backtest/`, `backend/analytics/tax/`, `backend/analytics/scoring/` (Signal Board score); rate tables as versioned data files next to their code
 - HTTP stays thin in `backend/api/routes/` (`strategies.py`, `backtests.py`, `board.py`); DB work and orchestration in `backend/services/` (`backtests.py`, `strategies.py`, `storage_guard.py`, `signal_board.py`); jobs in `scripts/` + `.github/workflows/`
@@ -156,7 +164,7 @@ Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1
 - [ ] Broker-style Buy/Sell order ticket (requested 2026-11-23): qty, market/limit/SL/SL-M, target + stop-loss, intraday/delivery, margin/charges preview; from stock page, watchlist and pro chart
 - [ ] Trading on the chart (requested 2026-11-23, like the owner's TradingView screenshot): entry, target and SL drawn as labelled lines with qty and live P&L in ₹; drag a line to modify the order, ✕ to cancel; filled positions show average price and running P&L
 - [ ] 1D strategy auto paper-trade (daily cron) with a kill switch; Telegram notifications
-- [ ] Signal Board v2: auto paper positions from Triggered signals, kill switch, Telegram morning top 10; storage guard alerts on Telegram; paper trading retention rule
+- [ ] Signal Board v2: one-click (manual, confirmed) paper buy from Triggered signals, Telegram morning top 10; storage guard alerts on Telegram; paper trading retention rule
 - **Done when:** manual and strategy trades fill correctly; P&L reconciles.
 
 ## Phase 4: Hardening + Candlestick patterns
@@ -184,6 +192,7 @@ Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1
 - Chart terminal follow-ups: per-cell indicator layouts in multi-chart mode (now one shared layout), watchlist/object tree panels on phones, chart layout synced across devices.
 - More chart indicators (Ichimoku, pivots, ZigZag, Connors RSI, etc.) and syncing the chart indicator layout across devices (now saved per browser).
 - On-demand 1m candles only for ambiguous trades of the last ~30 days (fetched live, never stored).
+- Optional auto mode for Signal Board paper positions (off by default, kill switch); not approved, board is manual for now.
 - Signal Board / scanner on all NSE stocks (now Nifty 500): extra Angel calls and Actions minutes.
 - _(add ideas here)_
 
