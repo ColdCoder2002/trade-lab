@@ -18,6 +18,7 @@ import type {
 } from "@/lib/backtest/types";
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
+import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
 
 export class ApiError extends Error {
   constructor(
@@ -142,6 +143,10 @@ export const endpoints = {
   runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),
   scanBatch: (req: ScanRequest) => api<ScanResponse>("/api/backtests/scan", json("POST", req)),
   membersAt: (index: string, day: string) => api<MembersAt>(`/api/indices/${q(index)}/members-at?day=${day}`),
+  journal: () => api<JournalEntry[]>("/api/journal"),
+  addPick: (p: PickRequest) => api<JournalEntry>("/api/journal", json("POST", p)),
+  journalChanges: () => api<JournalChange[]>("/api/journal/changes"),
+  addJournalChange: (c: Omit<JournalChange, "id" | "created_at">) => api<JournalChange>("/api/journal/changes", json("POST", c)),
   board: (side: BoardSide, day?: string) => api<BoardResponse>(`/api/board?side=${side}${day ? `&day=${day}` : ""}`),
   multiBatch: (req: MultiRequest) => api<MultiResponse>("/api/backtests/multi", json("POST", req)),
   runs: (saved: boolean) => api<RunItem[]>(`/api/backtests/runs?saved=${saved}`),

@@ -6,7 +6,7 @@
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
-| 2 Backtesting | ⏳ In progress (steps 1-3b, 4a-4c done) |
+| 2 Backtesting | ⏳ In progress (steps 1-4 done) |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
@@ -15,8 +15,8 @@
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)
 - Repo: https://github.com/ColdCoder2002/trade-lab (private)
 - Vercel project `trade-lab-nse` (team `alpha-centauri3`), functions pinned to `sin1` (Singapore, next to Neon)
-- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0011`
-- Cron: `signal-board.yml` after "Daily candles" (fallback 19:15 IST Mon-Fri); `proven-stats.yml` Sunday 06:00 IST; `update-checklist.yml` 1st of every month 09:00 IST (opens a GitHub issue); `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
+- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0012`
+- Cron: `signal-board.yml` after "Daily candles" (fallback 19:15 IST Mon-Fri), then the journal step; `proven-stats.yml` Sunday 06:00 IST; `update-checklist.yml` 1st of every month 09:00 IST (opens a GitHub issue); `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
 - CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
 ## Phase 0 delivered
@@ -108,6 +108,8 @@
 - Step 4c (2026-11-24): Signal Board v1. `/board` ("Signals" in the menu): Buy / Sell tabs, board day picker (90 days kept), tiles (scanned, with signals, score 70+), filters (score 40+ / 60+ / 70+, Nifty 50 / Next 50 / Midcap 100, family, sector, search), cards with score badge, five family dots, close and change; a card opens its signals with age, the strategy's record on that stock and a backtest link. Score (`backend/analytics/scoring/score.py`, v2 below); a signal is fresh when the rule turned on in the last 5 candles. Nightly `POST /api/cron/board-batch` (resumable, last 500 daily candles, all long daily strategies, stocks not updated to the board day are skipped) writes `board_rows` / `board_days`; weekly `POST /api/cron/proven-batch` stores every strategy's full-history record per stock in `strategy_proven` (Rs 10 lakh, pure rules). Migration `0011`. Stored data only; `/system` counts it under "Patterns / screener". Measured: ~0.1 s per stock for the scan, ~2.4 s per stock for proven stats. Tests: pytest 326, vitest 227, Playwright 72.
 
 - Score v2 (2026-11-25): the first real board (23 Nov 2026, 507 stocks) with v1 gave signals on nearly every stock (458 buy, 507 sell, many at 100): 50 strategies over 5 candles saturate a sum. v2 = net evidence (buy minus 0.7 x sell on the same stock), 100 x (1 - e^(-net/4)) x (0.5 + 0.5 x families/5), unknown records weigh 0.3, losing records at most 0.2; exits of mean-reversion strategies no longer count as sell signals (they fire on strength). Calibrated on that board: buy 215 stocks with net evidence, 50 at 40+, 8 at 70+; sell 37 at 70+ in a falling week. Only rows with score > 0 are stored.
+
+- Step 4d (2026-11-25): Signal Journal. `/journal` ("Journal" in the menu). After each finished board, `POST /api/cron/journal` (last step of `signal-board.yml`) copies the top 20 buy and top 10 sell rows with score 40+ into `journal_entries` (once per board day; user empty = system row; score / strategies / score version / market mood saved) and fills results of unfinished rows: entry at the next open, then the move after 5 / 10 / 20 trading days, the Nifty 50 over the same days, best high / worst low within 20 days, and whether the stop or the target came first (rule v1: board rows 5% / 10%; stop first when both in one candle; charges not taken off). Own picks (`POST /api/journal`: stock, buy / sell, SL %, target %, reason) are tracked the same way, one per stock / side / day; no endpoint edits or deletes a row. Page: source (board / my picks), side and horizon (5 / 10 / 20) switches, tiles (tracked, hit rate, average move in the suggested direction, vs Nifty, target / stop first), tables by score band, board vs my picks, market mood and strategy, monthly and Indian FY quarterly reviews with an "enough data?" badge (50 results), entry cards, and a per-user change log (title, before, after, note). Market mood = Nifty above / below its 50-day average and up / down over 20 days. Migration `0012`. Tests: pytest 332, vitest 230, Playwright 74.
 
 ## Code layout (2026-11-24)
 - `app/`: routes only (layout, pages, globals.css, icon).

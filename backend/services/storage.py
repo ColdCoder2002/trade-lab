@@ -150,7 +150,14 @@ APP_TABLES = (
     "broker_profiles",
 )
 RUN_TABLES = ("backtest_runs",)
-BOARD_TABLES = ("board_rows", "board_days", "strategy_proven", "index_snapshots")
+BOARD_TABLES = (
+    "board_rows",
+    "board_days",
+    "strategy_proven",
+    "index_snapshots",
+    "journal_entries",
+    "journal_changes",
+)
 
 
 def _table_bytes(db: Session, tables: tuple[str, ...]) -> int:

@@ -1,6 +1,7 @@
 """Database tables."""
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
@@ -10,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     LargeBinary,
+    Numeric,
     SmallInteger,
     String,
     Text,
@@ -259,3 +261,63 @@ class BoardRow(Base):
     hits: Mapped[str] = mapped_column(Text)
     close: Mapped[int] = mapped_column(BigInteger)  # paise
     change_bp: Mapped[int] = mapped_column(Integer)  # day change in basis points
+
+
+class JournalEntry(Base):
+    """A tracked suggestion: from the Signal Board (system, user_id empty) or a user's own pick.
+    Never edited by users; the nightly job only fills the results. Prices in paise, returns in
+    basis points of the entry price (price change; for "bear" rows a fall is a win)."""
+
+    __tablename__ = "journal_entries"
+    __table_args__ = (
+        UniqueConstraint("source", "day", "token", "side", "user_key", name="uq_journal_signal"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    user_key: Mapped[int] = mapped_column(Integer, default=0)  # user_id or 0 (for the unique key)
+    source: Mapped[str] = mapped_column(String(8))  # "system" | "manual"
+    side: Mapped[str] = mapped_column(String(4))  # "bull" | "bear"
+    day: Mapped[date] = mapped_column(Date, index=True)  # last candle when suggested
+    token: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(40))
+    score: Mapped[int | None] = mapped_column(SmallInteger)
+    strategies: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of ids
+    reason: Mapped[str] = mapped_column(Text, default="")
+    mood: Mapped[str] = mapped_column(String(10), default="")  # "up" | "down" | "sideways"
+    score_version: Mapped[int | None] = mapped_column(SmallInteger)
+    rule_version: Mapped[int] = mapped_column(SmallInteger, default=1)
+    signal_close: Mapped[int] = mapped_column(BigInteger)
+    sl_pct: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    target_pct: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    entry_day: Mapped[date | None] = mapped_column(Date)
+    entry_price: Mapped[int | None] = mapped_column(BigInteger)
+    r5: Mapped[int | None] = mapped_column(Integer)
+    r10: Mapped[int | None] = mapped_column(Integer)
+    r20: Mapped[int | None] = mapped_column(Integer)
+    n5: Mapped[int | None] = mapped_column(Integer)  # Nifty 50 over the same days
+    n10: Mapped[int | None] = mapped_column(Integer)
+    n20: Mapped[int | None] = mapped_column(Integer)
+    max_up: Mapped[int | None] = mapped_column(Integer)  # best high within 20 days
+    max_down: Mapped[int | None] = mapped_column(Integer)  # worst low within 20 days
+    first_hit: Mapped[str | None] = mapped_column(String(8))  # "TARGET" | "SL" | null
+    first_hit_day: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(8), default="waiting")  # waiting | open | done
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class JournalChange(Base):
+    """A user's change log for journal reviews (what changed, before / after)."""
+
+    __tablename__ = "journal_changes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    before: Mapped[str] = mapped_column(Text, default="")
+    after: Mapped[str] = mapped_column(Text, default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

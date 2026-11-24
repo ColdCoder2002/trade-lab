@@ -1,0 +1,370 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { endpoints } from "@/lib/api";
+import { ENOUGH, fyQuarter, gain, groupBy, month, moodLabel, scoreBand, stats, type Group, type Stats } from "@/lib/journal/report";
+import type { Horizon, JournalEntry, PickRequest } from "@/lib/journal/types";
+import { money } from "@/lib/format";
+import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
+import { Info } from "@/components/backtest/info";
+import { Sheet } from "@/components/backtest/sheet";
+import { SymbolField } from "@/components/backtest/setup-panel";
+
+export function JournalView() {
+  return (
+    <RequireLogin>
+      <Journal />
+    </RequireLogin>
+  );
+}
+
+type Source = "all" | "system" | "manual";
+type Side = "all" | "bull" | "bear";
+
+const tone = (v: number | null) => (v === null ? "text-zinc-500" : v > 0 ? "text-emerald-400" : v < 0 ? "text-red-400" : "text-zinc-300");
+const pct = (v: number | null, digits = 2) => (v === null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(digits)}%`);
+const bp = (v: number | null) => (v === null ? null : v / 100);
+
+function Seg<T extends string | number>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: [T, string][]; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex rounded-lg border border-zinc-800 p-0.5">
+      {options.map(([v, text]) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={`rounded-md px-2.5 py-1 text-xs ${value === v ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function EnoughBadge({ s }: { s: Stats }) {
+  return s.enough ? (
+    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">enough data</span>
+  ) : (
+    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300" title={`Fewer than ${ENOUGH} finished results`}>
+      too early ({s.results}/{ENOUGH})
+    </span>
+  );
+}
+
+function Tiles({ s, h }: { s: Stats; h: Horizon }) {
+  const items: [string, string, string, string?][] = [
+    ["Tracked", String(s.count), `${s.results} with a ${h}-day result`],
+    ["Hit rate", s.hitRate === null ? "—" : `${s.hitRate.toFixed(0)}%`, "moved the suggested way", s.hitRate === null ? "" : s.hitRate >= 50 ? "text-emerald-400" : "text-red-400"],
+    [`Avg ${h}-day move`, pct(s.avgGain), "in the suggested direction", tone(s.avgGain)],
+    ["vs Nifty 50", pct(s.avgEdge), "after the Nifty's move", tone(s.avgEdge)],
+    ["Target / stop first", `${s.targets} / ${s.stops}`, "10% target vs 5% stop"],
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
+      {items.map(([k, v, sub, c]) => (
+        <div key={k} className="min-w-0 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-3 sm:p-4">
+          <div className="truncate text-[11px] uppercase tracking-wide text-zinc-500">{k}</div>
+          <div className={`mt-1 truncate text-xl font-semibold tabular-nums ${c ?? ""}`}>{v}</div>
+          <div className="truncate text-[11px] text-zinc-500">{sub}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function GroupTable({ title, groups, limit = 12, badge = false }: { title: string; groups: Group[]; limit?: number; badge?: boolean }) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4">
+      <h3 className="mb-2 text-sm font-semibold">{title}</h3>
+      {!groups.length ? (
+        <p className="py-4 text-center text-xs text-zinc-500">Nothing yet.</p>
+      ) : (
+        <table className="w-full text-xs tabular-nums">
+          <thead className="text-[10px] uppercase tracking-wide text-zinc-500">
+            <tr>
+              <th className="py-1 text-left font-medium" />
+              <th className="py-1 text-right font-medium">N</th>
+              <th className="py-1 text-right font-medium">Hit</th>
+              <th className="py-1 text-right font-medium">Avg</th>
+              <th className="py-1 text-right font-medium">vs Nifty</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.slice(0, limit).map((g) => (
+              <tr key={g.key} className="border-t border-zinc-800/60">
+                <td className="max-w-[10rem] py-1.5 pr-2">
+                  <span className="block truncate text-zinc-200">{g.key}</span>
+                  {badge && <EnoughBadge s={g.stats} />}
+                </td>
+                <td className="py-1.5 text-right">{g.stats.results}/{g.stats.count}</td>
+                <td className="py-1.5 text-right">{g.stats.hitRate === null ? "—" : `${g.stats.hitRate.toFixed(0)}%`}</td>
+                <td className={`py-1.5 text-right ${tone(g.stats.avgGain)}`}>{pct(g.stats.avgGain, 1)}</td>
+                <td className={`py-1.5 text-right ${tone(g.stats.avgEdge)}`}>{pct(g.stats.avgEdge, 1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function Ret({ v, side }: { v: number | null; side: "bull" | "bear" }) {
+  const p = bp(v);
+  const good = p === null ? null : side === "bull" ? p : -p;
+  return <span className={tone(good)}>{p === null ? "—" : `${p > 0 ? "+" : ""}${p.toFixed(1)}%`}</span>;
+}
+
+function EntryCard({ e }: { e: JournalEntry }) {
+  return (
+    <li className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-3 text-xs">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm font-semibold text-zinc-100">{e.symbol}</span>
+            <span className={`rounded px-1.5 py-px text-[10px] font-semibold ${e.side === "bull" ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"}`}>{e.side === "bull" ? "BUY" : "SELL"}</span>
+            <span className="rounded border border-zinc-800 px-1.5 py-px text-[10px] text-zinc-400">{e.source === "system" ? `Board ${e.score}` : "My pick"}</span>
+          </div>
+          <div className="mt-0.5 text-zinc-500">
+            {e.day} · {moodLabel(e.mood)} · entry {e.entry_price ? `₹${money(e.entry_price)} on ${e.entry_day}` : "next open"} · SL {Number(e.sl_pct)}% / target {Number(e.target_pct)}%
+          </div>
+        </div>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${e.status === "done" ? "bg-zinc-800 text-zinc-300" : e.status === "open" ? "bg-sky-500/15 text-sky-300" : "bg-zinc-900 text-zinc-500"}`}>{e.status}</span>
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-2 tabular-nums">
+        {(
+          [
+            ["5 days", e.r5],
+            ["10 days", e.r10],
+            ["20 days", e.r20],
+          ] as const
+        ).map(([k, v]) => (
+          <div key={k}>
+            <div className="text-[10px] uppercase tracking-wide text-zinc-500">{k}</div>
+            <Ret v={v} side={e.side} />
+          </div>
+        ))}
+        <div>
+          <div className="text-[10px] uppercase tracking-wide text-zinc-500">First hit</div>
+          <span className={e.first_hit === "TARGET" ? "text-emerald-400" : e.first_hit === "SL" ? "text-red-400" : "text-zinc-500"}>{e.first_hit === "TARGET" ? "Target" : e.first_hit === "SL" ? "Stop" : "—"}</span>
+        </div>
+      </div>
+      {e.source === "system" && e.strategy_names.length > 0 && <div className="mt-2 truncate text-zinc-500">{e.strategy_names.join(" · ")}</div>}
+      {e.reason && <div className="mt-2 text-zinc-300">“{e.reason}”</div>}
+    </li>
+  );
+}
+
+function PickSheet({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const [p, setP] = useState<PickRequest>({ symbol: "", side: "bull", sl_pct: "5", target_pct: "10", reason: "" });
+  const add = useMutation({
+    mutationFn: () => endpoints.addPick({ ...p, symbol: p.symbol.trim().toUpperCase() }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["journal"] });
+      onClose();
+    },
+  });
+  const box = "w-full rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-sm text-zinc-100 outline-none focus:border-emerald-500";
+  return (
+    <Sheet
+      title="Add my pick"
+      onClose={onClose}
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-zinc-500">Saved for good: picks cannot be edited or deleted.</span>
+          <button type="button" disabled={add.isPending || !p.symbol.trim() || p.reason.trim().length < 3} onClick={() => add.mutate()} className="rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-medium on-accent hover:bg-emerald-500 disabled:opacity-50">
+            Add to journal
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-3 text-xs text-zinc-400">
+        <p>Your own idea is tracked exactly like the board&apos;s: entry at the next open after the last stored candle, then results after 5, 10 and 20 trading days.</p>
+        <label className="block">
+          <span className="mb-1 block">Stock</span>
+          <SymbolField value={p.symbol} onChange={(symbol) => setP({ ...p, symbol })} />
+        </label>
+        <div className="flex gap-2">
+          {(["bull", "bear"] as const).map((s) => (
+            <button key={s} type="button" aria-pressed={p.side === s} onClick={() => setP({ ...p, side: s })} className={`flex-1 rounded-lg border px-3 py-1.5 text-sm ${p.side === s ? (s === "bull" ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300" : "border-red-500/60 bg-red-500/10 text-red-300") : "border-zinc-800 text-zinc-400"}`}>
+              {s === "bull" ? "▲ Buy" : "▼ Sell"}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="mb-1 block">Stop-loss %</span>
+            <input inputMode="decimal" aria-label="Stop-loss %" value={p.sl_pct} onChange={(e) => setP({ ...p, sl_pct: e.target.value })} className={box} />
+          </label>
+          <label className="block">
+            <span className="mb-1 block">Target %</span>
+            <input inputMode="decimal" aria-label="Target %" value={p.target_pct} onChange={(e) => setP({ ...p, target_pct: e.target.value })} className={box} />
+          </label>
+        </div>
+        <label className="block">
+          <span className="mb-1 block">Why (your method: pattern, results, fundamentals…)</span>
+          <textarea aria-label="Reason" rows={4} maxLength={1000} value={p.reason} onChange={(e) => setP({ ...p, reason: e.target.value })} className={box} />
+        </label>
+        {add.error && <p className="text-red-400">{(add.error as Error).message}</p>}
+      </div>
+    </Sheet>
+  );
+}
+
+function ChangeLog() {
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["journal-changes"], queryFn: endpoints.journalChanges });
+  const [open, setOpen] = useState(false);
+  const [c, setC] = useState({ title: "", before: "", after: "", note: "" });
+  const add = useMutation({
+    mutationFn: () => endpoints.addJournalChange(c),
+    onSuccess: () => {
+      setC({ title: "", before: "", after: "", note: "" });
+      setOpen(false);
+      void qc.invalidateQueries({ queryKey: ["journal-changes"] });
+    },
+  });
+  const box = "w-full rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-sm text-zinc-100 outline-none focus:border-emerald-500";
+  return (
+    <Card>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Change log</h3>
+        <button type="button" onClick={() => setOpen(!open)} className="text-xs text-sky-400 hover:underline">
+          {open ? "Cancel" : "+ Add change"}
+        </button>
+      </div>
+      <p className="mb-3 text-[11px] text-zinc-500">After each quarterly review, note what you changed (score, strategies, rules) with before / after, so later results can be compared fairly.</p>
+      {open && (
+        <div className="mb-3 grid gap-2 sm:grid-cols-2">
+          <input aria-label="Change title" placeholder="What changed" value={c.title} onChange={(e) => setC({ ...c, title: e.target.value })} className={`${box} sm:col-span-2`} />
+          <textarea aria-label="Before" placeholder="Before" rows={2} value={c.before} onChange={(e) => setC({ ...c, before: e.target.value })} className={box} />
+          <textarea aria-label="After" placeholder="After" rows={2} value={c.after} onChange={(e) => setC({ ...c, after: e.target.value })} className={box} />
+          <textarea aria-label="Note" placeholder="Why / what the journal showed" rows={2} value={c.note} onChange={(e) => setC({ ...c, note: e.target.value })} className={`${box} sm:col-span-2`} />
+          <button type="button" disabled={add.isPending || c.title.trim().length < 3} onClick={() => add.mutate()} className="w-fit rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-medium on-accent hover:bg-emerald-500 disabled:opacity-50">
+            Save change
+          </button>
+          {add.error && <p className="text-xs text-red-400">{(add.error as Error).message}</p>}
+        </div>
+      )}
+      {list.data && !list.data.length && <p className="text-xs text-zinc-500">No changes logged yet.</p>}
+      <ul className="space-y-2">
+        {(list.data ?? []).map((x) => (
+          <li key={x.id} className="rounded-lg bg-zinc-900/50 p-3 text-xs">
+            <div className="flex justify-between gap-2">
+              <span className="font-medium text-zinc-200">{x.title}</span>
+              <span className="text-zinc-500">{x.created_at.slice(0, 10)}</span>
+            </div>
+            {(x.before || x.after) && (
+              <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                <div>
+                  <span className="text-zinc-500">Before: </span>
+                  {x.before || "—"}
+                </div>
+                <div>
+                  <span className="text-zinc-500">After: </span>
+                  {x.after || "—"}
+                </div>
+              </div>
+            )}
+            {x.note && <div className="mt-1 text-zinc-400">{x.note}</div>}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function Journal() {
+  const q = useQuery({ queryKey: ["journal"], queryFn: endpoints.journal });
+  const [source, setSource] = useState<Source>("all");
+  const [side, setSide] = useState<Side>("all");
+  const [h, setH] = useState<Horizon>(20);
+  const [review, setReview] = useState<"quarter" | "month">("quarter");
+  const [adding, setAdding] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const all = q.data ?? [];
+  const list = all.filter((e) => (source === "all" || e.source === source) && (side === "all" || e.side === side));
+  const s = stats(list, h);
+  const periods = groupBy(list, h, (e) => [review === "quarter" ? fyQuarter(e.day) : month(e)]).sort((a, b) => b.key.localeCompare(a.key));
+  const withResult = list.filter((e) => gain(e, h) !== null);
+
+  return (
+    <Page>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            Signal Journal <Info term="journal" label="Signal Journal" />
+          </h1>
+          <p className="text-sm text-zinc-500">Every evening&apos;s top board suggestions and your own picks, followed for 20 trading days. The real test of the system.</p>
+        </div>
+        <button type="button" onClick={() => setAdding(true)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium on-accent hover:bg-emerald-500">
+          + Add my pick
+        </button>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Seg label="Source" value={source} onChange={setSource} options={[["all", "All"], ["system", "Board"], ["manual", "My picks"]]} />
+        <Seg label="Side" value={side} onChange={setSide} options={[["all", "Buy + sell"], ["bull", "Buy"], ["bear", "Sell"]]} />
+        <Seg label="Horizon" value={h} onChange={setH} options={[[5, "5 days"], [10, "10 days"], [20, "20 days"]]} />
+        <EnoughBadge s={s} />
+      </div>
+
+      {q.isLoading && <Spinner />}
+      {q.error && <p className="text-sm text-red-400">{(q.error as Error).message}</p>}
+      {q.data && !all.length && (
+        <Card>
+          <p className="py-8 text-center text-sm text-zinc-500">The journal fills itself every evening after the Signal Board (top 20 buy and top 10 sell with score 40+). Add your own picks any time.</p>
+        </Card>
+      )}
+
+      {all.length > 0 && (
+        <div className="space-y-4">
+          <Tiles s={s} h={h} />
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <GroupTable title="By score" groups={groupBy(list, h, (e) => [scoreBand(e)])} />
+            <GroupTable title="Board vs my picks" groups={groupBy(list, h, (e) => [e.source === "system" ? "Board" : "My picks"])} />
+            <GroupTable title="By market mood" groups={groupBy(list, h, (e) => [moodLabel(e.mood)])} />
+            <GroupTable title="By strategy" groups={groupBy(list.filter((e) => e.source === "system"), h, (e) => e.strategy_names)} limit={10} />
+          </div>
+
+          <Card>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Reviews</h3>
+              <Seg label="Review period" value={review} onChange={setReview} options={[["quarter", "Quarterly (FY)"], ["month", "Monthly"]]} />
+            </div>
+            <p className="mb-3 text-[11px] text-zinc-500">
+              Judge only periods with enough results ({ENOUGH}+). Make small changes per quarter and big ones only after two or more quarters; log them below.
+            </p>
+            <GroupTable title={review === "quarter" ? "Financial-year quarters" : "Months"} groups={periods} limit={24} badge />
+          </Card>
+
+          <Card>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Entries</h3>
+              <span className="text-[11px] text-zinc-500">{withResult.length} with a {h}-day result</span>
+            </div>
+            <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2" aria-label="Journal entries">
+              {(showAll ? list : list.slice(0, 30)).map((e) => (
+                <EntryCard key={e.id} e={e} />
+              ))}
+            </ul>
+            {list.length > 30 && (
+              <button type="button" onClick={() => setShowAll(!showAll)} className="mt-3 text-xs text-sky-400 hover:underline">
+                {showAll ? "Show fewer" : `Show all ${list.length}`}
+              </button>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <div className="mt-4">
+        <ChangeLog />
+      </div>
+      <p className="mt-4 text-xs text-zinc-500">
+        Rule v1 for every row: entry at the next open, stop-loss and target from the entry (board rows 5% / 10%), results are price moves after 5 / 10 / 20 trading days compared with the Nifty 50 over
+        the same days; when stop and target fall in one candle the stop counts first. Charges are not taken off. Rows are never edited or deleted.
+      </p>
+
+      {adding && <PickSheet onClose={() => setAdding(false)} />}
+    </Page>
+  );
+}

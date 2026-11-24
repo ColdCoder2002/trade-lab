@@ -10,6 +10,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/sectors", label: "Sectors" },
   { href: "/watchlist", label: "Watchlist" },
   { href: "/board", label: "Signals" },
+  { href: "/journal", label: "Journal" },
   { href: "/backtest", label: "Backtest" },
   { href: "/paper", label: "Paper", soon: true },
 ];

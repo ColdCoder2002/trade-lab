@@ -30,7 +30,12 @@ jobs:
               -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
               -d "$body" https://trade-lab-nse.vercel.app/api/cron/board-batch)
             echo "batch $i: $resp"
-            if [ "$(echo "$resp" | jq -r .done)" = "true" ]; then echo "board ready for $(echo "$resp" | jq -r .day)"; exit 0; fi
+            if [ "$(echo "$resp" | jq -r .done)" = "true" ]; then echo "board ready for $(echo "$resp" | jq -r .day)"; break; fi
             cursor=$(echo "$resp" | jq -c .next_cursor)
+            [ "$i" = "100" ] && { echo "::error::did not finish"; exit 1; }
           done
-          echo "::error::did not finish"; exit 1
+      - name: Journal (record the top signals, fill results)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST             -H "Authorization: Bearer $CRON_SECRET" https://trade-lab-nse.vercel.app/api/cron/journal
