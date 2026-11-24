@@ -150,6 +150,7 @@ APP_TABLES = (
     "broker_profiles",
 )
 RUN_TABLES = ("backtest_runs",)
+BOARD_TABLES = ("board_rows", "board_days", "strategy_proven", "index_snapshots")
 
 
 def _table_bytes(db: Session, tables: tuple[str, ...]) -> int:
@@ -170,13 +171,14 @@ def report(db: Session) -> Report:
     used = db_bytes(db)
     app = _table_bytes(db, APP_TABLES)
     backtests = _table_bytes(db, RUN_TABLES)
-    known = pre + sum(cache.values()) + app + backtests
+    patterns = _table_bytes(db, BOARD_TABLES)
+    known = pre + sum(cache.values()) + app + backtests + patterns
     used_by = {
         "preload_candles": pre,
         "cached_candles": sum(cache.values()),
         "backtests": backtests,
         "paper_trading": 0,
-        "patterns": 0,
+        "patterns": patterns,
         "app": app,
         "overhead": max(used - known, 0),
     }

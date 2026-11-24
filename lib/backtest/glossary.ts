@@ -53,6 +53,7 @@ export const GLOSSARY = {
   multi: "Runs one strategy on every stock of an index, sector or watchlist and adds them up as one portfolio. Only stocks already stored are used (the preload set covers all index members). Each stock also gets its own row, linked to its full report.",
   universe: "The stocks to test. Index lists are today's members, so stocks that left the index in the past are not included (survivorship bias: old results look better than they were).",
   multiMode: "Equal capital: your capital is split equally across all stocks and each trades on its own share. Shared capital: one pot of money, at most N positions open at once; a new signal gets an equal share of the free cash, and is skipped when all N slots are busy (ties on the same day go alphabetically).",
+  boardScore: "Every evening each Nifty 500 stock is checked with all daily long strategies. A buy (or sell) signal counts when it started in the last 5 candles. Score 0-100 = 60% breadth (how many of the 5 families agree: trend, momentum, mean reversion, breakout, volume) + 40% strength (each signal weighted by how fresh it is and how that strategy did on this stock over its stored history; 3 strong signals = full). 70+ means many families agree. It is evidence, not a forecast.",
 } as const;
 
 export type Term = keyof typeof GLOSSARY;

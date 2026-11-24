@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -216,3 +217,45 @@ class BrokerProfileRow(Base):
     )
     data: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StrategyProven(Base):
+    """How every daily strategy did on one stock over its stored history (refreshed weekly).
+    data: JSON {strategy_id: [trades, win_rate_pct, profit_factor | null, return_pct,
+    buy_hold_pct]}."""
+
+    __tablename__ = "strategy_proven"
+
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    data: Mapped[str] = mapped_column(Text)
+    first_ts: Mapped[int] = mapped_column(BigInteger)
+    last_ts: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BoardDay(Base):
+    """One Signal Board scan (keyed by the date of the last candle it used)."""
+
+    __tablename__ = "board_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    score_version: Mapped[int] = mapped_column(Integer)
+    stocks: Mapped[int] = mapped_column(Integer, default=0)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BoardRow(Base):
+    """A stock with fresh signals on a board day; side "bull" (entries) or "bear" (exits).
+    hits: JSON [[strategy_id, age], ...]."""
+
+    __tablename__ = "board_rows"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    side: Mapped[str] = mapped_column(String(4), primary_key=True)
+    score: Mapped[int] = mapped_column(SmallInteger)
+    families: Mapped[str] = mapped_column(String(80))
+    hits: Mapped[str] = mapped_column(Text)
+    close: Mapped[int] = mapped_column(BigInteger)  # paise
+    change_bp: Mapped[int] = mapped_column(Integer)  # day change in basis points

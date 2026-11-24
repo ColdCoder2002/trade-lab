@@ -457,6 +457,24 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       }
       return json(200, { ...r.item, request: r.request, result: { ...r.result, cached: true } });
     }
+    if (path === "/api/board") {
+      const side = url.searchParams.get("side") ?? "bull";
+      const hit = (id: string, name: string, family: string, age: number) => ({ strategy_id: id, name, family, age, proven: { trades: 12, win_rate_pct: 66.7, profit_factor: 1.84, return_pct: 45.2, buy_hold_pct: 30 } });
+      return json(200, {
+        day: "2026-11-20",
+        days: ["2026-11-20", "2026-11-19"],
+        side,
+        score_version: 1,
+        stocks: 501,
+        rows:
+          side === "bull"
+            ? [
+                { symbol: "RELIANCE", name: "Reliance Industries Ltd.", industry: "Oil Gas", indices: ["NIFTY50", "NIFTY500"], score: 82, families: ["trend", "momentum", "breakout", "volume"], close: "1351.00", change_pct: "2.40", hits: [hit("rsi-30-70", "RSI 30/70 reversal", "mean_reversion", 0), hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 2)] },
+                { symbol: "TCS", name: "Tata Consultancy Services Ltd.", industry: "IT", indices: ["NIFTY50"], score: 35, families: ["trend"], close: "3100.00", change_pct: "-0.50", hits: [hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 4)] },
+              ]
+            : [{ symbol: "SBIN", name: "State Bank of India", industry: "Banks", indices: ["BANKNIFTY"], score: 55, families: ["momentum"], close: "800.00", change_pct: "-1.20", hits: [hit("rsi-30-70", "RSI 30/70 reversal", "momentum", 1)] }],
+      });
+    }
     if (path === "/api/backtests/multi" && req.method() === "POST") {
       return json(200, multiResult((req.postDataJSON() as { symbols: string[] }).symbols));
     }

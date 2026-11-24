@@ -1,0 +1,36 @@
+name: Signal board
+
+on:
+  workflow_run:
+    workflows: ["Daily candles"] # right after the evening data update
+    types: [completed]
+  schedule:
+    - cron: "45 13 * * 1-5" # 19:15 IST fallback, Mon-Fri
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: signal-board
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Scan in batches until done
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          cursor=null
+          for i in $(seq 1 100); do
+            body=$(jq -nc --argjson c "$cursor" '{cursor: $c, budget_s: 40}')
+            resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
+              -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+              -d "$body" https://trade-lab-nse.vercel.app/api/cron/board-batch)
+            echo "batch $i: $resp"
+            if [ "$(echo "$resp" | jq -r .done)" = "true" ]; then echo "board ready for $(echo "$resp" | jq -r .day)"; exit 0; fi
+            cursor=$(echo "$resp" | jq -c .next_cursor)
+          done
+          echo "::error::did not finish"; exit 1

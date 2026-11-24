@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from backend.api.routes import (
     auth,
     backtests,
+    board,
     cron,
     drawings,
     market,
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
         scan,
         system,
         cron,
+        board,
         recent,
         watchlists,
         drawings,
