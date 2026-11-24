@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { endpoints, hrefFor, type Watchlist } from "@/lib/api";
 import { useQuotes } from "@/hooks/live";
 import { Change, LivePrice, Skeleton } from "@/components/common/price";
+import { TradeButtons } from "@/components/paper/ticket-provider";
 import { Card, Page, RequireLogin } from "@/components/auth/require-login";
 
 export function WatchlistView() {
@@ -360,6 +361,7 @@ function Rows({
                   )}
                 </span>
               </Link>
+              {(!q || q.kind === "EQ") && <TradeButtons symbol={sym} name={q?.name} size="sm" className="opacity-80 hover:opacity-100" />}
               <button
                 onClick={() => onRemove(sym)}
                 aria-label={`Remove ${sym}`}

@@ -93,7 +93,7 @@ class FakeAngel:
         if req.url.path == angel.QUOTE:
             assert req.headers["Authorization"].startswith("Bearer ")
             body = json.loads(req.content)
-            assert body["mode"] == "OHLC"
+            assert body["mode"] in ("OHLC", "FULL")
             if self.reject_candles:
                 return httpx.Response(200, json={"status": False, "errorcode": "AG8001"})
             ((exchange, tokens),) = body["exchangeTokens"].items()

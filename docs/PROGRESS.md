@@ -7,7 +7,7 @@
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
 | 2 Backtesting | ✅ Done (2026-11-25) |
-| 3 Paper trading | — |
+| 3 Paper trading | 🟡 Steps 1-4 done (2026-11-25) |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
 
@@ -15,8 +15,8 @@
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)
 - Repo: https://github.com/ColdCoder2002/trade-lab (private)
 - Vercel project `trade-lab-nse` (team `alpha-centauri3`), functions pinned to `sin1` (Singapore, next to Neon)
-- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0013`
-- Cron: `signal-board.yml` after "Daily candles" (fallback 19:15 IST Mon-Fri), then the journal step; `proven-stats.yml` Sunday 06:00 IST; `update-checklist.yml` 1st of every month 09:00 IST (opens a GitHub issue); `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
+- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0014`
+- Cron: `paper-reconcile.yml` Mon-Fri 15:50 IST (+ 18:00 fallback); `signal-board.yml` after "Daily candles" (fallback 19:15 IST Mon-Fri), then the journal step; `proven-stats.yml` Sunday 06:00 IST; `update-checklist.yml` 1st of every month 09:00 IST (opens a GitHub issue); `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
 - CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
 ## Phase 0 delivered
@@ -114,6 +114,8 @@
 - Journal rule v2 + board chart (2026-11-25, owner): a fixed 10% target cut big movers short, so board rows now use a first stop of 2 x ATR(14) (3-12%), no target, a trailing stop 3 x ATR (4-20%) behind the best close, and at most 60 trading days; each row stores ATR %, stop %, trail %, exit day / price / return / reason (STOP, TRAIL, TARGET, TIME) and days held, and own picks take an optional stop % (blank = ATR) and optional target % (blank = trailing). Market mood and the 5 / 10 / 20-day comparison now use the stock's size index (large = Nifty 50 / Next 50 members vs Nifty 100, mid = Midcap 100 vs Nifty Midcap 100, small = the rest vs Nifty 500, as there is no small-cap index in the data) plus the mood of its sector index. Journal page: "Full trade" horizon, exits (trailing / stop / 60 days), average holding, tables by size, by size + mood and by sector mood. Signal Board: a card opens the stock's page with its advanced chart in a new tab (`/stock/SYMBOL?chart=pro`); "N signals: why" under it lists the signals (owner did not want a small chart inside the card). Migration `0013` (journal was still empty). Tests: pytest 335, vitest 231, Playwright 74.
 
 - Steps 5-6 (2026-11-25): report polish (headline numbers count up, cards stagger in; respects reduced motion) and a "Monthly" tab with a month x year returns heatmap plus year totals (`lib/backtest/monthly.ts`). Validation: `tests/analytics/backtest/test_hand_checked.py` works out by hand the Angel One charges of a 100-share buy at Rs 100 (24.17) and sell at Rs 110 (47.98), the full trade (net 927.85, equity 1,00,927.85), its tax (STCG base 948.85, tax 189.77 + cess 7.59 = 197.36), stop / gap / target fills, buy & hold (998 shares, 1,19,817.79, +19.82%) and a 25% drawdown; the engine matched every number (the first draft of the test had an addition slip of mine, 48.98, which the engine correctly did not match). Tests: pytest 339, vitest 231, Playwright 78.
+
+- Phase 3 steps 1-4 (2026-11-25): paper trading. Engine `backend/paper/` (types, clock, matching, engine, ledger), services `paper.py` (sync + save), `paper_orders.py` (checks, place / modify / cancel / exit / preview), `paper_view.py` (snapshot), `paper_prices.py` (Angel FULL quotes with depth + 1-minute candles); routes `backend/api/routes/paper.py`; migration `0014` (`paper_accounts`, `paper_orders`, `paper_fills`). Wallet Rs 10 lakh, MIS 5x (`backend/reference/paper.py`). Frontend: `/paper` page, global order ticket (`components/paper/`), Buy / Sell on the stock page (sticky bar on phones), watchlist rows and pro chart, "Paper" in the menu and phone tabs, fill notices. Storage guard measures the paper tables and pins stocks with paper orders or trades. Hand-checked: the backtest sample trade (100 @ Rs 100, sold @ Rs 110 next day) gives the same charges (24.17 + 47.98) and wallet (Rs 10,00,927.85). Tests: pytest 369, vitest 238, Playwright 80.
 
 ## Phase 2 delivered (2026-11-25)
 Indicators (34, hand-checked) and the pro chart indicator dialog; strategies as validated JSON (60 built-ins with explanations); the backtest engine (fills, stops, 6 trailing types, sizing, charges, tax, train / test, precise mode) and `/backtest` with a full report (trades on chart, trade list with reasons, equity, monthly heatmap, charges, tax, train / test); strategy scan; many-stocks portfolios; saved runs with an instant cache, CSV and own broker charges; Signal Board (nightly, score v2) and Signal Journal (rule v2, forward test); 15-year daily data, storage guard, update checklist, dated index lists. Parked: Signal Board v3 review, no-code builder, dividends, past index lists (Phase 6); compare / optimizer / MTF (after Phase 3).

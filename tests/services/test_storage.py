@@ -10,6 +10,7 @@ from backend.db.models import (
     CandleUsage,
     Drawing,
     Instrument,
+    PaperOrder,
     User,
     Watchlist,
     WatchlistItem,
@@ -76,12 +77,27 @@ def test_pinned_stocks_are_never_evicted(session_factory: sessionmaker[Session])
         s.flush()
         s.add(WatchlistItem(watchlist_id=wl.id, token=INFY))
         s.add(Drawing(user_id=user.id, symbol="WIPRO", data="{}"))
+        s.add(
+            PaperOrder(
+                user_id=user.id,
+                token="4963",  # noqa: S106 - instrument token, not a secret
+                symbol="ICICIBANK",
+                side="buy",
+                product="CNC",
+                kind="LIMIT",
+                qty=1,
+                price=1,
+                ref_price=1,
+                status="OPEN",
+                active_from=0,
+            )
+        )
         s.commit()
-        for t in ("1594", "3787", "1333"):
+        for t in ("1594", "3787", "1333", "4963"):
             put(s, t, 100)
-        assert storage.pinned_tokens(s) >= {"2885", "11536", "3045", "1594", "3787"}
+        assert storage.pinned_tokens(s) >= {"2885", "11536", "3045", "1594", "3787", "4963"}
         assert storage.evict_cache(s, cap=0) == ["1333"]
-        assert tokens(s) == {"1594", "3787"}
+        assert tokens(s) == {"1594", "3787", "4963"}
 
 
 def test_touch_writes_at_most_hourly(session_factory: sessionmaker[Session]) -> None:

@@ -306,6 +306,14 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
   ];
   const changes: Record<string, unknown>[] = [];
   const runs: Run[] = [];
+  type PaperOrder = Record<string, unknown> & { id: number; status: string; symbol: string; side: string; qty: number; product: string };
+  const paperOrders: PaperOrder[] = [];
+  let paperQty = 0;
+  const paperFunds = (): Record<string, unknown> => ({
+    opening: "1000000.00", cash: "1000000.00", blocked: "0.00", available: (1000000 - paperQty * 204).toFixed(2), intraday_margin: (paperQty * 204).toFixed(2),
+    delivery_value: "0.00", realized: "0.00", charges: "1.50", unrealized: (paperQty * 1).toFixed(2), day_pnl: (paperQty * 1 - 1.5).toFixed(2),
+    total_pnl: (paperQty * 1 - 1.5).toFixed(2), equity: (1000000 + paperQty * 1 - 1.5).toFixed(2), leverage: "5", broker: "angel_one", resets: 0,
+  });
   const calls: Request[] = [];
   await page.route("**/api/**", async (route) => {
     const req = route.request();
@@ -470,6 +478,50 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       }
       return json(200, { ...r.item, request: r.request, result: { ...r.result, cached: true } });
     }
+    if (path === "/api/paper/sync") {
+      return json(200, {
+        funds: paperFunds(),
+        positions: paperQty ? [{ symbol: "RELIANCE", product: "MIS", qty: paperQty, avg: "1020.00", ltp: "1021.00", realized: "0.00", unrealized: (paperQty * 1).toFixed(2), pnl: (paperQty * 1).toFixed(2), pnl_pct: "0.10" }] : [],
+        holdings: [{ symbol: "TCS", qty: 5, avg: "900.00", ltp: "987.00", prev_close: "1000.00", invested: "4500.00", value: "4935.00", pnl: "435.00", pnl_pct: "9.67", day_change: "-65.00" }],
+        orders: paperOrders,
+        trades: [],
+        new_fills: [],
+        market_open: true,
+        time: 1764045000,
+      });
+    }
+    if (path === "/api/paper/preview") {
+      const b = req.postDataJSON() as { qty: number; product: string };
+      return json(200, { ref_price: "1021.00", margin: (b.qty * 204.2).toFixed(2), charges: "1.50", required: (b.qty * 204.2 + 1.5).toFixed(2), available: "1000000.00", enough: true, amo: false, valid_day: "2026-11-25", leverage: "5" });
+    }
+    if (path === "/api/paper/orders" && req.method() === "POST") {
+      const b = req.postDataJSON() as Record<string, unknown> & { qty: number; kind: string; side: string; product: string; symbol: string };
+      const filled = b.kind === "MARKET";
+      const o: PaperOrder = { id: paperOrders.length + 1, role: "ENTRY", price: b.price ?? null, trigger: b.trigger ?? null, target: b.target ?? null, stop: b.stop ?? null, reason: "", amo: false, parent_id: null, valid_day: "2026-11-25", fill_price: filled ? "1021.51" : null, fill_ts: 1764045000, placed_at: "2026-11-25T04:30:00Z", source: "manual", ...b, status: filled ? "FILLED" : "OPEN" };
+      paperOrders.unshift(o);
+      if (filled) paperQty += b.side === "buy" ? b.qty : -b.qty;
+      return json(200, o);
+    }
+    const paperOrder = path.match(/^\/api\/paper\/orders\/(\d+)$/);
+    if (paperOrder && req.method() === "DELETE") {
+      const o = paperOrders.find((x) => x.id === Number(paperOrder[1]));
+      if (!o) return json(404, { error: { code: "order_not_found", message: "Order not found." } });
+      o.status = "CANCELLED";
+      o.reason = "Cancelled by you";
+      return json(200, o);
+    }
+    if (path === "/api/paper/exit") {
+      const o: PaperOrder = { id: paperOrders.length + 1, symbol: "RELIANCE", side: "sell", product: "MIS", kind: "MARKET", role: "EXIT", qty: paperQty, status: "FILLED", fill_price: "1021.00", reason: "", amo: false, parent_id: null, placed_at: "", source: "manual" };
+      paperOrders.unshift(o);
+      paperQty = 0;
+      return json(200, o);
+    }
+    if (path === "/api/paper/reset") {
+      paperOrders.length = 0;
+      paperQty = 0;
+      return json(200, { opening: "1000000.00", resets: 1 });
+    }
+    if (path === "/api/paper/trades") return json(200, []);
     if (path === "/api/journal") {
       if (req.method() === "POST") {
         const p = req.postDataJSON() as { symbol: string; side: string; sl_pct: string; target_pct: string; reason: string };

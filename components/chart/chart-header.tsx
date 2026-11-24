@@ -7,6 +7,7 @@ import { DrawingSheetButton, Icon, type RailProps } from "@/components/chart/dra
 import { INTERVALS } from "@/components/chart/intervals";
 import type { PriceStyle } from "@/components/chart/series";
 import type { Interval, Kind } from "@/lib/api";
+import { TradeButtons } from "@/components/paper/ticket-provider";
 import { tradingViewSymbol } from "@/lib/tv";
 
 type Props = {
@@ -125,6 +126,7 @@ export function ChartHeader({ symbol, kind, interval, onInterval, style, onStyle
         </svg>
       </button>
     </div>
+    {kind === "EQ" && <TradeButtons symbol={symbol} size={compact ? "sm" : "md"} className="mx-1 shrink-0" />}
     {!compact && <a
       href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol(symbol, kind))}`}
       target="_blank"

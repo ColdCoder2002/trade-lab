@@ -12,7 +12,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/board", label: "Signals" },
   { href: "/journal", label: "Journal" },
   { href: "/backtest", label: "Backtest" },
-  { href: "/paper", label: "Paper", soon: true },
+  { href: "/paper", label: "Paper" },
 ];
 
 export function isActive(pathname: string, href: string): boolean {

@@ -1,0 +1,26 @@
+name: Paper reconcile
+
+on:
+  schedule:
+    - cron: "20 10 * * 1-5" # 15:50 IST, after the close
+    - cron: "30 12 * * 1-5" # 18:00 IST fallback (GitHub can start late)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Replay today's 1-minute candles for every paper wallet
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://trade-lab-nse.vercel.app/api/cron/paper-reconcile)
+          echo "$resp"
+          if [ "$(echo "$resp" | jq -r .failed)" != "0" ]; then
+            echo "::warning::Paper reconcile failed for some users"
+          fi

@@ -1,0 +1,83 @@
+"""Paper trading API: login required, orders, preview, cancel, exit, reset, reconciliation."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.services import paper
+from tests.conftest import FakeAngel
+from tests.helpers import OWNER
+from tests.paper.helpers import at
+
+SECRET = "s" * 40
+FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}
+
+
+@pytest.fixture(autouse=True)
+def _market_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(paper, "now_ts", lambda: at(10, 0))
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+
+
+def test_needs_login(client: TestClient) -> None:
+    assert client.post("/api/paper/sync").status_code == 401
+    assert client.post("/api/paper/orders", json={}).status_code in (401, 422)
+    assert client.get("/api/paper/trades").status_code == 401
+
+
+def test_order_flow(client: TestClient, fake_angel: FakeAngel) -> None:
+    client.post("/api/auth/login", json=OWNER)
+    snap = client.post("/api/paper/sync").json()
+    assert snap["funds"]["available"] == "1000000.00" and snap["market_open"] is True
+
+    body = {"symbol": "RELIANCE", "side": "buy", "product": "MIS", "kind": "MARKET", "qty": 10}
+    pv = client.post("/api/paper/preview", json=body).json()
+    assert pv["enough"] is True and pv["leverage"] == "5" and pv["margin"] == "2901.00"
+
+    filled = client.post("/api/paper/orders", json=body | {"stop": "1400"}).json()
+    assert filled["status"] == "FILLED" and filled["fill_price"] == "1451.23"  # 1450.50 + 0.05%
+
+    limit = client.post(
+        "/api/paper/orders", json=body | {"kind": "LIMIT", "price": "1300", "product": "CNC"}
+    ).json()
+    assert limit["status"] == "OPEN"
+    changed = client.patch(f"/api/paper/orders/{limit['id']}", json={"price": "1310"}).json()
+    assert changed["price"] == "1310.00"
+
+    snap = client.post("/api/paper/sync").json()
+    assert [p["qty"] for p in snap["positions"]] == [10]
+    assert any(o["role"] == "STOP" and o["status"] == "OPEN" for o in snap["orders"])
+    assert snap["funds"]["blocked"] == "13100.00"
+
+    # the friend cannot touch the owner's order
+    friend = TestClient(client.app, base_url="https://testserver")
+    friend.post("/api/auth/login", json=FRIEND)
+    assert friend.delete(f"/api/paper/orders/{limit['id']}").status_code == 404
+    assert friend.post("/api/paper/sync").json()["orders"] == []
+
+    assert client.delete(f"/api/paper/orders/{limit['id']}").json()["status"] == "CANCELLED"
+    assert client.delete(f"/api/paper/orders/{limit['id']}").status_code == 400
+
+    out = client.post("/api/paper/exit", json={"symbol": "RELIANCE", "product": "MIS"}).json()
+    assert out["role"] == "EXIT" and out["status"] == "FILLED"
+    trades = client.get("/api/paper/trades").json()
+    assert len(trades) == 2 and {t["side"] for t in trades} == {"buy", "sell"}
+
+    bad = client.post("/api/paper/orders", json=body | {"qty": 100000}).json()
+    assert (
+        bad["error"]["code"] == "order_rejected" and "Not enough funds" in bad["error"]["message"]
+    )
+
+    reset = client.post("/api/paper/reset").json()
+    assert reset == {"opening": "1000000.00", "resets": 1}
+    assert client.get("/api/paper/trades").json() == []
+
+
+def test_reconcile_job(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert client.post("/api/cron/paper-reconcile").status_code == 401
+    client.post("/api/auth/login", json=OWNER)
+    client.post("/api/paper/sync")
+    monkeypatch.setattr(paper, "now_ts", lambda: at(15, 45))
+    ran = client.post(
+        "/api/cron/paper-reconcile", headers={"Authorization": f"Bearer {SECRET}"}
+    ).json()
+    assert ran == {"users": 1, "synced": 1, "skipped": 0, "fills": 0, "failed": 0}

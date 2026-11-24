@@ -10,6 +10,7 @@ import { endpoints, type Instrument, type Kind } from "@/lib/api";
 import { Heatmap } from "@/components/markets/heatmap";
 import { useLiveWindow, useQuotes } from "@/hooks/live";
 import { WatchButton } from "@/components/watchlist/watch-button";
+import { TradeButtons } from "@/components/paper/ticket-provider";
 import { Change, changeClass, LivePrice, Skeleton } from "@/components/common/price";
 import { ProChart } from "@/components/chart/pro-chart";
 import { Card, Page, RequireLogin } from "@/components/auth/require-login";
@@ -116,10 +117,15 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
             {kind === "EQ" && (
               <Link
                 href={`/backtest?symbol=${encodeURIComponent(symbol)}`}
-                className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium on-accent hover:bg-emerald-500"
+                className="shrink-0 rounded-lg border border-zinc-700 px-3 py-1.5 text-sm font-medium text-zinc-200 hover:bg-zinc-900"
               >
                 Backtest it
               </Link>
+            )}
+            {kind === "EQ" && (
+              <span className="hidden shrink-0 sm:block">
+                <TradeButtons symbol={symbol} name={d?.name} />
+              </span>
             )}
             <WatchButton symbol={symbol} />
           </div>
@@ -193,6 +199,14 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
           />
         )}
       </AnimatePresence>
+      {kind === "EQ" && (
+        <>
+          <div className="h-16 sm:hidden" />
+          <div className="fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-40 border-t border-zinc-800 bg-zinc-950/90 px-4 py-2 backdrop-blur-xl sm:hidden">
+            <TradeButtons symbol={symbol} name={d?.name} size="lg" />
+          </div>
+        </>
+      )}
     </Page>
   );
 }

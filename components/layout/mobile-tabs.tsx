@@ -12,6 +12,7 @@ const TABS = [
   { href: "/", label: "Markets", icon: "M3 17l5-5 4 4 8-8M14 8h6v6" },
   { href: "/sectors", label: "Sectors", icon: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
   { href: "/watchlist", label: "Watchlist", icon: "M12 17.3l-6.2 3.7 1.6-7L2 9.2l7.1-.6L12 2l2.9 6.6 7.1.6-5.4 4.8 1.6 7z" },
+  { href: "/paper", label: "Paper", icon: "M3 7h18v12H3zM16 13h2M3 10h18M7 4h10" },
 ];
 
 function Icon({ d }: { d: string }) {
@@ -33,7 +34,7 @@ export function MobileTabBar() {
       aria-label="Bottom navigation"
       className="fixed inset-x-0 bottom-0 z-50 border-t border-zinc-800 bg-zinc-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
     >
-      <div className="isolate grid grid-cols-4">
+      <div className="isolate grid grid-cols-5">
         {TABS.map((t) => {
           const active = isActive(pathname, t.href);
           return (

@@ -1,0 +1,300 @@
+"""Paper trading: wallet snapshot (also applies new prices), orders, exits, reset and the
+after-market reconciliation job."""
+
+import logging
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.api.deps import (
+    Angel,
+    AngelFactory,
+    Db,
+    Found,
+    angel_client,
+    angel_errors,
+    client_ip,
+    config_or_503,
+    get_angel_factory,
+    instrument,
+)
+from backend.api.routes.cron import require_cron
+from backend.core import config
+from backend.core.errors import ApiError
+from backend.db.models import PaperAccount, User
+from backend.db.session import get_db
+from backend.integrations.angel import AngelError
+from backend.paper import clock
+from backend.reference import paper as rules
+from backend.services import audit, paper, paper_orders, paper_view, sessions
+from backend.services.paper_orders import Changes, OrderError, OrderRequest
+from backend.services.paper_prices import AngelPrices
+from backend.services.paper_view import FillOut, OrderOut, SnapshotOut
+
+log = logging.getLogger("trade_lab.paper")
+router = APIRouter()
+
+Price = Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=2)]
+
+
+def _rejected(exc: OrderError) -> ApiError:
+    return ApiError(400, "order_rejected", str(exc))
+
+
+def _snapshot(db: Session, user_id: int, result: paper.SyncResult, now: int) -> SnapshotOut:
+    return paper_view.snapshot(
+        db, user_id, result.quotes, result.fills, clock.ist_day(now), now, clock.is_open(now)
+    )
+
+
+@router.post("/api/paper/sync", response_model=SnapshotOut)
+def sync(found: Found, db: Db, angel: Angel) -> SnapshotOut:
+    """Apply prices since the last check (replaying missed 1-minute candles), then report."""
+    user, session = found
+    now = paper.now_ts()
+    with angel_errors(user, "paper_sync"):
+        result = paper.sync(db, user.id, AngelPrices(angel_client(angel, session)), now)
+    return _snapshot(db, user.id, result, now)
+
+
+class OrderIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbol: str = Field(min_length=1, max_length=40)
+    side: Literal["buy", "sell"]
+    product: Literal["CNC", "MIS"]
+    kind: Literal["MARKET", "LIMIT", "SL", "SLM"]
+    qty: int = Field(ge=1, le=1_000_000)
+    price: Price | None = None
+    trigger: Price | None = None
+    target: Price | None = None
+    stop: Price | None = None
+    source: Literal["manual", "board", "chart"] = "manual"
+    journal_entry_id: int | None = None
+
+    def request(self) -> OrderRequest:
+        return OrderRequest(
+            self.side,
+            self.product,
+            self.kind,
+            self.qty,
+            self.price,
+            self.trigger,
+            self.target,
+            self.stop,
+            self.source,
+            self.journal_entry_id,
+        )
+
+
+class PreviewOut(BaseModel):
+    ref_price: str
+    margin: str
+    charges: str
+    required: str
+    available: str
+    enough: bool
+    amo: bool
+    valid_day: str
+    leverage: str
+
+
+@router.post("/api/paper/preview", response_model=PreviewOut)
+def preview(body: OrderIn, found: Found, db: Db, angel: Angel) -> PreviewOut:
+    user, session = found
+    inst = instrument(db, body.symbol)
+    now = paper.now_ts()
+    try:
+        with angel_errors(user, "paper_preview"):
+            pv = paper_orders.preview(
+                db, user.id, inst, body.request(), AngelPrices(angel_client(angel, session)), now
+            )
+    except OrderError as exc:
+        raise _rejected(exc) from exc
+    required = pv.margin + pv.charges
+    return PreviewOut(
+        ref_price=str(pv.ref_price),
+        margin=str(pv.margin),
+        charges=str(pv.charges),
+        required=str(required),
+        available=str(pv.available),
+        enough=required <= pv.available,
+        amo=pv.amo,
+        valid_day=pv.valid_day,
+        leverage=str(rules.MIS_LEVERAGE.at(clock.ist_day(now))),
+    )
+
+
+@router.post("/api/paper/orders", response_model=OrderOut)
+def place(body: OrderIn, found: Found, db: Db, angel: Angel) -> OrderOut:
+    user, session = found
+    inst = instrument(db, body.symbol)
+    try:
+        with angel_errors(user, "paper_order"):
+            row = paper_orders.place(
+                db,
+                user.id,
+                inst,
+                body.request(),
+                AngelPrices(angel_client(angel, session)),
+                paper.now_ts(),
+            )
+    except OrderError as exc:
+        raise _rejected(exc) from exc
+    log.info("paper_order", extra={"user_id": user.id, "order_id": row.id, "status": row.status})
+    return paper_view.order_out(row)
+
+
+class ChangesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    qty: int | None = Field(default=None, ge=1, le=1_000_000)
+    price: Price | None = None
+    trigger: Price | None = None
+    target: Price | None = None
+    stop: Price | None = None
+    clear_target: bool = False
+    clear_stop: bool = False
+
+
+def _not_found() -> ApiError:
+    return ApiError(404, "order_not_found", "Order not found.")
+
+
+@router.patch("/api/paper/orders/{order_id}", response_model=OrderOut)
+def modify(order_id: int, body: ChangesIn, found: Found, db: Db, angel: Angel) -> OrderOut:
+    user, session = found
+    try:
+        current = paper_orders.own(db, user.id, order_id)
+        inst = instrument(db, current.symbol)
+        with angel_errors(user, "paper_modify"):
+            row = paper_orders.modify(
+                db,
+                user.id,
+                order_id,
+                Changes(**body.model_dump()),
+                inst,
+                AngelPrices(angel_client(angel, session)),
+                paper.now_ts(),
+            )
+    except LookupError as exc:
+        raise _not_found() from exc
+    except OrderError as exc:
+        raise _rejected(exc) from exc
+    return paper_view.order_out(row)
+
+
+@router.delete("/api/paper/orders/{order_id}", response_model=OrderOut)
+def cancel(order_id: int, found: Found, db: Db) -> OrderOut:
+    user, _ = found
+    try:
+        row = paper_orders.cancel(db, user.id, order_id)
+    except LookupError as exc:
+        raise _not_found() from exc
+    except OrderError as exc:
+        raise _rejected(exc) from exc
+    return paper_view.order_out(row)
+
+
+class ExitIn(BaseModel):
+    symbol: str = Field(min_length=1, max_length=40)
+    product: Literal["CNC", "MIS"]
+
+
+@router.post("/api/paper/exit", response_model=OrderOut)
+def exit_position(body: ExitIn, found: Found, db: Db, angel: Angel) -> OrderOut:
+    user, session = found
+    inst = instrument(db, body.symbol)
+    try:
+        with angel_errors(user, "paper_exit"):
+            row = paper_orders.exit_position(
+                db,
+                user.id,
+                inst,
+                body.product,
+                AngelPrices(angel_client(angel, session)),
+                paper.now_ts(),
+            )
+    except OrderError as exc:
+        raise _rejected(exc) from exc
+    return paper_view.order_out(row)
+
+
+class ResetOut(BaseModel):
+    opening: str
+    resets: int
+
+
+@router.post("/api/paper/reset", response_model=ResetOut)
+def reset(found: Found, db: Db, request: Request) -> ResetOut:
+    user, _ = found
+    acc = paper.reset(db, user.id)
+    audit.record(
+        db,
+        "paper_reset",
+        user_id=user.id,
+        client_code=user.client_code,
+        ip=client_ip(request),
+        request=request,
+    )
+    return ResetOut(opening=f"{acc.opening:.2f}", resets=acc.resets)
+
+
+@router.get("/api/paper/trades", response_model=list[FillOut])
+def trades(
+    found: Found,
+    db: Db,
+    before: int | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> list[FillOut]:
+    """All past trades, newest first (page with `before` = the last id seen)."""
+    return paper_view.history(db, found[0].id, limit, before)
+
+
+# ---------- after-market reconciliation (cron) ----------
+
+
+class ReconcileOut(BaseModel):
+    users: int
+    synced: int
+    skipped: int
+    fills: int
+    failed: int
+
+
+@router.post(
+    "/api/cron/paper-reconcile", response_model=ReconcileOut, dependencies=[Depends(require_cron)]
+)
+def reconcile(
+    db: Annotated[Session, Depends(get_db)],
+    angel: Annotated[AngelFactory, Depends(get_angel_factory)],
+) -> ReconcileOut:
+    """After the close: replay the day's 1-minute candles for every wallet, each with its own
+    Angel session. Users without a session today are reconciled on their next login."""
+    api_key = config_or_503(config.angel_api_key)
+    key = config_or_503(config.session_key)
+    users = list(db.scalars(select(User).join(PaperAccount, PaperAccount.user_id == User.id)))
+    out = ReconcileOut(users=len(users), synced=0, skipped=0, fills=0, failed=0)
+    now = paper.now_ts()
+    for user in users:
+        session = sessions.latest_for_client(db, user.client_code)
+        if session is None:
+            out.skipped += 1
+            continue
+        try:
+            client = angel(api_key, sessions.angel_jwt(session, key))
+            result = paper.sync(db, user.id, AngelPrices(client), now)
+        except AngelError as exc:
+            db.rollback()
+            out.failed += 1
+            log.warning("paper_reconcile_failed", extra={"user_id": user.id, "error": str(exc)})
+            continue
+        out.synced += 1
+        out.fills += len(result.fills)
+    log.info("paper_reconcile", extra=out.model_dump() | {"at": datetime.now().isoformat()})
+    return out

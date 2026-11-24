@@ -332,3 +332,76 @@ class JournalChange(Base):
     after: Mapped[str] = mapped_column(Text, default="")
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PaperAccount(Base):
+    """A user's virtual wallet. Cash is derived from the fills (see backend/paper/ledger.py)."""
+
+    __tablename__ = "paper_accounts"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    opening: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    broker: Mapped[str] = mapped_column(String(30), default="angel_one")
+    checked_until: Mapped[int | None] = mapped_column(BigInteger)  # prices applied up to (epoch s)
+    resets: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PaperOrder(Base):
+    """A paper order. Bracket legs (TARGET / STOP) point to their entry through parent_id."""
+
+    __tablename__ = "paper_orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(4))  # buy | sell
+    product: Mapped[str] = mapped_column(String(3))  # CNC | MIS
+    kind: Mapped[str] = mapped_column(String(6))  # MARKET | LIMIT | SL | SLM
+    role: Mapped[str] = mapped_column(String(10), default="ENTRY")
+    qty: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    trigger: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    target: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    stop: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    ref_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # last price when placed
+    status: Mapped[str] = mapped_column(String(10), default="OPEN", index=True)
+    reason: Mapped[str] = mapped_column(String(120), default="")
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("paper_orders.id", ondelete="CASCADE"), index=True
+    )
+    amo: Mapped[bool] = mapped_column(Boolean, default=False)
+    valid_day: Mapped[date | None] = mapped_column(Date)
+    active_from: Mapped[int] = mapped_column(BigInteger)
+    fill_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    fill_ts: Mapped[int | None] = mapped_column(BigInteger)
+    source: Mapped[str] = mapped_column(String(12), default="manual")  # manual | board | strategy
+    journal_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL")
+    )
+    placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PaperFill(Base):
+    """One executed paper trade with its charges (contract-note style breakdown as JSON)."""
+
+    __tablename__ = "paper_fills"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("paper_orders.id", ondelete="CASCADE"))
+    token: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(4))
+    product: Mapped[str] = mapped_column(String(3))
+    qty: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    ts: Mapped[int] = mapped_column(BigInteger)
+    day: Mapped[date] = mapped_column(Date)
+    charges: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    charges_detail: Mapped[str] = mapped_column(Text, default="{}")

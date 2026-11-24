@@ -19,6 +19,7 @@ import type {
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
 import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
+import type { OrderChanges, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
 
 export class ApiError extends Error {
   constructor(
@@ -156,6 +157,14 @@ export const endpoints = {
     fetch(`/api/backtests/runs/${id}`, { method: "DELETE" }).then((r) => {
       if (!r.ok) throw new ApiError("Could not delete the run.", r.status, "error");
     }),
+  paperSync: () => api<Snapshot>("/api/paper/sync", { method: "POST" }),
+  paperPreview: (req: OrderRequest) => api<Preview>("/api/paper/preview", json("POST", req)),
+  paperPlace: (req: OrderRequest) => api<PaperOrder>("/api/paper/orders", json("POST", req)),
+  paperModify: (id: number, ch: OrderChanges) => api<PaperOrder>(`/api/paper/orders/${id}`, json("PATCH", ch)),
+  paperCancel: (id: number) => api<PaperOrder>(`/api/paper/orders/${id}`, { method: "DELETE" }),
+  paperExit: (symbol: string, product: Product) => api<PaperOrder>("/api/paper/exit", json("POST", { symbol, product })),
+  paperReset: () => api<{ opening: string; resets: number }>("/api/paper/reset", { method: "POST" }),
+  paperTrades: (before?: number) => api<PaperFill[]>(`/api/paper/trades${before ? `?before=${before}` : ""}`),
   saveBrokerProfile: (p: Omit<BrokerProfile, "id">) => api<BrokerProfile>("/api/backtests/broker-profile", json("PUT", p)),
   deleteBrokerProfile: () =>
     fetch("/api/backtests/broker-profile", { method: "DELETE" }).then((r) => {

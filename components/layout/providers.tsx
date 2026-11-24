@@ -8,6 +8,8 @@ import { ApiError } from "@/lib/api";
 import { SessionProvider } from "@/components/auth/session";
 import { SearchProvider } from "@/components/layout/search-palette";
 import { ThemeProvider } from "@/components/layout/theme";
+import { TicketProvider } from "@/components/paper/ticket-provider";
+import { ToastProvider } from "@/components/paper/toasts";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -29,7 +31,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <MotionConfig reducedMotion="user">
         <ThemeProvider>
           <SessionProvider>
-            <SearchProvider>{children}</SearchProvider>
+            <SearchProvider>
+              <ToastProvider>
+                <TicketProvider>{children}</TicketProvider>
+              </ToastProvider>
+            </SearchProvider>
           </SessionProvider>
         </ThemeProvider>
       </MotionConfig>

@@ -2,7 +2,7 @@
 
 Candles of stocks outside the preload set are a cache: when it grows past its cap, the
 stocks opened longest ago lose their candles (they download again on the next view).
-Pinned stocks (watchlists, drawings, later paper positions and saved runs) never do.
+Pinned stocks (watchlists, drawings, paper orders and trades) never do.
 Only candles are evicted; drawings, trades and runs live in other tables.
 """
 
@@ -17,6 +17,8 @@ from backend.db.models import (
     CandleUsage,
     Drawing,
     Instrument,
+    PaperFill,
+    PaperOrder,
     WatchlistItem,
     utcnow,
 )
@@ -69,6 +71,10 @@ def pinned_tokens(db: Session) -> set[str]:
     pinned |= set(db.scalars(select(WatchlistItem.token)))
     drawn = select(Instrument.token).where(Instrument.symbol.in_(select(Drawing.symbol)))
     pinned |= set(db.scalars(drawn))
+    pinned |= set(
+        db.scalars(select(PaperOrder.token).where(PaperOrder.status.in_(("OPEN", "TRIGGERED"))))
+    )
+    pinned |= set(db.scalars(select(PaperFill.token).distinct()))  # positions and holdings
     return pinned
 
 
@@ -150,6 +156,7 @@ APP_TABLES = (
     "broker_profiles",
 )
 RUN_TABLES = ("backtest_runs",)
+PAPER_TABLES = ("paper_accounts", "paper_orders", "paper_fills")
 BOARD_TABLES = (
     "board_rows",
     "board_days",
@@ -179,12 +186,13 @@ def report(db: Session) -> Report:
     app = _table_bytes(db, APP_TABLES)
     backtests = _table_bytes(db, RUN_TABLES)
     patterns = _table_bytes(db, BOARD_TABLES)
-    known = pre + sum(cache.values()) + app + backtests + patterns
+    paper = _table_bytes(db, PAPER_TABLES)
+    known = pre + sum(cache.values()) + app + backtests + patterns + paper
     used_by = {
         "preload_candles": pre,
         "cached_candles": sum(cache.values()),
         "backtests": backtests,
-        "paper_trading": 0,
+        "paper_trading": paper,
         "patterns": patterns,
         "app": app,
         "overhead": max(used - known, 0),

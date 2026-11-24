@@ -146,7 +146,7 @@ Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1
 | Preload candles (527, 1D 15y + 1h 2y + 15m 6mo) | ~60 MB | always kept |
 | Searched stocks outside the preload set | 60 MB (~550 stocks) | LRU by `last_viewed_at`, evicted only when full |
 | Backtest runs | 40 MB | saved runs kept; unsaved expire after 30 days; per-user cap |
-| Paper trading | 20 MB | kept |
+| Paper trading | 20 MB | kept (orders, fills, wallets; stocks with paper orders or trades are pinned) |
 | Patterns / screener / Signal Board | 20 MB | latest + 90 days |
 | Users, watchlists, drawings, audit | 20 MB | audit 90 days |
 | Postgres overhead | ~80 MB | margin |
@@ -173,14 +173,16 @@ NSE, SEBI and the budget change rules often, so every such value lives in versio
 - Every module small, typed (mypy strict / TS strict), with tests next to its feature; no dead code
 
 ## Phase 3: Stocks paper trading
-- [ ] Virtual wallet per user (reset option)
-- [ ] Orders: market, limit, SL, SL-M, target/bracket; intraday vs delivery
-- [ ] Live fills while the app is open; after-market 1-min reconciliation via cron
-- [ ] Positions, holdings, order/trade book, live P&L, charges
-- [ ] Broker-style Buy/Sell order ticket (requested 2026-11-23): qty, market/limit/SL/SL-M, target + stop-loss, intraday/delivery, margin/charges preview; from stock page, watchlist and pro chart
-- [ ] Trading on the chart (requested 2026-11-23, like the owner's TradingView screenshot): entry, target and SL drawn as labelled lines with qty and live P&L in ₹; drag a line to modify the order, ✕ to cancel; filled positions show average price and running P&L
-- [ ] 1D strategy auto paper-trade (daily cron) with a kill switch; Telegram notifications
-- [ ] Signal Board v2: one-click (manual, confirmed) paper buy from Triggered signals, Telegram morning top 10; storage guard alerts on Telegram; paper trading retention rule
+Decisions (owner, 2026-11-25): wallet Rs 10,00,000 (reset option); intraday (MIS) leverage 5x (dated reference data); steps 1-4 built in one batch; chart trading styled like the owner's TradingView screenshot (labelled entry / target / SL lines with qty and Rs P&L, ✕ to cancel, drag to modify).
+Design: fills always happen on the server (`backend/paper/`, pure and tested); live checks and after-market reconciliation use the same matching rules. Each wallet keeps `checked_until`; a check after a gap of more than 15s first replays Angel's 1-minute candles for the gap (up to 29 days), so fills do not depend on the app being open. Cash, margin and P&L are derived from the fills alone (FIFO lots), so P&L always reconciles to the trade list.
+- [x] 1. (done 2026-11-25) Order engine: wallet, orders, fills (migration `0014`); market / limit / SL / SL-M; bracket (target + stop legs, one cancels the other; delivery legs stay until hit like a GTT, intraday legs go at square-off); intraday vs delivery (delivery is long only, sells need holdings); day orders expire at the close; orders outside market hours are after-market orders for the next open; checks: market hours, 15:15 intraday cut-off, trigger vs last price, target / stop side, funds (margin + charges, minus money set aside for pending orders); charges from the backtest charge tables (user's broker plan); fills: market at best ask / bid from market depth (else last price + 0.05%), limit at the price or better, stop gaps at the open, path rule when both legs are inside one candle
+- [x] 2. (done 2026-11-25) API + live fills: `/api/paper/sync` (prices since the last check, then the full snapshot), preview, place, modify, cancel, exit position, reset, trade history; polled every 3s while the market is open and the tab is visible
+- [x] 3. (done 2026-11-25) Broker-style order ticket (Buy / Sell switch, Intraday / Delivery, quantity with Rs 10k-1L quick amounts, order types, target and stop-loss in % or price with Rs P&L and risk : reward, margin / charges / available preview, after-market notice) from the stock page (sticky bar on phones), watchlist rows, pro chart; `/paper` page (account value, total / today's P&L, available; tabs positions, holdings, orders with bracket legs grouped, trades, funds with reset); fill notices
+- [x] 4. (done 2026-11-25) After-market reconciliation: `paper-reconcile.yml` (15:50 IST + 18:00 IST fallback, Mon-Fri) replays the day's 1-minute candles for every wallet with that user's own session; users without a session today are reconciled on their next login. 15:15 intraday square-off (first candle from 15:15, else the last price at the close); delivery buys show as holdings from the next day
+- [ ] 5. Trading on the chart (owner's TradingView screenshot): entry, target and SL as labelled lines with qty and live Rs P&L; drag a line to modify, ✕ to cancel; filled positions show average price and running P&L
+- [ ] 6. Telegram + Signal Board v2: fill / stop alerts, morning top 10, storage guard alerts; one-click (confirmed) paper buy from Triggered signals with guard rails (max 10 open, max 3 per sector, no duplicates); paper trades linked to journal rows (`journal_entry_id` column ready)
+- [ ] 7. 1D strategy auto paper-trade (daily cron) with a kill switch; Telegram notifications
+- [ ] 8. Paper trading retention rule, P&L reconcile checks, docs, commit
 - **Done when:** manual and strategy trades fill correctly; P&L reconciles.
 
 ## Phase 4: Hardening + Candlestick patterns
