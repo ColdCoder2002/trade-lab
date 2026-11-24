@@ -6,8 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { endpoints } from "@/lib/api";
-import { CATEGORY_LABEL, fromParams, initialForm, toRequest, validate, withStrategy, type FormState } from "@/lib/backtest/form";
-import { saveLast } from "@/lib/backtest/report";
+import { CATEGORY_LABEL, fromParams, initialForm, toRequest, validate, withStrategy, withSuggestedRisk, type FormState } from "@/lib/backtest/form";
+import { saveLast, unusedSuggestions } from "@/lib/backtest/report";
 import { scanHref } from "@/lib/backtest/scan";
 import { labelsOf, type Labels } from "@/lib/backtest/rules";
 import type { BacktestOptions, BacktestResult, IndicatorSpec, Strategy } from "@/lib/backtest/types";
@@ -45,7 +45,8 @@ function Backtest() {
   const wanted = strategies.data.find((s) => s.id === params.get("strategy")) ?? strategies.data[0];
   const symbol = params.get("symbol")?.toUpperCase() || "RELIANCE";
   const initial = fromParams(initialForm(wanted, options.data, symbol), wanted, new URLSearchParams(params.toString()));
-  return <Lab strategies={strategies.data} options={options.data} specs={indicators.data} initial={initial} autoRun={params.get("run") === "1"} />;
+  // key: a new stock or strategy in the URL (e.g. "Backtest it" from a stock page) starts a fresh form
+  return <Lab key={params.toString()} strategies={strategies.data} options={options.data} specs={indicators.data} initial={initial} autoRun={params.get("run") === "1"} />;
 }
 
 function StrategyButton({ s, onOpen, labels }: { s: Strategy | undefined; onOpen: () => void; labels: Labels }) {
@@ -133,6 +134,14 @@ function Lab({
     if (!bad) run.mutate(toRequest(form));
   }
 
+  function runWithSuggested() {
+    const next = withSuggestedRisk(form);
+    setForm(next);
+    const bad = validate(next);
+    setProblem(bad);
+    if (!bad) run.mutate(toRequest(next));
+  }
+
   function showOnChart(i: number) {
     setSelected(i);
     setTab("Trades on chart");
@@ -140,6 +149,7 @@ function Lab({
   }
 
   const result: BacktestResult | undefined = run.data;
+  const suggests = result ? unusedSuggestions(result) : null;
 
   return (
     <Page>
@@ -197,6 +207,18 @@ function Lab({
                 </div>
                 <SummaryCards r={result} />
                 <div className="mt-3 space-y-3">
+                  {suggests && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-800/40 bg-sky-500/5 px-3 py-2 text-xs text-zinc-300">
+                      <span>
+                        This strategy suggests <span className="font-medium text-sky-300">{suggests}</span>. Not used in this run (pure buy / sell rules).
+                      </span>
+                      {form.strategyId === result.strategy.id && (
+                        <button type="button" onClick={runWithSuggested} disabled={run.isPending} className="rounded-md border border-sky-700/60 px-2.5 py-1 text-sky-300 hover:bg-sky-500/10 disabled:opacity-50">
+                          Run again with them
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <HoldingSummary r={result} />
                   <Notes r={result} />
                 </div>

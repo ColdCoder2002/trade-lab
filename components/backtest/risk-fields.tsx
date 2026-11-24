@@ -55,7 +55,7 @@ function Header<T>({
       </span>
       {t.fromStrategy && (
         <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
-          strategy default
+          {t.on ? "strategy's value" : "strategy suggests"}
         </span>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { CHARGE_KEYS, holdLabel, holding } from "@/lib/backtest/report";
-import type { BacktestTrade } from "@/lib/backtest/types";
+import { CHARGE_KEYS, holdLabel, holding, unusedSuggestions } from "@/lib/backtest/report";
+import type { BacktestTrade, Strategy } from "@/lib/backtest/types";
 
 const t = (days: number, open = false) => ({ days_held: days, is_open: open }) as BacktestTrade;
 
@@ -23,5 +23,13 @@ describe("holding periods", () => {
 
   it("explains every charge", () => {
     expect(CHARGE_KEYS).toEqual(["brokerage", "stt", "exchange", "sebi", "stamp", "gst", "dp"]);
+  });
+});
+
+describe("strategy suggestions", () => {
+  it("lists the strategy's own risk that the run did not use", () => {
+    const strategy = { stop_loss: { kind: "pct", value: 8 }, target: null, trailing: { kind: "atr", value: 3, atr_period: 14, activation_pct: 5 }, breakeven: null } as unknown as Strategy;
+    expect(unusedSuggestions({ strategy, settings: { stop_loss: null, trailing: null } })).toBe("stop-loss 8%, trailing 3 × ATR(14) from +5%");
+    expect(unusedSuggestions({ strategy, settings: { stop_loss: { kind: "pct", value: 8 }, trailing: {} } })).toBeNull();
   });
 });

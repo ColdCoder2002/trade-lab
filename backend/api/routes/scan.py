@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from backend.analytics.backtest.settings import Settings
+from backend.analytics.backtest.settings import Settings, Sizing
 from backend.analytics.backtest.types import ExitReason
 from backend.analytics.strategy import library
 from backend.analytics.strategy.risk import Breakeven, Stop, Trailing
@@ -34,7 +34,7 @@ class ScanIn(BaseModel):
     period: Period = "5Y"
     start: datetime | None = None
     end: datetime | None = None
-    capital: Annotated[Decimal, Field(gt=0, le=Decimal(10) ** 10)] = Decimal(1_000_000)
+    capital: Annotated[Decimal, Field(gt=0, le=Decimal(10) ** 10)] = Decimal(100_000)
     broker: Annotated[str, Field(max_length=40)] = DEFAULT_PROFILE
     slippage_pct: Annotated[Decimal, Field(ge=0, le=2)] = Decimal("0.05")
     slab_pct: Annotated[Decimal, Field(ge=0, le=50)] = Decimal(30)
@@ -168,7 +168,12 @@ def run_scan(body: ScanIn, found: Found, db: Db, angel: Angel) -> ScanOut:
             raise ApiError(422, "invalid_input", f"{s.name} does not run on {body.timeframe}.")
         strategies.append(s)
     try:
-        base = Settings(capital=body.capital, broker=body.broker, slippage_pct=body.slippage_pct)
+        base = Settings(
+            capital=body.capital,
+            sizing=Sizing(compounding=False),
+            broker=body.broker,
+            slippage_pct=body.slippage_pct,
+        )
     except ValidationError as exc:
         raise ApiError(422, "invalid_input", "Unknown broker profile.") from exc
     inst = instrument(db, body.symbol)

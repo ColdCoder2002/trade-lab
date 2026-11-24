@@ -1,5 +1,6 @@
 /** Helpers for the backtest report: holding periods, charge explanations, the last run. */
 
+import { stopText, trailText } from "@/lib/backtest/form";
 import type { BacktestResult, BacktestTrade, ChargesBreakdown } from "@/lib/backtest/types";
 
 /** 3 -> "3 days", 45 -> "1 mo 15 d", 400 -> "1 yr 1 mo". */
@@ -88,4 +89,17 @@ export function loadLast(): BacktestResult | null {
   } catch {
     return null;
   }
+}
+
+/** The strategy's own stop / target / trailing that this run did not use, as text; null if none. */
+export function unusedSuggestions(r: Pick<BacktestResult, "strategy" | "settings">): string | null {
+  const s = r.strategy;
+  const used = r.settings as Record<string, unknown>;
+  const parts = [
+    s.stop_loss && !used.stop_loss ? `stop-loss ${stopText(s.stop_loss)}` : null,
+    s.target && !used.target ? `target ${stopText(s.target)}` : null,
+    s.trailing && !used.trailing ? `trailing ${trailText(s.trailing)}` : null,
+    s.breakeven && !used.breakeven ? `breakeven at +${s.breakeven.trigger_pct}%` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : null;
 }

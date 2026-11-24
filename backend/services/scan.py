@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from backend.analytics.backtest import metrics
 from backend.analytics.backtest.run import ist_day
-from backend.analytics.backtest.settings import DEFAULT_STOP, DEFAULT_TARGET, Settings
+from backend.analytics.backtest.settings import Settings
 from backend.analytics.backtest.types import ExitReason, Trade
 from backend.analytics.strategy.schema import Strategy
 from backend.analytics.tax import compute as tax
@@ -51,15 +51,11 @@ class BuyHoldRow:
     final_equity: Decimal
 
 
-def with_defaults(strategy: Strategy, base: Settings) -> Settings:
-    """Same risk the /backtest form starts with: the strategy's own, else stop 4% + target 10%."""
+def plain(base: Settings) -> Settings:
+    """Same as the /backtest form starts: pure entry / exit rules, no stop, target or trailing
+    (a strategy's suggested risk is shown on the page, never applied on its own)."""
     return base.model_copy(
-        update={
-            "stop_loss": strategy.stop_loss or DEFAULT_STOP,
-            "target": strategy.target or DEFAULT_TARGET,
-            "trailing": strategy.trailing,
-            "breakeven": strategy.breakeven,
-        }
+        update={"stop_loss": None, "target": None, "trailing": None, "breakeven": None}
     )
 
 
@@ -85,8 +81,8 @@ def hold_stats(trades: list[Trade]) -> Hold:
 
 def run(p: Prepared, strategies: list[Strategy], base: Settings, slab_pct: Decimal) -> list[Row]:
     rows = []
+    settings = plain(base)
     for s in strategies:
-        settings = with_defaults(s, base)
         runs = simulate(p, s, settings, train_test=True)
         summary = runs.full.summary
         trades = runs.full.result.trades

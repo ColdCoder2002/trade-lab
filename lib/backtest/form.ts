@@ -90,6 +90,33 @@ export const PERIOD_LABEL: Record<Period, string> = {
   custom: "Custom",
 };
 
+/** "4%", "₹10", "2 × ATR(14)"; null = off. */
+export function stopText(s: Stop | null): string {
+  if (!s) return "off";
+  if (s.kind === "pct") return `${s.value}%`;
+  if (s.kind === "points") return `₹${s.value}`;
+  return `${s.value} × ATR(${s.atr_period ?? 14})`;
+}
+
+export function trailText(t: Trailing | null): string {
+  if (!t) return "off";
+  const from = t.activation_pct ? ` from +${t.activation_pct}%` : "";
+  switch (t.kind) {
+    case "pct":
+      return `${t.value}%${from}`;
+    case "points":
+      return `₹${t.value}${from}`;
+    case "atr":
+      return `${t.value} × ATR(${t.atr_period})${from}`;
+    case "indicator_exit":
+      return `close below ${t.ma.toUpperCase()} ${t.period}`;
+    case "indicator_level":
+      return `${t.level === "psar" ? "PSAR" : "Supertrend"} line`;
+    case "step":
+      return `${TRAIL_LABEL.step} +${t.value}% → +${t.lift}%`;
+  }
+}
+
 /** A fresh trailing rule of the given kind (switching kind in the form). */
 export function trailOf(kind: TrailKind): Trailing {
   switch (kind) {
@@ -108,18 +135,25 @@ export function trailOf(kind: TrailKind): Trailing {
   }
 }
 
-function pick<T>(own: T | null, fallback: T, onByDefault: boolean): Toggle<T> {
-  return own ? { on: true, value: own, fromStrategy: true } : { on: onByDefault, value: fallback, fromStrategy: false };
+// risk starts off; ticking a box uses the strategy's own value when it has one
+function pick<T>(own: T | null, fallback: T): Toggle<T> {
+  return { on: false, value: own ?? fallback, fromStrategy: own !== null };
 }
 
-/** Risk fields for a strategy: its own defaults when it has them, else the form defaults. */
+/** Risk fields for a strategy: all off, prefilled with its suggested values (else the form defaults). */
 export function riskFor(strategy: Strategy, o: BacktestOptions) {
   return {
-    stopLoss: pick(strategy.stop_loss, o.stop_loss, true),
-    target: pick(strategy.target, o.target, true),
-    trailing: pick(strategy.trailing, o.trailing, false),
-    breakeven: pick(strategy.breakeven, o.breakeven, false),
+    stopLoss: pick(strategy.stop_loss, o.stop_loss),
+    target: pick(strategy.target, o.target),
+    trailing: pick(strategy.trailing, o.trailing),
+    breakeven: pick(strategy.breakeven, o.breakeven),
   };
+}
+
+/** The strategy's suggested risk that the form has switched on with those values. */
+export function withSuggestedRisk(f: FormState): FormState {
+  const on = <T,>(t: Toggle<T>): Toggle<T> => (t.fromStrategy ? { ...t, on: true } : t);
+  return { ...f, stopLoss: on(f.stopLoss), target: on(f.target), trailing: on(f.trailing), breakeven: on(f.breakeven) };
 }
 
 export function initialForm(strategy: Strategy, o: BacktestOptions, symbol = "RELIANCE"): FormState {
@@ -133,7 +167,7 @@ export function initialForm(strategy: Strategy, o: BacktestOptions, symbol = "RE
     capital: o.capital,
     sizingMode: "all_in",
     sizingValue: "100",
-    compounding: true,
+    compounding: false,
     broker: o.default_broker,
     slippage: o.slippage_pct,
     accuracy: "realistic",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filterStrategies, fromParams, initialForm, toRequest, trailOf, validate, withStrategy } from "@/lib/backtest/form";
+import { filterStrategies, fromParams, initialForm, withSuggestedRisk, toRequest, trailOf, validate, withStrategy } from "@/lib/backtest/form";
 import type { BacktestOptions, Strategy } from "@/lib/backtest/types";
 
 const OPTIONS: BacktestOptions = {
@@ -8,7 +8,7 @@ const OPTIONS: BacktestOptions = {
   default_broker: "angel_one",
   periods: ["1Y", "3Y", "5Y", "10Y", "15Y", "max", "custom"],
   timeframes: ["1D", "1W", "1h", "15m"],
-  capital: "1000000",
+  capital: "100000",
   slippage_pct: "0.05",
   stop_loss: { kind: "pct", value: 4, atr_period: 14 },
   target: { kind: "pct", value: 10, atr_period: 14 },
@@ -35,19 +35,24 @@ function strategy(over: Partial<Strategy> = {}): Strategy {
 }
 
 describe("backtest form", () => {
-  it("uses the spec defaults when the strategy has none", () => {
+  it("starts with 1 lakh, no compounding and every risk rule off", () => {
     const f = initialForm(strategy(), OPTIONS);
-    expect(f.capital).toBe("1000000");
-    expect(f.stopLoss).toEqual({ on: true, value: OPTIONS.stop_loss, fromStrategy: false });
-    expect(f.trailing.on).toBe(false); // trailing starts off unless the strategy has one
-    expect(f.breakeven.on).toBe(false);
+    expect(f.capital).toBe("100000");
+    expect(f.compounding).toBe(false);
+    expect(f.stopLoss).toEqual({ on: false, value: OPTIONS.stop_loss, fromStrategy: false });
+    expect([f.target.on, f.trailing.on, f.breakeven.on]).toEqual([false, false, false]);
   });
 
-  it("prefers the strategy's own risk defaults", () => {
+  it("never switches on the strategy's own risk by itself; it only prefills it", () => {
     const own = { kind: "pct" as const, value: 1, activation_pct: 1 };
     const f = initialForm(strategy({ trailing: own, stop_loss: { kind: "pct", value: 1 } }), OPTIONS);
-    expect(f.trailing).toEqual({ on: true, value: own, fromStrategy: true });
+    expect(f.trailing).toEqual({ on: false, value: own, fromStrategy: true });
     expect(f.stopLoss.value.value).toBe(1);
+    const req = toRequest(f);
+    expect([req.stop_loss, req.target, req.trailing]).toEqual([null, null, null]);
+    // "Run again with them" turns on only what the strategy suggests
+    const used = withSuggestedRisk(f);
+    expect([used.stopLoss.on, used.trailing.on, used.target.on]).toEqual([true, true, false]);
   });
 
   it("switching strategy keeps money settings and fixes the timeframe", () => {
@@ -60,13 +65,13 @@ describe("backtest form", () => {
 
   it("sends explicit risk fields (off = null)", () => {
     const f = initialForm(strategy(), OPTIONS);
-    const req = toRequest({ ...f, target: { ...f.target, on: false }, symbol: " infy " });
+    const req = toRequest({ ...f, stopLoss: { ...f.stopLoss, on: true }, symbol: " infy " });
     expect(req.symbol).toBe("INFY");
     expect(req.stop_loss).toEqual(OPTIONS.stop_loss);
     expect(req.target).toBeNull();
     expect(req.breakeven).toBeNull();
     expect(req.start).toBeUndefined();
-    expect(req.sizing).toEqual({ mode: "all_in", value: "100", compounding: true });
+    expect(req.sizing).toEqual({ mode: "all_in", value: "100", compounding: false });
   });
 
   it("custom period sends dates", () => {

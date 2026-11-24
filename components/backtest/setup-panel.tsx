@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { endpoints } from "@/lib/api";
-import { PERIOD_LABEL, SIZING_LABEL, TRAIL_LABEL, type FormState } from "@/lib/backtest/form";
-import type { Accuracy, BacktestOptions, Period, SizingMode, Stop, Strategy, Timeframe, Trailing } from "@/lib/backtest/types";
+import { PERIOD_LABEL, SIZING_LABEL, stopText, trailText, type FormState } from "@/lib/backtest/form";
+import type { Accuracy, BacktestOptions, Period, SizingMode, Strategy, Timeframe } from "@/lib/backtest/types";
 import { Check, Collapsible, Label, Segmented, Select, TextInput } from "@/components/backtest/fields";
 import { Info } from "@/components/backtest/info";
 import { BreakevenField, StopField, TrailingField } from "@/components/backtest/risk-fields";
@@ -73,8 +73,6 @@ export function SymbolField({ value, onChange }: { value: string; onChange: (s: 
   );
 }
 
-const stopText = (s: Stop) => (s.kind === "pct" ? `${s.value}%` : s.kind === "points" ? `₹${s.value}` : `${s.value}×ATR`);
-const trailText = (t: Trailing) => ("value" in t && t.kind !== "step" ? `${TRAIL_LABEL[t.kind]} ${t.value}` : TRAIL_LABEL[t.kind]);
 
 export function riskSummary(f: FormState): string {
   return [

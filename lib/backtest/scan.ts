@@ -1,5 +1,6 @@
 /** Strategy scan: batches to send, rows to rank and filter, links, and the last scan in the browser. */
 
+import { unusedSuggestions } from "@/lib/backtest/report";
 import type { Category, Period, ScanBuyHold, ScanResponse, ScanRow, Strategy, Timeframe } from "@/lib/backtest/types";
 
 export const BATCH_SIZE = 10;
@@ -32,7 +33,14 @@ export function planBatches(strategies: Strategy[], timeframes: Timeframe[], siz
 export type Section = "swing" | "intraday";
 export const sectionOf = (tf: Timeframe): Section => (tf === "1h" || tf === "15m" ? "intraday" : "swing");
 
-export type ScanResult = ScanRow & { key: string; timeframe: Timeframe; name: string; category: Category; side: Strategy["side"] };
+export type ScanResult = ScanRow & {
+  key: string;
+  timeframe: Timeframe;
+  name: string;
+  category: Category;
+  side: Strategy["side"];
+  suggests: string | null; // the strategy's own stop / target / trailing, not used in the scan
+};
 export type Bench = { timeframe: Timeframe; buyHold: ScanBuyHold | null; niftyPct: string | null; start_t: number; end_t: number; bars: number };
 
 export function toResults(resp: ScanResponse, strategies: Strategy[]): ScanResult[] {
@@ -46,6 +54,7 @@ export function toResults(resp: ScanResponse, strategies: Strategy[]): ScanResul
       name: s?.name ?? r.strategy_id,
       category: s?.category ?? "custom",
       side: s?.side ?? "long",
+      suggests: s ? unusedSuggestions({ strategy: s, settings: r }) : null,
     };
   });
 }

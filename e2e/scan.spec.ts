@@ -8,10 +8,12 @@ test("scans all strategies on a stock, ranks, filters and links to the full repo
   const link = page.getByRole("link", { name: /Run all strategies on RELIANCE/ });
   await expect(link).toHaveAttribute("href", /\/backtest\/scan\?.*symbol=RELIANCE.*run=1/);
 
-  await page.goto(await link.getAttribute("href") ?? "");
+  await page.goto((await link.getAttribute("href")) ?? "");
   await expect(page.getByRole("heading", { name: /Strategy scan/ })).toBeVisible();
-  const swing = page.getByRole("table", { name: "Swing strategies" });
-  await expect(swing.getByTestId("buy-hold-row")).toContainText("+15.98%");
+  await expect(page.getByTestId("buy-hold-row")).toContainText("+15.98%");
+  await expect(page.getByText("Best return")).toBeVisible();
+  // cards on phones, a table on desktop
+  const swing = page.locator('[aria-label="Swing strategies"]:visible');
   // min 5 trades by default hides the 3-trade EMA row
   await expect(swing.getByText("RSI 30/70 reversal")).toBeVisible();
   await expect(swing.getByText("EMA 20/50 crossover")).toBeHidden();
@@ -20,14 +22,40 @@ test("scans all strategies on a stock, ranks, filters and links to the full repo
   await page.getByRole("button", { name: /Filters/ }).click();
   await page.getByLabel("Min trades").fill("0");
   await expect(swing.getByText("EMA 20/50 crossover")).toBeVisible();
-  const order = await swing.locator("tbody tr").allTextContents();
+  const order = await swing.locator("li, tbody tr").allTextContents();
   expect(order.findIndex((t) => t.includes("RSI"))).toBeLessThan(order.findIndex((t) => t.includes("EMA")));
 
+  await page.getByLabel("Sort by").selectOption("trades");
+  await page.getByRole("button", { name: "Highest first" }).click(); // now lowest first
+  const byTrades = await swing.locator("li, tbody tr").allTextContents();
+  expect(byTrades.findIndex((t) => t.includes("EMA"))).toBeLessThan(byTrades.findIndex((t) => t.includes("RSI")));
+
   await swing.getByRole("button", { name: /RSI 30\/70 reversal/ }).click();
-  await expect(page.getByText("Signal 6 · Stop-loss 6")).toBeVisible();
-  const report = page.getByRole("link", { name: "Open full report ↗" });
+  await expect(swing.getByText("Signal 6 · Stop-loss 6")).toBeVisible();
+  await expect(swing.getByText("none (pure buy / sell rules)")).toBeVisible();
+  await expect(swing.getByText("stop-loss 8%")).toBeVisible(); // what the strategy suggests
+  const report = swing.getByRole("link", { name: "Open full report ↗" });
   await expect(report).toHaveAttribute("href", /strategy=rsi-30-70.*timeframe=1D/);
 
-  const sent = calls.filter((r) => r.url().endsWith("/api/backtests/scan")).map((r) => r.postDataJSON() as { timeframe: string; strategy_ids: string[] });
+  const sent = calls.filter((r) => r.url().endsWith("/api/backtests/scan")).map((r) => r.postDataJSON() as { timeframe: string; strategy_ids: string[]; capital: string });
   expect(sent.find((b) => b.timeframe === "1D")?.strategy_ids).toEqual(["ema-20-50-cross", "rsi-30-70"]);
+  expect(sent[0].capital).toBe("100000");
+});
+
+test("backtest it from another stock shows that stock, not the last one", async ({ page, isMobile }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/stock/RELIANCE");
+  await page.getByRole("link", { name: "Backtest it" }).click();
+  await expect(page.getByLabel("Stock", { exact: true })).toHaveValue("RELIANCE");
+  // move to TCS inside the app (no reload), then back to the backtest
+  if (isMobile) await page.getByRole("navigation", { name: "Bottom navigation" }).getByRole("button", { name: "Search" }).click();
+  else await page.getByRole("button", { name: "Search stocks" }).click();
+  const box = page.getByLabel("Search query");
+  await box.fill("tcs");
+  await expect(page.getByRole("option", { name: /TCS/ })).toBeVisible();
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/stock\/TCS$/, { timeout: 20_000 });
+  await page.getByRole("link", { name: "Backtest it" }).click();
+  await expect(page).toHaveURL(/\/backtest\?symbol=TCS/);
+  await expect(page.getByLabel("Stock", { exact: true })).toHaveValue("TCS");
 });

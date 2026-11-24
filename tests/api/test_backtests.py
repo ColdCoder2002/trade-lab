@@ -108,7 +108,7 @@ def test_options(client: TestClient, fake_angel: FakeAngel) -> None:
         "activation_pct": 5.0,
         "basis": "high",
     }
-    assert body["capital"] == "1000000"
+    assert body["capital"] == "100000"
 
 
 def test_tax_estimate(client: TestClient, fake_angel: FakeAngel) -> None:

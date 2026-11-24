@@ -64,7 +64,7 @@ const SETTINGS: ScanSettings = {
   period: "5Y",
   start: "",
   end: "",
-  capital: "1000000",
+  capital: "100000",
   broker: "angel_one",
   slippage: "0.05",
   slab: "30",
@@ -129,7 +129,7 @@ describe("strategy scan", () => {
     const [r] = results([row("a")]);
     const report = new URL(reportHref(r, SETTINGS), "https://x");
     expect(report.pathname).toBe("/backtest");
-    expect(Object.fromEntries(report.searchParams)).toMatchObject({ strategy: "a", symbol: "RELIANCE", timeframe: "1D", period: "5Y", capital: "1000000", run: "1" });
+    expect(Object.fromEntries(report.searchParams)).toMatchObject({ strategy: "a", symbol: "RELIANCE", timeframe: "1D", period: "5Y", capital: "100000", run: "1" });
     const scan = new URL(scanHref(SETTINGS), "https://x");
     expect(settingsFrom(scan.searchParams, { ...SETTINGS, symbol: "TCS", timeframes: ["1W"] })).toEqual(SETTINGS);
   });

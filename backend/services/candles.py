@@ -158,7 +158,13 @@ def is_fresh(db: Session, token: str, last_trading_day: date) -> bool:
     closed = datetime(
         last_trading_day.year, last_trading_day.month, last_trading_day.day, 15, 45, tzinfo=IST
     )
-    return series.ist(daily.last_ts).date() >= last_trading_day and updated >= closed
+    # history window grew (5y -> 15y daily) and the older part was never fetched
+    backfill = (daily.fetched_from or daily.first_ts) > _cutoff(
+        STORED["1d"], last_trading_day
+    ) + BACKFILL_SLACK
+    return (
+        series.ist(daily.last_ts).date() >= last_trading_day and updated >= closed and not backfill
+    )
 
 
 def cached_tokens(db: Session) -> list[str]:

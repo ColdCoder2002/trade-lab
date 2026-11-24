@@ -239,3 +239,21 @@ def test_view_only_mode_serves_without_saving(
     assert res.status_code == 200 and res.json()["candles"]
     with session_factory() as s:
         assert s.query(CandleSeries).count() == 0
+
+
+def test_not_fresh_until_long_daily_history_is_fetched(
+    session_factory: sessionmaker[Session],
+) -> None:
+    day = date(2026, 11, 23)
+    ts = int(datetime(2026, 11, 23, 9, 15, tzinfo=ZoneInfo("Asia/Kolkata")).timestamp())
+    bar = series.Bar(ts, 100, 101, 99, 100, 10)
+    five_years_ago = int(datetime(2021, 11, 12, tzinfo=ZoneInfo("Asia/Kolkata")).timestamp())
+    with session_factory() as db:
+        candles.save(db, "1", "15m", [bar])
+        candles.save(db, "1", "1d", [series.Bar(five_years_ago, 1, 1, 1, 1, 1), bar])
+        db.flush()
+        assert not candles.is_fresh(db, "1", day)  # 5y stored, 15y wanted: sync it again
+        db.get(CandleSeries, ("1", "1d")).fetched_from = candles._cutoff(  # type: ignore[union-attr]
+            candles.STORED["1d"], day
+        )
+        assert candles.is_fresh(db, "1", day)

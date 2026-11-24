@@ -46,7 +46,7 @@ export const GLOSSARY = {
   ambiguous: "Trades where stop and target were both inside one candle. The report shows the range between both outcomes.",
   slab: "Your income tax slab. Intraday profits are business income, so they are taxed at this rate (delivery trades use the capital gains rates instead).",
   afterTax: "Net profit after charges minus the estimated income tax (STCG / LTCG / intraday), as % of capital.",
-  scan: "Runs every built-in strategy on this stock with the same capital, broker and slippage. Each strategy uses its own stop-loss / target / trailing defaults (or stop 4% + target 10% when it has none), exactly like opening it on the Backtest page. A high rank on one stock's past is not proof: check the test column and the trade count.",
+  scan: "Runs every built-in strategy on this stock with the same capital, broker and slippage. Each strategy runs on its pure buy / sell rules, with no stop-loss, target or trailing (like the Backtest page before you switch them on); a strategy's suggested stop / target is listed in its details. A high rank on one stock's past is not proof: check the test column and the trade count.",
   scanTimeframes: "Each strategy runs on every chosen candle size it supports. 1D / 1W are delivery (swing); 1h / 15m are intraday and are listed in their own section. 15m data covers the last 6 months, 1h the last 2 years.",
   testReturn: "Train / test: the period is split 70 / 30. Train = return in the first 70%, Test = return in the last 30% (data the ranking never saw when you rank on train). A strategy that only does well in train is probably fitted to old prices.",
   holdDays: "Average holding time per trade in calendar days (intraday trades close the same day, so they show candles instead).",

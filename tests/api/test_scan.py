@@ -40,11 +40,8 @@ def test_scans_a_batch(client: TestClient, fake_angel: FakeAngel) -> None:
         if r["trades"]:
             h = r["hold"]
             assert h["min_bars"] <= Decimal(h["avg_bars"]) <= h["max_bars"]
-    ema, _, vol = body["rows"]
-    # same risk the form starts with: form stop/target unless the strategy has its own
-    assert ema["stop_loss"] == {"kind": "pct", "value": 4.0, "atr_period": 14}
-    assert ema["target"]["value"] == 10.0 and ema["trailing"] is None
-    assert vol["stop_loss"]["kind"] == "atr" and vol["trailing"]["kind"] == "atr"
+    # like the form: no stop, target or trailing unless the user switches them on
+    assert all(r["stop_loss"] is None and r["trailing"] is None for r in body["rows"])
 
 
 def test_matches_a_single_backtest(client: TestClient, fake_angel: FakeAngel) -> None:
@@ -52,7 +49,16 @@ def test_matches_a_single_backtest(client: TestClient, fake_angel: FakeAngel) ->
     row = post(client, strategy_ids=["volume-breakout"]).json()["rows"][0]
     one = client.post(
         "/api/backtests",
-        json={"symbol": "RELIANCE", "period": "max", "strategy_id": "volume-breakout"},
+        json={
+            "symbol": "RELIANCE",
+            "period": "max",
+            "strategy_id": "volume-breakout",
+            "sizing": {"compounding": False},
+            "stop_loss": None,
+            "target": None,
+            "trailing": None,
+            "breakeven": None,
+        },
     ).json()["summary"]
     assert row["return_pct"] == one["return_pct"] and row["trades"] == one["stats"]["trades"]
 

@@ -30,7 +30,7 @@ import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-log
 import { Collapsible, Label, Segmented, Select, TextInput } from "@/components/backtest/fields";
 import { Info } from "@/components/backtest/info";
 import { ScanFilters } from "@/components/backtest/scan/scan-filters";
-import { ScanTable } from "@/components/backtest/scan/scan-table";
+import { pct, ScanTable, tone } from "@/components/backtest/scan/scan-table";
 import { SymbolField } from "@/components/backtest/setup-panel";
 import { istLabel } from "@/components/chart/chart-theme";
 
@@ -62,7 +62,7 @@ function Scan() {
     slab: "30",
   };
   const initial = settingsFrom(new URLSearchParams(params.toString()), fallback);
-  return <ScanLab strategies={strategies.data} options={o} initial={initial} autoRun={params.get("run") === "1"} />;
+  return <ScanLab key={params.toString()} strategies={strategies.data} options={o} initial={initial} autoRun={params.get("run") === "1"} />;
 }
 
 type Failure = { timeframe: Timeframe; message: string };
@@ -300,8 +300,9 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
 
       {ran && (
         <div className="mt-4 space-y-4">
+          <Summary rows={shown} benches={benches} />
           <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm">
                 <span className="font-semibold">{ran.symbol}</span>{" "}
                 <span className="text-zinc-500">
@@ -309,22 +310,24 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
                   {running && progress ? ` · group ${progress.done}/${progress.total}` : ""}
                 </span>
               </p>
-              <span className="flex items-center gap-1.5 text-xs text-zinc-400">
-                Rank on
-                <Segmented
-                  label="Rank on"
-                  value={sort === "train" ? "train" : "full"}
-                  onChange={(v) => {
-                    setSort(v === "train" ? "train" : "return");
-                    setDesc(true);
-                  }}
-                  options={[
-                    { value: "full", label: "Full period" },
-                    { value: "train", label: "First 70%" },
-                  ]}
-                />
+              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                <span className="flex items-center gap-1.5">
+                  Sort
+                  <Select
+                    label="Sort by"
+                    value={sort}
+                    onChange={(k: SortKey) => {
+                      setSort(k);
+                      setDesc(k !== "max_dd" && k !== "name");
+                    }}
+                    options={SORTS}
+                  />
+                </span>
+                <button type="button" onClick={() => setDesc(!desc)} aria-label={desc ? "Highest first" : "Lowest first"} className="rounded-md border border-zinc-800 px-2 py-1.5 hover:bg-zinc-900">
+                  {desc ? "↓" : "↑"}
+                </button>
                 <Info term="testReturn" label="Train / test" />
-              </span>
+              </div>
             </div>
             <div className="mt-3">
               <Collapsible
@@ -336,6 +339,11 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
                 <ScanFilters f={filters} onChange={setFilters} />
               </Collapsible>
             </div>
+            {shortData(ran, benches).map((m) => (
+              <p key={m} className="mt-2 text-xs text-amber-400">
+                {m}
+              </p>
+            ))}
             {failures.map((f) => (
               <p key={f.timeframe} className="mt-2 text-xs text-amber-400">
                 {f.timeframe}: {f.message}
@@ -357,6 +365,67 @@ function ScanLab({ strategies, options, initial, autoRun }: { strategies: Strate
         </div>
       )}
     </Page>
+  );
+}
+
+const SORTS: { value: SortKey; label: string }[] = [
+  { value: "return", label: "Return" },
+  { value: "train", label: "Train (first 70%)" },
+  { value: "test", label: "Test (last 30%)" },
+  { value: "cagr", label: "CAGR" },
+  { value: "after_tax", label: "After tax" },
+  { value: "win_rate", label: "Win rate" },
+  { value: "profit_factor", label: "Profit factor" },
+  { value: "max_dd", label: "Max drawdown" },
+  { value: "trades", label: "Trades" },
+  { value: "name", label: "Name" },
+];
+
+const YEARS: Partial<Record<Period, number>> = { "1Y": 1, "3Y": 3, "5Y": 5, "10Y": 10, "15Y": 15 };
+
+/** "1D data starts 12 Nov 2021" when the stored history is shorter than the chosen period. */
+function shortData(s: ScanSettings, benches: Bench[]): string[] {
+  const years = YEARS[s.period];
+  if (!years) return [];
+  const wanted = Date.now() / 1000 - years * 365.25 * 86400;
+  return benches
+    .filter((b) => b.start_t - wanted > 45 * 86400)
+    .map((b) => {
+      const got = ((b.end_t - b.start_t) / (365.25 * 86400)).toFixed(1);
+      return `${b.timeframe} data starts ${istLabel(b.start_t, false)}, so this covers about ${got} years, not ${years}.`;
+    });
+}
+
+function Tile({ label, value, sub, className = "" }: { label: string; value: string; sub?: string; className?: string }) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-3 sm:p-4">
+      <div className="text-[11px] uppercase tracking-wide text-zinc-500">{label}</div>
+      <div className={`mt-1 truncate text-lg font-semibold tabular-nums sm:text-xl ${className}`}>{value}</div>
+      {sub && <div className="truncate text-xs text-zinc-500">{sub}</div>}
+    </div>
+  );
+}
+
+function Summary({ rows, benches }: { rows: ScanResult[]; benches: Bench[] }) {
+  if (!rows.length) return null;
+  const best = rows.reduce((a, b) => (Number(b.return_pct) > Number(a.return_pct) ? b : a));
+  const bh = benches.find((b) => b.buyHold);
+  const swing = rows.filter((r) => sectionOf(r.timeframe) === "swing");
+  const beat = bh?.buyHold ? swing.filter((r) => Number(r.return_pct) > Number(bh.buyHold!.return_pct)).length : null;
+  const profitable = rows.filter((r) => Number(r.return_pct) > 0).length;
+  const heldUp = rows.filter((r) => Number(r.train_return_pct ?? -1) > 0 && Number(r.test_return_pct ?? -1) > 0).length;
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <Tile label="Best return" value={pct(best.return_pct)} sub={`${best.name} · ${best.timeframe}`} className={tone(best.return_pct)} />
+      <Tile
+        label="Buy & hold"
+        value={bh?.buyHold ? pct(bh.buyHold.return_pct) : "—"}
+        sub={beat !== null ? `${beat} of ${swing.length} swing strategies beat it` : "intraday only"}
+        className={bh?.buyHold ? tone(bh.buyHold.return_pct) : ""}
+      />
+      <Tile label="Profitable" value={`${profitable} / ${rows.length}`} sub="made money after charges" />
+      <Tile label="Held up in test" value={`${heldUp} / ${rows.length}`} sub="profit in both train and test" />
+    </div>
   );
 }
 

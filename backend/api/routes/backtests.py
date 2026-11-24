@@ -49,7 +49,7 @@ class BacktestIn(_In):
     period: Period = "5Y"
     start: datetime | None = None
     end: datetime | None = None
-    capital: Annotated[Decimal, Field(gt=0, le=Decimal(10) ** 10)] = Decimal(1_000_000)
+    capital: Annotated[Decimal, Field(gt=0, le=Decimal(10) ** 10)] = Decimal(100_000)
     sizing: Sizing = Sizing()
     broker: str | BrokerProfile = DEFAULT_PROFILE
     slippage_pct: Annotated[Decimal, Field(ge=0, le=2)] = Decimal("0.05")
@@ -448,7 +448,7 @@ def options(_: Found) -> OptionsOut:
         default_broker=DEFAULT_PROFILE,
         periods=["1Y", "3Y", "5Y", "10Y", "15Y", "max", "custom"],
         timeframes=["1D", "1W", "1h", "15m"],
-        capital="1000000",
+        capital="100000",
         slippage_pct="0.05",
         stop_loss=DEFAULT_STOP,
         target=DEFAULT_TARGET,

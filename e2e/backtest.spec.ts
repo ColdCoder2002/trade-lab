@@ -16,8 +16,8 @@ test("picks a default strategy, reads how it works and runs it", async ({ page }
   await sheet.getByRole("button", { name: "Select" }).click();
   await expect(sheet).toBeHidden();
 
-  // risk summary shows the strategy's own 8% stop
-  await expect(page.getByText(/SL 8%/)).toBeVisible();
+  // risk starts off; the strategy's own 8% stop is only suggested
+  await expect(page.getByText(/No SL · No target/)).toBeVisible();
   await page.getByRole("button", { name: /Run backtest/ }).click();
 
   await expect(page.getByRole("heading", { name: /RSI 30\/70 reversal · RELIANCE/ })).toBeVisible();
@@ -41,7 +41,15 @@ test("picks a default strategy, reads how it works and runs it", async ({ page }
   const sent = calls.find((r) => r.url().endsWith("/api/backtests") && r.method() === "POST");
   const body = sent?.postDataJSON() as Record<string, unknown>;
   expect(body.strategy_id).toBe("rsi-30-70");
-  expect(body.stop_loss).toEqual({ kind: "pct", value: 8, atr_period: 14 });
+  expect(body.stop_loss).toBeNull();
+  expect(body.capital).toBe("100000");
+  expect((body.sizing as { compounding: boolean }).compounding).toBe(false);
+
+  await expect(page.getByText(/This strategy suggests/)).toContainText("stop-loss 8%");
+  await page.getByRole("button", { name: "Run again with them" }).click();
+  await expect.poll(() => calls.filter((r) => r.url().endsWith("/api/backtests") && r.method() === "POST").length).toBe(2);
+  const again = calls.filter((r) => r.url().endsWith("/api/backtests") && r.method() === "POST")[1].postDataJSON() as Record<string, unknown>;
+  expect(again.stop_loss).toEqual({ kind: "pct", value: 8, atr_period: 14 });
 
   await expect(page.getByText("Average hold")).toBeVisible();
 
