@@ -6,7 +6,7 @@
 | 0 Demo (single stock, deployed) | ✅ Done (2026-11-23) |
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
-| 2 Backtesting | ⏳ In progress (step 1 done) |
+| 2 Backtesting | ⏳ In progress (steps 1-2 done) |
 | 3 Paper trading | — |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
@@ -51,12 +51,22 @@
 - Drawings: generic schema (kind + points + style), Pydantic-validated allowlist of kinds and point counts (kept equal to the frontend by a test), 300 per chart, old saves upgraded on read.
 - Tests: pytest 153, vitest 191, Playwright 37.
 
+## Phase 2 so far
+- Step 1 (2026-11-24): Python indicators matching the chart; pro chart indicators dialog (see Chart terminal).
+- Step 2 (2026-11-24): strategy rules as JSON.
+  - Format (`backend/analytics/strategy.py`, `schema_version` 1): `entry` and `exit` rules; a rule is a comparison (`gt`, `gte`, `lt`, `lte`, `crosses_above`, `crosses_below`) of two operands or an `all` / `any` / `not` group (max 30 conditions, 4 levels, 10 per group). Operands: `price` (open/high/low/close/volume/hl2/hlc3/ohlc4, `time` = IST HHMM), `value`, `ind` (name + params + output + source); each with `shift` (bars ago) and `factor` (e.g. 1.5 x volume average). Optional `stop_loss` / `target` (% or ATR multiple) for the engine in step 3. Short side and time / VWAP / opening range need intraday timeframes (1h, 15m). Unknown fields, indicators or params are rejected; no code is ever run.
+  - Indicator allowlist (`backend/analytics/registry.py`): 34 indicators with param limits: SMA, EMA, WMA, Hull, DEMA, TEMA, VWMA, Bollinger (+ width), Keltner, Donchian, Highest, Lowest, StDev, Supertrend, PSAR, ADX/DMI, Aroon, Ichimoku (cloud top/bottom), MACD, RSI, Stochastic, Stoch RSI, CCI, Williams %R, ROC, Momentum, Awesome, ATR, MFI, OBV (+ signal), CMF, VWAP, Opening Range, classic Pivots. All hand-checked in tests.
+  - Evaluator (`backend/analytics/signals.py`): one entry / exit flag per bar at the close; three-valued logic so warm-up bars never fire (also under `not`); indicator results cached per run.
+  - 60 built-in strategies (`backend/analytics/library.py`): MA/EMA crosses incl. golden cross, price vs SMA 200 / EMA 50, EMA pullback, triple EMA, Hull turn, VWMA, MACD (signal, zero, EMA 200 filter, + RSI), Supertrend (+ EMA 200), PSAR, ADX/DMI, Aroon, Ichimoku TK + cloud breakout, RSI 30/70, Connors RSI 2, RSI 50, RSI 40 pullback, Stochastic, Stoch RSI, CCI (reversal, breakout), Williams %R, ROC, Awesome, Bollinger (bounce, breakout, + RSI, squeeze), Keltner (breakout, reversion), Turtle 20/10 and 55/20, 52-week high, volume breakout, MFI, OBV, CMF, intraday ORB 15/30 (long + short), VWAP (long, short, + EMA), pivot R1 breakout / S1 bounce, Supertrend and EMA 9/21 intraday shorts.
+  - API: `GET /api/strategies/defaults` (all built-ins as JSON), `GET /api/strategies/signals?id=&symbol=&timeframe=` (signals on stored candles; no Angel calls).
+  - Tests: pytest 202.
+
 ## Code layout (2026-11-24)
 - `app/`: routes only (layout, pages, globals.css, icon).
 - `components/`: `layout/` (navbar, providers, theme, search palette, ticker, mobile tabs), `auth/`, `markets/`, `instrument/`, `watchlist/`, `common/` (price, colour picker), `chart/` (terminal shell `pro-chart.tsx`, `chart-cell.tsx`, side panels, symbol search, `drawings/` engine + rail + settings, `studies/` indicator dialog, legend, settings, hook).
 - `lib/`: pure logic with unit tests next to it: `api.ts`, `format.ts`, `market.ts`, `color.ts`, `indicators/` (maths, catalogue, storage), `drawings/` (types, coordinates, primitives, 85 tools in `tools-*.ts`).
 - `hooks/`: `live.ts`, `use-market-clock.ts`.
-- `backend/`: `main.py` (app factory), `api/deps.py` + `api/routes/` (HTTP only), `core/` (config, crypto, errors, logs, rate limit), `db/` (session, models), `integrations/angel.py`, `services/` (business logic), `analytics/` (indicators, backtest maths).
+- `backend/`: `main.py` (app factory), `api/deps.py` + `api/routes/` (HTTP only), `core/` (config, crypto, errors, logs, rate limit), `db/` (session, models), `integrations/angel.py`, `services/` (business logic), `analytics/` (indicators, indicator registry, strategy schema, signals, built-in strategies, backtest maths).
 - `api/index.py` (Vercel entry), `migrations/`, `tests/` (pytest), `e2e/` (Playwright), `scripts/`, `data/`.
 - Repo hygiene: `README.md`, locked Python deps (`requirements*.in` → `pip-compile` → `requirements*.txt`), Dependabot, `.editorconfig`, optional pre-commit hooks.
 - Imports use the `@/` alias.

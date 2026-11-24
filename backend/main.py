@@ -7,7 +7,16 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from backend.api.routes import auth, backtest, cron, drawings, market, recent, watchlists
+from backend.api.routes import (
+    auth,
+    backtest,
+    cron,
+    drawings,
+    market,
+    recent,
+    strategies,
+    watchlists,
+)
 from backend.core import errors, logs
 from backend.db import session as db
 
@@ -24,7 +33,7 @@ def create_app() -> FastAPI:
     logs.setup()
     app = FastAPI(title="Trade-Lab API", docs_url="/api/docs", openapi_url="/api/openapi.json")
     errors.install(app)
-    for module in (auth, market, backtest, cron, recent, watchlists, drawings):
+    for module in (auth, market, backtest, strategies, cron, recent, watchlists, drawings):
         app.include_router(module.router)
 
     @app.get("/api/health", response_model=Health)
