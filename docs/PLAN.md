@@ -100,7 +100,11 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
   - Basic `/backtest` page (all 60 strategies, setup form, report); polished in step 5
   - Data: 1D history 5y → 15y for the preload set (Angel 2000 days per call, ~2-3 calls per stock, ~+16 MB)
   - Storage guard (see "Data and storage budget"); no-look-ahead test (truncated data gives identical earlier signals)
-- [ ] 4. DB + API: strategies, runs, multi-stock, tax, MTF, Signal Board v1
+- [ ] 3b. Before step 4 (agreed 2026-11-24)
+  - Strategy scan: "Run all strategies on <stock>" from `/backtest`, new tab `/backtest/scan?symbol=X`, sent in batches of ~10 with a progress bar (Vercel time limit). Ranked list (best return first); row: return, CAGR, trades, win rate, max drawdown, profit factor, after-tax; dropdown: wins / losses, best / worst trade, hold avg / max / min, exit reasons, charges, tax, "Open full report". Filters: min trades (default 5), win rate, max drawdown, max profit / loss trade, hold min / max, category, timeframe, profitable only; sort by any column. Same capital / broker / slippage for all. Buy & hold row; train / test column (ranked on the first 70%, last 30% shown). Intraday strategies in their own section. Results kept in the browser.
+  - Update checklist: `docs/UPDATES-CHECKLIST.md` (what, where, when, code location, what to tell Claude) for broker charges, statutory charges, tax rates (Budget 1 Feb), NSE holidays (Dec), index changes (Mar / Sep), corporate actions, SmartAPI changes, free-tier limits. Monthly GitHub Actions job opens a GitHub Issue checklist (email / app notification) with automatic checks (next year's holidays missing, DB size, stale rate tables) and dated reminders; `/system` card "last verified N days ago" (amber after 30). Telegram copy in Phase 3.
+- [ ] 4. DB + API: saved runs, multi-stock, Signal Board v1 + Signal Journal (slimmed 2026-11-24: MTF, parameter optimizer and compare moved after Phase 3)
+  - Multi-stock runs use dated index snapshots where available (survivorship bias); otherwise the report warns that today's list flatters old results
   - Saved runs per user (custom strategies moved to Phase 6 on 2026-11-24)
   - Saved runs: settings, data version (last candle), config versions, metrics, trades, downsampled equity; cache key = hash(symbol + strategy version + params + range + capital + config versions + data version); unsaved runs expire after 30 days; notes and tags; CSV export
   - Custom broker profile per user (DB)
@@ -122,6 +126,17 @@ Every morning, without doing anything: Nifty 500 ranked by buy evidence (most at
 - Ready in the app by ~08:45 IST; Telegram top 10 from Phase 3
 - Board shows a note that signals are not a guarantee; paper only
 - v1 (Phase 2 step 4): strategies only, score, ranking, proven stats. v2 (Phase 3): one-click paper buy from the board, Telegram. v3 (Phase 4): candlestick patterns + screener in the score
+
+### Signal Journal (approved 2026-11-24; with Signal Board v1)
+The 1 to 1.5 year forward test of the system, and the proof needed before any SaaS.
+- Every morning the board's top suggestions (about top 20 bullish + top 10 bearish) are saved: date, stock, score, strategies agreeing, signal close, entry = next open, strategy SL / target, market mood, strategy and score versions
+- The nightly job fills results after 5 / 10 / 20 trading days: return, Nifty over the same days, max gain, max drop, SL or target first; charges estimated
+- Manual entries: stocks the owner picks by their own method (patterns, results, fundamentals) with entry, SL, target and reason, tracked the same way, so system vs owner can be compared
+- Rows are permanent (exception to the 90-day board retention, ~2-3 MB a year) and cannot be edited or deleted
+- New strategies and patterns join from the day they are added; never backfilled
+- `/journal` page with filters and summary cards; reports: overall vs Nifty, by score band, by strategy, by market mood, bearish list, system vs manual
+- Reviews: monthly mini report; quarterly review report (Indian FY quarters) with an "enough data?" badge (under ~50 signals = too early) and a change log with before / after; small changes per quarter, big ones only after 2+ quarters
+- Phase 3 paper trades link to journal rows (what the system said vs what was bought)
 
 ### Data and storage budget (agreed 2026-11-24): keep ≥ 200 MB of Neon's 500 MB free
 Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1 MB (527 instruments); ~110 KB per stock with 15y daily.
@@ -172,6 +187,7 @@ NSE, SEBI and the budget change rules often, so every such value lives in versio
 - [ ] Pattern scanner (~60 patterns) on 1D candles, nightly cron + on demand
 - [ ] Screener UI, patterns on charts, alerts; patterns as strategy conditions
 - [ ] Signal Board v3: candlestick patterns (Forming / Confirmed / Triggered) and screener filters in the score; patterns retention rule
+- [ ] Owner's own strategies (need candlestick patterns, quarterly results and fundamentals): `pattern` and `fundamental` rule conditions; a free and legal fundamentals source to be researched first (Angel has none; options: NSE / BSE result filings, owner CSV upload). Owner writes the strategies in plain words beforehand
 - **Done when:** pattern alerts fire daily; security checklist passes.
 
 ## Phase 5: F&O + Index paper trading
