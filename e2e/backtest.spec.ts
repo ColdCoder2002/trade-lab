@@ -191,3 +191,12 @@ test("full-page chart: a trade opens its details in the side panel and they scro
   await page.getByRole("button", { name: "← All trades" }).click();
   await expect(page.getByRole("list", { name: "Trades" })).toBeVisible();
 });
+
+test("monthly returns heatmap", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/backtest?strategy=rsi-30-70&run=1");
+  await page.getByRole("tab", { name: "Monthly" }).click();
+  const table = page.getByRole("table", { name: "Monthly returns" });
+  await expect(table).toBeVisible();
+  await expect(table.getByRole("row")).not.toHaveCount(1); // header plus at least one year
+});

@@ -114,8 +114,8 @@ Decisions (2026-11-24): own pure-Python engine (no pandas: small Vercel bundle, 
   - After-tax view (estimate; built early on 2026-11-24, step 4 keeps refinements such as FIFO for partial exits): FIFO lots, >12 months = LTCG, STCG 20% / LTCG 12.5% above ₹1.25L per FY from 23 Jul 2024 (before: 15% / 10% above ₹1L), 4% cess, STT not deductible, set-off (STCL → STCG + LTCG, LTCL → LTCG), 8-year carry-forward, intraday = speculative at slab rate (speculative losses only against speculative gains), per-FY table; rate tables with `effective_from`
   - MTF (default 4x, editable): daily interest, equity net of the borrowed amount, forced exit when margin runs out
   - Signal Board v1 (see "Signal Board")
-- [ ] 5. UI polish: no-code strategy builder, animated report, monthly returns heatmap, compare view, quick backtest card on stock pages
-- [ ] 6. Validate against hand-calculated samples; tests; docs; commit
+- [x] 5. (done 2026-11-25) UI polish: animated report (count-up headline numbers, staggered cards), monthly returns heatmap (report tab "Monthly"); quick backtest card replaced by the "Backtest it" button (2026-11-24); no-code strategy builder moved to Phase 6 and compare view to after Phase 3 (owner, 2026-11-24)
+- [x] 6. (done 2026-11-25) Validate against hand-calculated samples (`tests/analytics/backtest/test_hand_checked.py`: charges of a buy and a sell, a full signal trade with net P&L and tax, stop / gap / target fills, buy & hold share count, drawdown; plus the hand-checked indicator tests); tests; docs; commit
 - **Done when:** results match hand-checked samples.
 
 ### Signal Board (approved 2026-11-24; built in three versions)

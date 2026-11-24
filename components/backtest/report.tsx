@@ -8,6 +8,7 @@ import type { Term } from "@/lib/backtest/glossary";
 import { CHARGE_INFO, CHARGE_KEYS, holdLabel, holding, type ChargeKey } from "@/lib/backtest/report";
 import type { BacktestResult, Summary } from "@/lib/backtest/types";
 import { Info } from "@/components/backtest/info";
+import { CountUp } from "@/components/common/count-up";
 import { istLabel } from "@/components/chart/chart-theme";
 
 const tone = (v: string | number | null) => (v === null ? "" : Number(v) >= 0 ? "text-emerald-400" : "text-red-400");
@@ -15,7 +16,7 @@ const pct = (v: string | null) => (v === null ? "—" : `${signed(v)}%`);
 
 const item = { hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0, transition: { duration: 0.25 } } };
 
-function Stat({ label, term, value, className = "", sub }: { label: string; term: Term; value: string; className?: string; sub?: string }) {
+function Stat({ label, term, value, className = "", sub }: { label: string; term: Term; value: React.ReactNode; className?: string; sub?: string }) {
   return (
     <motion.div variants={item} className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-3">
       <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
@@ -42,10 +43,10 @@ export function SummaryCards({ r }: { r: BacktestResult }) {
         transition={{ staggerChildren: 0.03 }}
         className="grid grid-cols-2 gap-2 sm:grid-cols-4"
       >
-        <Stat label="Net return" term="netReturn" value={pct(s.return_pct)} className={tone(s.return_pct)} sub={rupees(s.net_pnl, true)} />
-        <Stat label="CAGR" term="cagr" value={pct(s.cagr_pct)} className={tone(s.cagr_pct)} />
-        <Stat label="Max drawdown" term="maxDrawdown" value={`-${money(s.max_drawdown_pct)}%`} className="text-red-400" sub={rupees(`-${s.max_drawdown}`)} />
-        <Stat label="Win rate" term="winRate" value={`${money(st.win_rate_pct)}%`} sub={`${st.wins} won · ${st.losses} lost`} />
+        <Stat label="Net return" term="netReturn" value={<CountUp value={Number(s.return_pct)} format={(n) => pct(n.toFixed(2))} />} className={tone(s.return_pct)} sub={rupees(s.net_pnl, true)} />
+        <Stat label="CAGR" term="cagr" value={<CountUp value={Number(s.cagr_pct)} format={(n) => pct(n.toFixed(2))} />} className={tone(s.cagr_pct)} />
+        <Stat label="Max drawdown" term="maxDrawdown" value={<CountUp value={Number(s.max_drawdown_pct)} format={(n) => `-${money(n)}%`} />} className="text-red-400" sub={rupees(`-${s.max_drawdown}`)} />
+        <Stat label="Win rate" term="winRate" value={<CountUp value={Number(st.win_rate_pct)} format={(n) => `${money(n)}%`} />} sub={`${st.wins} won · ${st.losses} lost`} />
         <Stat label="Trades" term="trades" value={String(st.trades)} sub={hold ? `avg hold ${holdLabel(hold.avg)}` : undefined} />
         <Stat label="Profit factor" term="profitFactor" value={st.profit_factor ?? "∞"} />
         <Stat label="Buy & hold" term="buyHold" value={pct(r.buy_hold_pct)} className={tone(r.buy_hold_pct)} />

@@ -13,6 +13,7 @@ import { labelsOf, type Labels } from "@/lib/backtest/rules";
 import type { BacktestOptions, BacktestResult, IndicatorSpec, RunDetail, Strategy } from "@/lib/backtest/types";
 import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
 import { EquityChart } from "@/components/backtest/equity-chart";
+import { MonthlyHeatmap } from "@/components/backtest/monthly-heatmap";
 import { Info } from "@/components/backtest/info";
 import { ChargesPanel, HoldingSummary, Notes, SummaryCards, TrainTest } from "@/components/backtest/report";
 import { RunActions } from "@/components/backtest/run-actions";
@@ -31,7 +32,7 @@ export function BacktestView() {
   );
 }
 
-const TABS = ["Trades on chart", "Trade list", "Equity", "Charges", "Tax", "Train / test"] as const;
+const TABS = ["Trades on chart", "Trade list", "Equity", "Monthly", "Charges", "Tax", "Train / test"] as const;
 type Tab = (typeof TABS)[number];
 
 function Backtest() {
@@ -289,6 +290,7 @@ function Lab({
                 )}
                 {tab === "Trade list" && <TradeTable r={result} onChart={showOnChart} />}
                 {tab === "Equity" && <EquityChart r={result} />}
+                {tab === "Monthly" && <MonthlyHeatmap r={result} />}
                 {tab === "Charges" && <ChargesPanel r={result} />}
                 {tab === "Tax" && <TaxPanel r={result} />}
                 {tab === "Train / test" && <TrainTest r={result} />}
