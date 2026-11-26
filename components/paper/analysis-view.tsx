@@ -58,9 +58,6 @@ function AnalysisView() {
           <h1 className="text-xl font-semibold sm:text-2xl">Portfolio analysis</h1>
           <p className="text-sm text-zinc-500">{a?.as_of ? `All data is computed as of the previous trading day (${day(a.as_of)})` : "Delivery holdings, as of the previous trading day"}</p>
         </div>
-        <button type="button" onClick={() => setHidden(!hidden)} aria-label={hidden ? "Show amounts" : "Hide amounts"} aria-pressed={hidden} className="grid h-10 w-10 place-items-center rounded-full text-zinc-300 hover:bg-zinc-800">
-          <EyeIcon off={hidden} />
-        </button>
       </div>
 
       {q.error && <p className="mt-10 text-center text-sm text-red-400">{(q.error as Error).message}</p>}
@@ -76,7 +73,7 @@ function AnalysisView() {
       )}
       {a?.as_of && (
         <div className="mt-6 grid gap-5 lg:grid-cols-2">
-          <ValueCard a={a} amt={amt} hidden={hidden} />
+          <ValueCard a={a} amt={amt} hidden={hidden} onHide={() => setHidden(!hidden)} />
           <XirrCard a={a} />
           <Split title="Market cap" groups={a.market_cap} amt={amt} hidden={hidden} kind="bar" note="Large = Nifty 50 + Next 50, Mid = Midcap 100, Small = the rest (approximate)." />
           <Split title="Sector allocation" groups={a.sectors} amt={amt} hidden={hidden} kind="donut" />
@@ -88,7 +85,7 @@ function AnalysisView() {
   );
 }
 
-function ValueCard({ a, amt, hidden }: { a: Analysis; amt: (v: string, s?: boolean) => string; hidden: boolean }) {
+function ValueCard({ a, amt, hidden, onHide }: { a: Analysis; amt: (v: string, s?: boolean) => string; hidden: boolean; onHide: () => void }) {
   const [range, setRange] = useState<RangeId>("1Y");
   const [hover, setHover] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -118,6 +115,9 @@ function ValueCard({ a, amt, hidden }: { a: Analysis; amt: (v: string, s?: boole
         <div className="text-right">
           <p className="flex items-center justify-end gap-2 text-sm text-zinc-400">
             <span className="h-2.5 w-2.5 rounded-sm bg-zinc-500" /> Invested
+            <button type="button" onClick={onHide} aria-label={hidden ? "Show amounts" : "Hide amounts"} aria-pressed={hidden} className="-my-2 -mr-2 ml-1 grid h-9 w-9 place-items-center rounded-full text-zinc-300 hover:bg-zinc-800">
+              <EyeIcon off={hidden} />
+            </button>
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums sm:text-3xl">{amt(hp ? hp.invested : a.invested)}</p>
         </div>
