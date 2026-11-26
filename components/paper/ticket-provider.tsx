@@ -14,6 +14,7 @@ export type TicketOpen = {
   product?: Product;
   kind?: OrderKind;
   price?: string;
+  trigger?: string;
   qty?: number;
   source?: OrderRequest["source"];
   journalEntryId?: number;
@@ -34,7 +35,7 @@ export function TicketProvider({ children }: { children: React.ReactNode }) {
     const base = newTicket(t.symbol.toUpperCase(), t.side, t.product ?? "CNC");
     setKey((k) => k + 1);
     setProps({
-      initial: { ...base, kind: t.kind ?? (t.price ? "LIMIT" : "MARKET"), price: t.price ?? "", qty: String(t.qty ?? 1) },
+      initial: { ...base, kind: t.kind ?? (t.price ? "LIMIT" : "MARKET"), price: t.price ?? "", trigger: t.trigger ?? "", qty: String(t.qty ?? 1) },
       name: t.name,
       source: t.source,
       journalEntryId: t.journalEntryId,

@@ -18,6 +18,7 @@ import { StudyLegend, type LegendValue } from "@/components/chart/studies/study-
 import { StudySettings } from "@/components/chart/studies/study-settings";
 import { useChartStudies } from "@/components/chart/studies/use-chart-studies";
 import { SymbolSearch } from "@/components/chart/symbol-search";
+import { TradeLines } from "@/components/chart/trading/trade-lines";
 import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
 import { useTheme } from "@/components/layout/theme";
 import { useLiveWindow } from "@/hooks/live";
@@ -498,6 +499,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           <div ref={box} className={`absolute inset-0 ${cursorClass}`} />
+          {kind === "EQ" && <TradeLines symbol={symbol} ltp={ltp} chartRef={chart} seriesRef={mainRef} drawing={!!tool} />}
           {selected && !drawEdit && (
             <DrawingToolbar
               key={selected.id}

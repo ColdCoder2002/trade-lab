@@ -503,6 +503,15 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       return json(200, o);
     }
     const paperOrder = path.match(/^\/api\/paper\/orders\/(\d+)$/);
+    if (paperOrder && req.method() === "PATCH") {
+      const o = paperOrders.find((x) => x.id === Number(paperOrder[1]));
+      if (!o) return json(404, { error: { code: "order_not_found", message: "Order not found." } });
+      const ch = req.postDataJSON() as Record<string, unknown>;
+      if (ch.clear_target) o.target = null;
+      if (ch.clear_stop) o.stop = null;
+      for (const k of ["qty", "price", "trigger", "target", "stop"]) if (ch[k] !== undefined) o[k] = ch[k];
+      return json(200, o);
+    }
     if (paperOrder && req.method() === "DELETE") {
       const o = paperOrders.find((x) => x.id === Number(paperOrder[1]));
       if (!o) return json(404, { error: { code: "order_not_found", message: "Order not found." } });
