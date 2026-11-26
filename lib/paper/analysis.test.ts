@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { arcs, inRange, nearest, plot, verdict } from "@/lib/paper/analysis";
+import { arcs, chartPoints, inRange, nearest, plot, verdict } from "@/lib/paper/analysis";
 
 const pt = (day: string, invested: number, value: number) => ({ day, invested: String(invested), value: String(value) });
 
@@ -36,5 +36,18 @@ describe("portfolio analysis helpers", () => {
     expect(verdict({ xirr: "-3.66", absolute: "-18" }, { xirr: "4.67", absolute: "5" })).toEqual({ text: "NIFTY 50 has outperformed your portfolio by 8.33%", good: false });
     expect(verdict({ xirr: null, absolute: "2.00" }, { xirr: null, absolute: "1.50" })?.text).toBe("Your portfolio has outperformed NIFTY 50 by 0.50%");
     expect(verdict({ xirr: null, absolute: null }, { xirr: null, absolute: "1" })).toBeNull();
+  });
+});
+
+describe("1D / 1W points", () => {
+  it("uses 15-minute values for 1D (last session) and 1W (all five)", () => {
+    const t = (iso: string, value: number) => ({ ts: Date.parse(iso) / 1000, invested: "100", value: String(value) });
+    const ticks = [t("2026-11-25T03:45:00Z", 101), t("2026-11-26T03:45:00Z", 102), t("2026-11-26T04:00:00Z", 103)];
+    const day = chartPoints([], ticks, "1D");
+    expect(day.map((p) => p.value)).toEqual(["102", "103"]);
+    expect(day[0].label).toBe("26 Nov, 09:15");
+    expect(chartPoints([], ticks, "1W")).toHaveLength(3);
+    expect(chartPoints([{ day: "2026-11-26", invested: "1", value: "2" }], [], "1Y")[0].label).toBe("26 Nov 2026");
+    expect(chartPoints([], [], "1D")).toEqual([]);
   });
 });

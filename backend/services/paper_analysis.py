@@ -18,6 +18,7 @@ from backend.services.indices import BY_SYMBOL
 ZERO = Decimal(0)
 NIFTY = BY_SYMBOL["NIFTY50"].token
 XIRR_MIN_DAYS = 30  # below this an annual rate is misleading; show the simple return
+INTRADAY_DAYS = 5
 SECTOR_SLOTS = 4  # biggest sectors shown by name, the rest as "Others"
 CAP_NAMES = {"large": "Large cap", "mid": "Mid cap", "small": "Small cap"}
 
@@ -33,12 +34,27 @@ class ReturnOut(BaseModel):
     absolute: str | None  # simple % return of the same cash flows
 
 
+class StockOut(BaseModel):
+    symbol: str
+    name: str
+    qty: int
+    value: str
+    invested: str
+
+
 class GroupOut(BaseModel):
     name: str
     stocks: int
     value: str
     invested: str
     pct: str  # share of current value
+    items: list[StockOut] = []  # the stocks in this group, biggest first
+
+
+class TickOut(BaseModel):
+    ts: int
+    invested: str
+    value: str
 
 
 class HarvestOut(BaseModel):
@@ -56,6 +72,7 @@ class AnalysisOut(BaseModel):
     pnl: str
     pnl_pct: str
     points: list[PointOut]
+    intraday: list[TickOut]  # 15-minute values over the last INTRADAY_DAYS sessions (1D / 1W)
     days: int  # since the first delivery buy
     portfolio: ReturnOut
     nifty: ReturnOut
@@ -98,6 +115,20 @@ class _Closes:
         return closes[i - 1] if i else None
 
 
+class _Minutes:
+    """Stored 15-minute closes of one session (empty when the stock has no 15m candles)."""
+
+    def __init__(self, db: Session) -> None:
+        self.db = db
+        self.cache: dict[str, list[tuple[int, Decimal]]] = {}
+
+    def __call__(self, token: str, day: date) -> list[tuple[int, Decimal]]:
+        if token not in self.cache:
+            bars = candles.load(self.db, token, "15m") or []
+            self.cache[token] = [(b.ts, Decimal(b.c).scaleb(-2)) for b in bars]
+        return [(ts, c) for ts, c in self.cache[token] if series.ist(ts).date() == day]
+
+
 def _pct(part: Decimal, whole: Decimal) -> str:
     return str(analysis.rs(part * 100 / whole)) if whole else "0.00"
 
@@ -106,6 +137,7 @@ def _groups(
     rows: dict[str, tuple[Decimal, Decimal]],
     key: dict[str, str],
     total: Decimal,
+    stocks: dict[str, StockOut],
     order: list[str] | None = None,
 ) -> list[GroupOut]:
     agg: dict[str, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO, ZERO])
@@ -122,6 +154,7 @@ def _groups(
             value=str(analysis.rs(agg[n][0])),
             invested=str(analysis.rs(agg[n][1])),
             pct=_pct(agg[n][0], total),
+            items=sorted((stocks[t] for t in rows if key[t] == n), key=lambda x: -Decimal(x.value)),
         )
         for n in names
         if n in agg
@@ -173,6 +206,7 @@ def build(db: Session, user_id: int, today: date) -> AnalysisOut:
                     pct="100.00",
                 )
             ],
+            intraday=[],
             fy=fy,
             stcg="0.00",
             ltcg="0.00",
@@ -200,6 +234,16 @@ def build(db: Session, user_id: int, today: date) -> AnalysisOut:
         for i in db.scalars(
             select(Instrument).where(Instrument.token.in_(set(held) | {f.token for f in flows}))
         )
+    }
+    stocks = {
+        t: StockOut(
+            symbol=insts[t].symbol if t in insts else t,
+            name=insts[t].name if t in insts else "",
+            qty=sum(lot.qty for lot in r.lots[t]),
+            value=str(analysis.rs(v)),
+            invested=str(analysis.rs(c)),
+        )
+        for t, (v, c) in held.items()
     }
     cap = {t: CAP_NAMES[journal.context(db, t).cap] for t in held}
     industry = {
@@ -232,6 +276,7 @@ def build(db: Session, user_id: int, today: date) -> AnalysisOut:
         ),
     ]
     plan = analysis.harvest(r, close, today)
+    ticks = analysis.intraday(r, days[-INTRADAY_DAYS:], _Minutes(db), close)
     return AnalysisOut(
         as_of=as_of.isoformat(),
         value=str(last.value),
@@ -242,11 +287,12 @@ def build(db: Session, user_id: int, today: date) -> AnalysisOut:
             PointOut(day=p.day.isoformat(), invested=str(p.invested), value=str(p.value))
             for p in r.points
         ],
+        intraday=[TickOut(ts=t.ts, invested=str(t.invested), value=str(t.value)) for t in ticks],
         days=span,
         portfolio=_returns(cash, span),
         nifty=_returns(bench, span),
-        market_cap=_groups(held, cap, total, order=list(CAP_NAMES.values())),
-        sectors=_groups(held, sector, total, order=sector_order),
+        market_cap=_groups(held, cap, total, stocks, order=list(CAP_NAMES.values())),
+        sectors=_groups(held, sector, total, stocks, order=sector_order),
         assets=assets,
         fy=fy,
         stcg=str(plan.stcg),

@@ -136,7 +136,9 @@ export type Preview = {
 
 export type AnalysisPoint = { day: string; invested: string; value: string };
 export type Returns = { xirr: string | null; absolute: string | null };
-export type Group = { name: string; stocks: number; value: string; invested: string; pct: string };
+export type GroupStock = { symbol: string; name: string; qty: number; value: string; invested: string };
+export type Group = { name: string; stocks: number; value: string; invested: string; pct: string; items: GroupStock[] };
+export type Tick = { ts: number; invested: string; value: string };
 export type HarvestRow = { symbol: string; name: string; qty: number; short_loss: string; long_loss: string };
 
 export type Analysis = {
@@ -146,6 +148,7 @@ export type Analysis = {
   pnl: string;
   pnl_pct: string;
   points: AnalysisPoint[];
+  intraday: Tick[];
   days: number;
   portfolio: Returns;
   nifty: Returns;

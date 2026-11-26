@@ -1,10 +1,28 @@
 /** Portfolio analysis page maths: time ranges, the value / invested chart, donut arcs, comparison text. Pure. */
 
-import type { AnalysisPoint, Returns } from "@/lib/paper/types";
+import type { AnalysisPoint, Returns, Tick } from "@/lib/paper/types";
 
-export type RangeId = "1M" | "6M" | "1Y" | "3Y" | "5Y" | "All";
-export const RANGES: RangeId[] = ["1M", "6M", "1Y", "3Y", "5Y", "All"];
-const MONTHS: Record<RangeId, number | null> = { "1M": 1, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, All: null };
+export type RangeId = "1D" | "1W" | "1M" | "6M" | "1Y" | "3Y" | "5Y" | "All";
+export const RANGES: RangeId[] = ["1D", "1W", "1M", "6M", "1Y", "3Y", "5Y", "All"];
+const MONTHS: Record<string, number | null> = { "1M": 1, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, All: null };
+
+/** One chart point: a day (daily ranges) or a 15-minute bar (1D / 1W). */
+export type ChartPoint = { label: string; invested: string; value: string };
+
+const istDay = (ts: number) => new Date((ts + 19800) * 1000).toISOString().slice(0, 10);
+const tickLabel = (ts: number) =>
+  new Date(ts * 1000).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** 1D = the last session's 15-minute values, 1W = the last five sessions; longer ranges use daily points. */
+export function chartPoints(points: AnalysisPoint[], ticks: Tick[], range: RangeId): ChartPoint[] {
+  if (range === "1D" || range === "1W") {
+    const last = ticks.length ? istDay(ticks[ticks.length - 1].ts) : "";
+    const rows = range === "1D" ? ticks.filter((t) => istDay(t.ts) === last) : ticks;
+    return rows.map((t) => ({ label: tickLabel(t.ts), invested: t.invested, value: t.value }));
+  }
+  return inRange(points, range).map((p) => ({ label: dayLabel(p.day), invested: p.invested, value: p.value }));
+}
 
 /** Points inside the range, counted back from the last point. */
 export function inRange(points: AnalysisPoint[], range: RangeId): AnalysisPoint[] {
@@ -19,7 +37,7 @@ export function inRange(points: AnalysisPoint[], range: RangeId): AnalysisPoint[
 export type Plot = { value: string; invested: string; xs: number[]; yValue: number[]; yInvested: number[]; min: number; max: number };
 
 /** Both lines on one scale (they share a unit), padded 8% so they never touch the edges. */
-export function plot(points: AnalysisPoint[], w: number, h: number): Plot | null {
+export function plot(points: { invested: string; value: string }[], w: number, h: number): Plot | null {
   if (points.length < 2) return null;
   const v = points.map((p) => Number(p.value));
   const inv = points.map((p) => Number(p.invested));

@@ -4,7 +4,7 @@
  * market cap, sectors, asset allocation and tax loss harvesting. */
 
 import { useQuery } from "@tanstack/react-query";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
@@ -16,7 +16,7 @@ import { useTicket } from "@/components/paper/ticket-provider";
 import { MASK, useHideAmounts } from "@/components/paper/use-hide";
 import { endpoints } from "@/lib/api";
 import { rupees } from "@/lib/format";
-import { arcs, inRange, nearest, plot, RANGES, verdict, type RangeId } from "@/lib/paper/analysis";
+import { arcs, chartPoints, nearest, plot, RANGES, verdict, type RangeId } from "@/lib/paper/analysis";
 import type { Analysis, Group } from "@/lib/paper/types";
 
 // Categorical slots from the validated reference palette, in fixed order (light / dark steps).
@@ -93,7 +93,7 @@ function ValueCard({ a, amt, hidden }: { a: Analysis; amt: (v: string, s?: boole
   const [hover, setHover] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const series = useSeries();
-  const pts = useMemo(() => inRange(a.points, range), [a.points, range]);
+  const pts = useMemo(() => chartPoints(a.points, a.intraday, range), [a.points, a.intraday, range]);
   const W = 600;
   const H = 220;
   const p = useMemo(() => plot(pts, W, H), [pts]);
@@ -113,7 +113,7 @@ function ValueCard({ a, amt, hidden }: { a: Analysis; amt: (v: string, s?: boole
               {amt(a.pnl, true)} ({pctText(a.pnl_pct)})
             </p>
           )}
-          {hp && <p className="mt-1 text-sm text-zinc-400">{day(hp.day)}</p>}
+          {hp && <p className="mt-1 text-sm text-zinc-400">{hp.label}</p>}
         </div>
         <div className="text-right">
           <p className="flex items-center justify-end gap-2 text-sm text-zinc-400">
@@ -147,7 +147,9 @@ function ValueCard({ a, amt, hidden }: { a: Analysis; amt: (v: string, s?: boole
             )}
           </svg>
         ) : (
-          <p className="grid h-56 place-items-center text-sm text-zinc-500">The chart fills in as days pass (one point per trading day).</p>
+          <p className="grid h-56 place-items-center px-6 text-center text-sm text-zinc-500">
+            {range === "1D" || range === "1W" ? "No 15-minute candles stored for these stocks for that day yet. Open a stock's chart once to load them." : "The chart fills in as days pass (one point per trading day)."}
+          </p>
         )}
         {p && hover !== null && (
           <span
@@ -157,7 +159,7 @@ function ValueCard({ a, amt, hidden }: { a: Analysis; amt: (v: string, s?: boole
         )}
       </div>
 
-      <div className="mt-4 flex justify-between gap-1" role="tablist" aria-label="Range">
+      <div className="-mx-1 mt-4 flex justify-between gap-0.5 overflow-x-auto px-1" role="tablist" aria-label="Range">
         {RANGES.map((r) => (
           <button
             key={r}
@@ -165,7 +167,7 @@ function ValueCard({ a, amt, hidden }: { a: Analysis; amt: (v: string, s?: boole
             role="tab"
             aria-selected={range === r}
             onClick={() => setRange(r)}
-            className={`min-w-12 rounded-full px-3 py-2 text-sm font-medium ${range === r ? "border border-zinc-300 text-zinc-100" : "border border-transparent text-zinc-400 hover:text-zinc-200"}`}
+            className={`min-w-10 rounded-full px-2.5 py-2 text-sm font-medium sm:min-w-12 sm:px-3 ${range === r ? "border border-zinc-300 text-zinc-100" : "border border-transparent text-zinc-400 hover:text-zinc-200"}`}
           >
             {r}
           </button>
@@ -212,6 +214,7 @@ function XirrCard({ a }: { a: Analysis }) {
 function Split({ title, groups, amt, hidden, kind, note }: { title: string; groups: Group[]; amt: (v: string) => string; hidden: boolean; kind: "bar" | "donut" | "half"; note?: string }) {
   const series = useSeries();
   const [active, setActive] = useState<number | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const values = groups.map((g) => Number(g.value));
   const color = (i: number) => (title === "Asset allocation" && groups[i].name === "Cash" ? "#71717a" : series[i % series.length]);
   return (
@@ -239,20 +242,68 @@ function Split({ title, groups, amt, hidden, kind, note }: { title: string; grou
       <ul className="mt-2 divide-y divide-zinc-800/70">
         {groups.map((g, i) => {
           const pnl = String(Number(g.value) - Number(g.invested));
+          const canOpen = g.items.length > 0;
+          const isOpen = open === g.name;
           return (
-            <li key={g.name} onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(null)} className={`flex items-center gap-3 py-3 transition-opacity ${active !== null && active !== i ? "opacity-50" : ""}`}>
-              <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: color(i) }} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px]">{g.name}</span>
-                <span className="text-sm text-zinc-500">
-                  {g.name === "Cash" ? "" : `${g.stocks} stock${g.stocks === 1 ? "" : "s"} · `}
-                  {Number(g.pct).toFixed(2)}%
+            <li key={g.name} onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(null)} className={`transition-opacity ${active !== null && active !== i ? "opacity-50" : ""}`}>
+              <button
+                type="button"
+                disabled={!canOpen}
+                onClick={() => setOpen(isOpen ? null : g.name)}
+                aria-expanded={canOpen ? isOpen : undefined}
+                className="flex w-full items-center gap-3 py-3 text-left enabled:cursor-pointer"
+              >
+                <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: color(i) }} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5 text-[15px]">
+                    <span className="truncate">{g.name}</span>
+                    {canOpen && (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden className={`shrink-0 text-zinc-500 transition-transform ${isOpen ? "rotate-180" : ""}`}>
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="text-sm text-zinc-500">
+                    {g.name === "Cash" ? "" : `${g.stocks} stock${g.stocks === 1 ? "" : "s"} · `}
+                    {Number(g.pct).toFixed(2)}%
+                  </span>
                 </span>
-              </span>
-              <span className="text-right tabular-nums">
-                <span className={`block text-[15px] ${hidden || g.name === "Cash" ? "" : changeClass(pnl)}`}>{amt(g.value)}</span>
-                {g.name !== "Cash" && <span className="text-sm text-zinc-500">({amt(g.invested)})</span>}
-              </span>
+                <span className="text-right tabular-nums">
+                  <span className={`block text-[15px] ${hidden || g.name === "Cash" ? "" : changeClass(pnl)}`}>{amt(g.value)}</span>
+                  {g.name !== "Cash" && <span className="text-sm text-zinc-500">({amt(g.invested)})</span>}
+                </span>
+              </button>
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.ul
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="ml-4 overflow-hidden border-l border-zinc-800 pl-3"
+                    aria-label={`${g.name} stocks`}
+                  >
+                    {g.items.map((st) => {
+                      const sp = String(Number(st.value) - Number(st.invested));
+                      return (
+                        <li key={st.symbol}>
+                          <Link href={`/stock/${st.symbol}`} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-zinc-900">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm">{st.name || st.symbol}</span>
+                              <span className="text-xs text-zinc-500">
+                                {st.qty} share{st.qty === 1 ? "" : "s"}
+                              </span>
+                            </span>
+                            <span className="text-right text-sm tabular-nums">
+                              <span className={`block ${hidden ? "" : changeClass(sp)}`}>{amt(st.value)}</span>
+                              <span className="text-xs text-zinc-500">({amt(st.invested)})</span>
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </motion.ul>
+                )}
+              </AnimatePresence>
             </li>
           );
         })}

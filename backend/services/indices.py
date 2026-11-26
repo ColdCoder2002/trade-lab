@@ -49,3 +49,7 @@ INDICES: tuple[IndexDef, ...] = (
 )
 
 BY_SYMBOL = {i.symbol: i for i in INDICES}
+
+# Theme lists that name a finer sector than the Nifty 500 "Industry" column
+# (NSE files HAL, BEL and BDL under Capital Goods). Members get this label as their industry.
+THEMES: tuple[tuple[str, str], ...] = (("Defence", "ind_niftyindiadefence_list.csv"),)

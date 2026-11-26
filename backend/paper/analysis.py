@@ -4,7 +4,7 @@ NIFTY 50 with the same cash flows, and tax loss harvesting. Pure: prices come in
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from backend.analytics.tax.compute import fy_start, is_long_term
@@ -62,6 +62,16 @@ class Replay:
     points: list[Point] = field(default_factory=list)
     lots: dict[str, list[Lot]] = field(default_factory=dict)
     realized: list[Realized] = field(default_factory=list)
+    held: dict[date, dict[str, int]] = field(
+        default_factory=dict
+    )  # shares per token after each day
+
+
+@dataclass(frozen=True)
+class Tick:
+    ts: int
+    invested: Decimal
+    value: Decimal
 
 
 def _apply(lots: dict[str, list[Lot]], f: Flow, out: list[Realized]) -> None:
@@ -101,6 +111,7 @@ def replay(flows: list[Flow], days: list[date], close: Close) -> Replay:
                 value += (px if px is not None else lot.price) * lot.qty
         if invested or r.points:
             r.points.append(Point(d, rs(invested), rs(value)))
+            r.held[d] = {t: sum(lot.qty for lot in b) for t, b in r.lots.items() if b}
     # Trades on days outside `days` (should not happen) still count for the lots.
     for d, fs in sorted(by_day.items()):
         if d not in done:
@@ -217,3 +228,34 @@ def harvest(r: Replay, close: Close, today: date) -> HarvestPlan:
     tax = st_cut * rules.stcg_pct / 100 + (lt_taxed_before - lt_taxed_after) * rules.ltcg_pct / 100
     saving = rs(tax * (1 + CESS_PCT / 100))
     return HarvestPlan(fy, rs(stcg), rs(ltcg), rows, saving)
+
+
+Bars = Callable[[str, date], list[tuple[int, Decimal]]]
+
+
+def intraday(r: Replay, days: list[date], bars: Bars, close: Close) -> list[Tick]:
+    """Holdings value through each session in `days` from intraday candles (ts, close).
+
+    Shares are the day's closing holdings; a stock without a candle yet uses its last close.
+    """
+    invested = {p.day: p.invested for p in r.points}
+    out: list[Tick] = []
+    for d in days:
+        held = r.held.get(d)
+        if not held:
+            continue
+        series = {t: bars(t, d) for t in held}
+        last: dict[str, Decimal | None] = {}
+        for t in held:
+            prev = close(t, d - timedelta(days=1))
+            last[t] = prev if prev is not None else close(t, d)
+        stamps = sorted({ts for rows in series.values() for ts, _ in rows})
+        pos = dict.fromkeys(held, 0)
+        for ts in stamps:
+            for t, rows in series.items():
+                while pos[t] < len(rows) and rows[pos[t]][0] <= ts:
+                    last[t] = rows[pos[t]][1]
+                    pos[t] += 1
+            value = sum(((last[t] or ZERO) * q for t, q in held.items()), ZERO)
+            out.append(Tick(ts, invested[d], rs(value)))
+    return out

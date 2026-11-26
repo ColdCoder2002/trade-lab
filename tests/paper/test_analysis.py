@@ -1,7 +1,16 @@
 from datetime import date
 from decimal import Decimal
 
-from backend.paper.analysis import Flow, Point, absolute_pct, harvest, mirror, replay, xirr
+from backend.paper.analysis import (
+    Flow,
+    Point,
+    absolute_pct,
+    harvest,
+    intraday,
+    mirror,
+    replay,
+    xirr,
+)
 
 D = Decimal
 
@@ -72,3 +81,23 @@ def test_harvest_long_losses_only_save_tax_above_the_exemption() -> None:
     plan = harvest(r, lambda t, d: px[t], today)
     assert plan.ltcg == D("200000.00")
     assert plan.saving == D("65.00")  # 500 x 12.5% x 1.04
+
+
+def test_intraday_values_holdings_through_the_session() -> None:
+    d1, d2 = date(2026, 11, 25), date(2026, 11, 26)
+    flows = [buy(d1, "A", 10, "100"), buy(d1, "B", 5, "200"), buy(d2, "A", 10, "110")]
+    daily = {("A", d1): D(105), ("B", d1): D(190), ("A", d2): D(112), ("B", d2): D(195)}
+    r = replay(flows, [d1, d2], lambda t, d: daily.get((t, d)))
+    assert r.held == {d1: {"A": 10, "B": 5}, d2: {"A": 20, "B": 5}}
+    minutes = {("A", d2): [(100, D(111)), (200, D(113))]}  # B has no 15m candles that day
+    ticks = intraday(
+        r,
+        [d1, d2],
+        lambda t, d: minutes.get((t, d), []),
+        lambda t, d: daily.get((t, d)) if d in (d1, d2) else None,
+    )
+    # Day 1 has no candles at all; day 2: 20 A at 111 then 113, 5 B at yesterday's 190.
+    assert [(t.ts, t.invested, t.value) for t in ticks] == [
+        (100, D("3100.00"), D("3170.00")),
+        (200, D("3100.00"), D("3210.00")),
+    ]

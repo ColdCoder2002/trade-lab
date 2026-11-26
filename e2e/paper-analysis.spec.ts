@@ -14,12 +14,24 @@ test("portfolio analysis: value vs invested, XIRR vs Nifty, allocations, tax los
   await expect(page.getByText("-3.66%")).toBeVisible();
   await page.getByRole("tab", { name: "6M" }).click();
   await expect(page.getByRole("img", { name: "Current value and invested amount, 6M" })).toBeVisible();
+  await page.getByRole("tab", { name: "1D" }).click();
+  await expect(page.getByRole("img", { name: "Current value and invested amount, 1D" })).toBeVisible();
+  await page.getByRole("tab", { name: "1W" }).click();
+  await expect(page.getByRole("img", { name: "Current value and invested amount, 1W" })).toBeVisible();
 
   const cap = page.getByRole("region", { name: "Market cap" });
   await expect(cap.getByText("5 stocks · 45.74%")).toBeVisible();
+  // Tap a segment to see its stocks; each opens the stock page.
+  await cap.getByRole("button", { name: /Large cap/ }).click();
+  const large = cap.getByRole("list", { name: "Large cap stocks" });
+  await expect(large.getByRole("link")).toHaveCount(3);
+  await expect(large.getByText("Reliance Industries Ltd.")).toBeVisible();
+  await cap.getByRole("button", { name: /Large cap/ }).click();
+  await expect(large).toBeHidden();
   const sectors = page.getByRole("region", { name: "Sector allocation" });
-  await expect(sectors.getByText("Defence")).toBeVisible();
-  await expect(sectors.locator("path")).toHaveCount(5);
+  await sectors.getByRole("button", { name: /Defence/ }).click();
+  await expect(sectors.getByRole("link", { name: /Hindustan Aeronautics/ })).toHaveAttribute("href", "/stock/HAL");
+  await expect(sectors.getByRole("img").locator("path")).toHaveCount(5);
   await expect(page.getByRole("region", { name: "Asset allocation" }).getByText("Cash", { exact: true })).toBeVisible();
 
   const tax = page.getByRole("region", { name: "Tax loss harvesting" });
