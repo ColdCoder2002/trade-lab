@@ -88,6 +88,25 @@ describe("chart lines", () => {
     expect(pnlAt(short[1], 105)).toBe(-50);
   });
 
+  it("draws only today's position: older holdings stay off the chart, but still price the legs", () => {
+    const lines = chartLines(
+      snap({
+        positions: [pos({ product: "CNC", qty: 3, avg: "4822.50", unrealized: "261.30" })],
+        holdings: [hold({ qty: 5, avg: "4500.00" })],
+        orders: [o(9, { role: "STOP", side: "sell", product: "CNC", kind: "SLM", qty: 8, price: null, trigger: "4400.00" })],
+      }),
+      "ABC",
+    );
+    expect(lines.map((l) => [l.kind, l.qty, l.price])).toEqual([
+      ["position", 3, 4822.5],
+      ["stop", 8, 4400],
+    ]);
+    expect(lines[0].action).toEqual({ type: "sell", product: "CNC", qty: 3 });
+    // Leg P&L from the average of all 8 shares: (4822.50*3 + 4500*5) / 8 = 4620.9375.
+    expect(pnlAt(lines[1], 4400)).toBe(-1767.5);
+    expect(chartLines(snap({ holdings: [hold()] }), "ABC")).toEqual([]);
+  });
+
   it("merges today's delivery lots with older holdings into one line", () => {
     const b = openBook(snap({ positions: [pos({ product: "CNC", qty: 10, avg: "300.00", unrealized: "-490.00" })], holdings: [hold()] }), "ABC");
     expect(b.get("CNC")).toEqual({ qty: 20, avg: 250, pnl: "20.00" });

@@ -81,7 +81,7 @@ export function TradeLines({ symbol, ltp, chartRef, seriesRef, drawing }: Props)
     onSettled: (_o, _e, { line }) => done(line.key),
   });
   const act = useMutation({
-    mutationFn: (a: LineAction) => {
+    mutationFn: (a: Exclude<LineAction, { type: "sell" }>) => {
       if (a.type === "cancel") return endpoints.paperCancel(a.orderId);
       if (a.type === "clear") return endpoints.paperModify(a.orderId, a.field === "target" ? { clear_target: true } : { clear_stop: true });
       return endpoints.paperExit(symbol, a.product);
@@ -240,8 +240,10 @@ export function TradeLines({ symbol, ltp, chartRef, seriesRef, drawing }: Props)
 
   function onX(e: React.MouseEvent, line: ChartLine) {
     e.stopPropagation();
-    if (line.action.type === "exit") setConfirm(line.key);
-    else act.mutate(line.action);
+    const a = line.action;
+    if (a.type === "exit") setConfirm(line.key);
+    else if (a.type === "sell") ticket.open({ symbol, side: "sell", product: a.product, qty: a.qty, source: "chart" });
+    else act.mutate(a);
   }
 
   const n = Number(ltp);
@@ -263,7 +265,7 @@ export function TradeLines({ symbol, ltp, chartRef, seriesRef, drawing }: Props)
           onX={(e) => onX(e, l)}
           onConfirm={(yes) => {
             setConfirm(null);
-            if (yes) act.mutate(l.action);
+            if (yes && l.action.type === "exit") act.mutate(l.action);
           }}
         />
       ))}
@@ -372,7 +374,7 @@ function LineLabel({ line, dragging, busy, confirming, marketOpen, setRef, onDow
       ) : (
         <button
           type="button"
-          aria-label={line.action.type === "exit" ? "Exit position" : line.action.type === "clear" ? `Remove ${line.tag}` : "Cancel order"}
+          aria-label={line.action.type === "exit" ? "Exit position" : line.action.type === "sell" ? "Sell today's shares" : line.action.type === "clear" ? `Remove ${line.tag}` : "Cancel order"}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={onX}
           className="flex items-center px-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"

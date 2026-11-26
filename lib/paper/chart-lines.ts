@@ -10,7 +10,8 @@ export type DragField = "price" | "trigger" | "target" | "stop";
 export type LineAction =
   | { type: "cancel"; orderId: number }
   | { type: "clear"; orderId: number; field: "target" | "stop" }
-  | { type: "exit"; product: Product };
+  | { type: "exit"; product: Product }
+  | { type: "sell"; product: Product; qty: number };
 
 export type ChartLine = {
   key: string;
@@ -93,19 +94,24 @@ export function chartLines(snap: Snapshot | undefined, symbol: string): ChartLin
   const book = openBook(snap, sym);
   const lines: ChartLine[] = [];
 
-  for (const [product, p] of book) {
+  // Only today's position is drawn (like TradingView); older delivery shares stay in Holdings.
+  for (const p of snap.positions) {
+    if (p.symbol !== sym || p.qty === 0 || p.avg === null) continue;
+    const product = p.product;
+    const avg = Number(p.avg);
     lines.push({
       key: `pos:${product}`,
       kind: "position",
-      price: Math.round(p.avg * 100) / 100,
+      price: Math.round(avg * 100) / 100,
       qty: p.qty,
       tag: product === "MIS" ? "Intraday" : "Delivery",
       pending: false,
-      basis: p.avg,
+      basis: avg,
       dir: 1,
-      pnl: p.pnl,
+      pnl: p.unrealized,
       drag: null,
-      action: { type: "exit", product },
+      // Exiting delivery would also sell older holdings, so ✕ opens a sell ticket for today's shares.
+      action: product === "MIS" ? { type: "exit", product } : { type: "sell", product, qty: p.qty },
       order: null,
     });
   }
