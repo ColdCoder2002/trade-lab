@@ -29,6 +29,17 @@ test("paper trading: ticket from the stock page, positions, orders, exit and res
   await expect(page.getByText("RELIANCE").first()).toBeVisible();
   await page.getByRole("button", { name: /Holdings/ }).click();
   await expect(page.getByText("5 shares · avg 900.00")).toBeVisible();
+  // Groww-style card: value, 1D and total returns, invested; the eye hides amounts.
+  await expect(page.getByLabel("Holdings value")).toHaveText("₹4,935.00");
+  await expect(page.getByText("+₹435.00")).toBeVisible();
+  await page.getByRole("button", { name: "Hide amounts" }).click();
+  await expect(page.getByLabel("Holdings value")).toHaveText("₹ • • • •");
+  await page.getByRole("button", { name: "Show amounts" }).click();
+  await page.getByRole("button", { name: /tap to switch/ }).click();
+  await expect(page.getByText("(9.67%)").first()).toBeVisible();
+  await page.getByRole("tab", { name: "MTF" }).click();
+  await expect(page.getByText("MTF: Margin Trading Facility")).toBeVisible();
+  await page.getByRole("tab", { name: "Equity" }).click();
   await page.getByRole("button", { name: /Orders/ }).click();
   await expect(page.getByText("Executed / closed")).toBeVisible();
   await page.getByRole("button", { name: /Positions/ }).click();

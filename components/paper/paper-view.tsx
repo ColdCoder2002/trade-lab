@@ -8,16 +8,17 @@ import { useMemo, useState } from "react";
 import { endpoints } from "@/lib/api";
 import { money, rupees } from "@/lib/format";
 import { groupOrders, orderLabel, statusTone, sumPnl } from "@/lib/paper/view";
-import type { Holding, PaperFill, PaperOrder, Position, Snapshot } from "@/lib/paper/types";
+import type { PaperFill, PaperOrder, Position, Snapshot } from "@/lib/paper/types";
 import { changeClass, Skeleton } from "@/components/common/price";
-import { CountUp } from "@/components/common/count-up";
 import { Card, Page, RequireLogin } from "@/components/auth/require-login";
 import { useSearch } from "@/components/layout/search-palette";
+import { Holdings } from "@/components/paper/holdings";
 import { useTicket } from "@/components/paper/ticket-provider";
 import { useToast } from "@/components/paper/toasts";
 import { usePaper, useRefreshPaper } from "@/components/paper/use-paper";
 
-type Tab = "positions" | "holdings" | "orders" | "trades" | "funds";
+type Tab = "holdings" | "positions" | "orders" | "trades" | "funds";
+type Segment = "equity" | "mtf" | "fno";
 
 export function PaperPage() {
   return (
@@ -27,26 +28,22 @@ export function PaperPage() {
   );
 }
 
-function Tile({ label, value, sub, tone = "", delay = 0 }: { label: string; value: number; sub?: string; tone?: string; delay?: number }) {
-  return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }} className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4">
-      <p className="text-xs text-zinc-500">{label}</p>
-      <p className={`mt-1 text-xl font-semibold tabular-nums ${tone}`}>
-        <CountUp value={value} format={(n) => rupees(n.toFixed(2), tone !== "")} />
-      </p>
-      {sub && <p className="mt-0.5 text-[11px] text-zinc-500">{sub}</p>}
-    </motion.div>
-  );
-}
+const SEGMENTS: { id: Segment; label: string }[] = [
+  { id: "equity", label: "Equity" },
+  { id: "mtf", label: "MTF" },
+  { id: "fno", label: "F&O" },
+];
 
 function PaperView() {
   const snap = usePaper();
-  const [tab, setTab] = useState<Tab>("positions");
+  const [segment, setSegment] = useState<Segment>("equity");
+  const [tab, setTab] = useState<Tab>("holdings");
+  const [hidden, setHidden] = useHideAmounts();
   const data = snap.data;
   const openOrders = data?.orders.filter((o) => o.status === "OPEN" || o.status === "TRIGGERED").length ?? 0;
   const tabs: { id: Tab; label: string; n?: number }[] = [
-    { id: "positions", label: "Positions", n: data?.positions.length },
-    { id: "holdings", label: "Holdings", n: data?.holdings.length },
+    { id: "holdings", label: "Holdings", n: data?.holdings.length || undefined },
+    { id: "positions", label: "Positions", n: data?.positions.length || undefined },
     { id: "orders", label: "Orders", n: openOrders || undefined },
     { id: "trades", label: "Trades", n: data?.trades.length || undefined },
     { id: "funds", label: "Funds" },
@@ -62,51 +59,121 @@ function PaperView() {
         {data && <MarketNote snap={data} fetching={snap.isFetching} />}
       </div>
 
-      {snap.error && !data && <p className="mt-10 text-center text-sm text-red-400">{(snap.error as Error).message}</p>}
-      {!data && !snap.error && (
-        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-20" />
-          ))}
-        </div>
-      )}
-      {data && (
+      <div className="mt-5 flex gap-2" role="tablist" aria-label="Segment">
+        {SEGMENTS.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            role="tab"
+            aria-selected={segment === g.id}
+            onClick={() => setSegment(g.id)}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] transition-colors ${segment === g.id ? "bg-zinc-800 text-zinc-100" : "text-zinc-500 hover:text-zinc-300"}`}
+          >
+            {g.label}
+          </button>
+        ))}
+      </div>
+
+      {segment !== "equity" ? (
+        <SegmentSoon segment={segment} />
+      ) : (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="Account value" value={Number(data.funds.equity)} sub={`Started with ${rupees(data.funds.opening)}`} />
-            <Tile label="Total P&L" value={Number(data.funds.total_pnl)} tone={changeClass(data.funds.total_pnl)} sub={`after ${rupees(data.funds.charges)} charges`} delay={0.05} />
-            <Tile label="Today's P&L" value={Number(data.funds.day_pnl)} tone={changeClass(data.funds.day_pnl)} delay={0.1} />
-            <Tile label="Available to trade" value={Number(data.funds.available)} sub={`Intraday ${data.funds.leverage}x leverage`} delay={0.15} />
-          </div>
+          {snap.error && !data && <p className="mt-10 text-center text-sm text-red-400">{(snap.error as Error).message}</p>}
+          {!data && !snap.error && <Skeleton className="mt-6 h-48" />}
+          {data && (
+            <>
+              <WalletStrip snap={data} hidden={hidden} />
+              <div className="mt-4 flex gap-1 overflow-x-auto border-b border-zinc-800">
+                {tabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    aria-pressed={tab === t.id}
+                    className={`relative shrink-0 px-3 py-2.5 text-[15px] font-medium ${tab === t.id ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"}`}
+                  >
+                    {t.label}
+                    {t.n ? <span className="ml-1.5 rounded-full bg-zinc-800 px-1.5 text-[11px] text-zinc-300">{t.n}</span> : null}
+                    {tab === t.id && <motion.span layoutId="paper-tab" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-zinc-100" />}
+                  </button>
+                ))}
+              </div>
 
-          <div className="mt-6 flex gap-1 overflow-x-auto border-b border-zinc-800">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                aria-pressed={tab === t.id}
-                className={`relative shrink-0 px-3 py-2 text-sm ${tab === t.id ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"}`}
-              >
-                {t.label}
-                {t.n ? <span className="ml-1.5 rounded-full bg-zinc-800 px-1.5 text-[11px] text-zinc-300">{t.n}</span> : null}
-                {tab === t.id && <motion.span layoutId="paper-tab" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-emerald-400" />}
-              </button>
-            ))}
-          </div>
-
-          <AnimatePresence mode="wait">
-            <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="mt-4">
-              {tab === "positions" && <Positions rows={data.positions} />}
-              {tab === "holdings" && <Holdings rows={data.holdings} />}
-              {tab === "orders" && <Orders rows={data.orders} />}
-              {tab === "trades" && <Trades today={data.trades} />}
-              {tab === "funds" && <Funds snap={data} />}
-            </motion.div>
-          </AnimatePresence>
+              <AnimatePresence mode="wait">
+                <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="mt-4">
+                  {tab === "holdings" && <Holdings rows={data.holdings} hidden={hidden} onHide={() => setHidden(!hidden)} empty={<Empty text="No delivery holdings yet. Delivery (CNC) buys show here from the next day." />} />}
+                  {tab === "positions" && <Positions rows={data.positions} />}
+                  {tab === "orders" && <Orders rows={data.orders} />}
+                  {tab === "trades" && <Trades today={data.trades} />}
+                  {tab === "funds" && <Funds snap={data} />}
+                </motion.div>
+              </AnimatePresence>
+            </>
+          )}
         </>
       )}
     </Page>
+  );
+}
+
+const HIDE_KEY = "tl.paper.hide.v1";
+
+/** The eye button: hides amounts on screen (remembered on this device). */
+function useHideAmounts(): [boolean, (v: boolean) => void] {
+  const [hidden, setHiddenState] = useState(() => {
+    try {
+      return localStorage.getItem(HIDE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const set = (v: boolean) => {
+    setHiddenState(v);
+    try {
+      localStorage.setItem(HIDE_KEY, v ? "1" : "0");
+    } catch {
+      // Not remembered in private mode.
+    }
+  };
+  return [hidden, set];
+}
+
+const MASK = "₹ • • • •";
+
+function WalletStrip({ snap, hidden }: { snap: Snapshot; hidden: boolean }) {
+  const f = snap.funds;
+  const items: [string, string, boolean][] = [
+    ["Account value", f.equity, false],
+    ["Available", f.available, false],
+    ["Total P&L", f.total_pnl, true],
+    ["Today", f.day_pnl, true],
+  ];
+  return (
+    <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 px-4 py-3 sm:grid-cols-4">
+      {items.map(([label, v, signed]) => (
+        <div key={label}>
+          <p className="text-[11px] text-zinc-500">{label}</p>
+          <p className={`text-sm font-semibold tabular-nums ${signed && !hidden ? changeClass(v) : ""}`}>{hidden ? MASK : rupees(v, signed)}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SegmentSoon({ segment }: { segment: Segment }) {
+  const mtf = segment === "mtf";
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+      <Card className="mt-6 py-12 text-center">
+        <p className="text-3xl">{mtf ? "⚡" : "📈"}</p>
+        <p className="mt-3 font-medium">{mtf ? "MTF: Margin Trading Facility" : "Futures & Options"}</p>
+        <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">
+          {mtf
+            ? "Buy delivery shares with up to 4x money and pay daily interest on the borrowed part. Coming soon."
+            : "Option chain, lot sizes, expiry and Greeks on paper. Coming in a later phase."}
+        </p>
+      </Card>
+    </motion.div>
   );
 }
 
@@ -215,53 +282,6 @@ function Positions({ rows }: { rows: Position[] }) {
         <Pnl value={total} />
       </div>
     </Card>
-  );
-}
-
-function Holdings({ rows }: { rows: Holding[] }) {
-  const { open } = useTicket();
-  if (!rows.length) return <Empty text="No delivery holdings yet. Delivery (CNC) buys show here from the next day." />;
-  const invested = sumPnl(rows.map((r) => r.invested));
-  const value = sumPnl(rows.map((r) => r.value ?? r.invested));
-  const pnl = sumPnl(rows.map((r) => r.pnl));
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-3 text-sm">
-        <Card className="p-3 sm:p-3">
-          <p className="text-[11px] text-zinc-500">Invested</p>
-          <p className="tabular-nums">{rupees(invested)}</p>
-        </Card>
-        <Card className="p-3 sm:p-3">
-          <p className="text-[11px] text-zinc-500">Current</p>
-          <p className="tabular-nums">{rupees(value)}</p>
-        </Card>
-        <Card className="p-3 sm:p-3">
-          <p className="text-[11px] text-zinc-500">P&L</p>
-          <Pnl value={pnl} />
-        </Card>
-      </div>
-      <Card className="overflow-hidden p-0 sm:p-0">
-        {rows.map((h) => (
-          <div key={h.symbol} className="flex items-center justify-between gap-3 border-b border-zinc-900 px-4 py-3 text-sm last:border-0">
-            <div className="min-w-0">
-              <Link href={`/stock/${h.symbol}`} className="font-medium hover:underline">
-                {h.symbol}
-              </Link>
-              <p className="text-[11px] text-zinc-500 tabular-nums">
-                {h.qty} shares · avg {money(h.avg)} · LTP {h.ltp ? money(h.ltp) : "—"}
-              </p>
-            </div>
-            <div className="text-right">
-              <Pnl value={h.pnl} pct={h.pnl_pct} />
-              <p className={`text-[11px] tabular-nums ${changeClass(h.day_change)}`}>today {rupees(h.day_change, true)}</p>
-            </div>
-            <button type="button" onClick={() => open({ symbol: h.symbol, side: "sell", product: "CNC", qty: h.qty })} className="rounded-md bg-red-600/90 px-2.5 py-1 text-xs font-medium on-accent hover:bg-red-500">
-              Sell
-            </button>
-          </div>
-        ))}
-      </Card>
-    </div>
   );
 }
 

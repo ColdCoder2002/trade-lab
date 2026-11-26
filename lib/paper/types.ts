@@ -26,6 +26,7 @@ export type Funds = {
 
 export type Position = {
   symbol: string;
+  name?: string;
   product: Product;
   qty: number;
   avg: string | null;
@@ -38,6 +39,7 @@ export type Position = {
 
 export type Holding = {
   symbol: string;
+  name?: string;
   qty: number;
   avg: string;
   ltp: string | null;

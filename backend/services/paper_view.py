@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from backend.db.models import PaperFill, PaperOrder
+from backend.db.models import Instrument, PaperFill, PaperOrder
 from backend.paper import clock, ledger
 from backend.paper.matching import paise
 from backend.paper.types import LIVE
@@ -41,6 +41,7 @@ class FundsOut(BaseModel):
 
 class PositionOut(BaseModel):
     symbol: str
+    name: str = ""
     product: str
     qty: int
     avg: str | None
@@ -53,6 +54,7 @@ class PositionOut(BaseModel):
 
 class HoldingOut(BaseModel):
     symbol: str
+    name: str = ""
     qty: int
     avg: str
     ltp: str | None
@@ -214,17 +216,31 @@ def snapshot(
     positions: list[PositionOut] = []
     holdings: list[HoldingOut] = []
     unreal = day = ZERO
+    tokens = {tok for tok, _ in book.positions}
+    names = (
+        dict(
+            db.execute(
+                select(Instrument.token, Instrument.name).where(Instrument.token.in_(tokens))
+            )
+            .tuples()
+            .all()
+        )
+        if tokens
+        else {}
+    )
     for (tok, prod), p in sorted(book.positions.items(), key=lambda kv: (kv[1].symbol, kv[0][1])):
         q = quotes.get(tok)
         today_lots = p.lots if prod == "MIS" else p.lots_where(today, held_before=False)
         if today_lots or p.traded_today:
             row = _position(p, today_lots, q)
+            row.name = names.get(tok, "")
             positions.append(row)
             unreal += Decimal(row.unrealized)
             day += Decimal(row.pnl)
         old = p.lots_where(today, held_before=True) if prod == "CNC" else []
         if old:
             h = _holding(p, old, q)
+            h.name = names.get(tok, "")
             holdings.append(h)
             unreal += Decimal(h.pnl)
             day += Decimal(h.day_change)

@@ -7,7 +7,7 @@
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
 | 2 Backtesting | ✅ Done (2026-11-25) |
-| 3 Paper trading | 🟡 Steps 1-5 done (2026-11-27) |
+| 3 Paper trading | 🟡 Steps 1-5 + 5b-1 done (2026-11-27) |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
 
@@ -117,6 +117,7 @@
 
 - Phase 3 steps 1-4 (2026-11-25): paper trading. Engine `backend/paper/` (types, clock, matching, engine, ledger), services `paper.py` (sync + save), `paper_orders.py` (checks, place / modify / cancel / exit / preview), `paper_view.py` (snapshot), `paper_prices.py` (Angel FULL quotes with depth + 1-minute candles); routes `backend/api/routes/paper.py`; migration `0014` (`paper_accounts`, `paper_orders`, `paper_fills`). Wallet Rs 10 lakh, MIS 5x (`backend/reference/paper.py`). Frontend: `/paper` page, global order ticket (`components/paper/`), Buy / Sell on the stock page (sticky bar on phones), watchlist rows and pro chart, "Paper" in the menu and phone tabs, fill notices. Storage guard measures the paper tables and pins stocks with paper orders or trades. Hand-checked: the backtest sample trade (100 @ Rs 100, sold @ Rs 110 next day) gives the same charges (24.17 + 47.98) and wallet (Rs 10,00,927.85). Tests: pytest 369, vitest 238, Playwright 80.
 - Phase 3 step 5 (2026-11-27): trading on the pro chart. `lib/paper/chart-lines.ts` (pure: lines per order / position, Rs P&L at a price, drag -> PATCH body, 5 paise tick snap, quick orders) and `components/chart/trading/trade-lines.tsx` (only today's position is drawn, older holdings stay off the chart; price lines with axis tags + label boxes "tag | qty | Rs P&L | ✕": blue entry / position, green target, orange stop-loss, violet exit; drag a pending line to modify, ✕ cancels or removes a leg, position ✕ asks before exiting; off-screen labels pin to the chart edge with an arrow; "+" next to the price axis opens a limit / stop ticket at that price). Fill notices shown once even with several paper views open. Tests: vitest 244, Playwright 84.
+- Phase 3 step 5b-1 (2026-11-27): Groww-style paper page (owner's screenshots). Segments Equity / MTF / F&O, wallet strip, holdings card with eye toggle, holdings list with names and intraday sparklines, sort and value-column switch (`components/paper/holdings.tsx`, `lib/paper/portfolio.ts`); snapshot rows now carry the stock name. Tests: pytest 369, vitest 249, Playwright 84.
 
 ## Phase 2 delivered (2026-11-25)
 Indicators (34, hand-checked) and the pro chart indicator dialog; strategies as validated JSON (60 built-ins with explanations); the backtest engine (fills, stops, 6 trailing types, sizing, charges, tax, train / test, precise mode) and `/backtest` with a full report (trades on chart, trade list with reasons, equity, monthly heatmap, charges, tax, train / test); strategy scan; many-stocks portfolios; saved runs with an instant cache, CSV and own broker charges; Signal Board (nightly, score v2) and Signal Journal (rule v2, forward test); 15-year daily data, storage guard, update checklist, dated index lists. Parked: Signal Board v3 review, no-code builder, dividends, past index lists (Phase 6); compare / optimizer / MTF (after Phase 3).

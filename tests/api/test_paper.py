@@ -44,7 +44,7 @@ def test_order_flow(client: TestClient, fake_angel: FakeAngel) -> None:
     assert changed["price"] == "1310.00"
 
     snap = client.post("/api/paper/sync").json()
-    assert [p["qty"] for p in snap["positions"]] == [10]
+    assert [(p["qty"], p["name"]) for p in snap["positions"]] == [(10, "Reliance Industries Ltd.")]
     assert any(o["role"] == "STOP" and o["status"] == "OPEN" for o in snap["orders"])
     assert snap["funds"]["blocked"] == "13100.00"
 
