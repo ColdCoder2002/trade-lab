@@ -50,6 +50,16 @@ INDICES: tuple[IndexDef, ...] = (
 
 BY_SYMBOL = {i.symbol: i for i in INDICES}
 
-# Theme lists that name a finer sector than the Nifty 500 "Industry" column
-# (NSE files HAL, BEL and BDL under Capital Goods). Members get this label as their industry.
-THEMES: tuple[tuple[str, str], ...] = (("Defence", "ind_niftyindiadefence_list.csv"),)
+# Industry-only lists: they widen the Nifty 500 "Industry" column to the 750 stocks of Nifty
+# Total Market (no membership is stored for them).
+COVERAGE: tuple[str, ...] = ("ind_niftytotalmarket_list.csv",)
+
+# Theme lists that name a finer sector than NSE's broad industry (HAL, BEL and BDL are filed
+# under Capital Goods, banks under Financial Services). Members get the label; later wins.
+THEMES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "Banks",
+        ("ind_niftybanklist.csv", "ind_nifty_privatebanklist.csv", "ind_niftypsubanklist.csv"),
+    ),
+    ("Defence", ("ind_niftyindiadefence_list.csv",)),
+)

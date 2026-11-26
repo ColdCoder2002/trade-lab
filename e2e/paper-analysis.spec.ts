@@ -26,6 +26,7 @@ test("portfolio analysis: value vs invested, XIRR vs Nifty, allocations, tax los
   const large = cap.getByRole("list", { name: "Large cap stocks" });
   await expect(large.getByRole("link")).toHaveCount(3);
   await expect(large.getByText("Reliance Industries Ltd.")).toBeVisible();
+  await expect(large.getByText("5 shares · 10.20%")).toBeVisible();
   await cap.getByRole("button", { name: /Large cap/ }).click();
   await expect(large).toBeHidden();
   const sectors = page.getByRole("region", { name: "Sector allocation" });

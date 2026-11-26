@@ -545,16 +545,16 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
           {
             name: "Large cap", stocks: 3, value: "16678.20", invested: "17937.50", pct: "27.69",
             items: [
-              { symbol: "RELIANCE", name: "Reliance Industries Ltd.", qty: 5, value: "6200.00", invested: "6500.00" },
-              { symbol: "TCS", name: "Tata Consultancy Services Ltd.", qty: 2, value: "5900.00", invested: "6100.00" },
-              { symbol: "SBIN", name: "State Bank of India", qty: 5, value: "4578.20", invested: "5337.50" },
+              { symbol: "RELIANCE", name: "Reliance Industries Ltd.", qty: 5, value: "6200.00", invested: "6500.00", pct: "10.20" },
+              { symbol: "TCS", name: "Tata Consultancy Services Ltd.", qty: 2, value: "5900.00", invested: "6100.00", pct: "9.71" },
+              { symbol: "SBIN", name: "State Bank of India", qty: 5, value: "4578.20", invested: "5337.50", pct: "7.53" },
             ],
           },
           { name: "Mid cap", stocks: 3, value: "16003.80", invested: "18651.70", pct: "26.57", items: [] },
           { name: "Small cap", stocks: 5, value: "27545.60", invested: "38154.05", pct: "45.74", items: [] },
         ],
         sectors: [
-          { name: "Defence", stocks: 2, value: "13188.00", invested: "14018.60", pct: "21.70", items: [{ symbol: "HAL", name: "Hindustan Aeronautics Ltd.", qty: 3, value: "13188.00", invested: "14018.60" }] },
+          { name: "Defence", stocks: 2, value: "13188.00", invested: "14018.60", pct: "21.70", items: [{ symbol: "HAL", name: "Hindustan Aeronautics Ltd.", qty: 3, value: "13188.00", invested: "14018.60", pct: "21.70" }] },
           { name: "Food & Beverages", stocks: 2, value: "11720.70", invested: "14063.40", pct: "19.29", items: [] },
           { name: "Information Technology", stocks: 1, value: "11090.00", invested: "14615.15", pct: "18.25", items: [] },
           { name: "Financial Services", stocks: 2, value: "10425.20", invested: "11336.10", pct: "17.16", items: [] },

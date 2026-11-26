@@ -17,7 +17,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backend.services.indices import INDICES, THEMES  # noqa: E402
+from backend.services.indices import COVERAGE, INDICES, THEMES  # noqa: E402
 
 MASTER_URL = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
 CSV_DIR = ROOT / "data" / "indices"
@@ -65,10 +65,14 @@ def build(master: list[dict[str, Any]]) -> dict[str, Any]:
                 missing.setdefault(idx.symbol, []).append(sym)
         members[idx.symbol] = syms
 
-    for label, name in THEMES:
+    for name in COVERAGE:
         for r in read_csv(name):
-            sym = r["Symbol"]
-            info[sym] = (info.get(sym, (r.get("Company Name", ""), ""))[0], label)
+            info.setdefault(r["Symbol"], (r.get("Company Name", ""), r.get("Industry", "")))
+    for label, files in THEMES:
+        for name in files:
+            for r in read_csv(name):
+                sym = r["Symbol"]
+                info[sym] = (info.get(sym, (r.get("Company Name", ""), ""))[0], label)
 
     items = []
     for sym, m in sorted(eq.items()):

@@ -15,12 +15,19 @@ def load() -> ModuleType:
     return mod
 
 
-def test_defence_theme_overrides_the_nifty_500_industry() -> None:
+def test_industry_from_total_market_with_finer_themes() -> None:
     master = [
         {"exch_seg": "NSE", "symbol": "HAL-EQ", "token": "2303", "name": "HAL"},
         {"exch_seg": "NSE", "symbol": "TCS-EQ", "token": "11536", "name": "TCS"},
+        {"exch_seg": "NSE", "symbol": "SBIN-EQ", "token": "3045", "name": "SBIN"},
+        {"exch_seg": "NSE", "symbol": "AXISCADES-EQ", "token": "1", "name": "AXISCADES"},
+        {"exch_seg": "NSE", "symbol": "TINYCO-EQ", "token": "2", "name": "TINY CO"},
     ]
     items = {i["symbol"]: i for i in load().build(master)["instruments"]}
     assert items["HAL"]["industry"] == "Defence"  # Capital Goods in the Nifty 500 list
     assert items["HAL"]["name"] == "Hindustan Aeronautics Ltd."
     assert items["TCS"]["industry"] == "Information Technology"
+    assert items["SBIN"]["industry"] == "Banks"  # Financial Services, but in the bank lists
+    # Outside Nifty 500 but in Nifty Total Market: still gets an industry (also Defence here).
+    assert items["AXISCADES"]["industry"] == "Defence"
+    assert items["TINYCO"]["industry"] == ""

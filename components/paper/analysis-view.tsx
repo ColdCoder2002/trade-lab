@@ -290,7 +290,7 @@ function Split({ title, groups, amt, hidden, kind, note }: { title: string; grou
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-sm">{st.name || st.symbol}</span>
                               <span className="text-xs text-zinc-500">
-                                {st.qty} share{st.qty === 1 ? "" : "s"}
+                                {st.qty} share{st.qty === 1 ? "" : "s"} · {Number(st.pct).toFixed(2)}%
                               </span>
                             </span>
                             <span className="text-right text-sm tabular-nums">

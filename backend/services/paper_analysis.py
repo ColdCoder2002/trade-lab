@@ -40,6 +40,7 @@ class StockOut(BaseModel):
     qty: int
     value: str
     invested: str
+    pct: str  # share of the portfolio's current value, like the group's pct
 
 
 class GroupOut(BaseModel):
@@ -242,6 +243,7 @@ def build(db: Session, user_id: int, today: date) -> AnalysisOut:
             qty=sum(lot.qty for lot in r.lots[t]),
             value=str(analysis.rs(v)),
             invested=str(analysis.rs(c)),
+            pct=_pct(v, last.value),
         )
         for t, (v, c) in held.items()
     }
