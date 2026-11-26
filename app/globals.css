@@ -133,3 +133,8 @@ body {
 .on-accent {
   color: #fff;
 }
+
+/* Sideways-scrolling rows (tabs, chips) never get a vertical scrollbar. */
+.overflow-x-auto {
+  overflow-y: hidden;
+}

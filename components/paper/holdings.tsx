@@ -10,12 +10,12 @@ import { useMemo, useState } from "react";
 import { changeClass } from "@/components/common/price";
 import { Card } from "@/components/auth/require-login";
 import { useTicket } from "@/components/paper/ticket-provider";
+import { MASK } from "@/components/paper/use-hide";
 import { endpoints } from "@/lib/api";
 import { money, rupees } from "@/lib/format";
 import { lastSession, nextMode, sortHoldings, sparkPath, summarize, SORTS, VALUE_MODES, type SortKey, type ValueMode } from "@/lib/paper/portfolio";
 import type { Holding } from "@/lib/paper/types";
 
-const MASK = "₹ • • • •";
 
 function signedPct(v: string): string {
   return `${Number(v) >= 0 ? "" : "-"}${Math.abs(Number(v)).toFixed(2)}%`;
@@ -41,6 +41,12 @@ export function Holdings({ rows, hidden, onHide, empty }: { rows: Holding[]; hid
               {amt(s.value)}
             </p>
           </div>
+          <span className="flex gap-2">
+          <Link href="/paper/analysis" aria-label="Portfolio analysis" title="Portfolio analysis" className="grid h-11 w-11 place-items-center rounded-full border border-zinc-700 text-zinc-300 hover:bg-zinc-800">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+              <path d="M5 20V11M10 20V5M15 20v-6M20 20V8" />
+            </svg>
+          </Link>
           <button
             type="button"
             onClick={onHide}
@@ -50,6 +56,7 @@ export function Holdings({ rows, hidden, onHide, empty }: { rows: Holding[]; hid
           >
             <EyeIcon off={hidden} />
           </button>
+          </span>
         </div>
         <div className="my-4 border-t border-dashed border-zinc-700" />
         <dl className="space-y-3 text-[15px]">
@@ -189,7 +196,7 @@ function Sparkline({ symbol, className = "", wide = false }: { symbol: string; c
   );
 }
 
-function EyeIcon({ off }: { off: boolean }) {
+export function EyeIcon({ off }: { off: boolean }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
       <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />

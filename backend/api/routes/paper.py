@@ -31,7 +31,7 @@ from backend.db.session import get_db
 from backend.integrations.angel import AngelError
 from backend.paper import clock
 from backend.reference import paper as rules
-from backend.services import audit, paper, paper_orders, paper_view, sessions
+from backend.services import audit, paper, paper_analysis, paper_orders, paper_view, sessions
 from backend.services.paper_orders import Changes, OrderError, OrderRequest
 from backend.services.paper_prices import AngelPrices
 from backend.services.paper_view import FillOut, OrderOut, SnapshotOut
@@ -254,6 +254,12 @@ def trades(
 ) -> list[FillOut]:
     """All past trades, newest first (page with `before` = the last id seen)."""
     return paper_view.history(db, found[0].id, limit, before)
+
+
+@router.get("/api/paper/analysis", response_model=paper_analysis.AnalysisOut)
+def portfolio_analysis(found: Found, db: Db) -> paper_analysis.AnalysisOut:
+    """Delivery holdings analysis as of the previous trading day."""
+    return paper_analysis.build(db, found[0].id, clock.ist_day(paper.now_ts()))
 
 
 # ---------- after-market reconciliation (cron) ----------

@@ -1,0 +1,35 @@
+import { expect, test } from "@playwright/test";
+
+import { mockApi, OWNER } from "./mock-api";
+
+test("portfolio analysis: value vs invested, XIRR vs Nifty, allocations, tax loss harvesting", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/paper");
+  await page.getByRole("link", { name: "Portfolio analysis" }).click();
+  await expect(page.getByRole("heading", { name: "Portfolio analysis" })).toBeVisible();
+  await expect(page.getByText("as of the previous trading day (26 Nov 2026)")).toBeVisible();
+  await expect(page.getByLabel("Current value", { exact: true })).toHaveText("₹60,765.20");
+  await expect(page.getByText("-₹13,978.05 (-18.70%)")).toBeVisible();
+  await expect(page.getByText("NIFTY 50 has outperformed your portfolio by 8.33%")).toBeVisible();
+  await expect(page.getByText("-3.66%")).toBeVisible();
+  await page.getByRole("tab", { name: "6M" }).click();
+  await expect(page.getByRole("img", { name: "Current value and invested amount, 6M" })).toBeVisible();
+
+  const cap = page.getByRole("region", { name: "Market cap" });
+  await expect(cap.getByText("5 stocks · 45.74%")).toBeVisible();
+  const sectors = page.getByRole("region", { name: "Sector allocation" });
+  await expect(sectors.getByText("Defence")).toBeVisible();
+  await expect(sectors.locator("path")).toHaveCount(5);
+  await expect(page.getByRole("region", { name: "Asset allocation" }).getByText("Cash", { exact: true })).toBeVisible();
+
+  const tax = page.getByRole("region", { name: "Tax loss harvesting" });
+  await expect(tax.getByText("₹2,496.00")).toBeVisible();
+  await tax.getByRole("button", { name: "Sell" }).click();
+  await expect(page.getByRole("dialog", { name: "Sell ZENSARTECH" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Hide amounts" }).click();
+  await expect(page.getByLabel("Current value", { exact: true })).toHaveText("₹ • • • •");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});

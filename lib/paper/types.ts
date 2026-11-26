@@ -133,3 +133,28 @@ export type Preview = {
   valid_day: string;
   leverage: string;
 };
+
+export type AnalysisPoint = { day: string; invested: string; value: string };
+export type Returns = { xirr: string | null; absolute: string | null };
+export type Group = { name: string; stocks: number; value: string; invested: string; pct: string };
+export type HarvestRow = { symbol: string; name: string; qty: number; short_loss: string; long_loss: string };
+
+export type Analysis = {
+  as_of: string | null;
+  value: string;
+  invested: string;
+  pnl: string;
+  pnl_pct: string;
+  points: AnalysisPoint[];
+  days: number;
+  portfolio: Returns;
+  nifty: Returns;
+  market_cap: Group[];
+  sectors: Group[];
+  assets: Group[];
+  fy: string;
+  stcg: string;
+  ltcg: string;
+  harvest: HarvestRow[];
+  saving: string;
+};

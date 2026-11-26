@@ -13,6 +13,7 @@ import { changeClass, Skeleton } from "@/components/common/price";
 import { Card, Page, RequireLogin } from "@/components/auth/require-login";
 import { useSearch } from "@/components/layout/search-palette";
 import { Holdings } from "@/components/paper/holdings";
+import { MASK, useHideAmounts } from "@/components/paper/use-hide";
 import { useTicket } from "@/components/paper/ticket-provider";
 import { useToast } from "@/components/paper/toasts";
 import { usePaper, useRefreshPaper } from "@/components/paper/use-paper";
@@ -94,7 +95,7 @@ function PaperView() {
                   >
                     {t.label}
                     {t.n ? <span className="ml-1.5 rounded-full bg-zinc-800 px-1.5 text-[11px] text-zinc-300">{t.n}</span> : null}
-                    {tab === t.id && <motion.span layoutId="paper-tab" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-zinc-100" />}
+                    {tab === t.id && <motion.span layoutId="paper-tab" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-zinc-100" />}
                   </button>
                 ))}
               </div>
@@ -115,30 +116,6 @@ function PaperView() {
     </Page>
   );
 }
-
-const HIDE_KEY = "tl.paper.hide.v1";
-
-/** The eye button: hides amounts on screen (remembered on this device). */
-function useHideAmounts(): [boolean, (v: boolean) => void] {
-  const [hidden, setHiddenState] = useState(() => {
-    try {
-      return localStorage.getItem(HIDE_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const set = (v: boolean) => {
-    setHiddenState(v);
-    try {
-      localStorage.setItem(HIDE_KEY, v ? "1" : "0");
-    } catch {
-      // Not remembered in private mode.
-    }
-  };
-  return [hidden, set];
-}
-
-const MASK = "₹ • • • •";
 
 function WalletStrip({ snap, hidden }: { snap: Snapshot; hidden: boolean }) {
   const f = snap.funds;

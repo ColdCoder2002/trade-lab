@@ -531,6 +531,35 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       return json(200, { opening: "1000000.00", resets: 1 });
     }
     if (path === "/api/paper/trades") return json(200, []);
+    if (path === "/api/paper/analysis") {
+      const points = Array.from({ length: 260 }, (_, i) => {
+        const d = new Date(Date.UTC(2025, 10, 27) + i * 86400000 * 1.4).toISOString().slice(0, 10);
+        const invested = 60000 + Math.min(i, 120) * 120;
+        return { day: d, invested: invested.toFixed(2), value: (invested * (0.9 + Math.sin(i / 18) * 0.06)).toFixed(2) };
+      });
+      return json(200, {
+        as_of: "2026-11-26", value: "60765.20", invested: "74743.25", pnl: "-13978.05", pnl_pct: "-18.70", points, days: 365,
+        portfolio: { xirr: "-3.66", absolute: "-18.70" }, nifty: { xirr: "4.67", absolute: "4.70" },
+        market_cap: [
+          { name: "Large cap", stocks: 3, value: "16678.20", invested: "17937.50", pct: "27.69" },
+          { name: "Mid cap", stocks: 3, value: "16003.80", invested: "18651.70", pct: "26.57" },
+          { name: "Small cap", stocks: 5, value: "27545.60", invested: "38154.05", pct: "45.74" },
+        ],
+        sectors: [
+          { name: "Defence", stocks: 2, value: "13188.00", invested: "14018.60", pct: "21.70" },
+          { name: "Food & Beverages", stocks: 2, value: "11720.70", invested: "14063.40", pct: "19.29" },
+          { name: "Information Technology", stocks: 1, value: "11090.00", invested: "14615.15", pct: "18.25" },
+          { name: "Financial Services", stocks: 2, value: "10425.20", invested: "11336.10", pct: "17.16" },
+          { name: "Others", stocks: 4, value: "14341.30", invested: "20710.00", pct: "23.60" },
+        ],
+        assets: [
+          { name: "Stocks", stocks: 11, value: "60765.20", invested: "74743.25", pct: "5.73" },
+          { name: "Cash", stocks: 0, value: "1000000.00", invested: "1000000.00", pct: "94.27" },
+        ],
+        fy: "2026-27", stcg: "12000.00", ltcg: "0.00", saving: "2496.00",
+        harvest: [{ symbol: "ZENSARTECH", name: "Zensar Technologies", qty: 20, short_loss: "3525.20", long_loss: "0.00" }],
+      });
+    }
     if (path === "/api/journal") {
       if (req.method() === "POST") {
         const p = req.postDataJSON() as { symbol: string; side: string; sl_pct: string; target_pct: string; reason: string };

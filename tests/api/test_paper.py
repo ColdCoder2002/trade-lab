@@ -22,6 +22,7 @@ def test_needs_login(client: TestClient) -> None:
     assert client.post("/api/paper/sync").status_code == 401
     assert client.post("/api/paper/orders", json={}).status_code in (401, 422)
     assert client.get("/api/paper/trades").status_code == 401
+    assert client.get("/api/paper/analysis").status_code == 401
 
 
 def test_order_flow(client: TestClient, fake_angel: FakeAngel) -> None:
@@ -47,6 +48,8 @@ def test_order_flow(client: TestClient, fake_angel: FakeAngel) -> None:
     assert [(p["qty"], p["name"]) for p in snap["positions"]] == [(10, "Reliance Industries Ltd.")]
     assert any(o["role"] == "STOP" and o["status"] == "OPEN" for o in snap["orders"])
     assert snap["funds"]["blocked"] == "13100.00"
+    # Today's delivery buys are not in the analysis yet (it runs as of the previous trading day).
+    assert client.get("/api/paper/analysis").json()["as_of"] is None
 
     # the friend cannot touch the owner's order
     friend = TestClient(client.app, base_url="https://testserver")
