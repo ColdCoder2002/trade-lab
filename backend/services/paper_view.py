@@ -37,6 +37,11 @@ class FundsOut(BaseModel):
     leverage: str
     broker: str
     resets: int
+    mtf_margin: str = "0.00"  # own money in MTF positions
+    mtf_funded: str = "0.00"  # broker-funded part
+    interest: str = "0.00"  # MTF interest so far (sold + accrued)
+    mtf_leverage: str = "4"
+    mtf_rate: str = "0.041"  # % a day
 
 
 class PositionOut(BaseModel):
@@ -102,10 +107,28 @@ class FillOut(BaseModel):
     charges: str
 
 
+class MtfOut(BaseModel):
+    symbol: str
+    name: str = ""
+    qty: int
+    avg: str
+    ltp: str | None
+    invested: str  # cost of the shares
+    own: str  # paid by you (cost / leverage)
+    funded: str  # paid by the broker
+    value: str | None
+    interest: str  # accrued on these shares so far
+    pnl: str  # value - cost - interest
+    pnl_pct: str  # on your own money
+    day_change: str
+    days: int  # since the oldest lot was bought
+
+
 class SnapshotOut(BaseModel):
     funds: FundsOut
     positions: list[PositionOut]
     holdings: list[HoldingOut]
+    mtf: list[MtfOut] = []
     orders: list[OrderOut]
     trades: list[FillOut]
     new_fills: list[FillOut]
@@ -200,6 +223,35 @@ def _holding(p: ledger.Position, lots: list[ledger.Lot], q: LiveQuote | None) ->
     )
 
 
+def _mtf(p: ledger.Position, book: ledger.Book, q: LiveQuote | None, today: date) -> MtfOut:
+    qty = p.qty
+    cost = p.cost
+    own = paise(cost / book.mtf.leverage)
+    interest = paise(book.accrued(p))
+    value = paise(q.ltp * qty) if q else None
+    pnl = paise((value if value is not None else cost) - cost - interest)
+    day = ZERO
+    if q:
+        for lot in p.lots:
+            base = q.prev_close if lot.day < today else lot.price
+            day += (q.ltp - base) * lot.qty
+    return MtfOut(
+        symbol=p.symbol,
+        qty=qty,
+        avg=str(paise(cost / qty)),
+        ltp=_s(q.ltp if q else None),
+        invested=str(paise(cost)),
+        own=str(own),
+        funded=str(paise(cost) - own),
+        value=_s(value),
+        interest=str(interest),
+        pnl=str(pnl),
+        pnl_pct=_pct(pnl, own) or "0",
+        day_change=str(paise(day)),
+        days=(today - min(lot.day for lot in p.lots)).days,
+    )
+
+
 def snapshot(
     db: Session,
     user_id: int,
@@ -215,6 +267,7 @@ def snapshot(
     blocked = paper.blocked(rows, book)
     positions: list[PositionOut] = []
     holdings: list[HoldingOut] = []
+    mtf: list[MtfOut] = []
     unreal = day = ZERO
     tokens = {tok for tok, _ in book.positions}
     names = (
@@ -230,6 +283,14 @@ def snapshot(
     )
     for (tok, prod), p in sorted(book.positions.items(), key=lambda kv: (kv[1].symbol, kv[0][1])):
         q = quotes.get(tok)
+        if prod == "MTF":
+            if p.lots:
+                m = _mtf(p, book, q, today)
+                m.name = names.get(tok, "")
+                mtf.append(m)
+                unreal += Decimal(m.pnl) + Decimal(m.interest)
+                day += Decimal(m.day_change)
+            continue
         today_lots = p.lots if prod == "MIS" else p.lots_where(today, held_before=False)
         if today_lots or p.traded_today:
             row = _position(p, today_lots, q)
@@ -245,7 +306,7 @@ def snapshot(
             unreal += Decimal(h.pnl)
             day += Decimal(h.day_change)
     charges_today = sum((p.charges_today for p in book.positions.values()), ZERO)
-    total = book.realized + unreal - book.charges
+    total = book.realized + unreal - book.charges - book.interest
     funds = FundsOut(
         opening=f"{acc.opening:.2f}",
         cash=str(paise(book.cash)),
@@ -262,6 +323,11 @@ def snapshot(
         leverage=str(book.leverage),
         broker=acc.broker,
         resets=acc.resets,
+        mtf_margin=str(book.mtf_margin),
+        mtf_funded=str(paise(book.mtf_funded)),
+        interest=str(book.interest),
+        mtf_leverage=str(book.mtf.leverage),
+        mtf_rate=str(book.mtf.daily_rate * 100),
     )
     shown = db.scalars(
         select(PaperOrder)
@@ -285,6 +351,7 @@ def snapshot(
         funds=funds,
         positions=positions,
         holdings=holdings,
+        mtf=mtf,
         orders=[order_out(r) for r in shown],
         trades=[fill_out(f) for f in trades],
         new_fills=[fill_out(f) for f in new_fills],

@@ -162,7 +162,7 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
     staleTime: 10_000,
     retry: false,
   });
-  const leverage = Number(preview.data?.leverage ?? 5);
+  const leverage = f.product === "CNC" ? 1 : Number(preview.data?.leverage ?? (f.product === "MTF" ? 4 : 5));
   const legs = ltp ? legPrices(f, ltp) : {};
   const rr = ltp ? riskReward(f, ltp) : {};
   const entry = ltp ? entryPrice(f, ltp) : 0;
@@ -244,8 +244,9 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
               tone={tone}
               onChange={(product) => set({ product })}
               options={[
-                { id: "MIS", label: "Intraday", sub: `MIS · ${leverage}x · till 15:15` },
+                { id: "MIS", label: "Intraday", sub: "MIS · 5x · till 15:15" },
                 { id: "CNC", label: "Delivery", sub: "CNC · hold overnight" },
+                { id: "MTF", label: "MTF", sub: "4x · pay later" },
               ]}
             />
           )}
@@ -285,7 +286,7 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
                   className="rounded-full border border-zinc-800 px-2.5 py-1 text-[11px] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
                 >
                   {a >= 100_000 ? `₹${a / 100_000}L` : `₹${a / 1000}k`}
-                  {f.product === "MIS" ? " margin" : ""}
+                  {f.product === "CNC" ? "" : " margin"}
                 </button>
               ))}
             </div>
@@ -302,7 +303,7 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
             </div>
           )}
 
-          {!(f.product === "CNC" && f.side === "sell") && editing?.role !== "TARGET" && editing?.role !== "STOP" && (
+          {!(f.product !== "MIS" && f.side === "sell") && editing?.role !== "TARGET" && editing?.role !== "STOP" && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-zinc-300">Target & stop-loss</span>
@@ -333,7 +334,13 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
                   {preview.data.amo && (
                     <p className="mb-2 rounded-lg bg-sky-500/10 px-2 py-1.5 text-sky-300">Market closed: runs at the next open ({preview.data.valid_day}).</p>
                   )}
-                  <Row label={f.product === "MIS" ? `Margin (${leverage}x)` : "Funds needed"} value={rupees(preview.data.margin)} />
+                  <Row label={f.product === "CNC" ? "Funds needed" : f.product === "MTF" ? `Your money (${leverage}x)` : `Margin (${leverage}x)`} value={rupees(preview.data.margin)} />
+                  {f.product === "MTF" && f.side === "buy" && preview.data.funded && (
+                    <>
+                      <Row label="Funded by broker" value={rupees(preview.data.funded)} />
+                      <Row label="Interest (0.041% a day)" value={`${rupees(preview.data.interest_day ?? "0")} / day`} />
+                    </>
+                  )}
                   <Row label="Charges (approx.)" value={rupees(preview.data.charges)} />
                   <Row label="Available" value={rupees(preview.data.available)} strong />
                   {!preview.data.enough && <p className="text-red-400">Not enough funds for this order.</p>}

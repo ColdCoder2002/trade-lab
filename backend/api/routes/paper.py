@@ -67,7 +67,7 @@ class OrderIn(BaseModel):
 
     symbol: str = Field(min_length=1, max_length=40)
     side: Literal["buy", "sell"]
-    product: Literal["CNC", "MIS"]
+    product: Literal["CNC", "MIS", "MTF"]
     kind: Literal["MARKET", "LIMIT", "SL", "SLM"]
     qty: int = Field(ge=1, le=1_000_000)
     price: Price | None = None
@@ -101,7 +101,9 @@ class PreviewOut(BaseModel):
     enough: bool
     amo: bool
     valid_day: str
-    leverage: str
+    leverage: str  # of this product (1 for delivery)
+    funded: str  # MTF: the broker-funded part of a buy
+    interest_day: str  # MTF: interest a day on the funded part
 
 
 @router.post("/api/paper/preview", response_model=PreviewOut)
@@ -117,6 +119,13 @@ def preview(body: OrderIn, found: Found, db: Db, angel: Angel) -> PreviewOut:
     except OrderError as exc:
         raise _rejected(exc) from exc
     required = pv.margin + pv.charges
+    day = clock.ist_day(now)
+    lev = {"MIS": rules.MIS_LEVERAGE.at(day), "MTF": rules.MTF_LEVERAGE.at(day)}.get(
+        body.product, 1
+    )
+    funded = (
+        pv.ref_price * body.qty - pv.margin if body.product == "MTF" and body.side == "buy" else 0
+    )
     return PreviewOut(
         ref_price=str(pv.ref_price),
         margin=str(pv.margin),
@@ -126,7 +135,9 @@ def preview(body: OrderIn, found: Found, db: Db, angel: Angel) -> PreviewOut:
         enough=required <= pv.available,
         amo=pv.amo,
         valid_day=pv.valid_day,
-        leverage=str(rules.MIS_LEVERAGE.at(clock.ist_day(now))),
+        leverage=str(lev),
+        funded=f"{funded:.2f}",
+        interest_day=f"{Decimal(funded) * rules.MTF_DAILY_RATE.at(day):.2f}",
     )
 
 
@@ -203,7 +214,7 @@ def cancel(order_id: int, found: Found, db: Db) -> OrderOut:
 
 class ExitIn(BaseModel):
     symbol: str = Field(min_length=1, max_length=40)
-    product: Literal["CNC", "MIS"]
+    product: Literal["CNC", "MIS", "MTF"]
 
 
 @router.post("/api/paper/exit", response_model=OrderOut)

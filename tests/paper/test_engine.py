@@ -128,3 +128,10 @@ def test_live_tick_fills_market_at_ask() -> None:
     now = at(10, 0)
     run(book, [Px.tick(now, D(100), D("99.9"), D("100.1"))], now)
     assert book.fills[0].price == Decimal("100.1")
+
+
+def test_mtf_sell_needs_mtf_shares() -> None:
+    sell = order(product="MTF", side="sell", qty=5)
+    book = TokenBook("1", [sell], {"CNC": 10})
+    engine.execute(book, sell, D(100), at(10, 0), at(10, 1))
+    assert sell.status == "REJECTED" and book.position["MTF"] == 0

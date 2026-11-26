@@ -7,7 +7,7 @@
 | 1 Foundation + Data | ✅ Done (2026-11-23) |
 | Chart terminal (TradingView-like) | ✅ Done (2026-11-24) |
 | 2 Backtesting | ✅ Done (2026-11-25) |
-| 3 Paper trading | 🟡 Steps 1-5, 5b-1, 5b-2 done (2026-11-27) |
+| 3 Paper trading | 🟡 Steps 1-5 + 5b done (2026-11-27); next step 6 |
 | 4 Hardening + Patterns | — |
 | 5 F&O | — |
 
@@ -121,6 +121,7 @@
 - Phase 3 step 5b-2 (2026-11-27): portfolio analysis `/paper/analysis` (`backend/paper/analysis.py` pure FIFO replay, XIRR, NIFTY 50 mirror, tax loss harvesting; `backend/services/paper_analysis.py`; `GET /api/paper/analysis`): current vs invested per trading day with 1M-All ranges and hover, XIRR vs NIFTY 50 (simple return for the first 30 days), market cap bar, sector donut (top 4 + Others), stocks vs cash half donut, tax loss harvesting with estimated saving and Sell. Analysis button on the holdings card. Tabs rows never show a vertical scrollbar. Tests: pytest 375, vitest 253, Playwright 86.
 - Phase 3 step 5b-2 follow-up (2026-11-27, owner): analysis chart 1D / 1W from stored 15-minute candles (last session / last five sessions); market cap and sector rows open to show their stocks; Nifty India Defence list (`data/indices/ind_niftyindiadefence_list.csv`, `THEMES` in `backend/services/indices.py`) labels HAL, BEL, BDL and other members "Defence" instead of the Nifty 500 "Capital Goods" (applied by the instruments job). Tests: pytest 377, vitest 254, Playwright 86.
 - Sectors for every stock (2026-11-27, owner): industry now comes from Nifty Total Market (750 stocks, `COVERAGE`) instead of Nifty 500 only, with finer theme labels on top (`THEMES`: Banks from the three bank lists, Defence); used everywhere `instruments.industry` shows (stock page, board, multi-stock, analysis). Stocks outside the 750 show no industry ("Others" in analysis). Analysis rows inside a segment show each stock's share of the portfolio.
+- Phase 3 step 5b-3 (2026-11-27): MTF paper trading. Product `MTF` (long only, delivery-like legs); ledger keeps own money (cost / 4x), funded part and interest (0.041% a day, `backend/reference/paper.py`); pledge Rs 20 + GST on each MTF buy (`paper_charges`); `margin_call` in every sync sells all MTF positions at market when the shortfall (value / 4x - own equity) exceeds free cash; preview shows funded amount and interest a day; MTF tab with value, 1D / total returns after interest, own money, funding, interest, per-stock details; Funds tab rows. No migration (product column already 3 chars). Tests: pytest 381, vitest 255, Playwright 88.
 
 ## Phase 2 delivered (2026-11-25)
 Indicators (34, hand-checked) and the pro chart indicator dialog; strategies as validated JSON (60 built-ins with explanations); the backtest engine (fills, stops, 6 trailing types, sizing, charges, tax, train / test, precise mode) and `/backtest` with a full report (trades on chart, trade list with reasons, equity, monthly heatmap, charges, tax, train / test); strategy scan; many-stocks portfolios; saved runs with an instant cache, CSV and own broker charges; Signal Board (nightly, score v2) and Signal Journal (rule v2, forward test); 15-year daily data, storage guard, update checklist, dated index lists. Parked: Signal Board v3 review, no-code builder, dividends, past index lists (Phase 6); compare / optimizer / MTF (after Phase 3).

@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from backend.paper import clock
 from backend.paper.matching import Edge, match
-from backend.paper.types import CLOSING_ROLES, Fill, Order, Px, Side, TokenBook
+from backend.paper.types import CLOSING_ROLES, LONG_ONLY, Fill, Order, Px, Side, TokenBook
 
 
 def _closing_qty(book: TokenBook, o: Order) -> int:
@@ -60,7 +60,7 @@ def execute(book: TokenBook, o: Order, price: Decimal, ts: int, next_start: int)
         if qty == 0:
             o.close("CANCELLED", "No open position")
             return
-    elif o.product == "CNC" and o.side == "sell" and book.position["CNC"] < qty:
+    elif o.product in LONG_ONLY and o.side == "sell" and book.position[o.product] < qty:
         o.close("REJECTED", "Not enough shares in holdings")
         return
     o.qty = qty

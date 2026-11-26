@@ -189,3 +189,43 @@ def test_cancel_only_pending(db: Session) -> None:
     with pytest.raises(OrderError):
         paper_orders.cancel(db, 1, o.id)
     assert Decimal(funds(db, 1, prices, at(10, 1)).delivery_value) == D(100)
+
+
+def test_mtf_pledge_fee_and_forced_exit_on_margin_shortfall(db: Session) -> None:
+    prices = FakePrices()
+    prices.set("2885", 100, bid=100, ask=100)
+    buy = paper_orders.place(db, 1, rel(db), req(product="MTF", qty=39000), prices, at(10, 0))
+    assert buy.status == "FILLED"
+    fill = db.scalars(select(PaperFill)).one()
+    cnc = paper.paper_charges(
+        paper.profile(db, paper.account(db, 1)), "CNC", "buy", 39000, D(100), DAY
+    )
+    assert fill.charges == cnc.total + D("23.60")  # pledge Rs 20 + 18% GST
+    f = funds(db, 1, prices, at(10, 0))
+    assert (f.mtf_margin, f.mtf_funded) == ("975000.00", "2925000.00")
+
+    # A 10% fall: Rs 35.1L of shares need Rs 8.775L own money but only Rs 5.85L is left, and
+    # the free cash (about Rs 21k) can't cover the 2.925L shortfall: everything is sold.
+    prices.set("2885", 90, bid=90, ask=90)
+    r = paper.sync(db, 1, prices, at(10, 1))
+    snap = paper_view.snapshot(db, 1, r.quotes, r.fills, DAY, at(10, 1), True)
+    forced = [o for o in snap.orders if o.role == "EXIT" and o.status == "OPEN"]
+    assert [(o.product, o.qty, o.reason) for o in forced] == [
+        ("MTF", 39000, "Forced exit: MTF margin shortfall")
+    ]
+    paper.sync(db, 1, prices, at(10, 2))
+    assert paper.build_book(db, 1, D(1000000), DAY).qty("2885", "MTF") == 0
+
+
+def test_mtf_holding_shows_own_money_funding_and_interest(db: Session) -> None:
+    prices = FakePrices()
+    prices.set("2885", 100, bid=100, ask=100)
+    paper_orders.place(db, 1, rel(db), req(product="MTF", qty=100), prices, at(10, 0))
+    later = date(2026, 1, 15)
+    prices.set("2885", 110, prev=108)
+    r = paper.sync(db, 1, prices, at(10, 0, later))
+    snap = paper_view.snapshot(db, 1, r.quotes, r.fills, later, at(10, 0, later), True)
+    m = snap.mtf[0]
+    assert (m.qty, m.own, m.funded, m.interest, m.days) == (100, "2500.00", "7500.00", "30.75", 10)
+    assert (m.value, m.pnl, m.pnl_pct, m.day_change) == ("11000.00", "969.25", "38.77", "200.00")
+    assert snap.positions == [] and snap.holdings == []

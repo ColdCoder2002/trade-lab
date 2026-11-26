@@ -38,7 +38,7 @@ test("paper trading: ticket from the stock page, positions, orders, exit and res
   await page.getByRole("button", { name: /tap to switch/ }).click();
   await expect(page.getByText("(9.67%)").first()).toBeVisible();
   await page.getByRole("tab", { name: "MTF" }).click();
-  await expect(page.getByText("MTF: Margin Trading Facility")).toBeVisible();
+  await expect(page.getByText("MTF: buy now, pay later")).toBeVisible();
   await page.getByRole("tab", { name: "Equity" }).click();
   await page.getByRole("button", { name: /Orders/ }).click();
   await expect(page.getByText("Executed / closed")).toBeVisible();
@@ -49,6 +49,32 @@ test("paper trading: ticket from the stock page, positions, orders, exit and res
   await page.getByRole("button", { name: "Reset wallet" }).click();
   await page.getByRole("button", { name: "Yes, reset" }).click();
   await expect(page.getByText("Wallet reset to ₹10,00,000")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("MTF: buy with 4x funding, see own money, funding and interest", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/stock/RELIANCE");
+  await page.getByRole("button", { name: "Buy", exact: true }).click();
+  const ticket = page.getByRole("dialog", { name: "Buy RELIANCE" });
+  await ticket.getByRole("button", { name: /^MTF/ }).click();
+  await ticket.getByLabel("Quantity").fill("100");
+  // Rs 1,02,100 of shares: Rs 25,525 yours, Rs 76,575 funded, 0.041% a day = Rs 31.40.
+  await expect(ticket.getByText("Your money (4x)")).toBeVisible();
+  await expect(ticket.getByText("₹25,525.00")).toBeVisible();
+  await expect(ticket.getByText("₹76,575.00")).toBeVisible();
+  await expect(ticket.getByText("₹31.40 / day")).toBeVisible();
+  await ticket.getByRole("button", { name: "Buy 100 RELIANCE" }).click();
+  await expect(ticket).toBeHidden();
+
+  await page.goto("/paper");
+  await page.getByRole("tab", { name: "MTF" }).click();
+  await expect(page.getByLabel("MTF value")).toHaveText("₹1,02,100.00");
+  await expect(page.getByText("Funded by broker")).toBeVisible();
+  await page.getByRole("button", { name: /Reliance Industries Ltd\./ }).click();
+  await page.getByRole("button", { name: "Sell", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Sell RELIANCE" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });

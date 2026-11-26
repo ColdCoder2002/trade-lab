@@ -32,5 +32,6 @@ describe("order ticket", () => {
     expect(riskReward(f, 100)).toEqual({ risk: 50, reward: 200, ratio: 4 });
     expect(qtyFor(10000, 333, "CNC", 5)).toBe(30);
     expect(qtyFor(10000, 333, "MIS", 5)).toBe(150);
+    expect(qtyFor(10000, 333, "MTF", 4)).toBe(120);
   });
 });

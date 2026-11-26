@@ -1,7 +1,7 @@
 /** Shapes of /api/paper. Money arrives as exact decimal strings. */
 
 export type Side = "buy" | "sell";
-export type Product = "CNC" | "MIS";
+export type Product = "CNC" | "MIS" | "MTF";
 export type OrderKind = "MARKET" | "LIMIT" | "SL" | "SLM";
 export type Role = "ENTRY" | "EXIT" | "TARGET" | "STOP" | "SQUAREOFF";
 export type Status = "OPEN" | "TRIGGERED" | "FILLED" | "CANCELLED" | "REJECTED";
@@ -22,6 +22,28 @@ export type Funds = {
   leverage: string;
   broker: string;
   resets: number;
+  mtf_margin: string;
+  mtf_funded: string;
+  interest: string;
+  mtf_leverage: string;
+  mtf_rate: string;
+};
+
+export type MtfPosition = {
+  symbol: string;
+  name?: string;
+  qty: number;
+  avg: string;
+  ltp: string | null;
+  invested: string;
+  own: string;
+  funded: string;
+  value: string | null;
+  interest: string;
+  pnl: string;
+  pnl_pct: string;
+  day_change: string;
+  days: number;
 };
 
 export type Position = {
@@ -91,6 +113,7 @@ export type Snapshot = {
   funds: Funds;
   positions: Position[];
   holdings: Holding[];
+  mtf?: MtfPosition[];
   orders: PaperOrder[];
   trades: PaperFill[];
   new_fills: PaperFill[];
@@ -132,6 +155,8 @@ export type Preview = {
   amo: boolean;
   valid_day: string;
   leverage: string;
+  funded?: string;
+  interest_day?: string;
 };
 
 export type AnalysisPoint = { day: string; invested: string; value: string };

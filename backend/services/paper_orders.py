@@ -7,10 +7,9 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.analytics.backtest.charges import order_charges
 from backend.db.models import Instrument, PaperOrder
 from backend.paper import clock, ledger
-from backend.paper.types import CLOSING_ROLES, LIVE, Kind, Order, Product, Side
+from backend.paper.types import CLOSING_ROLES, LIVE, LONG_ONLY, Kind, Order, Product, Side
 from backend.services import paper
 from backend.services.paper_prices import LiveQuote, Prices
 
@@ -113,22 +112,25 @@ def _evaluate(
     today = clock.ist_day(now)
     book = paper.build_book(db, user_id, acc.opening, today)
     rows = paper.live_orders(db, user_id)
-    if req.product == "CNC" and req.side == "sell":
+    if req.product in LONG_ONLY and req.side == "sell":
         if req.target is not None or req.stop is not None:
             raise OrderError("Target / stop-loss can't be added to a delivery sell.")
         pending = sum(
             r.qty
             for r in rows
-            if r.token == inst.token and r.product == "CNC" and r.side == "sell" and r.id != skip
+            if r.token == inst.token
+            and r.product == req.product
+            and r.side == "sell"
+            and r.id != skip
         )
-        free = book.qty(inst.token, "CNC") - pending
+        free = book.qty(inst.token, req.product) - pending
         if req.qty > free:
             raise OrderError(f"You can sell at most {max(free, 0)} shares of {inst.symbol}.")
     held = book.qty(inst.token, req.product)
     probe = Order(inst.token, req.side, req.product, req.kind, req.qty)
-    margin = ledger.order_margin(probe, held, entry, book.leverage)
+    margin = ledger.order_margin(probe, held, entry, book.leverage, book.mtf.leverage)
     prof = paper.profile(db, acc)
-    charges = order_charges(prof, req.product, req.side, req.qty, entry, day.day).total
+    charges = paper.paper_charges(prof, req.product, req.side, req.qty, entry, day.day).total
     available = book.cash - paper.blocked(rows, book, skip)
     return Preview(entry, margin, charges, available, amo, day.day.isoformat())
 

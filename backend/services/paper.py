@@ -6,7 +6,7 @@ the missed 1-minute candles, so fills do not depend on whether anyone was watchi
 """
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import cast
@@ -14,12 +14,23 @@ from typing import cast
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from backend.analytics.backtest.charges import order_charges
+from backend.analytics.backtest.charges import Charges, order_charges, paise
 from backend.db.models import PaperAccount, PaperFill, PaperOrder
 from backend.paper import clock, engine, ledger
-from backend.paper.types import LIVE, Fill, Order, Product, Px, Side, TokenBook
+from backend.paper.types import (
+    CLOSING_ROLES,
+    LIVE,
+    PRODUCTS,
+    Fill,
+    Order,
+    Product,
+    Px,
+    Side,
+    TokenBook,
+)
 from backend.reference import paper as rules
 from backend.reference.brokers import PROFILES, BrokerProfile
+from backend.reference.charges import GST
 from backend.services import broker_profiles
 from backend.services.paper_prices import CATCH_UP_S, LiveQuote, Prices
 
@@ -96,7 +107,19 @@ def build_book(db: Session, user_id: int, opening: Decimal, today: date) -> ledg
         )
         for f in fills(db, user_id)
     )
-    return ledger.build(rows, opening, rules.MIS_LEVERAGE.at(today), today)
+    mtf = ledger.MtfRule(rules.MTF_LEVERAGE.at(today), rules.MTF_DAILY_RATE.at(today))
+    return ledger.build(rows, opening, rules.MIS_LEVERAGE.at(today), today, mtf)
+
+
+def paper_charges(
+    prof: BrokerProfile, product: Product, side: Side, qty: int, price: Decimal, day: date
+) -> Charges:
+    """Delivery charges for CNC and MTF; an MTF buy also pays the pledge fee (+ GST)."""
+    ch = order_charges(prof, "CNC" if product == "MTF" else product, side, qty, price, day)
+    if product != "MTF" or side != "buy" or qty <= 0:
+        return ch
+    pledge = rules.MTF_PLEDGE.at(day)
+    return replace(ch, dp=ch.dp + pledge, gst=ch.gst + paise(pledge * GST.at(day) / 100))
 
 
 def to_engine(row: PaperOrder) -> Order:
@@ -126,8 +149,66 @@ def blocked(rows: list[PaperOrder], book: ledger.Book, skip: int | None = None) 
             continue
         o = to_engine(r)
         price = r.price or r.trigger or r.ref_price
-        total += ledger.order_margin(o, book.qty(r.token, o.product), price, book.leverage)
+        held = book.qty(r.token, o.product)
+        total += ledger.order_margin(o, held, price, book.leverage, book.mtf.leverage)
     return total
+
+
+def mtf_shortfall(book: ledger.Book, quotes: dict[str, LiveQuote]) -> Decimal:
+    """Money missing from MTF margins: each position needs value / leverage of your own money."""
+    short = Decimal(0)
+    for (tok, prod), p in book.positions.items():
+        q = quotes.get(tok)
+        if prod != "MTF" or p.qty <= 0 or q is None:
+            continue
+        value = q.ltp * p.qty
+        own = value - book.mtf.funded(p.cost) - book.accrued(p)
+        short += max(value / book.mtf.leverage - own, Decimal(0))
+    return paise(short)
+
+
+def margin_call(
+    db: Session, user_id: int, opening: Decimal, quotes: dict[str, LiveQuote], now: int
+) -> list[PaperOrder]:
+    """MTF forced exit: when the shortfall is more than the free cash can cover, sell every MTF
+    position at market (after hours: at the next open), like a broker's square-off."""
+    book = build_book(db, user_id, opening, clock.ist_day(now))
+    short = mtf_shortfall(book, quotes)
+    rows = live_orders(db, user_id)
+    if short <= 0 or book.cash - blocked(rows, book) >= short:
+        return []
+    day, amo = clock.order_window(now)
+    stamp = datetime.now(UTC)
+    out: list[PaperOrder] = []
+    for (tok, prod), p in book.positions.items():
+        if prod != "MTF" or p.qty <= 0:
+            continue
+        if any(r.token == tok and r.product == "MTF" and r.role == "EXIT" for r in rows):
+            continue
+        for r in rows:
+            if r.token == tok and r.product == "MTF" and r.role in CLOSING_ROLES:
+                r.status, r.reason, r.updated_at = "CANCELLED", "MTF margin shortfall", stamp
+        q = quotes.get(tok)
+        row = PaperOrder(
+            user_id=user_id,
+            token=tok,
+            symbol=p.symbol,
+            side="sell",
+            product="MTF",
+            kind="MARKET",
+            role="EXIT",
+            qty=p.qty,
+            ref_price=q.ltp if q else (p.avg or Decimal(0)),
+            status="OPEN",
+            reason="Forced exit: MTF margin shortfall",
+            amo=amo,
+            valid_day=day.day,
+            active_from=max(now, day.open),
+            source="system",
+        )
+        db.add(row)
+        out.append(row)
+    return out
 
 
 @dataclass(frozen=True)
@@ -200,7 +281,7 @@ def _save_fill(
     db: Session, user_id: int, f: Fill, row: PaperOrder, prof: BrokerProfile
 ) -> PaperFill:
     day = clock.ist_day(f.ts)
-    ch = order_charges(prof, f.order.product, f.order.side, f.qty, f.price, day)
+    ch = paper_charges(prof, f.order.product, f.order.side, f.qty, f.price, day)
     fill = PaperFill(
         user_id=user_id,
         order_id=row.id,
@@ -246,13 +327,15 @@ def sync(
         tb = TokenBook(
             token,
             [to_engine(r) for r in rows.values() if r.token == token],
-            {"CNC": book.qty(token, "CNC"), "MIS": book.qty(token, "MIS")},
+            {p: book.qty(token, p) for p in PRODUCTS},
             last=q.ltp if q is not None else None,
         )
         engine.advance(tb, bars, start, now, rules.SLIPPAGE)
         books.append(tb)
 
     new_fills = _save(db, user_id, books, rows, symbols, profile(db, acc))
+    db.flush()
+    margin_call(db, user_id, acc.opening, quotes, now)
     acc.checked_until = now
     db.commit()
     return SyncResult(quotes, new_fills, replay)

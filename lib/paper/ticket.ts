@@ -109,5 +109,5 @@ export function toRequest(f: TicketForm, ltp: number, source: OrderRequest["sour
 /** Shares a sum of money buys at a price (delivery: full price; intraday: with leverage). */
 export function qtyFor(amount: number, price: number, product: Product, leverage: number): number {
   if (!(price > 0) || !(amount > 0)) return 0;
-  return Math.floor((amount * (product === "MIS" ? leverage : 1)) / price);
+  return Math.floor((amount * (product === "CNC" ? 1 : leverage)) / price);
 }

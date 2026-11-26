@@ -60,3 +60,26 @@ def test_order_margin_counts_only_the_opening_part() -> None:
     # long 4 intraday, sell 10: 4 close, 6 open a short
     assert ledger.order_margin(order(side="sell", qty=10), 4, D(100), lev) == D(120)
     assert ledger.order_margin(order(role="STOP", side="sell"), 10, D(100), lev) == 0
+
+
+def test_mtf_margin_and_daily_interest_on_the_funded_part() -> None:
+    later = date(2026, 1, 15)  # 10 calendar days after the buy
+    buy = fill("buy", 100, 100, product="MTF", charges=10)
+    book = ledger.build([buy], D(100000), D(5), later)
+    # 10,000 of shares: 2,500 own money (4x), 7,500 funded; 7,500 x 0.041% x 10 days = 30.75.
+    assert (book.mtf_margin, book.mtf_funded, book.interest) == (
+        D("2500.00"),
+        D("7500.00"),
+        D("30.75"),
+    )
+    assert book.cash == D(100000) - 10 - D("2500.00") - D("30.75")
+    sold = ledger.build(
+        [buy, fill("sell", 100, 110, product="MTF", day=later)], D(100000), D(5), date(2026, 2, 1)
+    )
+    # Interest stops the day before the sell; the own money comes back with the profit.
+    assert (sold.mtf_margin, sold.interest, sold.realized) == (D("0.00"), D("30.75"), D(1000))
+    assert sold.cash == D(100000) + 1000 - 10 - D("30.75")
+    assert ledger.order_margin(order(product="MTF", qty=100), 0, D(100), D(5)) == D("2500.00")
+    assert ledger.order_margin(order(product="MTF", side="sell", qty=100), 100, D(100), D(5)) == D(
+        0
+    )

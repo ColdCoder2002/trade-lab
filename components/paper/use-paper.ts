@@ -35,7 +35,7 @@ export function usePaper(enabled = true) {
     for (const f of fills ?? []) {
       if (seen.has(f.id)) continue;
       seen.add(f.id);
-      toast({ title: fillText(f), body: `${f.product === "MIS" ? "Intraday" : "Delivery"} · charges ${rupees(f.charges)}`, tone: f.side === "buy" ? "good" : "bad" });
+      toast({ title: fillText(f), body: `${f.product === "MIS" ? "Intraday" : f.product === "MTF" ? "MTF" : "Delivery"} · charges ${rupees(f.charges)}`, tone: f.side === "buy" ? "good" : "bad" });
     }
   }, [fills, toast]);
   return query;

@@ -13,6 +13,7 @@ import { changeClass, Skeleton } from "@/components/common/price";
 import { Card, Page, RequireLogin } from "@/components/auth/require-login";
 import { useSearch } from "@/components/layout/search-palette";
 import { Holdings } from "@/components/paper/holdings";
+import { MtfView } from "@/components/paper/mtf-view";
 import { MASK, useHideAmounts } from "@/components/paper/use-hide";
 import { useTicket } from "@/components/paper/ticket-provider";
 import { useToast } from "@/components/paper/toasts";
@@ -75,8 +76,17 @@ function PaperView() {
         ))}
       </div>
 
-      {segment !== "equity" ? (
-        <SegmentSoon segment={segment} />
+      {segment === "fno" ? (
+        <FnoSoon />
+      ) : segment === "mtf" ? (
+        data ? (
+          <>
+            <WalletStrip snap={data} hidden={hidden} />
+            <MtfView snap={data} hidden={hidden} />
+          </>
+        ) : (
+          <Skeleton className="mt-6 h-48" />
+        )
       ) : (
         <>
           {snap.error && !data && <p className="mt-10 text-center text-sm text-red-400">{(snap.error as Error).message}</p>}
@@ -137,18 +147,13 @@ function WalletStrip({ snap, hidden }: { snap: Snapshot; hidden: boolean }) {
   );
 }
 
-function SegmentSoon({ segment }: { segment: Segment }) {
-  const mtf = segment === "mtf";
+function FnoSoon() {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <Card className="mt-6 py-12 text-center">
-        <p className="text-3xl">{mtf ? "⚡" : "📈"}</p>
-        <p className="mt-3 font-medium">{mtf ? "MTF: Margin Trading Facility" : "Futures & Options"}</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">
-          {mtf
-            ? "Buy delivery shares with up to 4x money and pay daily interest on the borrowed part. Coming soon."
-            : "Option chain, lot sizes, expiry and Greeks on paper. Coming in a later phase."}
-        </p>
+        <p className="text-3xl">📈</p>
+        <p className="mt-3 font-medium">Futures & Options</p>
+        <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-500">Option chain, lot sizes, expiry and Greeks on paper. Coming in a later phase.</p>
       </Card>
     </motion.div>
   );
@@ -186,7 +191,8 @@ function Pnl({ value, pct }: { value: string; pct?: string | null }) {
 }
 
 function ProductBadge({ p }: { p: string }) {
-  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${p === "MIS" ? "bg-violet-500/15 text-violet-400" : "bg-sky-500/15 text-sky-400"}`}>{p}</span>;
+  const tone = p === "MIS" ? "bg-violet-500/15 text-violet-400" : p === "MTF" ? "bg-amber-500/15 text-amber-400" : "bg-sky-500/15 text-sky-400";
+  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}>{p}</span>;
 }
 
 function useAction() {
@@ -387,6 +393,9 @@ function Funds({ snap }: { snap: Snapshot }) {
     ["Charges paid", `-${f.charges}`],
     ["Delivery shares (at cost)", f.delivery_value],
     [`Intraday margin in use (${f.leverage}x)`, f.intraday_margin],
+    [`MTF: your money in positions (${f.mtf_leverage}x)`, f.mtf_margin],
+    ["MTF: funded by broker", f.mtf_funded],
+    ["MTF interest so far", `-${f.interest}`],
     ["Set aside for open orders", f.blocked],
     ["Available to trade", f.available],
   ];

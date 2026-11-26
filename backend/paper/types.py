@@ -6,7 +6,10 @@ from decimal import Decimal
 from typing import Literal
 
 Side = Literal["buy", "sell"]
-Product = Literal["CNC", "MIS"]
+# CNC: delivery; MIS: intraday; MTF: delivery bought with broker funding (margin trading).
+Product = Literal["CNC", "MIS", "MTF"]
+PRODUCTS: tuple[Product, ...] = ("CNC", "MIS", "MTF")
+LONG_ONLY: frozenset[Product] = frozenset({"CNC", "MTF"})  # sells need shares already held
 Kind = Literal["MARKET", "LIMIT", "SL", "SLM"]
 # ENTRY: any order the user places; EXIT: "exit position"; TARGET / STOP: bracket legs;
 # SQUAREOFF: the 15:15 intraday close-out.
@@ -81,6 +84,10 @@ class TokenBook:
 
     token: str
     orders: list[Order]
-    position: dict[Product, int] = field(default_factory=lambda: {"CNC": 0, "MIS": 0})
+    position: dict[Product, int] = field(default_factory=dict)
     fills: list[Fill] = field(default_factory=list)
     last: Decimal | None = None  # last price seen (fallback for the close-out)
+
+    def __post_init__(self) -> None:
+        for p in PRODUCTS:
+            self.position.setdefault(p, 0)
