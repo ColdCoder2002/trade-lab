@@ -60,3 +60,7 @@ export type PatternResult = {
   stats: PatternStat[];
   today: PatternToday[];
 };
+
+export type ScreenerRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: string };
+export type Screener = { day: string | null; rows: ScreenerRow[] };
+export type PatternMark = { t: number; pattern: string; name: string; side: PatternSide };

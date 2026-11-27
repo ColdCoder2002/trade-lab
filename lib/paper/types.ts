@@ -191,7 +191,7 @@ export type Analysis = {
   saving: string;
 };
 
-export type AlertKind = "fills" | "stops" | "board" | "auto" | "system";
+export type AlertKind = "fills" | "stops" | "board" | "patterns" | "auto" | "system";
 export type TelegramStatus = { configured: boolean; bot: string | null; linked: boolean; alerts: AlertKind[] };
 export type TelegramLink = { code: string; url: string | null };
 

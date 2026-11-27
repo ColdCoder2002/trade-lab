@@ -13,6 +13,7 @@ const KINDS: { id: AlertKind; label: string }[] = [
   { id: "fills", label: "Order fills" },
   { id: "stops", label: "Stop-loss / forced exits" },
   { id: "board", label: "Signal Board top 10 (evening)" },
+  { id: "patterns", label: "Candle patterns on my watchlist" },
   { id: "auto", label: "Auto-trading orders" },
   { id: "system", label: "System warnings (owner)" },
 ];

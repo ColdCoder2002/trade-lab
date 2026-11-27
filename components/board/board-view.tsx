@@ -113,6 +113,11 @@ function RowCard({ r, i, side }: { r: BoardRow; i: number; side: BoardSide }) {
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
             <FamilyDots families={r.families} />
+            {r.patterns?.map((p) => (
+              <span key={p} className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-300">
+                🕯 {p}
+              </span>
+            ))}
           </span>
         </span>
         <span className="shrink-0 text-right tabular-nums">

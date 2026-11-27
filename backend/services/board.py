@@ -17,7 +17,7 @@ from backend.analytics.scoring.score import FRESH_BARS, SCORE_VERSION, Hit, Prov
 from backend.analytics.strategy import library, signals
 from backend.analytics.strategy.schema import Strategy
 from backend.db.models import BoardDay, BoardRow, CandleSeries, Instrument, StrategyProven, utcnow
-from backend.services import backtests, candles, instruments, series
+from backend.services import backtests, candles, instruments, pattern_scan, series
 from backend.services.backtests import to_candles, to_data
 from backend.services.indices import BY_SYMBOL as INDEX_DEFS
 
@@ -210,6 +210,7 @@ def board_batch(
         if not bars or len(bars) < backtests.MIN_BARS or series.ist(bars[-1].ts).date() != day:
             continue  # too short, or not updated to the board day
         db.add_all(_rows(day, token, bars, scan_bars(bars, load_proven(db, token))))
+        pattern_scan.save(db, day, token, bars)
         meta.stocks += 1
     remaining = len(todo) - done_n
     meta.done = remaining == 0
@@ -221,6 +222,7 @@ def board_batch(
 def purge(db: Session, today: date, keep_days: int = KEEP_DAYS) -> int:
     cut = today - timedelta(days=keep_days)
     n = db.execute(delete(BoardRow).where(BoardRow.day < cut)).rowcount or 0  # type: ignore[attr-defined]
+    pattern_scan.purge(db, cut)
     db.execute(delete(BoardDay).where(BoardDay.day < cut))
     db.commit()
     return int(n)

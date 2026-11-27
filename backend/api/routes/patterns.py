@@ -14,7 +14,7 @@ from backend.analytics.patterns.stats import Setup, backtest, baseline, scan, st
 from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instrument
 from backend.core.errors import ApiError
 from backend.integrations.angel import AngelClient
-from backend.services import backtests, series
+from backend.services import backtests, candles, pattern_scan, series
 
 router = APIRouter(prefix="/api/patterns")
 IST = ZoneInfo("Asia/Kolkata")
@@ -223,3 +223,71 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
             for h in recent
         ],
     )
+
+
+class TodayRowOut(BaseModel):
+    symbol: str
+    name: str
+    industry: str
+    pattern: str
+    pattern_name: str
+    side: str
+    state: str
+
+
+class ScreenerOut(BaseModel):
+    day: date | None
+    rows: list[TodayRowOut]
+
+
+@router.get("/today", response_model=ScreenerOut)
+def screener(
+    _: Found,
+    db: Db,
+    side: Literal["bull", "bear", "neutral"] | None = None,
+    pattern: str | None = None,
+) -> ScreenerOut:
+    """Patterns the nightly scan found on the last board day (Nifty 500 and preloaded stocks)."""
+    day = pattern_scan.latest_day(db)
+    if day is None:
+        return ScreenerOut(day=None, rows=[])
+    rows = [
+        TodayRowOut(
+            symbol=inst.symbol,
+            name=inst.name,
+            industry=inst.industry,
+            pattern=h.pattern,
+            pattern_name=BY_ID[h.pattern].name,
+            side=h.side,
+            state=h.state,
+        )
+        for h, inst in pattern_scan.for_day(db, day)
+        if h.pattern in BY_ID
+        and (side is None or h.side == side)
+        and (pattern is None or h.pattern == pattern)
+    ]
+    return ScreenerOut(day=day, rows=rows)
+
+
+class MarkOut(BaseModel):
+    t: int
+    pattern: str
+    name: str
+    side: str
+
+
+@router.get("/marks", response_model=list[MarkOut])
+def marks(symbol: str, found: Found, db: Db) -> list[MarkOut]:
+    """Patterns on the stored daily candles of the last two years (for the pro chart)."""
+    inst = instrument(db, symbol)
+    bars = candles.load(db, inst.token, "1d") or []
+    if len(bars) < 30:
+        return []
+    start = max(0, len(bars) - 520)
+    window = bars[max(0, start - 60) :]
+    b = _bars(window)
+    offset = len(window) - (len(bars) - start)
+    return [
+        MarkOut(t=window[h.end].ts, pattern=h.pattern, name=BY_ID[h.pattern].name, side=h.side)
+        for h in scan(b, start=offset)
+    ]

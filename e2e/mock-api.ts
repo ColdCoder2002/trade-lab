@@ -549,6 +549,16 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         { id: "doji", name: "Doji", side: "neutral", bars: 1, kind: "indecision", about: "Open and close almost equal.", shape: [[50, 66, 34, 50.5]] },
       ]);
     }
+    if (path === "/api/patterns/today") {
+      return json(200, { day: "2026-11-26", rows: [
+        { symbol: "TCS", name: "Tata Consultancy Services Ltd.", industry: "Information Technology", pattern: "hammer", pattern_name: "Hammer", side: "bull", state: "triggered" },
+        { symbol: "SBIN", name: "State Bank of India", industry: "Banks", pattern: "evening_star", pattern_name: "Evening Star", side: "bear", state: "confirmed" },
+      ] });
+    }
+    if (path === "/api/patterns/marks") {
+      const cs = candles(260, 86400);
+      return json(200, [{ t: cs[250].t, pattern: "hammer", name: "Hammer", side: "bull" }, { t: cs[200].t, pattern: "evening_star", name: "Evening Star", side: "bear" }]);
+    }
     if (path === "/api/patterns/backtest") {
       const cs = candles(260, 86400).map((c) => ({ t: c.t, o: Number(c.o), h: Number(c.h), l: Number(c.l), c: Number(c.c) }));
       const occ = (i: number, pattern: string, side: string, ret: number | null) => ({
@@ -649,7 +659,7 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         rows:
           side === "bull"
             ? [
-                { symbol: "RELIANCE", name: "Reliance Industries Ltd.", industry: "Oil Gas", indices: ["NIFTY50", "NIFTY500"], score: 82, families: ["trend", "momentum", "breakout", "volume"], close: "1351.00", change_pct: "2.40", journal_id: 7, sl_pct: "5.00", hits: [hit("rsi-30-70", "RSI 30/70 reversal", "mean_reversion", 0), hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 2)] },
+                { symbol: "RELIANCE", name: "Reliance Industries Ltd.", industry: "Oil Gas", indices: ["NIFTY50", "NIFTY500"], score: 82, families: ["trend", "momentum", "breakout", "volume"], close: "1351.00", change_pct: "2.40", journal_id: 7, sl_pct: "5.00", patterns: ["Hammer (triggered)"], hits: [hit("rsi-30-70", "RSI 30/70 reversal", "mean_reversion", 0), hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 2)] },
                 { symbol: "TCS", name: "Tata Consultancy Services Ltd.", industry: "IT", indices: ["NIFTY50"], score: 35, families: ["trend"], close: "3100.00", change_pct: "-0.50", hits: [hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 4)] },
               ]
             : [{ symbol: "SBIN", name: "State Bank of India", industry: "Banks", indices: ["BANKNIFTY"], score: 55, families: ["momentum"], close: "800.00", change_pct: "-1.20", hits: [hit("rsi-30-70", "RSI 30/70 reversal", "momentum", 1)] }],

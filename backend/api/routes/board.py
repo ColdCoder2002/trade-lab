@@ -11,11 +11,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.analytics.patterns.library import BY_ID as PATTERN_IDS
 from backend.analytics.strategy import library
 from backend.api.deps import Db, Found
 from backend.api.routes.cron import require_cron
 from backend.core.errors import ApiError
-from backend.db.models import BoardDay, IndexMember, JournalEntry, StrategyProven
+from backend.db.models import BoardDay, IndexMember, JournalEntry, PatternHit, StrategyProven
 from backend.db.session import get_db
 from backend.services import board
 
@@ -81,6 +82,7 @@ class BoardRowOut(BaseModel):
     hits: list[HitOut]
     journal_id: int | None = None  # the system journal row for this signal (paper buys link to it)
     sl_pct: str | None = None  # its ATR stop-loss %, used to prefill a paper buy
+    patterns: list[str] = []  # candlestick patterns found that day ("Hammer (triggered)")
 
 
 class BoardOut(BaseModel):
@@ -130,6 +132,13 @@ def get_board(
             )
         )
     }
+    candle_hits: dict[str, list[str]] = defaultdict(list)
+    for h in db.scalars(
+        select(PatternHit).where(PatternHit.day == pick, PatternHit.token.in_(tokens))
+    ):
+        p = PATTERN_IDS.get(h.pattern)
+        if p is not None and (p.side == "neutral" or (p.side == "bull") == (side == "bull")):
+            candle_hits[h.token].append(f"{p.name} ({h.state})")
     out = []
     for r, inst in found:
         p = proven.get(r.token, {})
@@ -167,6 +176,7 @@ def get_board(
                 hits=hits,
                 journal_id=journal[r.token].id if r.token in journal else None,
                 sl_pct=str(journal[r.token].sl_pct) if r.token in journal else None,
+                patterns=candle_hits.get(r.token, []),
             )
         )
     return BoardOut(

@@ -13,6 +13,7 @@ import { RequireLogin } from "@/components/auth/require-login";
 import { Skeleton } from "@/components/common/price";
 import { PatternChart } from "@/components/patterns/pattern-chart";
 import { PatternGlyph } from "@/components/patterns/pattern-glyph";
+import { Screener } from "@/components/patterns/screener";
 import { endpoints } from "@/lib/api";
 import type { Occurrence, PatternInfo, PatternResult, PatternSetup, PatternSide, PatternStat } from "@/lib/patterns/types";
 import { histogram, ranked, ringDash, SIDE_COLOR, SIDE_LABEL } from "@/lib/patterns/view";
@@ -163,6 +164,13 @@ function PatternLab() {
           </div>
         )}
       </div>
+
+      <Screener
+        onPick={(symbol, pattern) => {
+          set({ symbol });
+          setFocus(pattern);
+        }}
+      />
 
       {r && r.today.length > 0 && (
         <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-sm">

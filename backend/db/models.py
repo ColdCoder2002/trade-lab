@@ -429,7 +429,9 @@ class TelegramLink(Base):
     chat_id: Mapped[int | None] = mapped_column(BigInteger)
     code: Mapped[str | None] = mapped_column(String(16), unique=True)
     code_expires: Mapped[int | None] = mapped_column(BigInteger)  # epoch seconds
-    alerts: Mapped[str] = mapped_column(String(80), default="fills,stops,board,auto,system")
+    alerts: Mapped[str] = mapped_column(
+        String(80), default="fills,stops,board,patterns,auto,system"
+    )
     linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -448,3 +450,15 @@ class PaperAuto(Base):
     last_run: Mapped[date | None] = mapped_column(Date)
     last_note: Mapped[str] = mapped_column(String(200), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PatternHit(Base):
+    """Candlestick patterns found by the nightly scan on a board day (kept 90 days)."""
+
+    __tablename__ = "pattern_hits"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    pattern: Mapped[str] = mapped_column(String(40), primary_key=True)
+    side: Mapped[str] = mapped_column(String(8))
+    state: Mapped[str] = mapped_column(String(10))  # confirmed | triggered

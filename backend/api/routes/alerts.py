@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.analytics.patterns.library import BY_ID
 from backend.api.deps import AngelFactory, Db, Found, config_or_503, get_angel_factory
 from backend.api.routes.cron import require_cron
 from backend.core import config
@@ -20,13 +21,13 @@ from backend.db.models import PaperAuto, User
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError
 from backend.integrations.telegram import API as TELEGRAM_API
-from backend.services import alerts, board, paper, paper_auto, sessions
+from backend.services import alerts, board, paper, paper_auto, pattern_scan, sessions
 from backend.services.paper_prices import AngelPrices
 
 log = logging.getLogger("trade_lab.alerts")
 router = APIRouter()
 
-Kind = Literal["fills", "stops", "board", "auto", "system"]
+Kind = Literal["fills", "stops", "board", "patterns", "auto", "system"]
 
 
 # ---------- Telegram ----------
@@ -45,7 +46,7 @@ class LinkOut(BaseModel):
 
 
 class AlertsIn(BaseModel):
-    alerts: list[Kind] = Field(max_length=5)
+    alerts: list[Kind] = Field(max_length=6)
 
 
 def _status(db: Session, user_id: int) -> TelegramOut:
@@ -147,7 +148,21 @@ def telegram_board(db: Annotated[Session, Depends(get_db)]) -> SentOut:
         lines.append(f"{i}. <b>{inst.symbol}</b> · score {r.score}{flag} · ₹{r.close / 100:,.2f}")
     lines.append("Paper only. Signals are not a guarantee.")
     text = "\n".join(lines)
-    sent = sum(alerts.notify(db, u.id, "board", text) for u in db.scalars(select(User)))
+    users = list(db.scalars(select(User)))
+    sent = sum(alerts.notify(db, u.id, "board", text) for u in users)
+    pday = pattern_scan.latest_day(db)
+    for u in users if pday is not None else []:
+        hits = pattern_scan.watchlist_hits(db, u.id, pday)  # type: ignore[arg-type]
+        if not hits:
+            continue
+        dot = {"bull": "🟢", "bear": "🔴"}
+        rows = [f"<b>🕯 Candle patterns on your watchlist · {pday:%d %b}</b>"]
+        rows += [
+            f"{dot.get(h.side, '⚪')} <b>{i.symbol}</b> · {BY_ID[h.pattern].name} ({h.state})"
+            for h, i in hits[:15]
+            if h.pattern in BY_ID
+        ]
+        sent += alerts.notify(db, u.id, "patterns", "\n".join(rows))
     return SentOut(sent=sent)
 
 

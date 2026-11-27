@@ -156,7 +156,7 @@ APP_TABLES = (
     "broker_profiles",
 )
 RUN_TABLES = ("backtest_runs",)
-PAPER_TABLES = ("paper_accounts", "paper_orders", "paper_fills")
+PAPER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_auto")
 BOARD_TABLES = (
     "board_rows",
     "board_days",
@@ -164,6 +164,7 @@ BOARD_TABLES = (
     "index_snapshots",
     "journal_entries",
     "journal_changes",
+    "pattern_hits",
 )
 
 

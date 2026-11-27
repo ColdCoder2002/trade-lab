@@ -35,3 +35,20 @@ test("pattern lab: library with structures, chart, focus card and every appearan
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test("today's patterns screener loads a stock, board shows candle badges, pro chart marks", async ({ page }) => {
+  const calls = await mockApi(page, { user: OWNER });
+  await page.goto("/backtest/patterns");
+  await page.getByRole("button", { name: /Today's patterns across stocks/ }).click();
+  await page.getByRole("button", { name: /TCS Hammer/ }).click();
+  await expect.poll(() => calls.some((c) => c.url().endsWith("/api/patterns/backtest") && (c.postDataJSON() as { symbol: string }).symbol === "TCS")).toBe(true);
+
+  await page.goto("/board");
+  await expect(page.getByText("🕯 Hammer (triggered)")).toBeVisible();
+
+  await page.goto("/stock/RELIANCE?chart=pro");
+  const pro = page.getByRole("dialog", { name: /advanced chart/ });
+  await pro.getByRole("button", { name: "🕯 Patterns" }).click();
+  await expect(pro.getByRole("button", { name: "🕯 Patterns" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => calls.some((c) => c.url().includes("/api/patterns/marks?symbol=RELIANCE"))).toBe(true);
+});

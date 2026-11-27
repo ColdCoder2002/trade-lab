@@ -16,7 +16,7 @@ from backend.integrations import telegram
 
 log = logging.getLogger("trade_lab.alerts")
 
-KINDS = ("fills", "stops", "board", "auto", "system")
+KINDS = ("fills", "stops", "board", "patterns", "auto", "system")
 CODE_TTL_S = 15 * 60
 
 

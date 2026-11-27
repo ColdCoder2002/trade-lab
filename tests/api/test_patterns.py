@@ -51,3 +51,38 @@ def test_catalog_and_backtest(client: TestClient, session_factory: sessionmaker[
         "/api/patterns/backtest", json=body | {"exit": "stop_target", "rr": 1}
     ).json()
     assert stop["stats"][0]["targets"] + stop["stats"][0]["stops"] > 0
+
+
+def test_screener_and_chart_marks(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    from backend.db.models import PatternHit
+
+    client.post("/api/auth/login", json=OWNER)
+    assert client.get("/api/patterns/today").json() == {"day": None, "rows": []}
+    with session_factory() as db:
+        candles.save(db, "2885", "1d", history(300))
+        db.add(
+            PatternHit(
+                day=date(2026, 11, 26),
+                token="2885",  # noqa: S106 (instrument token, not a secret)
+                pattern="hammer",
+                side="bull",
+                state="triggered",
+            )
+        )
+        db.commit()
+    today = client.get("/api/patterns/today", params={"side": "bull"}).json()
+    assert today["day"] == "2026-11-26"
+    assert today["rows"][0] | {"industry": ""} == {
+        "symbol": "RELIANCE",
+        "name": "Reliance Industries Ltd.",
+        "industry": "",
+        "pattern": "hammer",
+        "pattern_name": "Hammer",
+        "side": "bull",
+        "state": "triggered",
+    }
+    assert client.get("/api/patterns/today", params={"side": "bear"}).json()["rows"] == []
+    marks = client.get("/api/patterns/marks", params={"symbol": "RELIANCE"}).json()
+    assert any(m["pattern"] == "hammer" and m["side"] == "bull" for m in marks)
