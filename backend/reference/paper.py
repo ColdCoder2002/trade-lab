@@ -22,6 +22,11 @@ MTF_MAX_MARGIN = D(50)
 MTF_DAILY_RATE = Versioned(((date(2024, 1, 1), D("0.00041")),))
 MTF_PLEDGE = Versioned(((date(2024, 1, 1), D(20)),))
 
+# Guard rails for buys from the Signal Board and the strategy auto-trader (plan, 2026-11-24).
+GUARD_MAX_OPEN = 10  # stocks held or with a pending buy
+GUARD_MAX_PER_SECTOR = 3  # by industry
+GUARDED_SOURCES = frozenset({"board", "auto"})
+
 # Market and SL-M fills from candles: price moves against us by this fraction.
 SLIPPAGE = D("0.0005")
 

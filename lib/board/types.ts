@@ -13,5 +13,7 @@ export type BoardRow = {
   close: string;
   change_pct: string;
   hits: BoardHit[];
+  journal_id?: number | null;
+  sl_pct?: string | null;
 };
 export type BoardResponse = { day: string | null; days: string[]; side: BoardSide; score_version: number | null; stocks: number; rows: BoardRow[] };

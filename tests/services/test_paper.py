@@ -258,3 +258,32 @@ def test_mtf_only_for_listed_stocks_with_their_own_leverage(db: Session) -> None
     mtf_list(db)
     out = paper_orders.place(db, 1, rel(db), req(product="MTF", side="sell"), prices, at(10, 2))
     assert out.status == "FILLED"
+
+
+def test_board_buys_have_guard_rails(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.reference import paper as rules
+
+    monkeypatch.setattr(rules, "GUARD_MAX_OPEN", 2)
+    prices = FakePrices()
+    for tok in ("2885", "11536", "3045"):
+        prices.set(tok, 100, bid=100, ask=100)
+    sym = {s: instruments.by_symbol(db, s) for s in ("RELIANCE", "TCS", "SBIN")}
+    board = req(source="board", qty=1)
+    paper_orders.place(db, 1, sym["RELIANCE"], board, prices, at(10, 0))  # type: ignore[arg-type]
+    with pytest.raises(OrderError, match="already hold RELIANCE"):
+        paper_orders.place(db, 1, sym["RELIANCE"], board, prices, at(10, 1))  # type: ignore[arg-type]
+    # A manual buy of the same stock is fine: guard rails are for signal buys only.
+    paper_orders.place(db, 1, sym["RELIANCE"], req(qty=1), prices, at(10, 1))  # type: ignore[arg-type]
+    paper_orders.place(db, 1, sym["TCS"], board, prices, at(10, 2))  # type: ignore[arg-type]
+    with pytest.raises(OrderError, match="At most 2 stocks open"):
+        paper_orders.place(db, 1, sym["SBIN"], board, prices, at(10, 3))  # type: ignore[arg-type]
+    monkeypatch.setattr(rules, "GUARD_MAX_OPEN", 10)
+    monkeypatch.setattr(rules, "GUARD_MAX_PER_SECTOR", 1)
+    sbin = sym["SBIN"]
+    assert sbin is not None
+    sbin.industry = "Oil Gas"
+    db.commit()
+    with pytest.raises(OrderError, match="Already 1 open in Oil Gas"):
+        paper_orders.place(db, 1, sbin, board, prices, at(10, 4))
+    with pytest.raises(OrderError, match="signal was not found"):
+        paper_orders.place(db, 1, sbin, req(journal_entry_id=999), prices, at(10, 4))

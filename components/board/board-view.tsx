@@ -1,10 +1,13 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { endpoints } from "@/lib/api";
-import { ageLabel, band, DEFAULT_BOARD_FILTERS, FAMILIES, FAMILY_LABEL, filterBoard, industries, provenLabel, type BoardFilters } from "@/lib/board/board";
+import { ageLabel, band, DEFAULT_BOARD_FILTERS, FAMILIES, FAMILY_LABEL, filterBoard, industries, provenLabel, signalQty, TRIGGER_SCORE, type BoardFilters } from "@/lib/board/board";
+import type { Snapshot } from "@/lib/paper/types";
+import { useTicket } from "@/components/paper/ticket-provider";
+import { PAPER_KEY } from "@/components/paper/use-paper";
 import type { BoardRow, BoardSide } from "@/lib/board/types";
 import { money } from "@/lib/format";
 import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-login";
@@ -66,11 +69,40 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 /** The stock's own page with its advanced chart, in a new tab. */
 const chartHref = (symbol: string) => `/stock/${encodeURIComponent(symbol)}?chart=pro`;
 
+/** Triggered buy signals: a prefilled (still to be confirmed) paper buy with the signal's ATR stop. */
+function PaperBuy({ r }: { r: BoardRow }) {
+  const { open } = useTicket();
+  const qc = useQueryClient();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        const equity = Number(qc.getQueryData<Snapshot>(PAPER_KEY)?.funds.equity ?? 1_000_000);
+        const sl = Number(r.sl_pct ?? 5);
+        open({
+          symbol: r.symbol,
+          name: r.name,
+          side: "buy",
+          product: "CNC",
+          qty: signalQty(equity, Number(r.close), sl),
+          stopPct: String(sl),
+          source: "board",
+          journalEntryId: r.journal_id ?? undefined,
+        });
+      }}
+      className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold on-accent shadow hover:bg-emerald-500"
+    >
+      Paper buy
+    </button>
+  );
+}
+
 function RowCard({ r, i, side }: { r: BoardRow; i: number; side: BoardSide }) {
   const [open, setOpen] = useState(false);
   const chg = Number(r.change_pct);
+  const triggered = side === "bull" && r.score >= TRIGGER_SCORE;
   return (
-    <li className="min-w-0 rounded-2xl border border-zinc-800/80 bg-zinc-950/60">
+    <li className={`min-w-0 rounded-2xl border bg-zinc-950/60 ${triggered ? "border-emerald-500/40 shadow-[0_0_0_1px_rgba(16,185,129,0.15)]" : "border-zinc-800/80"}`}>
       <a href={chartHref(r.symbol)} target="_blank" rel="noopener" aria-label={`Open ${r.symbol} chart`} className="flex w-full items-center gap-3 p-3 text-left hover:bg-zinc-900/40 sm:p-4">
         <span className="w-6 shrink-0 text-center text-xs text-zinc-500">{i + 1}</span>
         <ScoreBadge score={r.score} />
@@ -94,6 +126,14 @@ function RowCard({ r, i, side }: { r: BoardRow; i: number; side: BoardSide }) {
           ↗
         </span>
       </a>
+      {triggered && (
+        <div className="flex items-center justify-between gap-3 border-t border-emerald-500/20 bg-emerald-500/5 px-3 py-2 sm:px-4">
+          <span className="text-xs text-emerald-300">
+            Triggered · stop {r.sl_pct ? `${Number(r.sl_pct).toFixed(1)}%` : "ATR"} · you confirm before it is placed
+          </span>
+          <PaperBuy r={r} />
+        </div>
+      )}
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center justify-between border-t border-zinc-800/70 px-3 py-2 text-xs text-zinc-400 hover:text-zinc-200 sm:px-4">
         <span>
           {r.hits.length} {side === "bull" ? "buy" : "sell"} signal{r.hits.length === 1 ? "" : "s"}: why

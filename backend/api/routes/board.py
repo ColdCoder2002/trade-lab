@@ -15,7 +15,7 @@ from backend.analytics.strategy import library
 from backend.api.deps import Db, Found
 from backend.api.routes.cron import require_cron
 from backend.core.errors import ApiError
-from backend.db.models import BoardDay, IndexMember, StrategyProven
+from backend.db.models import BoardDay, IndexMember, JournalEntry, StrategyProven
 from backend.db.session import get_db
 from backend.services import board
 
@@ -79,6 +79,8 @@ class BoardRowOut(BaseModel):
     close: str
     change_pct: str
     hits: list[HitOut]
+    journal_id: int | None = None  # the system journal row for this signal (paper buys link to it)
+    sl_pct: str | None = None  # its ATR stop-loss %, used to prefill a paper buy
 
 
 class BoardOut(BaseModel):
@@ -117,6 +119,17 @@ def get_board(
     ):
         member[tok].append(idx)
     names = {s.id: s for s in library.defaults()}
+    journal = {
+        e.token: e
+        for e in db.scalars(
+            select(JournalEntry).where(
+                JournalEntry.source == "system",
+                JournalEntry.day == pick,
+                JournalEntry.side == side,
+                JournalEntry.token.in_(tokens),
+            )
+        )
+    }
     out = []
     for r, inst in found:
         p = proven.get(r.token, {})
@@ -152,6 +165,8 @@ def get_board(
                 close=f"{r.close / 100:.2f}",
                 change_pct=f"{r.change_bp / 100:.2f}",
                 hits=hits,
+                journal_id=journal[r.token].id if r.token in journal else None,
+                sl_pct=str(journal[r.token].sl_pct) if r.token in journal else None,
             )
         )
     return BoardOut(

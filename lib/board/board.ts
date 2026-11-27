@@ -47,3 +47,13 @@ export function provenLabel(h: BoardHit): string {
   const bh = p.buy_hold_pct === null ? "" : ` (buy & hold ${p.buy_hold_pct >= 0 ? "+" : ""}${p.buy_hold_pct.toFixed(0)}%)`;
   return `${p.trades} trade${p.trades === 1 ? "" : "s"} · ${p.win_rate_pct.toFixed(0)}% wins · ${pf} · ${ret}${bh}`;
 }
+
+/** Score from which a buy signal is "Triggered" and gets a one-click paper buy. */
+export const TRIGGER_SCORE = 70;
+
+/** Paper buy size: risk 1% of the account on the stop, but never more than 10% of it in one stock. */
+export function signalQty(equity: number, close: number, slPct: number): number {
+  if (!(equity > 0) || !(close > 0)) return 0;
+  const risk = slPct > 0 ? (equity * 0.01) / (slPct / 100) : Infinity;
+  return Math.max(1, Math.floor(Math.min(equity * 0.1, risk) / close));
+}

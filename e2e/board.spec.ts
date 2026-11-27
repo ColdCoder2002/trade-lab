@@ -30,3 +30,21 @@ test("signal board: ranked buy and sell signals with their reasons", async ({ pa
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test("signal board v2: one-click paper buy from a triggered signal, confirmed in the ticket", async ({ page }) => {
+  const calls = await mockApi(page, { user: OWNER });
+  await page.goto("/board");
+  const card = page.getByRole("listitem").filter({ hasText: "RELIANCE" });
+  await expect(card.getByText(/Triggered · stop 5.0%/)).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "TCS" }).getByRole("button", { name: "Paper buy" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Paper buy" }).click();
+  const ticket = page.getByRole("dialog", { name: "Buy RELIANCE" });
+  await expect(ticket).toBeVisible();
+  // Rs 10L account, 5% stop: 1% risk = 2L, capped at 10% = 1L -> 74 shares at 1,351.
+  await expect(ticket.getByLabel("Quantity")).toHaveValue("74");
+  await ticket.getByRole("button", { name: "Buy 74 RELIANCE" }).click();
+  await expect(ticket).toBeHidden();
+  const sent = calls.find((r) => r.url().endsWith("/api/paper/orders"))?.postDataJSON() as Record<string, unknown>;
+  expect(sent).toMatchObject({ symbol: "RELIANCE", side: "buy", product: "CNC", qty: 74, source: "board", journal_entry_id: 7 });
+  expect(Number(sent.stop)).toBeGreaterThan(0);
+});

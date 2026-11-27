@@ -612,7 +612,7 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         rows:
           side === "bull"
             ? [
-                { symbol: "RELIANCE", name: "Reliance Industries Ltd.", industry: "Oil Gas", indices: ["NIFTY50", "NIFTY500"], score: 82, families: ["trend", "momentum", "breakout", "volume"], close: "1351.00", change_pct: "2.40", hits: [hit("rsi-30-70", "RSI 30/70 reversal", "mean_reversion", 0), hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 2)] },
+                { symbol: "RELIANCE", name: "Reliance Industries Ltd.", industry: "Oil Gas", indices: ["NIFTY50", "NIFTY500"], score: 82, families: ["trend", "momentum", "breakout", "volume"], close: "1351.00", change_pct: "2.40", journal_id: 7, sl_pct: "5.00", hits: [hit("rsi-30-70", "RSI 30/70 reversal", "mean_reversion", 0), hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 2)] },
                 { symbol: "TCS", name: "Tata Consultancy Services Ltd.", industry: "IT", indices: ["NIFTY50"], score: 35, families: ["trend"], close: "3100.00", change_pct: "-0.50", hits: [hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 4)] },
               ]
             : [{ symbol: "SBIN", name: "State Bank of India", industry: "Banks", indices: ["BANKNIFTY"], score: 55, families: ["momentum"], close: "800.00", change_pct: "-1.20", hits: [hit("rsi-30-70", "RSI 30/70 reversal", "momentum", 1)] }],

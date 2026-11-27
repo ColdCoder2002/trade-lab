@@ -4,12 +4,13 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.db.models import Instrument, PaperOrder
+from backend.db.models import Instrument, JournalEntry, PaperOrder
 from backend.paper import clock, ledger
 from backend.paper.types import CLOSING_ROLES, LIVE, LONG_ONLY, Kind, Order, Product, Side
+from backend.reference import paper as rules
 from backend.services import paper
 from backend.services.paper_prices import LiveQuote, Prices
 
@@ -154,11 +155,40 @@ def preview(
     return _evaluate(db, user_id, inst, _shape(req), _quote(prices, inst.token), now)
 
 
+def guard(db: Session, user_id: int, inst: Instrument, now: int) -> None:
+    """Board / auto buys: no duplicates, at most 10 stocks open, at most 3 per industry."""
+    book = paper.build_book(db, user_id, paper.account(db, user_id).opening, clock.ist_day(now))
+    open_tokens = {tok for (tok, _), p in book.positions.items() if p.qty}
+    open_tokens |= {
+        r.token for r in paper.live_orders(db, user_id) if r.role == "ENTRY" and r.side == "buy"
+    }
+    if inst.token in open_tokens:
+        raise OrderError(f"You already hold {inst.symbol} or have a buy pending.")
+    if len(open_tokens) >= rules.GUARD_MAX_OPEN:
+        raise OrderError(f"At most {rules.GUARD_MAX_OPEN} stocks open at a time from signals.")
+    if inst.industry:
+        same = db.scalar(
+            select(func.count())
+            .select_from(Instrument)
+            .where(Instrument.token.in_(open_tokens), Instrument.industry == inst.industry)
+        )
+        if (same or 0) >= rules.GUARD_MAX_PER_SECTOR:
+            raise OrderError(
+                f"Already {same} open in {inst.industry}; at most {rules.GUARD_MAX_PER_SECTOR}."
+            )
+
+
 def place(
     db: Session, user_id: int, inst: Instrument, req: OrderRequest, prices: Prices, now: int
 ) -> PaperOrder:
     req = _shape(req)
     _tradable(inst)
+    if req.journal_entry_id is not None:
+        entry = db.get(JournalEntry, req.journal_entry_id)
+        if entry is None or entry.token != inst.token or entry.user_id not in (None, user_id):
+            raise OrderError("That signal was not found.")
+    if req.source in rules.GUARDED_SOURCES and req.side == "buy":
+        guard(db, user_id, inst, now)
     first = paper.sync(db, user_id, prices, now, extra=(inst.token,))
     quote = first.quotes.get(inst.token) or _quote(prices, inst.token)
     pv = _evaluate(db, user_id, inst, req, quote, now)

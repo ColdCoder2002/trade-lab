@@ -18,6 +18,8 @@ export type TicketOpen = {
   qty?: number;
   source?: OrderRequest["source"];
   journalEntryId?: number;
+  stopPct?: string; // prefill the stop-loss as % below / above the entry
+  targetPct?: string;
 };
 
 type Ctx = { open: (t: TicketOpen) => void; modify: (o: PaperOrder) => void };
@@ -35,7 +37,18 @@ export function TicketProvider({ children }: { children: React.ReactNode }) {
     const base = newTicket(t.symbol.toUpperCase(), t.side, t.product ?? "CNC");
     setKey((k) => k + 1);
     setProps({
-      initial: { ...base, kind: t.kind ?? (t.price ? "LIMIT" : "MARKET"), price: t.price ?? "", trigger: t.trigger ?? "", qty: String(t.qty ?? 1) },
+      initial: {
+        ...base,
+        kind: t.kind ?? (t.price ? "LIMIT" : "MARKET"),
+        price: t.price ?? "",
+        trigger: t.trigger ?? "",
+        qty: String(t.qty ?? 1),
+        legMode: "pct",
+        useStop: !!t.stopPct,
+        stop: t.stopPct ?? "",
+        useTarget: !!t.targetPct,
+        target: t.targetPct ?? "",
+      },
       name: t.name,
       source: t.source,
       journalEntryId: t.journalEntryId,
