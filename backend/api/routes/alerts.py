@@ -21,7 +21,7 @@ from backend.db.models import PaperAuto, User
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError
 from backend.integrations.telegram import API as TELEGRAM_API
-from backend.services import alerts, board, paper, paper_auto, pattern_scan, sessions
+from backend.services import alerts, api_keys, board, paper, paper_auto, pattern_scan, sessions
 from backend.services.paper_prices import AngelPrices
 
 log = logging.getLogger("trade_lab.alerts")
@@ -257,7 +257,6 @@ def auto_run(
     angel: Annotated[AngelFactory, Depends(get_angel_factory)],
 ) -> AutoRunOut:
     """Evening, after the board: run each enabled user's strategies with their own session."""
-    api_key = config_or_503(config.angel_api_key)
     key = config_or_503(config.session_key)
     rows = list(db.scalars(select(PaperAuto).where(PaperAuto.enabled.is_(True))))
     out = AutoRunOut(users=len(rows), ran=0, skipped=0, buys=0, sells=0, failed=0)
@@ -265,7 +264,8 @@ def auto_run(
     for row in rows:
         user = db.get(User, row.user_id)
         session = sessions.latest_for_client(db, user.client_code) if user else None
-        if user is None or session is None:
+        api_key = api_keys.for_user(user, key) if user else None
+        if user is None or session is None or api_key is None:
             out.skipped += 1
             row.last_note = "Skipped: no Angel login today (log in once a day to run it)."
             db.commit()

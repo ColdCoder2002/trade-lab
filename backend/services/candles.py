@@ -104,6 +104,16 @@ def sync_interval(
     return len(new)
 
 
+def fetch_recent(
+    client: AngelClient, token: str, interval: str, today: date, days: int
+) -> list[Bar]:
+    """The last `days` (at most the stored length) straight from Angel; never saved."""
+    spec = STORED[interval]
+    return fetch(
+        client, "NSE", token, spec, today - timedelta(days=min(days, spec.keep_days)), today
+    )
+
+
 def fetch_history(client: AngelClient, token: str, interval: str, today: date) -> list[Bar]:
     """Full stored-length history straight from Angel, not saved (view-only mode)."""
     spec = STORED[interval]

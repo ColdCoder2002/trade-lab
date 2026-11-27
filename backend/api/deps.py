@@ -6,14 +6,14 @@ from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.models import AuthSession, Instrument, User
 from backend.db.session import get_db
 from backend.integrations.angel import AngelClient, AngelError, RateLimitedError, RejectedError
-from backend.services import instruments, sessions
+from backend.services import api_keys, instruments, sessions
 
 log = logging.getLogger("trade_lab.api")
 
@@ -67,9 +67,18 @@ def instrument(db: Session, symbol: str) -> Instrument:
     return inst
 
 
+def is_owner(user: User) -> bool:
+    return user.client_code == config_or_503(config.owner_client_code)
+
+
 def angel_client(angel: AngelFactory, session: AuthSession) -> AngelClient:
-    api_key = config_or_503(config.angel_api_key)
+    """An Angel client with the session owner's own SmartAPI key and session."""
     key = config_or_503(config.session_key)
+    db = object_session(session)
+    user = db.get(User, session.user_id) if db else None
+    api_key = api_keys.for_user(user, key) if user else None
+    if api_key is None:
+        raise ApiError(401, "angel_session_expired", "Please log in again with your SmartAPI key.")
     return angel(api_key, sessions.angel_jwt(session, key))
 
 

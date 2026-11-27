@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instrument
+from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instrument, is_owner
 from backend.core.errors import ApiError
 from backend.db.models import Instrument
 from backend.integrations.angel import (
@@ -225,9 +225,14 @@ def get_candles(
                 clients.append(angel_client(angel, session))
             return clients[0]
 
-        bars, filled = candles.stored_or_fill(db, client, inst.token, base, now.date())
-        if filled:
-            log.info("on_demand_fill", extra={"user_id": user.id, "symbol": inst.symbol})
+        if is_owner(user):
+            bars, filled = candles.stored_or_fill(db, client, inst.token, base, now.date())
+            if filled:
+                log.info("on_demand_fill", extra={"user_id": user.id, "symbol": inst.symbol})
+        else:
+            # other users see only data from their own Angel account, never the owner's cache
+            days = RANGE_DAYS.get(range, candles.STORED[base].keep_days)
+            bars = candles.fetch_recent(client(), inst.token, base, now.date(), days)
         if base != "1d" and (not bars or series.ist(bars[-1].ts).date() < now.date()):
             bars = series.merge(bars, _today_live(client(), inst, base, now))
 

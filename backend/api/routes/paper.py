@@ -32,6 +32,7 @@ from backend.integrations.angel import AngelError
 from backend.paper import clock
 from backend.reference import paper as rules
 from backend.services import (
+    api_keys,
     audit,
     mtf,
     paper,
@@ -320,14 +321,14 @@ def reconcile(
 ) -> ReconcileOut:
     """After the close: replay the day's 1-minute candles for every wallet, each with its own
     Angel session. Users without a session today are reconciled on their next login."""
-    api_key = config_or_503(config.angel_api_key)
     key = config_or_503(config.session_key)
     users = list(db.scalars(select(User).join(PaperAccount, PaperAccount.user_id == User.id)))
     out = ReconcileOut(users=len(users), synced=0, skipped=0, fills=0, failed=0)
     now = paper.now_ts()
     for user in users:
         session = sessions.latest_for_client(db, user.client_code)
-        if session is None:
+        api_key = api_keys.for_user(user, key)
+        if session is None or api_key is None:
             out.skipped += 1
             continue
         try:

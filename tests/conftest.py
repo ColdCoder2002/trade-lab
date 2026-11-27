@@ -64,9 +64,19 @@ class FakeAngel:
 
     def handler(self, req: httpx.Request) -> httpx.Response:
         self.calls.append(req)
-        # login rejects an unknown key like Angel does; other calls must use a real key
+        # login rejects an unknown key like Angel does; every other call must carry the key
+        # of the account whose session it uses (never another user's key)
         if req.url.path != angel.LOGIN:
-            assert req.headers["X-PrivateKey"] in self.keys.values()
+            token = req.headers["Authorization"].removeprefix("Bearer ")
+            parts = token.split(".")
+            sub = ""
+            if len(parts) == 3:  # service tests use a plain "jwt" string
+                pad = parts[1] + "=" * (-len(parts[1]) % 4)
+                sub = json.loads(base64.urlsafe_b64decode(pad))["sub"]
+            if sub in self.keys:
+                assert req.headers["X-PrivateKey"] == self.keys[sub], "another user's API key"
+            else:
+                assert req.headers["X-PrivateKey"] in self.keys.values()
         if self.down:
             return httpx.Response(503)
         if self.busy:

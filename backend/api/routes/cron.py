@@ -21,6 +21,7 @@ from backend.db.session import get_db
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
 from backend.services import (
     alerts,
+    api_keys,
     candles,
     holidays,
     index_history,
@@ -129,12 +130,13 @@ def sync_batch(
     """Sync the next slice of instruments within a time budget; call again with next_cursor."""
     owner = config_or_503(config.owner_client_code)
     session = sessions.latest_for_client(db, owner)
-    if session is None:
+    key = config_or_503(config.session_key)
+    owner_user = sessions.find_user(db, owner)
+    api_key = api_keys.for_user(owner_user, key) if owner_user else None
+    if session is None or api_key is None:
         log.info("cron_skipped", extra={"reason": "no_owner_session"})
         return BatchOut(status="skipped", reason="no_owner_session")
 
-    api_key = config_or_503(config.angel_api_key)
-    key = config_or_503(config.session_key)
     client = angel(api_key, sessions.angel_jwt(session, key))
     client.throttle(BULK_THROTTLE)
 
