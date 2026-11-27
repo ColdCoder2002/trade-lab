@@ -36,3 +36,10 @@ describe("describe rules", () => {
     expect(describeRule({ not: above }, labels)).toBe("NOT (Close > EMA(200))");
   });
 });
+
+describe("pattern rules", () => {
+  it("names the candle", () => {
+    expect(describeRule({ pattern: "bullish_engulfing" })).toBe("Bullish Engulfing candle");
+    expect(describeRule({ any: [{ pattern: "hammer", within: 3 }, { pattern: "morning_star" }] })).toBe("Hammer candle in the last 3 candles OR Morning Star candle");
+  });
+});

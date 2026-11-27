@@ -58,6 +58,14 @@ above, below, gte, lte = _cmp("gt"), _cmp("lt"), _cmp("gte"), _cmp("lte")
 cross_up, cross_down = _cmp("crosses_above"), _cmp("crosses_below")
 
 
+def candle(pattern: str, within: int = 1) -> J:
+    """A candlestick pattern (see backend/analytics/patterns) on this candle or the last few."""
+    out: J = {"pattern": pattern}
+    if within != 1:
+        out["within"] = within
+    return out
+
+
 def all_(*rules: J) -> J:
     return {"all": list(rules)}
 
@@ -705,6 +713,69 @@ def _raw() -> list[J]:
             stop_loss=pct(1),
             target=pct(2),
             trailing=trail_pct(1, activation=1),
+        ),
+        # ---- candlestick patterns (Phase 4) ----
+        s(
+            "candle-reversal-uptrend",
+            "Bullish candle in an uptrend",
+            "mean_reversion",
+            DAILY,
+            all_(
+                above(C, SMA200),
+                any_(
+                    candle("bullish_engulfing"),
+                    candle("hammer"),
+                    candle("morning_star"),
+                    candle("piercing_line"),
+                    candle("three_inside_up"),
+                ),
+            ),
+            any_(
+                cross_down(C, ind("ema", period=20)),
+                candle("bearish_engulfing"),
+                candle("evening_star"),
+            ),
+            "Buy a bullish reversal candle while the stock is above its 200-day average; "
+            "sell on a close below EMA 20 or a bearish reversal candle.",
+            stop_loss=atr_x(2),
+        ),
+        s(
+            "candle-oversold-rsi",
+            "Bullish candle at oversold RSI",
+            "mean_reversion",
+            DAILY,
+            all_(
+                below(ind("rsi", period=14), num(40)),
+                any_(
+                    candle("bullish_engulfing"),
+                    candle("hammer"),
+                    candle("morning_star"),
+                    candle("morning_doji_star"),
+                    candle("bullish_harami"),
+                ),
+            ),
+            cross_up(ind("rsi", period=14), num(65)),
+            "Buy a bullish reversal candle when RSI 14 is below 40; sell when RSI reaches 65.",
+            stop_loss=atr_x(2),
+        ),
+        s(
+            "candle-soldiers-trend",
+            "Strong bullish candles in a trend",
+            "trend",
+            DAILY,
+            all_(
+                above(C, ind("sma", period=50)),
+                any_(
+                    candle("three_white_soldiers"),
+                    candle("three_outside_up"),
+                    candle("rising_three_methods"),
+                    candle("bullish_marubozu"),
+                ),
+            ),
+            any_(cross_down(C, ind("sma", period=20)), candle("three_black_crows")),
+            "Buy strong bullish candles (soldiers, three outside up, rising three methods, "
+            "marubozu) above the 50-day average; sell below SMA 20 or on three black crows.",
+            stop_loss=atr_x(2.5),
         ),
     ]
 

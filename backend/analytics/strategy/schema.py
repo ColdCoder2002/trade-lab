@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from backend.analytics.patterns.library import BY_ID as PATTERN_IDS
 from backend.analytics.strategy.registry import REGISTRY, Source
 from backend.analytics.strategy.risk import Breakeven, Stop, Trailing
 
@@ -113,7 +114,20 @@ class NotRule(_Model):
     not_: "Rule" = Field(alias="not")
 
 
-Rule = Compare | AllOf | AnyOf | NotRule
+class PatternRule(_Model):
+    """A candlestick pattern completed on this candle, or within the last `within` candles."""
+
+    pattern: str = Field(min_length=2, max_length=40)
+    within: int = Field(1, ge=1, le=10)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.pattern not in PATTERN_IDS:
+            raise ValueError(f"unknown pattern: {self.pattern}")
+        return self
+
+
+Rule = Compare | AllOf | AnyOf | NotRule | PatternRule
 
 for _m in (AllOf, AnyOf, NotRule):
     _m.model_rebuild()

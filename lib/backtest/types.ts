@@ -27,7 +27,9 @@ export type Operand =
   | { kind: "ind"; name: string; params: Record<string, number>; output?: string; source?: Source; shift?: number; factor?: number };
 export type Op = "gt" | "gte" | "lt" | "lte" | "crosses_above" | "crosses_below";
 export type Compare = { op: Op; left: Operand; right: Operand };
-export type Rule = Compare | { all: Rule[] } | { any: Rule[] } | { not: Rule };
+/** A candlestick pattern completed on this candle (or within the last `within`). */
+export type PatternRule = { pattern: string; within?: number };
+export type Rule = Compare | { all: Rule[] } | { any: Rule[] } | { not: Rule } | PatternRule;
 
 export type IndicatorSpec = {
   name: string;

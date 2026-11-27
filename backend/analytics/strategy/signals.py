@@ -8,12 +8,15 @@ from dataclasses import dataclass
 
 from backend.analytics import indicators as ind
 from backend.analytics.indicators import Series
+from backend.analytics.patterns.library import BY_ID
+from backend.analytics.patterns.shapes import Bars
 from backend.analytics.strategy.registry import REGISTRY, Data
 from backend.analytics.strategy.schema import (
     AllOf,
     Compare,
     Indicator,
     NotRule,
+    PatternRule,
     Price,
     Rule,
     Strategy,
@@ -94,10 +97,22 @@ class Evaluator:
             out[i] = (a0 <= b0 and a1 > b1) if above else (a0 >= b0 and a1 < b1)
         return out
 
+    def _pattern(self, r: PatternRule) -> Tri:
+        key = ("pattern", r.pattern)
+        if key not in self._cache:
+            p = BY_ID[r.pattern]
+            d = self.data
+            b = Bars(list(d.open), list(d.high), list(d.low), list(d.close))
+            self._cache[key] = {"v": [1.0 if p.detect(b, i) else 0.0 for i in range(len(b))]}
+        hits = self._cache[key]["v"]
+        return [any(h for h in hits[max(0, i - r.within + 1) : i + 1]) for i in range(len(hits))]
+
     def rule(self, r: Rule) -> Tri:
         """Three-valued: None means not known yet (warm-up), so NOT never fires early."""
         if isinstance(r, Compare):
             return self._compare(r)
+        if isinstance(r, PatternRule):
+            return self._pattern(r)
         if isinstance(r, NotRule):
             return [None if v is None else not v for v in self.rule(r.not_)]
         if isinstance(r, AllOf):

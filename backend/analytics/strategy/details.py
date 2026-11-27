@@ -367,4 +367,23 @@ DETAILS: dict[str, str] = {
         "Cover: EMA 9 crosses back above EMA 21, the stop, target, trailing stop or square-off.\n"
         "Intraday only; many trades on choppy days."
     ),
+    "candle-reversal-uptrend": (
+        "Idea: a bullish reversal candle (engulfing, hammer, morning star, piercing line, three "
+        "inside up) after a dip is a common entry, safer when the long-term trend is up.\n"
+        "Buy: one of those candles completes while the close is above SMA 200.\n"
+        "Sell: close below EMA 20, a bearish engulfing or evening star, or the 2 x ATR stop.\n"
+        "Candle rules are in Patterns; see how each candle did on a stock there."
+    ),
+    "candle-oversold-rsi": (
+        "Idea: a bullish candle when RSI says oversold often marks the end of a pullback.\n"
+        "Buy: RSI 14 below 40 and a bullish engulfing, hammer, (doji) morning star or harami.\n"
+        "Sell: RSI 14 rises above 65, or the 2 x ATR stop.\n"
+        "Fewer trades than plain RSI; the candle asks for proof that buyers came back."
+    ),
+    "candle-soldiers-trend": (
+        "Idea: three long green candles in a row show steady buying.\n"
+        "Buy: three white soldiers complete while the close is above SMA 50.\n"
+        "Sell: close below SMA 20, three black crows, or the 2.5 x ATR stop.\n"
+        "Rare signal; often late after a big run, so the stop matters."
+    ),
 }

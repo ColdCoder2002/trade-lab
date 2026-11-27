@@ -58,6 +58,13 @@ export function describeCompare(c: Compare, labels: Labels = {}): string {
 export function describeRule(r: Rule, labels: Labels = {}, nested = false): string {
   if ("op" in r) return describeCompare(r, labels);
   if ("not" in r) return `NOT (${describeRule(r.not, labels, true)})`;
+  if ("pattern" in r) {
+    const name = r.pattern
+      .split("_")
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ");
+    return r.within && r.within > 1 ? `${name} candle in the last ${r.within} candles` : `${name} candle`;
+  }
   const parts = "all" in r ? r.all : r.any;
   const text = parts.map((p) => describeRule(p, labels, true)).join("all" in r ? " AND " : " OR ");
   return nested && parts.length > 1 ? `(${text})` : text;

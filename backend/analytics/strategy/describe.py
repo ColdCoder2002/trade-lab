@@ -1,5 +1,6 @@
 """Strategy rules as plain text, and which conditions were true on a given candle."""
 
+from backend.analytics.patterns.library import BY_ID
 from backend.analytics.strategy.registry import REGISTRY
 from backend.analytics.strategy.schema import (
     AllOf,
@@ -7,6 +8,7 @@ from backend.analytics.strategy.schema import (
     Compare,
     Indicator,
     NotRule,
+    PatternRule,
     Price,
     Rule,
     Value,
@@ -90,6 +92,9 @@ def why(rule: Rule, ev: Evaluator, i: int) -> list[str]:
     """The conditions that were true on candle i, with their values."""
     if isinstance(rule, Compare):
         return [compare(rule, ev, i)] if ev.rule(rule)[i] else []
+    if isinstance(rule, PatternRule):
+        name = BY_ID[rule.pattern].name
+        return [f"{name} candle pattern"] if ev.rule(rule)[i] else []
     if isinstance(rule, NotRule):
         return [f"not: {compare(rule.not_, ev, i)}"] if isinstance(rule.not_, Compare) else []
     parts = rule.all if isinstance(rule, AllOf) else rule.any if isinstance(rule, AnyOf) else []

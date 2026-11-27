@@ -6,7 +6,7 @@ from tests.helpers import entry_cmp, intraday, synthetic
 
 def test_library_size_and_ids() -> None:
     items = library.defaults()
-    assert 50 <= len(items) <= 60
+    assert 50 <= len(items) <= 70
     ids = [s.id for s in items]
     assert len(set(ids)) == len(ids)
     assert len({s.name for s in items}) == len(items)
