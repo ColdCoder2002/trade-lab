@@ -34,6 +34,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     client_code: Mapped[str] = mapped_column(String(32), unique=True)
     name: Mapped[str] = mapped_column(String(200), default="")
+    # the user's own SmartAPI key, AES-256-GCM encrypted
+    api_key_enc: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

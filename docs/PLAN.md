@@ -222,6 +222,7 @@ Design: fills always happen on the server (`backend/paper/`, pure and tested); l
 - Optional auto mode for Signal Board paper positions (off by default, kill switch); not approved, board is manual for now.
 - Signal Board / scanner on all NSE stocks (now Nifty 500): extra Angel calls and Actions minutes.
 - Watchlist upgrades (owner request 2026-11-24): a lot of work planned on watchlists; owner will list the details.
+- Paper fill slippage (owner 2026-11-27): optional small slippage (e.g. 0.05%) on paper fills so results are more realistic; off by default, shown in the trade details.
 - _(add ideas here)_
 
 ## Known limits
