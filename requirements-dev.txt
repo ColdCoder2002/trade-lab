@@ -17,6 +17,7 @@ annotated-types==0.8.0
 anyio==4.16.0
     # via
     #   -c requirements.txt
+    #   fastapi
     #   httpx
     #   starlette
     #   watchfiles
@@ -41,11 +42,11 @@ colorama==0.4.6
     # via
     #   build
     #   pytest
-cryptography==46.0.7
+cryptography==50.0.2
     # via
     #   -c requirements.txt
     #   -r requirements.in
-fastapi==0.121.3
+fastapi==0.165.0
     # via
     #   -c requirements.txt
     #   -r requirements.in
@@ -83,6 +84,10 @@ mypy-extensions==1.2.0
     # via
     #   librt
     #   mypy
+opentelemetry-api==1.45.2
+    # via
+    #   -c requirements.txt
+    #   fastapi
 packaging==26.3
     # via
     #   build
@@ -136,7 +141,7 @@ sqlalchemy==2.1.9
     #   -c requirements.txt
     #   -r requirements.in
     #   alembic
-starlette==0.50.0
+starlette==1.10.0
     # via
     #   -c requirements.txt
     #   fastapi
@@ -147,6 +152,7 @@ typing-extensions==4.16.0
     #   anyio
     #   fastapi
     #   mypy
+    #   opentelemetry-api
     #   psycopg
     #   pydantic
     #   pydantic-core
@@ -156,6 +162,7 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
     # via
     #   -c requirements.txt
+    #   fastapi
     #   pydantic
 tzdata==2026.6
     # via

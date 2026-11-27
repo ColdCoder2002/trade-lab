@@ -190,11 +190,11 @@ Design: fills always happen on the server (`backend/paper/`, pure and tested); l
 - **Done when:** manual and strategy trades fill correctly; P&L reconciles.
 
 ## Phase 4: Hardening + Candlestick patterns
-- [ ] Security review, dependency audit, backups (Neon branch/pg_dump via cron), health page
-- [ ] Pattern scanner (~60 patterns) on 1D candles, nightly cron + on demand
-- [ ] Screener UI, patterns on charts, alerts; patterns as strategy conditions
-- [ ] Signal Board v3: candlestick patterns (Forming / Confirmed / Triggered) and screener filters in the score; patterns retention rule
-- [ ] Owner's own strategies (need candlestick patterns, quarterly results and fundamentals): `pattern` and `fundamental` rule conditions; a free and legal fundamentals source to be researched first (Angel has none; options: NSE / BSE result filings, owner CSV upload). Owner writes the strategies in plain words beforehand
+- [x] (done 2026-11-27) Security review (`docs/SECURITY.md`), dependency audit in CI (pip-audit, npm audit; FastAPI 0.165, cryptography 50), weekly encrypted backups (`backup.yml`, `docs/BACKUPS.md`; needs two owner secrets), security headers, health page shows job freshness (board, pattern scan, MTF margins)
+- [x] (done 2026-11-27) Pattern library: 69 candlestick patterns (1-5 candles) with rule, meaning and textbook shape (`backend/analytics/patterns/`), each shape self-tested against its rule; nightly scan inside the Signal Board batch (`pattern_hits`, migration `0017`, 90 days), on demand for any stock
+- [x] (done 2026-11-27) Pattern Lab (`/backtest/patterns`, owner: separate from the strategy backtest, own look, chart-first): pattern library with structures and per-stock record, chart with every appearance marked, focus card (win rate ring, average / median return, edge over a normal day, profit factor, best / worst, MFE / MAE, return histogram), every appearance table, entry next open or on breakout, exit after N days or stop + R target, 1-15 years; today's screener across stocks; patterns on the pro chart (daily); watchlist pattern alerts on Telegram; patterns as strategy conditions (`{"pattern": id, "within": n}`) with 3 built-in pattern strategies
+- [~] Signal Board v3: candle badges on board cards and the 3 pattern strategies feed the score through the normal strategy hits; "Forming" state and a separate pattern weight in the score left for the Phase 6 Board v3 review
+- [ ] Owner's own strategies (need candlestick patterns, quarterly results and fundamentals): `pattern` conditions now exist; `fundamental` conditions need a free and legal fundamentals source (Angel has none; options: NSE / BSE result filings, owner CSV upload). Owner writes the strategies in plain words beforehand
 - **Done when:** pattern alerts fire daily; security checklist passes.
 
 ## Phase 5: F&O + Index paper trading

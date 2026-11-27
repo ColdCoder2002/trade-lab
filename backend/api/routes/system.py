@@ -7,9 +7,9 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from backend.api.deps import Db, Found
-from backend.db.models import CandleSeries, Instrument
+from backend.db.models import CandleSeries, Instrument, MtfMargin
 from backend.reference import charges
-from backend.services import holidays, storage, updates, weights
+from backend.services import board, holidays, pattern_scan, storage, updates, weights
 
 router = APIRouter(prefix="/api/system")
 
@@ -84,6 +84,18 @@ def status(_: Found, db: Db) -> SystemOut:
             stale=False,
         ),
     ]
+    # Nightly / daily jobs: stale when more than 4 days old (covers weekends and a holiday).
+    board_day = board.latest_day(db)
+    pattern_day = pattern_scan.latest_day(db)
+    mtf_day = db.scalar(select(func.max(MtfMargin.day)))
+    for name, day in (
+        ("Signal Board (last board day)", board_day),
+        ("Candle pattern scan", pattern_day),
+        ("MTF margins (NSE VaR file)", mtf_day),
+    ):
+        datasets.append(
+            DatasetOut(name=name, as_of=_iso(day), stale=day is None or (today - day).days > 4)
+        )
     return SystemOut(
         db_mb=_mb(rep.db_bytes),
         limit_mb=_mb(rep.limit_bytes),

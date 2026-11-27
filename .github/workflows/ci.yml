@@ -28,6 +28,8 @@ jobs:
       - run: ruff format --check .
       - run: mypy
       - run: pytest -q
+      - name: Dependency audit (Python)
+        run: pipx run pip-audit -r requirements.txt
 
   web:
     runs-on: ubuntu-latest
@@ -39,6 +41,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Dependency audit (npm, runtime packages)
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

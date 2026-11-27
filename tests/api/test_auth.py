@@ -18,7 +18,8 @@ STRANGER = {"client_code": "STRANGER9", "mpin": "9999", "totp": "000000"}
 
 
 def login(client: TestClient, creds: dict[str, str]) -> Response:
-    return client.post("/api/auth/login", json=creds)
+    res: Response = client.post("/api/auth/login", json=creds)
+    return res
 
 
 def test_full_login_me_logout(client: TestClient) -> None:

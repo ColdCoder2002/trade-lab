@@ -10,6 +10,7 @@ annotated-types==0.8.0
     # via pydantic
 anyio==4.16.0
     # via
+    #   fastapi
     #   httpx
     #   starlette
 certifi==2026.11.20
@@ -18,9 +19,9 @@ certifi==2026.11.20
     #   httpx
 cffi==2.1.1
     # via cryptography
-cryptography==46.0.7
+cryptography==50.0.2
     # via -r requirements.in
-fastapi==0.121.3
+fastapi==0.165.0
     # via -r requirements.in
 h11==0.16.0
     # via httpcore
@@ -32,6 +33,8 @@ idna==3.20
     # via
     #   anyio
     #   httpx
+opentelemetry-api==1.45.2
+    # via fastapi
 psycopg==3.3.9
     # via -r requirements.in
 psycopg-binary==3.3.9
@@ -46,12 +49,13 @@ pydantic-core==2.50.5
     # via pydantic
 sqlalchemy==2.1.9
     # via -r requirements.in
-starlette==0.50.0
+starlette==1.10.0
     # via fastapi
 typing-extensions==4.16.0
     # via
     #   anyio
     #   fastapi
+    #   opentelemetry-api
     #   psycopg
     #   pydantic
     #   pydantic-core
@@ -59,7 +63,9 @@ typing-extensions==4.16.0
     #   starlette
     #   typing-inspection
 typing-inspection==0.4.5
-    # via pydantic
+    # via
+    #   fastapi
+    #   pydantic
 tzdata==2026.6
     # via
     #   -r requirements.in

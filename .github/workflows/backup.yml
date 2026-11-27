@@ -1,0 +1,40 @@
+name: Backup
+
+on:
+  schedule:
+    - cron: "30 21 * * 0" # Monday 03:00 IST, weekly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Encrypted pg_dump of the Neon database (kept 30 days as a workflow artifact)
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::warning::Backup skipped: add BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets"
+            exit 0
+          fi
+          name="trade-lab-$(date -u +%Y%m%d).dump"
+          docker run --rm -e DATABASE_URL postgres:17 \
+            sh -c 'pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL"' > "$name"
+          size=$(stat -c %s "$name")
+          if [ "$size" -lt 10000 ]; then echo "::error::Dump looks empty ($size bytes)"; exit 1; fi
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
+            --symmetric --cipher-algo AES256 -o "$name.gpg" "$name"
+          rm "$name"
+          echo "BACKUP_FILE=$name.gpg" >> "$GITHUB_ENV"
+          echo "Backup $name.gpg: $(stat -c %s "$name.gpg") bytes"
+      - uses: actions/upload-artifact@v4
+        if: env.BACKUP_FILE != ''
+        with:
+          name: db-backup
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 30
