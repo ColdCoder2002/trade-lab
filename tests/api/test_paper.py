@@ -9,7 +9,7 @@ from tests.helpers import OWNER
 from tests.paper.helpers import at
 
 SECRET = "s" * 40
-FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}
+FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321", "api_key": "friendKey22"}
 
 
 @pytest.fixture(autouse=True)

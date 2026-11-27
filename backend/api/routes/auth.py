@@ -1,5 +1,6 @@
 """Login with Angel credentials (client code + MPIN + TOTP) and a client-code allowlist.
 
+Each user signs in with their own SmartAPI key: asked once, then stored encrypted.
 MPIN and TOTP are passed straight to Angel and never stored or logged.
 """
 
@@ -24,7 +25,7 @@ from backend.core.errors import ApiError
 from backend.db.models import User
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
-from backend.services import audit, sessions
+from backend.services import api_keys, audit, sessions
 
 log = logging.getLogger("trade_lab.auth")
 
@@ -35,6 +36,8 @@ class LoginIn(BaseModel):
     client_code: str = Field(pattern=r"^[A-Za-z0-9]{3,16}$")
     mpin: str = Field(pattern=r"^\d{4,6}$", repr=False)
     totp: str = Field(pattern=r"^\d{6}$", repr=False)
+    # only on the first login or to change the key
+    api_key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{6,64}$", repr=False)
 
 
 class Me(BaseModel):
@@ -50,7 +53,6 @@ def login(
     db: Annotated[Session, Depends(get_db)],
     angel: Annotated[AngelFactory, Depends(get_angel_factory)],
 ) -> Me:
-    api_key = config_or_503(config.angel_api_key)
     allowed = config_or_503(config.allowed_client_codes)
     key = config_or_503(config.session_key)
     code = body.client_code.upper()
@@ -68,6 +70,14 @@ def login(
         audit.record(db, "login_not_allowed", client_code=code, ip=ip, request=request)
         raise ApiError(403, "not_allowed", "This Angel account is not allowed to use Trade-Lab.")
 
+    existing = sessions.find_user(db, code)
+    api_key = body.api_key or (api_keys.get(existing, key) if existing else None)
+    if api_key is None and code == config.owner_client_code():
+        api_key = config.angel_api_key_or_none()  # owner's old env key, moved to the DB below
+    if api_key is None:
+        msg = "First login: enter your own SmartAPI key (from smartapi.angelone.in)."
+        raise ApiError(400, "api_key_required", msg)
+
     client = angel(api_key, "")
     try:
         tokens = client.login(code, body.mpin, body.totp)
@@ -79,7 +89,12 @@ def login(
         ratelimit.record_failure(db, code, ip)
         log.warning("login_rejected", extra={"client_code": code, "angel_code": str(exc)})
         audit.record(db, "login_failed", client_code=code, detail=str(exc), ip=ip, request=request)
-        raise ApiError(401, "invalid_credentials", "Wrong client code, MPIN or TOTP.") from exc
+        msg = (
+            "Wrong client code, MPIN, TOTP or SmartAPI key."
+            if body.api_key
+            else "Wrong client code, MPIN or TOTP."
+        )
+        raise ApiError(401, "invalid_credentials", msg) from exc
     except AngelError as exc:
         log.error("angel_unavailable", extra={"error": str(exc)})
         raise ApiError(502, "angel_unavailable", "Angel is not responding. Try again.") from exc
@@ -90,6 +105,9 @@ def login(
         name = ""
 
     user = sessions.upsert_user(db, code, name)
+    if api_keys.valid(api_key) and api_keys.get(user, key) != api_key:
+        api_keys.save(db, user, api_key, key)
+        audit.record(db, "api_key_saved", user_id=user.id, ip=ip, request=request)
     ratelimit.clear_client(db, code)
     raw, expires = sessions.create(db, user, tokens, key)
     log.info("login_ok", extra={"user_id": user.id})

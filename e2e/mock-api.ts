@@ -8,12 +8,22 @@ type Options = {
   /** Signed-in user at page load; null means guest. */
   user?: Me | null;
   /** Login reply: a user on success, or an error message. */
-  login?: Me | { error: string; status: number };
+  login?: Me | { error: string; status: number; code?: string };
 };
 
 const INSTRUMENTS = [
-  { symbol: "RELIANCE", name: "Reliance Industries Ltd.", kind: "EQ", industry: "Oil Gas" },
-  { symbol: "TCS", name: "Tata Consultancy Services Ltd.", kind: "EQ", industry: "IT" },
+  {
+    symbol: "RELIANCE",
+    name: "Reliance Industries Ltd.",
+    kind: "EQ",
+    industry: "Oil Gas",
+  },
+  {
+    symbol: "TCS",
+    name: "Tata Consultancy Services Ltd.",
+    kind: "EQ",
+    industry: "IT",
+  },
   { symbol: "NIFTY50", name: "Nifty 50", kind: "INDEX", industry: "" },
   { symbol: "BANKNIFTY", name: "Nifty Bank", kind: "INDEX", industry: "" },
 ];
@@ -49,14 +59,27 @@ function candles(n: number, stepSec: number) {
   });
 }
 
-const ema = (period: number) => ({ kind: "ind", name: "ema", params: { period }, output: "value", source: "close" });
-const rsi = { kind: "ind", name: "rsi", params: { period: 14 }, output: "value", source: "close" };
+const ema = (period: number) => ({
+  kind: "ind",
+  name: "ema",
+  params: { period },
+  output: "value",
+  source: "close",
+});
+const rsi = {
+  kind: "ind",
+  name: "rsi",
+  params: { period: 14 },
+  output: "value",
+  source: "close",
+};
 
 const STRATEGIES = [
   {
     id: "ema-20-50-cross",
     name: "EMA 20/50 crossover",
-    description: "Buy when EMA 20 crosses above EMA 50; sell when it crosses below.",
+    description:
+      "Buy when EMA 20 crosses above EMA 50; sell when it crosses below.",
     category: "trend",
     side: "long",
     timeframes: ["1D", "1W", "1h", "15m"],
@@ -64,14 +87,16 @@ const STRATEGIES = [
     target: null,
     trailing: null,
     breakeven: null,
-    details: "Idea: EMAs weight recent prices more.\nBuy: EMA 20 crosses above EMA 50.\nSell: EMA 20 crosses below EMA 50.\nGood for swing trends.",
+    details:
+      "Idea: EMAs weight recent prices more.\nBuy: EMA 20 crosses above EMA 50.\nSell: EMA 20 crosses below EMA 50.\nGood for swing trends.",
     entry: { op: "crosses_above", left: ema(20), right: ema(50) },
     exit: { op: "crosses_below", left: ema(20), right: ema(50) },
   },
   {
     id: "rsi-30-70",
     name: "RSI 30/70 reversal",
-    description: "Classic RSI: buy when RSI 14 rises back above 30; sell when it reaches 70.",
+    description:
+      "Classic RSI: buy when RSI 14 rises back above 30; sell when it reaches 70.",
     category: "mean_reversion",
     side: "long",
     timeframes: ["1D", "1h"],
@@ -79,15 +104,38 @@ const STRATEGIES = [
     target: null,
     trailing: null,
     breakeven: null,
-    details: "Idea: RSI below 30 is oversold.\nBuy: RSI 14 rises back above 30.\nSell: RSI 14 reaches 70.\nWorks in ranges.",
-    entry: { op: "crosses_above", left: rsi, right: { kind: "value", value: 30 } },
-    exit: { op: "crosses_above", left: rsi, right: { kind: "value", value: 70 } },
+    details:
+      "Idea: RSI below 30 is oversold.\nBuy: RSI 14 rises back above 30.\nSell: RSI 14 reaches 70.\nWorks in ranges.",
+    entry: {
+      op: "crosses_above",
+      left: rsi,
+      right: { kind: "value", value: 30 },
+    },
+    exit: {
+      op: "crosses_above",
+      left: rsi,
+      right: { kind: "value", value: 70 },
+    },
   },
 ];
 
 const INDICATORS = [
-  { name: "ema", label: "EMA", params: [{ name: "period", default: 20, lo: 1, hi: 500, integer: true }], outputs: ["value"], uses_source: true, intraday_only: false },
-  { name: "rsi", label: "RSI", params: [{ name: "period", default: 14, lo: 1, hi: 200, integer: true }], outputs: ["value"], uses_source: true, intraday_only: false },
+  {
+    name: "ema",
+    label: "EMA",
+    params: [{ name: "period", default: 20, lo: 1, hi: 500, integer: true }],
+    outputs: ["value"],
+    uses_source: true,
+    intraday_only: false,
+  },
+  {
+    name: "rsi",
+    label: "RSI",
+    params: [{ name: "period", default: 14, lo: 1, hi: 200, integer: true }],
+    outputs: ["value"],
+    uses_source: true,
+    intraday_only: false,
+  },
   {
     name: "macd",
     label: "MACD",
@@ -116,11 +164,26 @@ const BACKTEST_OPTIONS = {
   slippage_pct: "0.05",
   stop_loss: { kind: "pct", value: 4, atr_period: 14 },
   target: { kind: "pct", value: 10, atr_period: 14 },
-  trailing: { kind: "atr", value: 3, atr_period: 14, activation_pct: 5, basis: "high" },
+  trailing: {
+    kind: "atr",
+    value: 3,
+    atr_period: 14,
+    activation_pct: 5,
+    basis: "high",
+  },
   breakeven: { trigger_pct: 3, plus_charges: false },
 };
 
-const CHARGES = { brokerage: "40.00", stt: "600", exchange: "30.00", sebi: "1.00", stamp: "75", gst: "12.50", dp: "20.00", total: "778.50" };
+const CHARGES = {
+  brokerage: "40.00",
+  stt: "600",
+  exchange: "30.00",
+  sebi: "1.00",
+  stamp: "75",
+  gst: "12.50",
+  dp: "20.00",
+  total: "778.50",
+};
 
 function summary(ret: string) {
   return {
@@ -128,7 +191,16 @@ function summary(ret: string) {
     final_equity: (1000000 * (1 + Number(ret) / 100)).toFixed(2),
     net_pnl: (10000 * Number(ret)).toFixed(2),
     gross_pnl: (10000 * Number(ret) + 1500).toFixed(2),
-    charges: { brokerage: "80.00", stt: "1200", exchange: "60.00", sebi: "2.00", stamp: "150", gst: "25.00", dp: "40.00", total: "1557.00" },
+    charges: {
+      brokerage: "80.00",
+      stt: "1200",
+      exchange: "60.00",
+      sebi: "2.00",
+      stamp: "150",
+      gst: "25.00",
+      dp: "40.00",
+      total: "1557.00",
+    },
     return_pct: ret,
     gross_return_pct: (Number(ret) + 0.15).toFixed(2),
     cagr_pct: "4.20",
@@ -139,9 +211,18 @@ function summary(ret: string) {
     calmar: "0.82",
     exposure_pct: "61.00",
     stats: {
-      trades: 2, wins: 1, losses: 1, win_rate_pct: "50.00", profit_factor: "2.10", avg_win: "30000.00",
-      avg_loss: "-14000.00", expectancy: "8000.00", best: "30000.00", worst: "-14000.00",
-      longest_losing_streak: 1, avg_bars_held: "12.50",
+      trades: 2,
+      wins: 1,
+      losses: 1,
+      win_rate_pct: "50.00",
+      profit_factor: "2.10",
+      avg_win: "30000.00",
+      avg_loss: "-14000.00",
+      expectancy: "8000.00",
+      best: "30000.00",
+      worst: "-14000.00",
+      longest_losing_streak: 1,
+      avg_bars_held: "12.50",
     },
     ambiguous: 1,
     resolved_by_intrabar: 0,
@@ -153,7 +234,8 @@ function summary(ret: string) {
 function backtestResult(symbol: string, strategyId: string, custom?: unknown) {
   const start = Math.floor(Date.UTC(2026, 0, 1) / 1000);
   const day = 86400;
-  const strategy = custom ?? STRATEGIES.find((s) => s.id === strategyId) ?? STRATEGIES[0];
+  const strategy =
+    custom ?? STRATEGIES.find((s) => s.id === strategyId) ?? STRATEGIES[0];
   return {
     strategy,
     symbol,
@@ -170,31 +252,91 @@ function backtestResult(symbol: string, strategyId: string, custom?: unknown) {
     nifty_pct: "8.00",
     trades: [
       {
-        side: "long", entry_t: start + 10 * day, entry_price: "1010.00", exit_t: start + 30 * day, exit_price: "1040.00", qty: 990,
-        exit_reason: "TARGET", gross_pnl: "29700.00", charges: "700.00", net_pnl: "29000.00", pnl_pct: "2.90", bars_held: 20,
-        is_open: false, ambiguous: true, days_held: 20, charges_detail: CHARGES, initial_stop: "969.60", target: "1040.00",
-        entry_reasons: ["Signal on the close of the previous candle; bought at this candle's open ₹1,010.00.", "RSI(14) crossed above 30 (28.3 -> 32.3; 30)"],
+        side: "long",
+        entry_t: start + 10 * day,
+        entry_price: "1010.00",
+        exit_t: start + 30 * day,
+        exit_price: "1040.00",
+        qty: 990,
+        exit_reason: "TARGET",
+        gross_pnl: "29700.00",
+        charges: "700.00",
+        net_pnl: "29000.00",
+        pnl_pct: "2.90",
+        bars_held: 20,
+        is_open: false,
+        ambiguous: true,
+        days_held: 20,
+        charges_detail: CHARGES,
+        initial_stop: "969.60",
+        target: "1040.00",
+        entry_reasons: [
+          "Signal on the close of the previous candle; bought at this candle's open ₹1,010.00.",
+          "RSI(14) crossed above 30 (28.3 -> 32.3; 30)",
+        ],
         exit_reasons: ["Target ₹1,040.00 reached (3.0% from the buy price)."],
       },
       {
-        side: "long", entry_t: start + 50 * day, entry_price: "1060.00", exit_t: start + 55 * day, exit_price: "1046.00", qty: 950,
-        exit_reason: "SL", gross_pnl: "-13300.00", charges: "857.00", net_pnl: "-14157.00", pnl_pct: "-1.41", bars_held: 5,
-        is_open: false, ambiguous: false, days_held: 5, charges_detail: CHARGES, initial_stop: "1050.00", target: null,
-        entry_reasons: ["Signal on the close of the previous candle; bought at this candle's open ₹1,060.00."],
-        exit_reasons: ["Opened at ₹1,046.00, beyond the stop-loss ₹1,050.00 (a gap): sold at the open."],
+        side: "long",
+        entry_t: start + 50 * day,
+        entry_price: "1060.00",
+        exit_t: start + 55 * day,
+        exit_price: "1046.00",
+        qty: 950,
+        exit_reason: "SL",
+        gross_pnl: "-13300.00",
+        charges: "857.00",
+        net_pnl: "-14157.00",
+        pnl_pct: "-1.41",
+        bars_held: 5,
+        is_open: false,
+        ambiguous: false,
+        days_held: 5,
+        charges_detail: CHARGES,
+        initial_stop: "1050.00",
+        target: null,
+        entry_reasons: [
+          "Signal on the close of the previous candle; bought at this candle's open ₹1,060.00.",
+        ],
+        exit_reasons: [
+          "Opened at ₹1,046.00, beyond the stop-loss ₹1,050.00 (a gap): sold at the open.",
+        ],
       },
     ],
-    equity: Array.from({ length: 100 }, (_, i) => ({ t: start + i * day, equity: (1000000 + i * 1600).toFixed(2), drawdown_pct: i % 20 === 5 ? "-2.00" : "0.00" })),
-    notes: [{ code: "ambiguous", message: "1 trade(s) hit stop and target in the same candle; net P&L could range from ₹10000.00 to ₹30000.00." }],
+    equity: Array.from({ length: 100 }, (_, i) => ({
+      t: start + i * day,
+      equity: (1000000 + i * 1600).toFixed(2),
+      drawdown_pct: i % 20 === 5 ? "-2.00" : "0.00",
+    })),
+    notes: [
+      {
+        code: "ambiguous",
+        message:
+          "1 trade(s) hit stop and target in the same candle; net P&L could range from ₹10000.00 to ₹30000.00.",
+      },
+    ],
     train: summary("10.00"),
     test: summary("5.00"),
     split_t: start + 70 * day,
     tax: {
       years: [
         {
-          fy: "2025-26", stcg: "14843.00", ltcg: "0.00", speculative: "0.00", losses_used: "14157.00", exemption_used: "0.00",
-          taxable_stcg: "14843.00", taxable_ltcg: "0.00", taxable_speculative: "0.00", tax_stcg: "2968.60", tax_ltcg: "0.00",
-          tax_speculative: "0.00", cess: "118.74", total: "3087.34", carry_forward: "0.00", rates: ["STCG 20%"],
+          fy: "2025-26",
+          stcg: "14843.00",
+          ltcg: "0.00",
+          speculative: "0.00",
+          losses_used: "14157.00",
+          exemption_used: "0.00",
+          taxable_stcg: "14843.00",
+          taxable_ltcg: "0.00",
+          taxable_speculative: "0.00",
+          tax_stcg: "2968.60",
+          tax_ltcg: "0.00",
+          tax_speculative: "0.00",
+          cess: "118.74",
+          total: "3087.34",
+          carry_forward: "0.00",
+          rates: ["STCG 20%"],
         },
       ],
       total: "3087.34",
@@ -232,7 +374,14 @@ function scanRow(id: string, ret: number, trades: number) {
     charges: "2400",
     tax: "8000",
     after_tax_return_pct: String(ret - 1),
-    hold: { avg_days: "21", min_days: 2, max_days: 90, avg_bars: "15", min_bars: 2, max_bars: 63 },
+    hold: {
+      avg_days: "21",
+      min_days: 2,
+      max_days: 90,
+      avg_bars: "15",
+      min_bars: 2,
+      max_bars: 63,
+    },
     exit_reasons: { SIGNAL: Math.ceil(trades / 2), SL: Math.floor(trades / 2) },
     train_return_pct: String(ret / 2),
     test_return_pct: String(ret / 4),
@@ -252,17 +401,39 @@ function scanResult(timeframe: string, ids: string[]) {
     start_t: 1700000000,
     end_t: 1760000000,
     bars: 1240,
-    buy_hold: timeframe === "1D" ? { return_pct: "15.98", cagr_pct: "3.01", max_drawdown_pct: "28.4", final_equity: "1159800" } : null,
+    buy_hold:
+      timeframe === "1D"
+        ? {
+            return_pct: "15.98",
+            cagr_pct: "3.01",
+            max_drawdown_pct: "28.4",
+            final_equity: "1159800",
+          }
+        : null,
     nifty_pct: "70.1",
-    rows: ids.map((id) => (id === "rsi-30-70" ? scanRow(id, 42.5, 12) : scanRow(id, 8.25, 3))),
+    rows: ids.map((id) =>
+      id === "rsi-30-70" ? scanRow(id, 42.5, 12) : scanRow(id, 8.25, 3),
+    ),
   };
 }
 
 function multiResult(symbols: string[]) {
   const t0 = 1640995200; // 2022-01-01
   const week = 7 * 86400;
-  const equity = Array.from({ length: 100 }, (_, i) => [t0 + i * week, 1 + i * 0.004] as [number, number]);
-  const trade = (a: number, b: number, pct: string) => ({ entry_t: t0 + a * week, exit_t: t0 + b * week, entry_price: "100", exit_price: "110", net_pnl: "1000", pnl_pct: pct, exit_reason: "SIGNAL", is_open: false });
+  const equity = Array.from(
+    { length: 100 },
+    (_, i) => [t0 + i * week, 1 + i * 0.004] as [number, number],
+  );
+  const trade = (a: number, b: number, pct: string) => ({
+    entry_t: t0 + a * week,
+    exit_t: t0 + b * week,
+    entry_price: "100",
+    exit_price: "110",
+    net_pnl: "1000",
+    pnl_pct: pct,
+    exit_reason: "SIGNAL",
+    is_open: false,
+  });
   return {
     stocks: symbols
       .filter((s) => s === "RELIANCE")
@@ -280,42 +451,151 @@ function multiResult(symbols: string[]) {
         equity,
         trades: [trade(2, 10, "20"), trade(30, 50, "16.33")],
       })),
-    skipped: symbols.filter((s) => s !== "RELIANCE").map((s) => ({ symbol: s, reason: "not stored yet (open the stock once to download it)" })),
-    nifty: Array.from({ length: 100 }, (_, i) => [t0 + i * week, 1 + i * 0.002]),
+    skipped: symbols
+      .filter((s) => s !== "RELIANCE")
+      .map((s) => ({
+        symbol: s,
+        reason: "not stored yet (open the stock once to download it)",
+      })),
+    nifty: Array.from({ length: 100 }, (_, i) => [
+      t0 + i * week,
+      1 + i * 0.002,
+    ]),
   };
 }
 
-export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]> {
+export async function mockApi(
+  page: Page,
+  opts: Options = {},
+): Promise<Request[]> {
   let user = opts.user ?? null;
   let recent: string[] = [];
   let lists = [{ id: 1, name: "My watchlist", symbols: [] as string[] }];
   let drawings: unknown[] = [];
   let myBroker: Record<string, unknown> | null = null;
-  type Run = { item: Record<string, unknown>; request: unknown; result: Record<string, unknown> };
+  type Run = {
+    item: Record<string, unknown>;
+    request: unknown;
+    result: Record<string, unknown>;
+  };
   const jEntry = (id: number, over: Record<string, unknown>) => ({
-    id, source: "system", side: "bull", day: "2026-11-23", symbol: "RELIANCE", score: 82, strategies: ["rsi-30-70"], strategy_names: ["RSI 30/70 reversal"], reason: "", mood: "down",
-    score_version: 2, rule_version: 1, signal_close: "1351.00", sl_pct: "5.00", target_pct: "10.00", entry_day: "2026-11-24", entry_price: "1355.00",
-    cap: "large", bench: "NIFTY100", sector: "NIFTYENERGY", sector_mood: "up", atr_pct: "1.80", trail_pct: "5.40",
-    r5: 320, r10: 610, r20: 1050, n5: 100, n10: 150, n20: 200, max_up: 1800, max_down: -150,
-    exit_day: "2026-12-30", exit_price: "1580.00", exit_ret: 1660, exit_reason: "TRAIL", held: 26, status: "done", ...over,
+    id,
+    source: "system",
+    side: "bull",
+    day: "2026-11-23",
+    symbol: "RELIANCE",
+    score: 82,
+    strategies: ["rsi-30-70"],
+    strategy_names: ["RSI 30/70 reversal"],
+    reason: "",
+    mood: "down",
+    score_version: 2,
+    rule_version: 1,
+    signal_close: "1351.00",
+    sl_pct: "5.00",
+    target_pct: "10.00",
+    entry_day: "2026-11-24",
+    entry_price: "1355.00",
+    cap: "large",
+    bench: "NIFTY100",
+    sector: "NIFTYENERGY",
+    sector_mood: "up",
+    atr_pct: "1.80",
+    trail_pct: "5.40",
+    r5: 320,
+    r10: 610,
+    r20: 1050,
+    n5: 100,
+    n10: 150,
+    n20: 200,
+    max_up: 1800,
+    max_down: -150,
+    exit_day: "2026-12-30",
+    exit_price: "1580.00",
+    exit_ret: 1660,
+    exit_reason: "TRAIL",
+    held: 26,
+    status: "done",
+    ...over,
   });
   const journal: Record<string, unknown>[] = [
     jEntry(1, {}),
-    jEntry(2, { symbol: "TCS", score: 45, r5: -200, r10: -350, r20: -600, exit_ret: -500, exit_reason: "STOP", held: 4, mood: "up", cap: "large" }),
-    jEntry(3, { symbol: "SBIN", side: "bear", score: 74, r5: -400, r10: null, r20: null, n5: 50, n10: null, n20: null, exit_day: null, exit_price: null, exit_ret: null, exit_reason: null, held: null, status: "open", cap: "small", bench: "NIFTY500", sector: "BANKNIFTY", sector_mood: "down" }),
+    jEntry(2, {
+      symbol: "TCS",
+      score: 45,
+      r5: -200,
+      r10: -350,
+      r20: -600,
+      exit_ret: -500,
+      exit_reason: "STOP",
+      held: 4,
+      mood: "up",
+      cap: "large",
+    }),
+    jEntry(3, {
+      symbol: "SBIN",
+      side: "bear",
+      score: 74,
+      r5: -400,
+      r10: null,
+      r20: null,
+      n5: 50,
+      n10: null,
+      n20: null,
+      exit_day: null,
+      exit_price: null,
+      exit_ret: null,
+      exit_reason: null,
+      held: null,
+      status: "open",
+      cap: "small",
+      bench: "NIFTY500",
+      sector: "BANKNIFTY",
+      sector_mood: "down",
+    }),
   ];
   const changes: Record<string, unknown>[] = [];
   const runs: Run[] = [];
-  type PaperOrder = Record<string, unknown> & { id: number; status: string; symbol: string; side: string; qty: number; product: string };
+  type PaperOrder = Record<string, unknown> & {
+    id: number;
+    status: string;
+    symbol: string;
+    side: string;
+    qty: number;
+    product: string;
+  };
   const paperOrders: PaperOrder[] = [];
   let paperQty = 0;
   let mtfQty = 0;
-  let auto = { enabled: false, strategies: [] as string[], universe: "NIFTY50", per_trade: "50000.00", last_run: null as string | null, last_note: "" };
+  let auto = {
+    enabled: false,
+    strategies: [] as string[],
+    universe: "NIFTY50",
+    per_trade: "50000.00",
+    last_run: null as string | null,
+    last_note: "",
+  };
   const paperFunds = (): Record<string, unknown> => ({
-    opening: "1000000.00", cash: "1000000.00", blocked: "0.00", available: (1000000 - paperQty * 204).toFixed(2), intraday_margin: (paperQty * 204).toFixed(2),
-    delivery_value: "0.00", realized: "0.00", charges: "1.50", unrealized: (paperQty * 1).toFixed(2), day_pnl: (paperQty * 1 - 1.5).toFixed(2),
-    total_pnl: (paperQty * 1 - 1.5).toFixed(2), equity: (1000000 + paperQty * 1 - 1.5).toFixed(2), leverage: "5", broker: "angel_one", resets: 0,
-    mtf_margin: (mtfQty * 255).toFixed(2), mtf_funded: (mtfQty * 765).toFixed(2), interest: (mtfQty * 0.31).toFixed(2), mtf_leverage: "4", mtf_rate: "0.041",
+    opening: "1000000.00",
+    cash: "1000000.00",
+    blocked: "0.00",
+    available: (1000000 - paperQty * 204).toFixed(2),
+    intraday_margin: (paperQty * 204).toFixed(2),
+    delivery_value: "0.00",
+    realized: "0.00",
+    charges: "1.50",
+    unrealized: (paperQty * 1).toFixed(2),
+    day_pnl: (paperQty * 1 - 1.5).toFixed(2),
+    total_pnl: (paperQty * 1 - 1.5).toFixed(2),
+    equity: (1000000 + paperQty * 1 - 1.5).toFixed(2),
+    leverage: "5",
+    broker: "angel_one",
+    resets: 0,
+    mtf_margin: (mtfQty * 255).toFixed(2),
+    mtf_funded: (mtfQty * 765).toFixed(2),
+    interest: (mtfQty * 0.31).toFixed(2),
+    mtf_leverage: "4",
+    mtf_rate: "0.041",
   });
   const calls: Request[] = [];
   await page.route("**/api/**", async (route) => {
@@ -324,15 +604,24 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     const url = new URL(req.url());
     const path = url.pathname;
     const json = (status: number, body: unknown) =>
-      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      route.fulfill({
+        status,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
     const time_ist = "2026-11-23T10:00:00+05:30";
 
     if (path === "/api/auth/me") {
-      return user ? json(200, user) : json(401, { error: { code: "not_logged_in", message: "x" } });
+      return user
+        ? json(200, user)
+        : json(401, { error: { code: "not_logged_in", message: "x" } });
     }
     if (path === "/api/auth/login") {
       const reply = opts.login ?? OWNER;
-      if ("error" in reply) return json(reply.status, { error: { code: "e", message: reply.error } });
+      if ("error" in reply)
+        return json(reply.status, {
+          error: { code: reply.code ?? "e", message: reply.error },
+        });
       user = reply;
       return json(200, reply);
     }
@@ -340,7 +629,10 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       user = null;
       return route.fulfill({ status: 204 });
     }
-    if (!user) return json(401, { error: { code: "not_logged_in", message: "Please log in." } });
+    if (!user)
+      return json(401, {
+        error: { code: "not_logged_in", message: "Please log in." },
+      });
 
     if (path === "/api/market/overview") {
       return json(200, {
@@ -348,8 +640,24 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         gainers: [quote("RELIANCE", 2.1)],
         losers: [quote("TCS", -1.3)],
         heatmap: [
-          { symbol: "RELIANCE", name: "Reliance", industry: "Oil Gas", ltp: "1021.00", change_pct: "2.10", weight: 60, approx: false },
-          { symbol: "TCS", name: "TCS", industry: "IT", ltp: "987.00", change_pct: "-1.30", weight: 40, approx: true },
+          {
+            symbol: "RELIANCE",
+            name: "Reliance",
+            industry: "Oil Gas",
+            ltp: "1021.00",
+            change_pct: "2.10",
+            weight: 60,
+            approx: false,
+          },
+          {
+            symbol: "TCS",
+            name: "TCS",
+            industry: "IT",
+            ltp: "987.00",
+            change_pct: "-1.30",
+            weight: 40,
+            approx: true,
+          },
         ],
         weights_as_of: "2026-09-30",
         weights_source: "test",
@@ -365,23 +673,47 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     }
     if (path === "/api/quotes") {
       const syms = (url.searchParams.get("symbols") ?? "").split(",");
-      return json(200, { quotes: syms.map((s, i) => quote(s, i % 2 ? -0.5 : 1.2)), time_ist });
+      return json(200, {
+        quotes: syms.map((s, i) => quote(s, i % 2 ? -0.5 : 1.2)),
+        time_ist,
+      });
     }
     if (path === "/api/search") {
       const q = (url.searchParams.get("q") ?? "").toUpperCase();
-      return json(200, INSTRUMENTS.filter((i) => i.symbol.includes(q) || i.name.toUpperCase().includes(q)));
+      return json(
+        200,
+        INSTRUMENTS.filter(
+          (i) => i.symbol.includes(q) || i.name.toUpperCase().includes(q),
+        ),
+      );
     }
     if (path.startsWith("/api/instruments/")) {
       const sym = decodeURIComponent(path.split("/").pop() ?? "");
       const i = INSTRUMENTS.find((x) => x.symbol === sym);
       return i
-        ? json(200, { ...i, indices: i.kind === "EQ" ? ["NIFTY50"] : [], cached: true })
-        : json(404, { error: { code: "unknown_symbol", message: `Unknown symbol: ${sym}` } });
+        ? json(200, {
+            ...i,
+            indices: i.kind === "EQ" ? ["NIFTY50"] : [],
+            cached: true,
+          })
+        : json(404, {
+            error: {
+              code: "unknown_symbol",
+              message: `Unknown symbol: ${sym}`,
+            },
+          });
     }
     if (path === "/api/candles") {
       const interval = url.searchParams.get("interval") ?? "1d";
       const range = url.searchParams.get("range") ?? "5y";
-      const step = interval === "5m" ? 300 : interval === "15m" ? 900 : interval.endsWith("h") ? 3600 : 86400;
+      const step =
+        interval === "5m"
+          ? 300
+          : interval === "15m"
+            ? 900
+            : interval.endsWith("h")
+              ? 3600
+              : 86400;
       return json(200, {
         symbol: url.searchParams.get("symbol"),
         name: "Mock",
@@ -400,8 +732,24 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       return json(200, {
         index: "NIFTY50",
         cells: [
-          { symbol: "RELIANCE", name: "Reliance", industry: "Oil Gas", ltp: "1021.00", change_pct: "2.10", weight: 60, approx: false },
-          { symbol: "TCS", name: "TCS", industry: "IT", ltp: "987.00", change_pct: "-1.30", weight: 40, approx: true },
+          {
+            symbol: "RELIANCE",
+            name: "Reliance",
+            industry: "Oil Gas",
+            ltp: "1021.00",
+            change_pct: "2.10",
+            weight: 60,
+            approx: false,
+          },
+          {
+            symbol: "TCS",
+            name: "TCS",
+            industry: "IT",
+            ltp: "987.00",
+            change_pct: "-1.30",
+            weight: 40,
+            approx: true,
+          },
         ],
         weights_as_of: "2026-09-30",
         weights_source: "test",
@@ -416,28 +764,54 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         if (l.id !== id) return l;
         if (req.method() === "POST") {
           const { symbol } = req.postDataJSON() as { symbol: string };
-          return l.symbols.includes(symbol) ? l : { ...l, symbols: [...l.symbols, symbol] };
+          return l.symbols.includes(symbol)
+            ? l
+            : { ...l, symbols: [...l.symbols, symbol] };
         }
-        if (req.method() === "DELETE") return { ...l, symbols: l.symbols.filter((x) => x !== decodeURIComponent(item[2] ?? "")) };
+        if (req.method() === "DELETE")
+          return {
+            ...l,
+            symbols: l.symbols.filter(
+              (x) => x !== decodeURIComponent(item[2] ?? ""),
+            ),
+          };
         return l;
       });
-      return json(200, lists.find((l) => l.id === id));
+      return json(
+        200,
+        lists.find((l) => l.id === id),
+      );
     }
     if (path.startsWith("/api/drawings/")) {
-      if (req.method() === "PUT") drawings = (req.postDataJSON() as { items: unknown[] }).items;
+      if (req.method() === "PUT")
+        drawings = (req.postDataJSON() as { items: unknown[] }).items;
       return json(200, { items: drawings });
     }
     if (path.startsWith("/api/indices/") && path.endsWith("/members-at")) {
-      return json(200, { dated: false, as_of: null, recorded_since: null, symbols: ["RELIANCE", "TCS"] });
+      return json(200, {
+        dated: false,
+        as_of: null,
+        recorded_since: null,
+        symbols: ["RELIANCE", "TCS"],
+      });
     }
     if (path.startsWith("/api/indices/") && path.endsWith("/members")) {
-      return json(200, INSTRUMENTS.filter((i) => i.kind === "EQ"));
+      return json(
+        200,
+        INSTRUMENTS.filter((i) => i.kind === "EQ"),
+      );
     }
     if (path === "/api/strategies/defaults") return json(200, STRATEGIES);
     if (path === "/api/strategies/indicators") return json(200, INDICATORS);
     if (path === "/api/system/status") {
       return json(200, {
-        db_mb: 61.2, limit_mb: 500, free_mb: 438.8, keep_free_mb: 200, ok: true, view_only: false, cached_stocks: 3,
+        db_mb: 61.2,
+        limit_mb: 500,
+        free_mb: 438.8,
+        keep_free_mb: 200,
+        ok: true,
+        view_only: false,
+        cached_stocks: 3,
         areas: [
           { name: "preload_candles", used_mb: 48.1, budget_mb: 60 },
           { name: "cached_candles", used_mb: 0.4, budget_mb: 60 },
@@ -447,14 +821,32 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
           { name: "Nifty 50 weights", as_of: "2026-11-18", stale: false },
         ],
         verified: [
-          { key: "broker_charges", name: "Broker charges (Angel One, Zerodha, Groww)", verified_on: "2026-10-01", days: 41, max_age_days: 30, due: true, check: "Each broker's pricing page" },
-          { key: "tax", name: "Income tax on trading", verified_on: "2026-11-24", days: 3, max_age_days: 120, due: false, check: "Union Budget" },
+          {
+            key: "broker_charges",
+            name: "Broker charges (Angel One, Zerodha, Groww)",
+            verified_on: "2026-10-01",
+            days: 41,
+            max_age_days: 30,
+            due: true,
+            check: "Each broker's pricing page",
+          },
+          {
+            key: "tax",
+            name: "Income tax on trading",
+            verified_on: "2026-11-24",
+            days: 3,
+            max_age_days: 120,
+            due: false,
+            check: "Union Budget",
+          },
         ],
       });
     }
-    if (path === "/api/backtests/options") return json(200, { ...BACKTEST_OPTIONS, my_broker: myBroker });
+    if (path === "/api/backtests/options")
+      return json(200, { ...BACKTEST_OPTIONS, my_broker: myBroker });
     if (path === "/api/backtests/broker-profile") {
-      if (req.method() === "PUT") myBroker = { ...(req.postDataJSON() as object), id: "my" };
+      if (req.method() === "PUT")
+        myBroker = { ...(req.postDataJSON() as object), id: "my" };
       if (req.method() === "DELETE") {
         myBroker = null;
         return route.fulfill({ status: 204 });
@@ -463,31 +855,92 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     }
     if (path === "/api/backtests/runs") {
       const saved = url.searchParams.get("saved") !== "false";
-      return json(200, runs.filter((r) => r.item.saved === saved).map((r) => r.item));
+      return json(
+        200,
+        runs.filter((r) => r.item.saved === saved).map((r) => r.item),
+      );
     }
     const runMatch = path.match(/^\/api\/backtests\/runs\/(\d+)$/);
     if (runMatch) {
       const r = runs.find((x) => x.item.id === Number(runMatch[1]));
-      if (!r) return json(404, { error: { code: "not_found", message: "Run not found." } });
+      if (!r)
+        return json(404, {
+          error: { code: "not_found", message: "Run not found." },
+        });
       if (req.method() === "DELETE") {
         runs.splice(runs.indexOf(r), 1);
         return route.fulfill({ status: 204 });
       }
       if (req.method() === "PATCH") {
         const patch = req.postDataJSON() as Record<string, unknown>;
-        Object.assign(r.item, patch, "saved" in patch ? { expires_at: patch.saved ? null : "2026-12-23T00:00:00Z" } : {});
+        Object.assign(
+          r.item,
+          patch,
+          "saved" in patch
+            ? { expires_at: patch.saved ? null : "2026-12-23T00:00:00Z" }
+            : {},
+        );
         r.result.saved = r.item.saved;
         return json(200, r.item);
       }
-      return json(200, { ...r.item, request: r.request, result: { ...r.result, cached: true } });
+      return json(200, {
+        ...r.item,
+        request: r.request,
+        result: { ...r.result, cached: true },
+      });
     }
     if (path === "/api/paper/sync") {
       return json(200, {
         funds: paperFunds(),
-        positions: paperQty ? [{ symbol: "RELIANCE", product: "MIS", qty: paperQty, avg: "1020.00", ltp: "1021.00", realized: "0.00", unrealized: (paperQty * 1).toFixed(2), pnl: (paperQty * 1).toFixed(2), pnl_pct: "0.10" }] : [],
-        holdings: [{ symbol: "TCS", qty: 5, avg: "900.00", ltp: "987.00", prev_close: "1000.00", invested: "4500.00", value: "4935.00", pnl: "435.00", pnl_pct: "9.67", day_change: "-65.00" }],
+        positions: paperQty
+          ? [
+              {
+                symbol: "RELIANCE",
+                product: "MIS",
+                qty: paperQty,
+                avg: "1020.00",
+                ltp: "1021.00",
+                realized: "0.00",
+                unrealized: (paperQty * 1).toFixed(2),
+                pnl: (paperQty * 1).toFixed(2),
+                pnl_pct: "0.10",
+              },
+            ]
+          : [],
+        holdings: [
+          {
+            symbol: "TCS",
+            qty: 5,
+            avg: "900.00",
+            ltp: "987.00",
+            prev_close: "1000.00",
+            invested: "4500.00",
+            value: "4935.00",
+            pnl: "435.00",
+            pnl_pct: "9.67",
+            day_change: "-65.00",
+          },
+        ],
         mtf: mtfQty
-          ? [{ symbol: "RELIANCE", name: "Reliance Industries Ltd.", qty: mtfQty, avg: "1020.00", ltp: "1021.00", invested: (mtfQty * 1020).toFixed(2), own: (mtfQty * 255).toFixed(2), funded: (mtfQty * 765).toFixed(2), value: (mtfQty * 1021).toFixed(2), interest: (mtfQty * 0.31).toFixed(2), pnl: (mtfQty * 0.69).toFixed(2), pnl_pct: "0.27", day_change: (mtfQty * 1).toFixed(2), days: 1, leverage: "4.00" }]
+          ? [
+              {
+                symbol: "RELIANCE",
+                name: "Reliance Industries Ltd.",
+                qty: mtfQty,
+                avg: "1020.00",
+                ltp: "1021.00",
+                invested: (mtfQty * 1020).toFixed(2),
+                own: (mtfQty * 255).toFixed(2),
+                funded: (mtfQty * 765).toFixed(2),
+                value: (mtfQty * 1021).toFixed(2),
+                interest: (mtfQty * 0.31).toFixed(2),
+                pnl: (mtfQty * 0.69).toFixed(2),
+                pnl_pct: "0.27",
+                day_change: (mtfQty * 1).toFixed(2),
+                days: 1,
+                leverage: "4.00",
+              },
+            ]
           : [],
         orders: paperOrders,
         trades: [],
@@ -501,36 +954,94 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       const lev = b.product === "MTF" ? 4 : b.product === "MIS" ? 5 : 1;
       const margin = (b.qty * 1021) / lev;
       const funded = b.product === "MTF" ? b.qty * 1021 - margin : 0;
-      return json(200, { ref_price: "1021.00", margin: margin.toFixed(2), charges: "1.50", required: (margin + 1.5).toFixed(2), available: "1000000.00", enough: true, amo: false, valid_day: "2026-11-25", leverage: String(lev), funded: funded.toFixed(2), interest_day: (funded * 0.00041).toFixed(2) });
+      return json(200, {
+        ref_price: "1021.00",
+        margin: margin.toFixed(2),
+        charges: "1.50",
+        required: (margin + 1.5).toFixed(2),
+        available: "1000000.00",
+        enough: true,
+        amo: false,
+        valid_day: "2026-11-25",
+        leverage: String(lev),
+        funded: funded.toFixed(2),
+        interest_day: (funded * 0.00041).toFixed(2),
+      });
     }
     if (path === "/api/paper/orders" && req.method() === "POST") {
-      const b = req.postDataJSON() as Record<string, unknown> & { qty: number; kind: string; side: string; product: string; symbol: string };
+      const b = req.postDataJSON() as Record<string, unknown> & {
+        qty: number;
+        kind: string;
+        side: string;
+        product: string;
+        symbol: string;
+      };
       const filled = b.kind === "MARKET";
-      const o: PaperOrder = { id: paperOrders.length + 1, role: "ENTRY", price: b.price ?? null, trigger: b.trigger ?? null, target: b.target ?? null, stop: b.stop ?? null, reason: "", amo: false, parent_id: null, valid_day: "2026-11-25", fill_price: filled ? "1021.51" : null, fill_ts: 1764045000, placed_at: "2026-11-25T04:30:00Z", source: "manual", ...b, status: filled ? "FILLED" : "OPEN" };
+      const o: PaperOrder = {
+        id: paperOrders.length + 1,
+        role: "ENTRY",
+        price: b.price ?? null,
+        trigger: b.trigger ?? null,
+        target: b.target ?? null,
+        stop: b.stop ?? null,
+        reason: "",
+        amo: false,
+        parent_id: null,
+        valid_day: "2026-11-25",
+        fill_price: filled ? "1021.51" : null,
+        fill_ts: 1764045000,
+        placed_at: "2026-11-25T04:30:00Z",
+        source: "manual",
+        ...b,
+        status: filled ? "FILLED" : "OPEN",
+      };
       paperOrders.unshift(o);
-      if (filled && b.product === "MTF") mtfQty += b.side === "buy" ? b.qty : -b.qty;
+      if (filled && b.product === "MTF")
+        mtfQty += b.side === "buy" ? b.qty : -b.qty;
       else if (filled) paperQty += b.side === "buy" ? b.qty : -b.qty;
       return json(200, o);
     }
     const paperOrder = path.match(/^\/api\/paper\/orders\/(\d+)$/);
     if (paperOrder && req.method() === "PATCH") {
       const o = paperOrders.find((x) => x.id === Number(paperOrder[1]));
-      if (!o) return json(404, { error: { code: "order_not_found", message: "Order not found." } });
+      if (!o)
+        return json(404, {
+          error: { code: "order_not_found", message: "Order not found." },
+        });
       const ch = req.postDataJSON() as Record<string, unknown>;
       if (ch.clear_target) o.target = null;
       if (ch.clear_stop) o.stop = null;
-      for (const k of ["qty", "price", "trigger", "target", "stop"]) if (ch[k] !== undefined) o[k] = ch[k];
+      for (const k of ["qty", "price", "trigger", "target", "stop"])
+        if (ch[k] !== undefined) o[k] = ch[k];
       return json(200, o);
     }
     if (paperOrder && req.method() === "DELETE") {
       const o = paperOrders.find((x) => x.id === Number(paperOrder[1]));
-      if (!o) return json(404, { error: { code: "order_not_found", message: "Order not found." } });
+      if (!o)
+        return json(404, {
+          error: { code: "order_not_found", message: "Order not found." },
+        });
       o.status = "CANCELLED";
       o.reason = "Cancelled by you";
       return json(200, o);
     }
     if (path === "/api/paper/exit") {
-      const o: PaperOrder = { id: paperOrders.length + 1, symbol: "RELIANCE", side: "sell", product: "MIS", kind: "MARKET", role: "EXIT", qty: paperQty, status: "FILLED", fill_price: "1021.00", reason: "", amo: false, parent_id: null, placed_at: "", source: "manual" };
+      const o: PaperOrder = {
+        id: paperOrders.length + 1,
+        symbol: "RELIANCE",
+        side: "sell",
+        product: "MIS",
+        kind: "MARKET",
+        role: "EXIT",
+        qty: paperQty,
+        status: "FILLED",
+        fill_price: "1021.00",
+        reason: "",
+        amo: false,
+        parent_id: null,
+        placed_at: "",
+        source: "manual",
+      };
       paperOrders.unshift(o);
       paperQty = 0;
       return json(200, o);
@@ -543,118 +1054,522 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     if (path === "/api/paper/trades") return json(200, []);
     if (path === "/api/patterns") {
       return json(200, [
-        { id: "hammer", name: "Hammer", side: "bull", bars: 1, kind: "reversal", about: "Small body at the top, long lower shadow after a fall.", shape: [[44, 48, 10, 47]] },
-        { id: "bullish_engulfing", name: "Bullish Engulfing", side: "bull", bars: 2, kind: "reversal", about: "A green body that swallows the previous red body.", shape: [[55, 58, 38, 40], [36, 72, 34, 70]] },
-        { id: "evening_star", name: "Evening Star", side: "bear", bars: 3, kind: "reversal", about: "Long green, small star, long red.", shape: [[15, 55, 12, 52], [62, 70, 58, 64], [58, 60, 22, 25]] },
-        { id: "doji", name: "Doji", side: "neutral", bars: 1, kind: "indecision", about: "Open and close almost equal.", shape: [[50, 66, 34, 50.5]] },
+        {
+          id: "hammer",
+          name: "Hammer",
+          side: "bull",
+          bars: 1,
+          kind: "reversal",
+          about: "Small body at the top, long lower shadow after a fall.",
+          shape: [[44, 48, 10, 47]],
+        },
+        {
+          id: "bullish_engulfing",
+          name: "Bullish Engulfing",
+          side: "bull",
+          bars: 2,
+          kind: "reversal",
+          about: "A green body that swallows the previous red body.",
+          shape: [
+            [55, 58, 38, 40],
+            [36, 72, 34, 70],
+          ],
+        },
+        {
+          id: "evening_star",
+          name: "Evening Star",
+          side: "bear",
+          bars: 3,
+          kind: "reversal",
+          about: "Long green, small star, long red.",
+          shape: [
+            [15, 55, 12, 52],
+            [62, 70, 58, 64],
+            [58, 60, 22, 25],
+          ],
+        },
+        {
+          id: "doji",
+          name: "Doji",
+          side: "neutral",
+          bars: 1,
+          kind: "indecision",
+          about: "Open and close almost equal.",
+          shape: [[50, 66, 34, 50.5]],
+        },
       ]);
     }
     if (path === "/api/patterns/live") {
-      return json(200, { market_open: true, days: ["2026-11-27", "2026-11-26"], rows: [
-        { symbol: "TCS", name: "Tata Consultancy Services Ltd.", industry: "IT", pattern: "hammer", pattern_name: "Hammer", side: "bull", state: "forming", day: "2026-11-27" },
-        { symbol: "INFY", name: "Infosys Ltd.", industry: "IT", pattern: "bullish_engulfing", pattern_name: "Bullish Engulfing", side: "bull", state: "forming", day: "2026-11-27" },
-        { symbol: "SBIN", name: "State Bank of India", industry: "Banks", pattern: "evening_star", pattern_name: "Evening Star", side: "bear", state: "confirmed", day: "2026-11-26" },
-      ] });
+      return json(200, {
+        market_open: true,
+        days: ["2026-11-27", "2026-11-26"],
+        rows: [
+          {
+            symbol: "TCS",
+            name: "Tata Consultancy Services Ltd.",
+            industry: "IT",
+            pattern: "hammer",
+            pattern_name: "Hammer",
+            side: "bull",
+            state: "forming",
+            day: "2026-11-27",
+          },
+          {
+            symbol: "INFY",
+            name: "Infosys Ltd.",
+            industry: "IT",
+            pattern: "bullish_engulfing",
+            pattern_name: "Bullish Engulfing",
+            side: "bull",
+            state: "forming",
+            day: "2026-11-27",
+          },
+          {
+            symbol: "SBIN",
+            name: "State Bank of India",
+            industry: "Banks",
+            pattern: "evening_star",
+            pattern_name: "Evening Star",
+            side: "bear",
+            state: "confirmed",
+            day: "2026-11-26",
+          },
+        ],
+      });
     }
     if (path === "/api/market/movers") {
       const u = url.searchParams.get("universe") ?? "large";
-      const mv = (symbol: string, pct: number, volume: number, ltp = 1000, high52: number | null = 1300, low52: number | null = 700) => ({
-        symbol, name: `${symbol} Ltd.`, industry: "Test", ltp: ltp.toFixed(2), change: ((ltp * pct) / 100).toFixed(2), change_pct: pct.toFixed(2), volume, high52: high52 === null ? null : high52.toFixed(2), low52: low52 === null ? null : low52.toFixed(2),
+      const mv = (
+        symbol: string,
+        pct: number,
+        volume: number,
+        ltp = 1000,
+        high52: number | null = 1300,
+        low52: number | null = 700,
+      ) => ({
+        symbol,
+        name: `${symbol} Ltd.`,
+        industry: "Test",
+        ltp: ltp.toFixed(2),
+        change: ((ltp * pct) / 100).toFixed(2),
+        change_pct: pct.toFixed(2),
+        volume,
+        high52: high52 === null ? null : high52.toFixed(2),
+        low52: low52 === null ? null : low52.toFixed(2),
       });
-      const rows = u === "small" ? [] : u === "mid" ? [mv("MIDA", 3.1, 900), mv("MIDB", -2.2, 400)] : [mv("RELIANCE", 2.1, 5000000, 1296, 1300), mv("TCS", -1.3, 1200000), mv("INFY", 0.9, 800000), mv("SBIN", -0.4, 9000000, 702, 1000, 700)];
+      const rows =
+        u === "small"
+          ? []
+          : u === "mid"
+            ? [mv("MIDA", 3.1, 900), mv("MIDB", -2.2, 400)]
+            : [
+                mv("RELIANCE", 2.1, 5000000, 1296, 1300),
+                mv("TCS", -1.3, 1200000),
+                mv("INFY", 0.9, 800000),
+                mv("SBIN", -0.4, 9000000, 702, 1000, 700),
+              ];
       return json(200, { universe: u, rows, time_ist });
     }
     if (path === "/api/patterns/today") {
-      return json(200, { day: "2026-11-26", rows: [
-        { symbol: "TCS", name: "Tata Consultancy Services Ltd.", industry: "Information Technology", pattern: "hammer", pattern_name: "Hammer", side: "bull", state: "triggered" },
-        { symbol: "SBIN", name: "State Bank of India", industry: "Banks", pattern: "evening_star", pattern_name: "Evening Star", side: "bear", state: "confirmed" },
-      ] });
+      return json(200, {
+        day: "2026-11-26",
+        rows: [
+          {
+            symbol: "TCS",
+            name: "Tata Consultancy Services Ltd.",
+            industry: "Information Technology",
+            pattern: "hammer",
+            pattern_name: "Hammer",
+            side: "bull",
+            state: "triggered",
+          },
+          {
+            symbol: "SBIN",
+            name: "State Bank of India",
+            industry: "Banks",
+            pattern: "evening_star",
+            pattern_name: "Evening Star",
+            side: "bear",
+            state: "confirmed",
+          },
+        ],
+      });
     }
     if (path === "/api/patterns/marks") {
       const cs = candles(260, 86400);
-      return json(200, [{ t: cs[250].t, pattern: "hammer", name: "Hammer", side: "bull" }, { t: cs[200].t, pattern: "evening_star", name: "Evening Star", side: "bear" }]);
+      return json(200, [
+        { t: cs[250].t, pattern: "hammer", name: "Hammer", side: "bull" },
+        {
+          t: cs[200].t,
+          pattern: "evening_star",
+          name: "Evening Star",
+          side: "bear",
+        },
+      ]);
     }
     if (path === "/api/patterns/backtest") {
-      const cs = candles(260, 86400).map((c) => ({ t: c.t, o: Number(c.o), h: Number(c.h), l: Number(c.l), c: Number(c.c) }));
-      const occ = (i: number, pattern: string, side: string, ret: number | null) => ({
-        pattern, side, start_t: cs[i].t, end_t: cs[i].t, after: ret === null ? 0.4 : ret, skipped: ret === null ? (side === "neutral" ? "neutral" : "no_target") : null,
-        trade: ret === null ? null : {
-          entry_t: cs[i + 1].t, entry: cs[i + 1].o, exit_t: cs[i + 5].t, exit: cs[i + 5].c, ret, mfe: Math.max(ret, 0) + 1.2, mae: Math.min(ret, 0) - 0.8,
-          outcome: ret < 0 ? "stop" : "target", stop: Math.round(cs[i + 1].o * 0.92 * 100) / 100, target: Math.round(cs[i + 1].o * 1.05 * 100) / 100, bars: 5, days: 7,
-        },
+      const cs = candles(260, 86400).map((c) => ({
+        t: c.t,
+        o: Number(c.o),
+        h: Number(c.h),
+        l: Number(c.l),
+        c: Number(c.c),
+      }));
+      const occ = (
+        i: number,
+        pattern: string,
+        side: string,
+        ret: number | null,
+      ) => ({
+        pattern,
+        side,
+        start_t: cs[i].t,
+        end_t: cs[i].t,
+        after: ret === null ? 0.4 : ret,
+        skipped:
+          ret === null ? (side === "neutral" ? "neutral" : "no_target") : null,
+        trade:
+          ret === null
+            ? null
+            : {
+                entry_t: cs[i + 1].t,
+                entry: cs[i + 1].o,
+                exit_t: cs[i + 5].t,
+                exit: cs[i + 5].c,
+                ret,
+                mfe: Math.max(ret, 0) + 1.2,
+                mae: Math.min(ret, 0) - 0.8,
+                outcome: ret < 0 ? "stop" : "target",
+                stop: Math.round(cs[i + 1].o * 0.92 * 100) / 100,
+                target: Math.round(cs[i + 1].o * 1.05 * 100) / 100,
+                bars: 5,
+                days: 7,
+              },
       });
-      const occurrences = [occ(40, "hammer", "bull", 3.2), occ(80, "hammer", "bull", -1.1), occ(120, "bullish_engulfing", "bull", 4.4), occ(150, "hammer", "bull", 2.5), occ(170, "evening_star", "bear", 1.8), occ(200, "doji", "neutral", null), occ(230, "hammer", "bull", 1.9), occ(240, "hammer", "bull", null)];
-      const stat = (pattern: string, name: string, side: string, seen: number, trades: number, wins: number) => ({
-        pattern, name, side, seen, trades, wins, losses: trades - wins, open: 0, win_rate: trades ? Math.round((wins / trades) * 1000) / 10 : null, avg_ret: 1.42, avg_win: 2.9, avg_loss: -1.1, best: 4.4, worst: -1.1, avg_bars: 5,
-        targets: wins, stops: trades - wins, not_taken: seen > trades ? (side === "neutral" ? { neutral: seen - trades } : { no_target: seen - trades }) : {}, up_after: seen - 1, down_after: 1,
+      const occurrences = [
+        occ(40, "hammer", "bull", 3.2),
+        occ(80, "hammer", "bull", -1.1),
+        occ(120, "bullish_engulfing", "bull", 4.4),
+        occ(150, "hammer", "bull", 2.5),
+        occ(170, "evening_star", "bear", 1.8),
+        occ(200, "doji", "neutral", null),
+        occ(230, "hammer", "bull", 1.9),
+        occ(240, "hammer", "bull", null),
+      ];
+      const stat = (
+        pattern: string,
+        name: string,
+        side: string,
+        seen: number,
+        trades: number,
+        wins: number,
+      ) => ({
+        pattern,
+        name,
+        side,
+        seen,
+        trades,
+        wins,
+        losses: trades - wins,
+        open: 0,
+        win_rate: trades ? Math.round((wins / trades) * 1000) / 10 : null,
+        avg_ret: 1.42,
+        avg_win: 2.9,
+        avg_loss: -1.1,
+        best: 4.4,
+        worst: -1.1,
+        avg_bars: 5,
+        targets: wins,
+        stops: trades - wins,
+        not_taken:
+          seen > trades
+            ? side === "neutral"
+              ? { neutral: seen - trades }
+              : { no_target: seen - trades }
+            : {},
+        up_after: seen - 1,
+        down_after: 1,
       });
       return json(200, {
-        symbol: "RELIANCE", name: "Reliance Industries Ltd.", as_of: "2026-11-26", years: 5, candles: cs, occurrences,
-        stats: [stat("hammer", "Hammer", "bull", 5, 4, 3), stat("bullish_engulfing", "Bullish Engulfing", "bull", 1, 1, 1), stat("evening_star", "Evening Star", "bear", 1, 1, 1), stat("doji", "Doji", "neutral", 1, 0, 0)],
-        today: [{ pattern: "hammer", name: "Hammer", side: "bull", state: "confirmed", end_t: cs[cs.length - 1].t }],
+        symbol: "RELIANCE",
+        name: "Reliance Industries Ltd.",
+        as_of: "2026-11-26",
+        years: 5,
+        candles: cs,
+        occurrences,
+        stats: [
+          stat("hammer", "Hammer", "bull", 5, 4, 3),
+          stat("bullish_engulfing", "Bullish Engulfing", "bull", 1, 1, 1),
+          stat("evening_star", "Evening Star", "bear", 1, 1, 1),
+          stat("doji", "Doji", "neutral", 1, 0, 0),
+        ],
+        today: [
+          {
+            pattern: "hammer",
+            name: "Hammer",
+            side: "bull",
+            state: "confirmed",
+            end_t: cs[cs.length - 1].t,
+          },
+        ],
       });
     }
-    if (path === "/api/telegram" && req.method() === "GET") return json(200, { configured: true, bot: "tradelab_bot", linked: false, alerts: ["fills", "stops", "board", "auto", "system"] });
-    if (path === "/api/telegram/link") return json(200, { code: "AB12CD34", url: "https://t.me/tradelab_bot?start=AB12CD34" });
+    if (path === "/api/telegram" && req.method() === "GET")
+      return json(200, {
+        configured: true,
+        bot: "tradelab_bot",
+        linked: false,
+        alerts: ["fills", "stops", "board", "auto", "system"],
+      });
+    if (path === "/api/telegram/link")
+      return json(200, {
+        code: "AB12CD34",
+        url: "https://t.me/tradelab_bot?start=AB12CD34",
+      });
     if (path.startsWith("/api/paper/auto")) {
       const available = [
-        { id: "ema-20-50-cross", name: "EMA 20/50 crossover", category: "trend" },
-        { id: "rsi-30-70", name: "RSI 30/70 reversal", category: "mean_reversion" },
+        {
+          id: "ema-20-50-cross",
+          name: "EMA 20/50 crossover",
+          category: "trend",
+        },
+        {
+          id: "rsi-30-70",
+          name: "RSI 30/70 reversal",
+          category: "mean_reversion",
+        },
       ];
       if (path === "/api/paper/auto/kill") auto = { ...auto, enabled: false };
       else if (req.method() === "PUT") {
-        const b = req.postDataJSON() as { enabled: boolean; strategies: string[]; universe: string; per_trade: string };
+        const b = req.postDataJSON() as {
+          enabled: boolean;
+          strategies: string[];
+          universe: string;
+          per_trade: string;
+        };
         auto = { ...auto, ...b, per_trade: Number(b.per_trade).toFixed(2) };
       }
-      return json(200, { ...auto, available, universes: ["NIFTY50", "NIFTYNXT50", "NIFTYMID100", "WATCHLIST"] });
+      return json(200, {
+        ...auto,
+        available,
+        universes: ["NIFTY50", "NIFTYNXT50", "NIFTYMID100", "WATCHLIST"],
+      });
     }
     const mtfInfo = path.match(/^\/api\/paper\/mtf\/([A-Z0-9&_-]+)$/);
     if (mtfInfo) {
       const lev: Record<string, string> = { RELIANCE: "4.00", AFCONS: "2.86" };
       const l = lev[mtfInfo[1]];
-      return json(200, l ? { eligible: true, leverage: l, margin: (100 / Number(l)).toFixed(2), day: "2026-11-27" } : { eligible: false, leverage: null, margin: null, day: null });
+      return json(
+        200,
+        l
+          ? {
+              eligible: true,
+              leverage: l,
+              margin: (100 / Number(l)).toFixed(2),
+              day: "2026-11-27",
+            }
+          : { eligible: false, leverage: null, margin: null, day: null },
+      );
     }
     if (path === "/api/paper/analysis") {
       const points = Array.from({ length: 260 }, (_, i) => {
-        const d = new Date(Date.UTC(2025, 10, 27) + i * 86400000 * 1.4).toISOString().slice(0, 10);
+        const d = new Date(Date.UTC(2025, 10, 27) + i * 86400000 * 1.4)
+          .toISOString()
+          .slice(0, 10);
         const invested = 60000 + Math.min(i, 120) * 120;
-        return { day: d, invested: invested.toFixed(2), value: (invested * (0.9 + Math.sin(i / 18) * 0.06)).toFixed(2) };
+        return {
+          day: d,
+          invested: invested.toFixed(2),
+          value: (invested * (0.9 + Math.sin(i / 18) * 0.06)).toFixed(2),
+        };
       });
       return json(200, {
-        as_of: "2026-11-26", value: "60765.20", invested: "74743.25", pnl: "-13978.05", pnl_pct: "-18.70", points, days: 365,
-        intraday: Array.from({ length: 50 }, (_, i) => ({ ts: 1764044100 - 86400 + i * 900 + (i >= 25 ? 86400 - 25 * 900 : 0), invested: "74743.25", value: (60000 + Math.sin(i / 4) * 600).toFixed(2) })),
-        portfolio: { xirr: "-3.66", absolute: "-18.70" }, nifty: { xirr: "4.67", absolute: "4.70" },
+        as_of: "2026-11-26",
+        value: "60765.20",
+        invested: "74743.25",
+        pnl: "-13978.05",
+        pnl_pct: "-18.70",
+        points,
+        days: 365,
+        intraday: Array.from({ length: 50 }, (_, i) => ({
+          ts: 1764044100 - 86400 + i * 900 + (i >= 25 ? 86400 - 25 * 900 : 0),
+          invested: "74743.25",
+          value: (60000 + Math.sin(i / 4) * 600).toFixed(2),
+        })),
+        portfolio: { xirr: "-3.66", absolute: "-18.70" },
+        nifty: { xirr: "4.67", absolute: "4.70" },
         market_cap: [
           {
-            name: "Large cap", stocks: 3, value: "16678.20", invested: "17937.50", pct: "27.69",
+            name: "Large cap",
+            stocks: 3,
+            value: "16678.20",
+            invested: "17937.50",
+            pct: "27.69",
             items: [
-              { symbol: "RELIANCE", name: "Reliance Industries Ltd.", qty: 5, value: "6200.00", invested: "6500.00", pct: "10.20" },
-              { symbol: "TCS", name: "Tata Consultancy Services Ltd.", qty: 2, value: "5900.00", invested: "6100.00", pct: "9.71" },
-              { symbol: "SBIN", name: "State Bank of India", qty: 5, value: "4578.20", invested: "5337.50", pct: "7.53" },
+              {
+                symbol: "RELIANCE",
+                name: "Reliance Industries Ltd.",
+                qty: 5,
+                value: "6200.00",
+                invested: "6500.00",
+                pct: "10.20",
+              },
+              {
+                symbol: "TCS",
+                name: "Tata Consultancy Services Ltd.",
+                qty: 2,
+                value: "5900.00",
+                invested: "6100.00",
+                pct: "9.71",
+              },
+              {
+                symbol: "SBIN",
+                name: "State Bank of India",
+                qty: 5,
+                value: "4578.20",
+                invested: "5337.50",
+                pct: "7.53",
+              },
             ],
           },
-          { name: "Mid cap", stocks: 3, value: "16003.80", invested: "18651.70", pct: "26.57", items: [] },
-          { name: "Small cap", stocks: 5, value: "27545.60", invested: "38154.05", pct: "45.74", items: [] },
+          {
+            name: "Mid cap",
+            stocks: 3,
+            value: "16003.80",
+            invested: "18651.70",
+            pct: "26.57",
+            items: [],
+          },
+          {
+            name: "Small cap",
+            stocks: 5,
+            value: "27545.60",
+            invested: "38154.05",
+            pct: "45.74",
+            items: [],
+          },
         ],
         sectors: [
-          { name: "Defence", stocks: 2, value: "13188.00", invested: "14018.60", pct: "21.70", items: [{ symbol: "HAL", name: "Hindustan Aeronautics Ltd.", qty: 3, value: "13188.00", invested: "14018.60", pct: "21.70" }] },
-          { name: "Food & Beverages", stocks: 2, value: "11720.70", invested: "14063.40", pct: "19.29", items: [] },
-          { name: "Information Technology", stocks: 1, value: "11090.00", invested: "14615.15", pct: "18.25", items: [] },
-          { name: "Financial Services", stocks: 2, value: "10425.20", invested: "11336.10", pct: "17.16", items: [] },
-          { name: "Others", stocks: 4, value: "14341.30", invested: "20710.00", pct: "23.60", items: [] },
+          {
+            name: "Defence",
+            stocks: 2,
+            value: "13188.00",
+            invested: "14018.60",
+            pct: "21.70",
+            items: [
+              {
+                symbol: "HAL",
+                name: "Hindustan Aeronautics Ltd.",
+                qty: 3,
+                value: "13188.00",
+                invested: "14018.60",
+                pct: "21.70",
+              },
+            ],
+          },
+          {
+            name: "Food & Beverages",
+            stocks: 2,
+            value: "11720.70",
+            invested: "14063.40",
+            pct: "19.29",
+            items: [],
+          },
+          {
+            name: "Information Technology",
+            stocks: 1,
+            value: "11090.00",
+            invested: "14615.15",
+            pct: "18.25",
+            items: [],
+          },
+          {
+            name: "Financial Services",
+            stocks: 2,
+            value: "10425.20",
+            invested: "11336.10",
+            pct: "17.16",
+            items: [],
+          },
+          {
+            name: "Others",
+            stocks: 4,
+            value: "14341.30",
+            invested: "20710.00",
+            pct: "23.60",
+            items: [],
+          },
         ],
         assets: [
-          { name: "Stocks", stocks: 11, value: "60765.20", invested: "74743.25", pct: "5.73", items: [] },
-          { name: "Cash", stocks: 0, value: "1000000.00", invested: "1000000.00", pct: "94.27", items: [] },
+          {
+            name: "Stocks",
+            stocks: 11,
+            value: "60765.20",
+            invested: "74743.25",
+            pct: "5.73",
+            items: [],
+          },
+          {
+            name: "Cash",
+            stocks: 0,
+            value: "1000000.00",
+            invested: "1000000.00",
+            pct: "94.27",
+            items: [],
+          },
         ],
-        fy: "2026-27", stcg: "12000.00", ltcg: "0.00", saving: "2496.00",
-        harvest: [{ symbol: "ZENSARTECH", name: "Zensar Technologies", qty: 20, short_loss: "3525.20", long_loss: "0.00" }],
+        fy: "2026-27",
+        stcg: "12000.00",
+        ltcg: "0.00",
+        saving: "2496.00",
+        harvest: [
+          {
+            symbol: "ZENSARTECH",
+            name: "Zensar Technologies",
+            qty: 20,
+            short_loss: "3525.20",
+            long_loss: "0.00",
+          },
+        ],
       });
     }
     if (path === "/api/journal") {
       if (req.method() === "POST") {
-        const p = req.postDataJSON() as { symbol: string; side: string; sl_pct: string; target_pct: string; reason: string };
-        const e = jEntry(journal.length + 1, { source: "manual", symbol: p.symbol, side: p.side, score: null, strategies: [], strategy_names: [], reason: p.reason, sl_pct: p.sl_pct, target_pct: p.target_pct, entry_day: null, entry_price: null, r5: null, r10: null, r20: null, n5: null, n10: null, n20: null, max_up: null, max_down: null, exit_day: null, exit_price: null, exit_ret: null, exit_reason: null, held: null, status: "waiting", day: "2026-11-25" });
+        const p = req.postDataJSON() as {
+          symbol: string;
+          side: string;
+          sl_pct: string;
+          target_pct: string;
+          reason: string;
+        };
+        const e = jEntry(journal.length + 1, {
+          source: "manual",
+          symbol: p.symbol,
+          side: p.side,
+          score: null,
+          strategies: [],
+          strategy_names: [],
+          reason: p.reason,
+          sl_pct: p.sl_pct,
+          target_pct: p.target_pct,
+          entry_day: null,
+          entry_price: null,
+          r5: null,
+          r10: null,
+          r20: null,
+          n5: null,
+          n10: null,
+          n20: null,
+          max_up: null,
+          max_down: null,
+          exit_day: null,
+          exit_price: null,
+          exit_ret: null,
+          exit_reason: null,
+          held: null,
+          status: "waiting",
+          day: "2026-11-25",
+        });
         journal.unshift(e);
         return json(201, e);
       }
@@ -662,7 +1577,11 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     }
     if (path === "/api/journal/changes") {
       if (req.method() === "POST") {
-        const c = { ...(req.postDataJSON() as object), id: changes.length + 1, created_at: "2026-11-25T10:00:00Z" };
+        const c = {
+          ...(req.postDataJSON() as object),
+          id: changes.length + 1,
+          created_at: "2026-11-25T10:00:00Z",
+        };
         changes.unshift(c);
         return json(201, c);
       }
@@ -670,7 +1589,19 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     }
     if (path === "/api/board") {
       const side = url.searchParams.get("side") ?? "bull";
-      const hit = (id: string, name: string, family: string, age: number) => ({ strategy_id: id, name, family, age, proven: { trades: 12, win_rate_pct: 66.7, profit_factor: 1.84, return_pct: 45.2, buy_hold_pct: 30 } });
+      const hit = (id: string, name: string, family: string, age: number) => ({
+        strategy_id: id,
+        name,
+        family,
+        age,
+        proven: {
+          trades: 12,
+          win_rate_pct: 66.7,
+          profit_factor: 1.84,
+          return_pct: 45.2,
+          buy_hold_pct: 30,
+        },
+      });
       return json(200, {
         day: "2026-11-20",
         days: ["2026-11-20", "2026-11-19"],
@@ -680,25 +1611,94 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         rows:
           side === "bull"
             ? [
-                { symbol: "RELIANCE", name: "Reliance Industries Ltd.", industry: "Oil Gas", indices: ["NIFTY50", "NIFTY500"], score: 82, families: ["trend", "momentum", "breakout", "volume"], close: "1351.00", change_pct: "2.40", journal_id: 7, sl_pct: "5.00", patterns: ["Hammer (triggered)"], hits: [hit("rsi-30-70", "RSI 30/70 reversal", "mean_reversion", 0), hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 2)] },
-                { symbol: "TCS", name: "Tata Consultancy Services Ltd.", industry: "IT", indices: ["NIFTY50"], score: 35, families: ["trend"], close: "3100.00", change_pct: "-0.50", hits: [hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 4)] },
+                {
+                  symbol: "RELIANCE",
+                  name: "Reliance Industries Ltd.",
+                  industry: "Oil Gas",
+                  indices: ["NIFTY50", "NIFTY500"],
+                  score: 82,
+                  families: ["trend", "momentum", "breakout", "volume"],
+                  close: "1351.00",
+                  change_pct: "2.40",
+                  journal_id: 7,
+                  sl_pct: "5.00",
+                  patterns: ["Hammer (triggered)"],
+                  hits: [
+                    hit("rsi-30-70", "RSI 30/70 reversal", "mean_reversion", 0),
+                    hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 2),
+                  ],
+                },
+                {
+                  symbol: "TCS",
+                  name: "Tata Consultancy Services Ltd.",
+                  industry: "IT",
+                  indices: ["NIFTY50"],
+                  score: 35,
+                  families: ["trend"],
+                  close: "3100.00",
+                  change_pct: "-0.50",
+                  hits: [
+                    hit("ema-20-50-cross", "EMA 20/50 crossover", "trend", 4),
+                  ],
+                },
               ]
-            : [{ symbol: "SBIN", name: "State Bank of India", industry: "Banks", indices: ["BANKNIFTY"], score: 55, families: ["momentum"], close: "800.00", change_pct: "-1.20", hits: [hit("rsi-30-70", "RSI 30/70 reversal", "momentum", 1)] }],
+            : [
+                {
+                  symbol: "SBIN",
+                  name: "State Bank of India",
+                  industry: "Banks",
+                  indices: ["BANKNIFTY"],
+                  score: 55,
+                  families: ["momentum"],
+                  close: "800.00",
+                  change_pct: "-1.20",
+                  hits: [hit("rsi-30-70", "RSI 30/70 reversal", "momentum", 1)],
+                },
+              ],
       });
     }
     if (path === "/api/backtests/multi" && req.method() === "POST") {
-      return json(200, multiResult((req.postDataJSON() as { symbols: string[] }).symbols));
+      return json(
+        200,
+        multiResult((req.postDataJSON() as { symbols: string[] }).symbols),
+      );
     }
     if (path === "/api/backtests/scan" && req.method() === "POST") {
-      const body = req.postDataJSON() as { timeframe: string; strategy_ids: string[] };
-      if (body.timeframe === "15m") return json(409, { error: { code: "not_enough_data", message: "Not enough candles for this stock and timeframe yet." } });
+      const body = req.postDataJSON() as {
+        timeframe: string;
+        strategy_ids: string[];
+      };
+      if (body.timeframe === "15m")
+        return json(409, {
+          error: {
+            code: "not_enough_data",
+            message: "Not enough candles for this stock and timeframe yet.",
+          },
+        });
       return json(200, scanResult(body.timeframe, body.strategy_ids));
     }
     if (path === "/api/backtests" && req.method() === "POST") {
-      const body = req.postDataJSON() as { symbol: string; strategy_id?: string; strategy?: { id: string } };
-      if (body.symbol === "TCS") return json(409, { error: { code: "not_enough_data", message: "Not enough candles for this stock and timeframe yet." } });
-      const result = { ...backtestResult(body.symbol, body.strategy_id ?? "", body.strategy), run_id: runs.length + 1, saved: false, cached: false };
-      const s = result.summary as Record<string, unknown> & { stats: { trades: number; win_rate_pct: string } };
+      const body = req.postDataJSON() as {
+        symbol: string;
+        strategy_id?: string;
+        strategy?: { id: string };
+      };
+      if (body.symbol === "TCS")
+        return json(409, {
+          error: {
+            code: "not_enough_data",
+            message: "Not enough candles for this stock and timeframe yet.",
+          },
+        });
+      const result = {
+        ...backtestResult(body.symbol, body.strategy_id ?? "", body.strategy),
+        run_id: runs.length + 1,
+        saved: false,
+        cached: false,
+      };
+      const s = result.summary as Record<string, unknown> & {
+        stats: { trades: number; win_rate_pct: string };
+      };
       runs.push({
         item: {
           id: result.run_id,
@@ -711,7 +1711,19 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
           name: "",
           notes: "",
           tags: [],
-          summary: { return_pct: s.return_pct, cagr_pct: s.cagr_pct, max_drawdown_pct: s.max_drawdown_pct, trades: s.stats.trades, win_rate_pct: s.stats.win_rate_pct, net_pnl: s.net_pnl, after_tax_return_pct: "10.00", buy_hold_pct: result.buy_hold_pct, start_t: result.start_t, end_t: result.end_t, capital: s.capital },
+          summary: {
+            return_pct: s.return_pct,
+            cagr_pct: s.cagr_pct,
+            max_drawdown_pct: s.max_drawdown_pct,
+            trades: s.stats.trades,
+            win_rate_pct: s.stats.win_rate_pct,
+            net_pnl: s.net_pnl,
+            after_tax_return_pct: "10.00",
+            buy_hold_pct: result.buy_hold_pct,
+            start_t: result.start_t,
+            end_t: result.end_t,
+            capital: s.capital,
+          },
           created_at: "2026-11-24T10:00:00Z",
           used_at: "2026-11-24T10:00:00Z",
           expires_at: "2026-12-24T00:00:00Z",

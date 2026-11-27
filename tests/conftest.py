@@ -18,7 +18,8 @@ from backend.db.models import Base
 from backend.integrations import angel
 from backend.integrations.angel import AngelClient
 
-API_KEY = "test-api-key"
+API_KEY = "test-api-key"  # the owner's key (env, moved to the DB on first login)
+FRIEND_KEY = "friendKey22"
 KEY_B64 = base64.b64encode(b"k" * 32).decode()
 
 
@@ -35,6 +36,14 @@ class FakeAngel:
 
     accounts: dict[str, tuple[str, str, str]] = field(default_factory=dict)
     calls: list[httpx.Request] = field(default_factory=list)
+    # each account's own SmartAPI key
+    keys: dict[str, str] = field(
+        default_factory=lambda: {
+            "OWNER1": API_KEY,
+            "FRIEND2": FRIEND_KEY,
+            "STRANGER9": "strangerK9",
+        }
+    )
     down: bool = False
     busy: bool = False  # answer every call with AB1021 "Too many requests"
     # rows returned by getCandleData, filtered by the requested date range;
@@ -55,7 +64,9 @@ class FakeAngel:
 
     def handler(self, req: httpx.Request) -> httpx.Response:
         self.calls.append(req)
-        assert req.headers["X-PrivateKey"] == API_KEY
+        # login rejects an unknown key like Angel does; other calls must use a real key
+        if req.url.path != angel.LOGIN:
+            assert req.headers["X-PrivateKey"] in self.keys.values()
         if self.down:
             return httpx.Response(503)
         if self.busy:
@@ -65,6 +76,8 @@ class FakeAngel:
         if req.url.path == angel.LOGIN:
             body = json.loads(req.content)
             acc = self.accounts.get(body["clientcode"])
+            if req.headers["X-PrivateKey"] != self.keys.get(body["clientcode"]):
+                return httpx.Response(200, json={"status": False, "errorcode": "AG8004"})
             if acc is None or (body["password"], body["totp"]) != acc[:2]:
                 return httpx.Response(200, json={"status": False, "errorcode": "AB1050"})
             jwt = make_jwt(int(time.time()) + 3600, body["clientcode"])

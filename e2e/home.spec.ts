@@ -12,12 +12,19 @@ async function fillLogin(page: import("@playwright/test").Page, mpin = "1111") {
 test("guest sees the landing page and login form", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /NSE trading lab/ })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /NSE trading lab/ }),
+  ).toBeVisible();
   await expect(page.getByLabel("Angel client code")).toBeVisible();
-  await expect(page.getByText("Paper trading only · no real orders")).toBeVisible();
+  await expect(
+    page.getByText("Paper trading only · no real orders"),
+  ).toBeVisible();
 });
 
-test("login shows the dashboard and logout returns to login", async ({ page, isMobile }) => {
+test("login shows the dashboard and logout returns to login", async ({
+  page,
+  isMobile,
+}) => {
   const calls = await mockApi(page);
   await page.goto("/");
   await fillLogin(page);
@@ -31,7 +38,9 @@ test("login shows the dashboard and logout returns to login", async ({ page, isM
 
   if (isMobile) {
     await page.getByRole("button", { name: "Open menu" }).click();
-    await expect(page.getByRole("button", { name: "Close menu" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Close menu" }),
+    ).toBeVisible();
   }
   await page.getByRole("button", { name: "Logout" }).click();
   await expect(page.getByLabel("Angel client code")).toBeVisible();
@@ -39,52 +48,89 @@ test("login shows the dashboard and logout returns to login", async ({ page, isM
   await expect(page.locator("#mobile-menu")).toHaveCount(0);
 });
 
-test("wrong credentials show the error and clear the TOTP", async ({ page }) => {
-  await mockApi(page, { login: { status: 401, error: "Wrong client code, MPIN or TOTP." } });
+test("wrong credentials show the error and clear the TOTP", async ({
+  page,
+}) => {
+  await mockApi(page, {
+    login: { status: 401, error: "Wrong client code, MPIN or TOTP." },
+  });
   await page.goto("/");
   await fillLogin(page, "0000");
-  await expect(page.getByText("Wrong client code, MPIN or TOTP.")).toBeVisible();
+  await expect(
+    page.getByText("Wrong client code, MPIN or TOTP."),
+  ).toBeVisible();
   await expect(page.getByLabel(/TOTP/)).toHaveValue("");
 });
 
-test("markets home: heatmap on top, movers by market cap, candle patterns, tools", async ({ page }) => {
+test("markets home: heatmap on top, movers by market cap, candle patterns, tools", async ({
+  page,
+}) => {
   const calls = await mockApi(page, { user: OWNER });
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Nifty 50/ }).first()).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Nifty 50/ }).first(),
+  ).toBeVisible();
   await expect(page.getByText("Nifty 50 heatmap")).toBeVisible();
   await expect(page.getByText("Sectors today")).toBeVisible();
 
   const movers = page.getByRole("region", { name: "Top movers" });
-  await expect(movers.getByRole("link", { name: /RELIANCE Ltd\./ })).toBeVisible();
+  await expect(
+    movers.getByRole("link", { name: /RELIANCE Ltd\./ }),
+  ).toBeVisible();
   await expect(movers.getByRole("link", { name: /TCS Ltd\./ })).toHaveCount(0);
   await movers.getByRole("button", { name: "Losers" }).click();
   await expect(movers.getByRole("link", { name: /TCS Ltd\./ })).toBeVisible();
-  await expect(movers.getByRole("link", { name: /RELIANCE Ltd\./ })).toHaveCount(0);
+  await expect(
+    movers.getByRole("link", { name: /RELIANCE Ltd\./ }),
+  ).toHaveCount(0);
   await movers.getByLabel("Market cap").selectOption("mid");
   await expect(movers.getByRole("link", { name: /MIDB Ltd\./ })).toBeVisible();
-  expect(calls.some((c) => c.url().includes("/api/market/movers?universe=mid"))).toBe(true);
+  expect(
+    calls.some((c) => c.url().includes("/api/market/movers?universe=mid")),
+  ).toBe(true);
   const all = movers.getByRole("link", { name: /See all losers/ });
   await expect(all).toHaveAttribute("href", "/movers?u=mid&tab=losers");
   await expect(all).toHaveAttribute("target", "_blank");
 
   const pats = page.getByRole("region", { name: "Candlestick patterns" });
-  await expect(pats.getByRole("link", { name: /TCS.*Hammer/ })).toContainText("Forming · live candle");
-  await pats.getByRole("group", { name: "Pattern side" }).getByRole("button", { name: "Bearish" }).click();
-  await expect(pats.getByRole("link", { name: /SBIN.*Evening Star/ })).toContainText("Confirmed");
+  await expect(pats.getByRole("link", { name: /TCS.*Hammer/ })).toContainText(
+    "Forming · live candle",
+  );
+  await pats
+    .getByRole("group", { name: "Pattern side" })
+    .getByRole("button", { name: "Bearish" })
+    .click();
+  await expect(
+    pats.getByRole("link", { name: /SBIN.*Evening Star/ }),
+  ).toContainText("Confirmed");
   await expect(pats.getByRole("link", { name: /TCS.*Hammer/ })).toHaveCount(0);
-  await expect(pats.getByRole("link", { name: /See all candlestick patterns/ })).toHaveAttribute("href", "/patterns");
+  await expect(
+    pats.getByRole("link", { name: /See all candlestick patterns/ }),
+  ).toHaveAttribute("href", "/patterns");
 
   const tools = page.getByRole("region", { name: "Products and tools" });
-  await expect(tools.getByRole("link", { name: "Candle backtest" })).toHaveAttribute("href", "/backtest/patterns");
-  await expect(page.getByRole("region", { name: "Your investments" })).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await expect(
+    tools.getByRole("link", { name: "Candle backtest" }),
+  ).toHaveAttribute("href", "/backtest/patterns");
+  await expect(
+    page.getByRole("region", { name: "Your investments" }),
+  ).toBeVisible();
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
-test("see-all movers page: tabs and market cap like a broker's list", async ({ page }) => {
+test("see-all movers page: tabs and market cap like a broker's list", async ({
+  page,
+}) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/movers?u=large&tab=losers");
-  await expect(page.getByRole("heading", { name: "Top losers today" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Top losers today" }),
+  ).toBeVisible();
   const rows = page.getByRole("row");
   await expect(rows).toHaveCount(3); // header + TCS + SBIN
   await expect(rows.nth(1)).toContainText("TCS");
@@ -104,7 +150,46 @@ test("no horizontal scroll", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByLabel("Angel client code")).toBeVisible();
   const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("first login asks for the user's own SmartAPI key, sent only in the POST body", async ({
+  page,
+}) => {
+  const calls = await mockApi(page, {
+    login: {
+      status: 400,
+      code: "api_key_required",
+      error: "First login: enter your own SmartAPI key.",
+    },
+  });
+  await page.goto("/");
+  await expect(page.getByLabel("Your SmartAPI key")).toHaveCount(0);
+  await fillLogin(page);
+  await expect(
+    page.getByText("First login: enter your own SmartAPI key."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Your SmartAPI key")).toBeVisible();
+
+  await page.getByLabel("Your SmartAPI key").fill("friendKey22");
+  await page.getByLabel(/TOTP/).fill("123456");
+  await page.getByRole("button", { name: "Login", exact: true }).click();
+  const posts = calls.filter((c) => c.url().includes("/api/auth/login"));
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1].postDataJSON()).toMatchObject({ api_key: "friendKey22" });
+  expect(posts[0].postDataJSON()).not.toHaveProperty("api_key");
+  for (const c of calls) expect(c.url()).not.toContain("friendKey22");
+});
+
+test("the key field can be opened to change the key", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "New or changed SmartAPI key?" })
+    .click();
+  await expect(page.getByLabel("Your SmartAPI key")).toBeVisible();
 });

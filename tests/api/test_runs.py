@@ -7,7 +7,7 @@ from backend.services import runs
 from tests.conftest import FakeAngel
 from tests.helpers import OWNER, trading_rows
 
-FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}
+FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321", "api_key": "friendKey22"}
 
 
 def login(client: TestClient, fake: FakeAngel, who: dict[str, str] = OWNER) -> None:

@@ -33,8 +33,12 @@ def jwt_expiry(jwt: str, now: datetime) -> datetime:
     return min(expires, now + MAX_AGE)
 
 
+def find_user(db: Session, client_code: str) -> User | None:
+    return db.scalar(select(User).where(User.client_code == client_code))
+
+
 def upsert_user(db: Session, client_code: str, name: str) -> User:
-    user = db.scalar(select(User).where(User.client_code == client_code))
+    user = find_user(db, client_code)
     if user is None:
         user = User(client_code=client_code, name=name)
         db.add(user)

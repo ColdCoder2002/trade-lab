@@ -21,6 +21,10 @@ def angel_api_key() -> str:
     return _required("ANGEL_API_KEY")
 
 
+def angel_api_key_or_none() -> str | None:
+    return os.environ.get("ANGEL_API_KEY", "").strip() or None
+
+
 def allowed_client_codes() -> frozenset[str]:
     raw = _required("ALLOWED_CLIENT_CODES")
     codes = frozenset(c.strip().upper() for c in raw.split(",") if c.strip())

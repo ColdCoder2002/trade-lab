@@ -3,7 +3,7 @@ import time
 from fastapi.testclient import TestClient
 
 OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
-FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}
+FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321", "api_key": "friendKey22"}
 
 
 def add(client: TestClient, symbol: str) -> list[str]:

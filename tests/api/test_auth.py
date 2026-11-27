@@ -13,7 +13,7 @@ from backend.services import sessions
 from tests.conftest import FakeAngel
 
 OWNER = {"client_code": "owner1", "mpin": "1111", "totp": "123456"}
-FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}
+FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321", "api_key": "friendKey22"}
 STRANGER = {"client_code": "STRANGER9", "mpin": "9999", "totp": "000000"}
 
 
@@ -177,7 +177,7 @@ def test_users_are_isolated(client: TestClient) -> None:
 
 
 def test_login_not_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("ANGEL_API_KEY")
+    monkeypatch.delenv("SESSION_ENC_KEY")
     res = login(client, OWNER)
     assert res.status_code == 503
     assert res.json()["error"]["code"] == "not_configured"

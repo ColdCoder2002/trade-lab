@@ -5,12 +5,17 @@ import { useState, type FormEvent } from "react";
 
 import { useSession, type Me } from "@/components/auth/session";
 
-async function errorMessage(res: Response): Promise<string> {
+async function readError(
+  res: Response,
+): Promise<{ code: string; message: string }> {
   try {
-    const body = (await res.json()) as { error?: { message?: string } };
-    if (body.error?.message) return body.error.message;
+    const body = (await res.json()) as {
+      error?: { code?: string; message?: string };
+    };
+    if (body.error?.message)
+      return { code: body.error.code ?? "", message: body.error.message };
   } catch {}
-  return "Login failed. Please try again.";
+  return { code: "", message: "Login failed. Please try again." };
 }
 
 const inputCls =
@@ -20,6 +25,8 @@ export function LoginForm() {
   const { signedIn } = useSession();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // shown on the first login (server asks) or when the user wants to change it
+  const [askKey, setAskKey] = useState(false);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -27,6 +34,7 @@ export function LoginForm() {
     const data = new FormData(form);
     setBusy(true);
     setError(null);
+    const apiKey = String(data.get("api_key") ?? "").trim();
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -35,14 +43,18 @@ export function LoginForm() {
           client_code: String(data.get("client_code") ?? "").trim(),
           mpin: String(data.get("mpin") ?? ""),
           totp: String(data.get("totp") ?? ""),
+          ...(apiKey ? { api_key: apiKey } : {}),
         }),
       });
       if (!res.ok) {
-        setError(await errorMessage(res));
+        const err = await readError(res);
+        if (err.code === "api_key_required") setAskKey(true);
+        setError(err.message);
         (form.elements.namedItem("totp") as HTMLInputElement).value = "";
         return;
       }
       form.reset();
+      setAskKey(false);
       signedIn((await res.json()) as Me);
     } catch {
       setError("Network error. Please try again.");
@@ -63,11 +75,18 @@ export function LoginForm() {
     >
       <div className="mb-1">
         <h2 className="text-lg font-semibold">Login with Angel One</h2>
-        <p className="text-xs text-zinc-500">Only allowlisted client codes can sign in.</p>
+        <p className="text-xs text-zinc-500">
+          Only allowlisted client codes can sign in.
+        </p>
       </div>
       <label className="text-sm">
         Angel client code
-        <input name="client_code" required autoComplete="username" className={inputCls} />
+        <input
+          name="client_code"
+          required
+          autoComplete="username"
+          className={inputCls}
+        />
       </label>
       <label className="text-sm">
         MPIN
@@ -93,6 +112,40 @@ export function LoginForm() {
           className={inputCls}
         />
       </label>
+      {askKey ? (
+        <label className="text-sm">
+          Your SmartAPI key
+          <input
+            name="api_key"
+            type="password"
+            required
+            pattern="[A-Za-z0-9-]{6,64}"
+            autoComplete="off"
+            spellCheck={false}
+            className={inputCls}
+          />
+          <span className="mt-1 block text-xs text-zinc-500">
+            Create your own app at{" "}
+            <a
+              href="https://smartapi.angelone.in"
+              target="_blank"
+              rel="noreferrer"
+              className="text-emerald-400 underline"
+            >
+              smartapi.angelone.in
+            </a>
+            . Asked once, stored encrypted.
+          </span>
+        </label>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAskKey(true)}
+          className="self-start text-xs text-zinc-400 underline hover:text-zinc-200"
+        >
+          New or changed SmartAPI key?
+        </button>
+      )}
       {error && (
         <motion.p
           initial={{ opacity: 0, x: -6 }}
@@ -111,7 +164,9 @@ export function LoginForm() {
       >
         {busy ? "Logging in…" : "Login"}
       </motion.button>
-      <p className="text-xs text-zinc-500">MPIN and TOTP go straight to Angel and are never stored.</p>
+      <p className="text-xs text-zinc-500">
+        MPIN and TOTP go straight to Angel and are never stored.
+      </p>
     </motion.form>
   );
 }

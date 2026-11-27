@@ -9,7 +9,7 @@ from tests.helpers import OWNER
 from tests.services.test_journal import D0, board, path
 
 SECRET = "s" * 40
-FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321"}
+FRIEND = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321", "api_key": "friendKey22"}
 
 
 def test_journal_api(
