@@ -67,6 +67,15 @@ const HEADER = 16;
 export function Heatmap({ cells, grouped = true }: { cells: HeatCell[]; grouped?: boolean }) {
   const [box, size] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<HeatCell | null>(null);
+  // Where the tooltip sits: next to the pointer (or the focused tile), inside the box.
+  const [at, setAt] = useState({ x: 0, y: 0 });
+  const place = (x: number, y: number) => {
+    const w = 230;
+    const h = 76;
+    const left = x + 14 + w > size.w ? Math.max(4, x - w - 14) : x + 14;
+    const top = y + 14 + h > size.h ? Math.max(4, y - h - 14) : y + 14;
+    setAt({ x: left, y: top });
+  };
   const groups = useMemo(
     () =>
       size.w > 0
@@ -81,7 +90,15 @@ export function Heatmap({ cells, grouped = true }: { cells: HeatCell[]; grouped?
 
   return (
     <div className="relative">
-      <div ref={box} className="relative h-[480px] w-full overflow-hidden rounded-xl sm:h-[420px]" onMouseLeave={() => setHover(null)}>
+      <div
+        ref={box}
+        className="relative h-[480px] w-full overflow-hidden rounded-xl sm:h-[420px]"
+        onMouseLeave={() => setHover(null)}
+        onMouseMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          place(e.clientX - r.left, e.clientY - r.top);
+        }}
+      >
         {groups.map((g) => (
           <div key={g.group || "all"}>
             {grouped && g.rect.h > HEADER * 3 && (
@@ -104,7 +121,10 @@ export function Heatmap({ cells, grouped = true }: { cells: HeatCell[]; grouped?
                   key={c.symbol}
                   href={`/stock/${c.symbol}`}
                   onMouseEnter={() => setHover(c)}
-                  onFocus={() => setHover(c)}
+                  onFocus={() => {
+                    setHover(c);
+                    place(t.x + t.w / 2, t.y + t.h / 2);
+                  }}
                   aria-label={`${c.symbol} ${pct.toFixed(2)}%`}
                   className="absolute flex flex-col items-center justify-center overflow-hidden text-center outline-none transition-[filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white"
                   style={{
@@ -141,9 +161,12 @@ export function Heatmap({ cells, grouped = true }: { cells: HeatCell[]; grouped?
       </div>
       {hover && (
         <motion.div
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="pointer-events-none absolute left-2 top-2 z-10 rounded-lg border border-zinc-700 bg-zinc-950/95 px-3 py-2 text-xs shadow-xl"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          role="tooltip"
+          data-symbol={hover.symbol}
+          style={{ left: at.x, top: at.y }}
+          className="pointer-events-none absolute z-10 w-max max-w-[230px] rounded-lg border border-zinc-700 bg-zinc-950/95 px-3 py-2 text-xs shadow-xl"
         >
           <p className="font-semibold">
             {hover.symbol} <span className="font-normal text-zinc-500">{hover.name}</span>

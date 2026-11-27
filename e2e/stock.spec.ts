@@ -139,6 +139,15 @@ test("heatmap tiles link to stocks", async ({ page }) => {
   await page.goto("/");
   const tile = page.getByRole("link", { name: "RELIANCE 2.10%" });
   await expect(tile).toBeVisible();
+  // The tooltip shows the hovered tile's stock, next to the pointer (not in a fixed corner).
+  const box = await tile.boundingBox();
+  if (!box) throw new Error("no tile");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const tip = page.getByRole("tooltip");
+  await expect(tip).toHaveAttribute("data-symbol", "RELIANCE");
+  const tb = await tip.boundingBox();
+  if (!tb) throw new Error("no tooltip");
+  expect(Math.abs(tb.x - (box.x + box.width / 2)) < 260 && Math.abs(tb.y - (box.y + box.height / 2)) < 110).toBe(true);
   await tile.click();
   await expect(page).toHaveURL(/\/stock\/RELIANCE$/);
 });
