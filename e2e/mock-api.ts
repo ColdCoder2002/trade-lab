@@ -540,6 +540,12 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       return json(200, { opening: "1000000.00", resets: 1 });
     }
     if (path === "/api/paper/trades") return json(200, []);
+    const mtfInfo = path.match(/^\/api\/paper\/mtf\/([A-Z0-9&_-]+)$/);
+    if (mtfInfo) {
+      const lev: Record<string, string> = { RELIANCE: "4.00", AFCONS: "2.86" };
+      const l = lev[mtfInfo[1]];
+      return json(200, l ? { eligible: true, leverage: l, margin: (100 / Number(l)).toFixed(2), day: "2026-11-27" } : { eligible: false, leverage: null, margin: null, day: null });
+    }
     if (path === "/api/paper/analysis") {
       const points = Array.from({ length: 260 }, (_, i) => {
         const d = new Date(Date.UTC(2025, 10, 27) + i * 86400000 * 1.4).toISOString().slice(0, 10);

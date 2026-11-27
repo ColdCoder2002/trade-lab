@@ -25,7 +25,7 @@ class MtfRule:
     def lev(self, token: str) -> Decimal:
         """Each stock: 100 / its margin %, never above the cap (cap when unknown)."""
         m = self.margins.get(token)
-        return min(self.leverage, Decimal(100) / m) if m else self.leverage
+        return min(self.leverage, Decimal(100) / m) if m else self.leverage  # same as mtf.leverage
 
     def funded(self, cost: Decimal, token: str) -> Decimal:
         return cost - cost / self.lev(token)

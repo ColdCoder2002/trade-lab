@@ -14,6 +14,11 @@ def margins(db: Session) -> dict[str, Decimal]:
     return {m.token: m.margin for m in db.scalars(select(MtfMargin))}
 
 
+def leverage(margin: Decimal | None, cap: Decimal) -> Decimal | None:
+    """100 / margin %, capped; None when the stock is not MTF-eligible."""
+    return min(cap, Decimal(100) / margin) if margin else None
+
+
 def replace(db: Session, day: date, items: dict[str, Decimal]) -> int:
     """Replace the list with today's file (symbol -> margin %); unknown symbols are skipped."""
     tokens = dict(

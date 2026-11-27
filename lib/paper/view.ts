@@ -47,3 +47,8 @@ export function sumPnl(values: string[]): string {
   const paise = values.reduce((acc, v) => acc + Math.round(Number(v) * 100), 0);
   return (paise / 100).toFixed(2);
 }
+
+/** "4.00" -> "4x", "2.86" -> "2.86x". */
+export function levText(v: string | number): string {
+  return `${Number(v).toFixed(2).replace(/\.?0+$/, "")}x`;
+}

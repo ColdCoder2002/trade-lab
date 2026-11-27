@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PaperOrder } from "@/lib/paper/types";
-import { groupOrders, orderLabel, sumPnl } from "@/lib/paper/view";
+import { groupOrders, levText, orderLabel, sumPnl } from "@/lib/paper/view";
 
 function o(id: number, patch: Partial<PaperOrder> = {}): PaperOrder {
   return {
@@ -44,5 +44,13 @@ describe("paper view helpers", () => {
 
   it("sums money exactly", () => {
     expect(sumPnl(["0.10", "0.20", "-1.05"])).toBe("-0.75");
+  });
+});
+
+describe("leverage text", () => {
+  it("drops trailing zeros", () => {
+    expect(levText("4.00")).toBe("4x");
+    expect(levText("2.86")).toBe("2.86x");
+    expect(levText("3.50")).toBe("3.5x");
   });
 });

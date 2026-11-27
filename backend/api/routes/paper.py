@@ -26,12 +26,20 @@ from backend.api.deps import (
 from backend.api.routes.cron import require_cron
 from backend.core import config
 from backend.core.errors import ApiError
-from backend.db.models import PaperAccount, User
+from backend.db.models import MtfMargin, PaperAccount, User
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError
 from backend.paper import clock
 from backend.reference import paper as rules
-from backend.services import audit, paper, paper_analysis, paper_orders, paper_view, sessions
+from backend.services import (
+    audit,
+    mtf,
+    paper,
+    paper_analysis,
+    paper_orders,
+    paper_view,
+    sessions,
+)
 from backend.services.paper_orders import Changes, OrderError, OrderRequest
 from backend.services.paper_prices import AngelPrices
 from backend.services.paper_view import FillOut, OrderOut, SnapshotOut
@@ -264,6 +272,26 @@ def trades(
 ) -> list[FillOut]:
     """All past trades, newest first (page with `before` = the last id seen)."""
     return paper_view.history(db, found[0].id, limit, before)
+
+
+class MtfInfoOut(BaseModel):
+    eligible: bool
+    leverage: str | None  # this stock's MTF leverage, e.g. "2.86"
+    margin: str | None  # NSE margin % (VaR + ELM)
+    day: str | None  # date of the NSE file
+
+
+@router.get("/api/paper/mtf/{symbol}", response_model=MtfInfoOut)
+def mtf_info(symbol: str, found: Found, db: Db) -> MtfInfoOut:
+    """Whether a stock can be bought with MTF, and at what leverage (for the order ticket)."""
+    inst = instrument(db, symbol)
+    row = db.get(MtfMargin, inst.token)
+    if row is None:
+        return MtfInfoOut(eligible=False, leverage=None, margin=None, day=None)
+    lev = mtf.leverage(row.margin, rules.MTF_LEVERAGE.at(clock.ist_day(paper.now_ts())))
+    return MtfInfoOut(
+        eligible=True, leverage=f"{lev:.2f}", margin=str(row.margin), day=row.day.isoformat()
+    )
 
 
 @router.get("/api/paper/analysis", response_model=paper_analysis.AnalysisOut)

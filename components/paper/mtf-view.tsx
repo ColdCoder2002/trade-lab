@@ -12,7 +12,7 @@ import { useSearch } from "@/components/layout/search-palette";
 import { useTicket } from "@/components/paper/ticket-provider";
 import { MASK } from "@/components/paper/use-hide";
 import { money, rupees } from "@/lib/format";
-import { sumPnl } from "@/lib/paper/view";
+import { levText, sumPnl } from "@/lib/paper/view";
 import type { MtfPosition, Snapshot } from "@/lib/paper/types";
 
 export function MtfView({ snap, hidden }: { snap: Snapshot; hidden: boolean }) {
@@ -109,7 +109,7 @@ function MtfRow({ m, hidden }: { m: MtfPosition; hidden: boolean }) {
               <Info label="Funded" value={amt(m.funded)} />
               <Info label="Interest so far" value={amt(m.interest)} />
               <Info label="LTP" value={m.ltp ? money(m.ltp) : "—"} />
-              <Info label="Leverage" value={`${Number(m.leverage).toFixed(2).replace(/\.00$/, "")}x`} />
+              <Info label="Leverage" value={levText(m.leverage)} />
             </div>
             <div className="flex justify-end gap-2 px-4 pb-4">
               <Link href={`/stock/${m.symbol}`} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-800">

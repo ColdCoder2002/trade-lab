@@ -8,6 +8,7 @@ import { endpoints } from "@/lib/api";
 import { money, rupees } from "@/lib/format";
 import { entryPrice, formError, legPrices, paise, qtyFor, riskReward, toRequest, type TicketForm } from "@/lib/paper/ticket";
 import type { OrderKind, OrderRequest, PaperOrder } from "@/lib/paper/types";
+import { levText } from "@/lib/paper/view";
 import { useQuotes } from "@/hooks/live";
 import { Change } from "@/components/common/price";
 import { useToast } from "@/components/paper/toasts";
@@ -155,6 +156,8 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
   const error = ltp ? formError(f, ltp) : "Waiting for the live price…";
   const req = useMemo(() => (ltp && !error ? { ...toRequest(f, ltp, source), journal_entry_id: journalEntryId } : null), [f, ltp, error, source, journalEntryId]);
   const debounced = useDebounced(req, 350);
+  const mtfInfo = useQuery({ queryKey: ["paper-mtf", f.symbol], queryFn: () => endpoints.paperMtf(f.symbol), staleTime: 10 * 60_000 });
+  const mtfSub = !mtfInfo.data ? "pay later" : mtfInfo.data.eligible && mtfInfo.data.leverage ? `${levText(mtfInfo.data.leverage)} · pay later` : "not available";
   const preview = useQuery({
     queryKey: ["paper-preview", JSON.stringify(debounced)],
     queryFn: () => endpoints.paperPreview(debounced!),
@@ -246,7 +249,7 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
               options={[
                 { id: "MIS", label: "Intraday", sub: "MIS · 5x · till 15:15" },
                 { id: "CNC", label: "Delivery", sub: "CNC · hold overnight" },
-                { id: "MTF", label: "MTF", sub: "up to 4x · pay later" },
+                { id: "MTF", label: "MTF", sub: mtfSub },
               ]}
             />
           )}

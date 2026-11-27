@@ -29,6 +29,9 @@ export type Funds = {
   mtf_rate: string;
 };
 
+/** Can this stock be bought with MTF, and at what leverage (100 / NSE margin %, at most 4x). */
+export type MtfInfo = { eligible: boolean; leverage: string | null; margin: string | null; day: string | null };
+
 export type MtfPosition = {
   symbol: string;
   name?: string;

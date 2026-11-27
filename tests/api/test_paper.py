@@ -23,6 +23,7 @@ def test_needs_login(client: TestClient) -> None:
     assert client.post("/api/paper/orders", json={}).status_code in (401, 422)
     assert client.get("/api/paper/trades").status_code == 401
     assert client.get("/api/paper/analysis").status_code == 401
+    assert client.get("/api/paper/mtf/RELIANCE").status_code == 401
 
 
 def test_order_flow(client: TestClient, fake_angel: FakeAngel) -> None:
@@ -43,6 +44,9 @@ def test_order_flow(client: TestClient, fake_angel: FakeAngel) -> None:
         headers={"Authorization": f"Bearer {SECRET}"},
     )
     assert listed.json() == {"stocks": 1}
+    info = client.get("/api/paper/mtf/RELIANCE").json()
+    assert info == {"eligible": True, "leverage": "4.00", "margin": "13.07", "day": "2026-01-05"}
+    assert client.get("/api/paper/mtf/TCS").json()["eligible"] is False
     mtf = client.post("/api/paper/preview", json=body | {"product": "MTF"}).json()
     # Rs 14,505 of shares at 4x: 3,626.25 own, 10,878.75 funded, 0.041% a day = Rs 4.46.
     assert (mtf["leverage"], mtf["margin"], mtf["funded"], mtf["interest_day"]) == (
