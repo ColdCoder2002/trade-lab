@@ -5,7 +5,7 @@ Lots are matched first in, first out. Cash = opening balance + realised P&L - ch
 positions - MTF interest (paid on closed lots, accrued on open ones).
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -18,14 +18,20 @@ ZERO = Decimal(0)
 
 @dataclass(frozen=True)
 class MtfRule:
-    leverage: Decimal  # value / own money
+    leverage: Decimal  # the cap (value / own money)
     daily_rate: Decimal  # interest a calendar day on the funded part
+    margins: Mapping[str, Decimal] = field(default_factory=dict)  # token -> NSE margin %
 
-    def funded(self, cost: Decimal) -> Decimal:
-        return cost - cost / self.leverage
+    def lev(self, token: str) -> Decimal:
+        """Each stock: 100 / its margin %, never above the cap (cap when unknown)."""
+        m = self.margins.get(token)
+        return min(self.leverage, Decimal(100) / m) if m else self.leverage
 
-    def interest(self, cost: Decimal, days: int) -> Decimal:
-        return self.funded(cost) * self.daily_rate * max(days, 0)
+    def funded(self, cost: Decimal, token: str) -> Decimal:
+        return cost - cost / self.lev(token)
+
+    def interest(self, cost: Decimal, days: int, token: str) -> Decimal:
+        return self.funded(cost, token) * self.daily_rate * max(days, 0)
 
 
 DEFAULT_MTF = MtfRule(Decimal(4), Decimal("0.00041"))
@@ -89,7 +95,7 @@ def _apply(pos: Position, f: LedgerFill, today: date, mtf: MtfRule) -> None:
         pnl = (f.price - lot.price) * q if lot.qty > 0 else (lot.price - f.price) * q
         if pos.product == "MTF":
             # From the buy day to the day before the sell.
-            pos.interest += mtf.interest(lot.price * q, (f.day - lot.day).days)
+            pos.interest += mtf.interest(lot.price * q, (f.day - lot.day).days, pos.token)
         pos.realized += pnl
         if f.day == today:
             pos.realized_today += pnl
@@ -140,7 +146,7 @@ class Book:
     @property
     def mtf_margin(self) -> Decimal:
         """Own money in open MTF positions; the rest is funded by the broker."""
-        return paise(self.mtf_cost / self.mtf.leverage)
+        return paise(sum((p.cost / self.mtf.lev(p.token) for p in self._mtf()), ZERO))
 
     @property
     def mtf_funded(self) -> Decimal:
@@ -149,7 +155,7 @@ class Book:
     def accrued(self, pos: Position) -> Decimal:
         return sum(
             (
-                self.mtf.interest(lot.price * lot.qty, (self.today - lot.day).days)
+                self.mtf.interest(lot.price * lot.qty, (self.today - lot.day).days, pos.token)
                 for lot in pos.lots
             ),
             ZERO,

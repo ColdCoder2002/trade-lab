@@ -42,6 +42,7 @@ class Preview:
     available: Decimal
     amo: bool
     valid_day: str
+    leverage: Decimal = Decimal(1)  # of this product for this stock (1 = delivery)
 
 
 def _rs(v: Decimal) -> str:
@@ -128,11 +129,15 @@ def _evaluate(
             raise OrderError(f"You can sell at most {max(free, 0)} shares of {inst.symbol}.")
     held = book.qty(inst.token, req.product)
     probe = Order(inst.token, req.side, req.product, req.kind, req.qty)
-    margin = ledger.order_margin(probe, held, entry, book.leverage, book.mtf.leverage)
+    if req.product == "MTF" and req.side == "buy" and inst.token not in book.mtf.margins:
+        raise OrderError(f"{inst.symbol} is not available for MTF. Use delivery (CNC).")
+    lev = book.mtf.lev(inst.token) if req.product == "MTF" else book.leverage
+    margin = ledger.order_margin(probe, held, entry, book.leverage, book.mtf.lev(inst.token))
     prof = paper.profile(db, acc)
     charges = paper.paper_charges(prof, req.product, req.side, req.qty, entry, day.day).total
     available = book.cash - paper.blocked(rows, book, skip)
-    return Preview(entry, margin, charges, available, amo, day.day.isoformat())
+    lev = lev if req.product != "CNC" else Decimal(1)
+    return Preview(entry, margin, charges, available, amo, day.day.isoformat(), lev)
 
 
 def _quote(prices: Prices, token: str) -> LiveQuote:

@@ -246,7 +246,7 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
               options={[
                 { id: "MIS", label: "Intraday", sub: "MIS · 5x · till 15:15" },
                 { id: "CNC", label: "Delivery", sub: "CNC · hold overnight" },
-                { id: "MTF", label: "MTF", sub: "4x · pay later" },
+                { id: "MTF", label: "MTF", sub: "up to 4x · pay later" },
               ]}
             />
           )}

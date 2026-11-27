@@ -33,6 +33,16 @@ def test_order_flow(client: TestClient, fake_angel: FakeAngel) -> None:
     body = {"symbol": "RELIANCE", "side": "buy", "product": "MIS", "kind": "MARKET", "qty": 10}
     pv = client.post("/api/paper/preview", json=body).json()
     assert pv["enough"] is True and pv["leverage"] == "5" and pv["margin"] == "2901.00"
+    assert (
+        client.post("/api/cron/mtf-margins", json={"day": "2026-01-05", "margins": {}}).status_code
+        == 401
+    )
+    listed = client.post(
+        "/api/cron/mtf-margins",
+        json={"day": "2026-01-05", "margins": {"RELIANCE": "13.07", "NOSUCH": "20"}},
+        headers={"Authorization": f"Bearer {SECRET}"},
+    )
+    assert listed.json() == {"stocks": 1}
     mtf = client.post("/api/paper/preview", json=body | {"product": "MTF"}).json()
     # Rs 14,505 of shares at 4x: 3,626.25 own, 10,878.75 funded, 0.041% a day = Rs 4.46.
     assert (mtf["leverage"], mtf["margin"], mtf["funded"], mtf["interest_day"]) == (

@@ -1,0 +1,23 @@
+name: MTF margins
+
+on:
+  schedule:
+    - cron: "30 2 * * 1-5" # 08:00 IST: NSE's beginning-of-day VaR file is out by then
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Send MTF-eligible stocks and margins
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: python scripts/sync_mtf_margins.py

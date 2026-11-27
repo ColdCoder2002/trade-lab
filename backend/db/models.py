@@ -405,3 +405,14 @@ class PaperFill(Base):
     day: Mapped[date] = mapped_column(Date)
     charges: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     charges_detail: Mapped[str] = mapped_column(Text, default="{}")
+
+
+class MtfMargin(Base):
+    """MTF-eligible stocks and their margin % (NSE VaR + ELM) from the daily NSE VaR file.
+    Public data, shared by all users; replaced as a whole each trading day."""
+
+    __tablename__ = "mtf_margins"
+
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    margin: Mapped[Decimal] = mapped_column(Numeric(6, 2))  # % of the value, 100 = no funding
+    day: Mapped[date] = mapped_column(Date)

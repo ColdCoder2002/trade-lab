@@ -32,6 +32,7 @@ from backend.reference import paper as rules
 from backend.reference.brokers import PROFILES, BrokerProfile
 from backend.reference.charges import GST
 from backend.services import broker_profiles
+from backend.services import mtf as mtf_rates
 from backend.services.paper_prices import CATCH_UP_S, LiveQuote, Prices
 
 GAP_S = 15  # longer than this without a check = replay 1-minute candles
@@ -107,7 +108,9 @@ def build_book(db: Session, user_id: int, opening: Decimal, today: date) -> ledg
         )
         for f in fills(db, user_id)
     )
-    mtf = ledger.MtfRule(rules.MTF_LEVERAGE.at(today), rules.MTF_DAILY_RATE.at(today))
+    mtf = ledger.MtfRule(
+        rules.MTF_LEVERAGE.at(today), rules.MTF_DAILY_RATE.at(today), mtf_rates.margins(db)
+    )
     return ledger.build(rows, opening, rules.MIS_LEVERAGE.at(today), today, mtf)
 
 
@@ -150,7 +153,7 @@ def blocked(rows: list[PaperOrder], book: ledger.Book, skip: int | None = None) 
         o = to_engine(r)
         price = r.price or r.trigger or r.ref_price
         held = book.qty(r.token, o.product)
-        total += ledger.order_margin(o, held, price, book.leverage, book.mtf.leverage)
+        total += ledger.order_margin(o, held, price, book.leverage, book.mtf.lev(r.token))
     return total
 
 
@@ -162,8 +165,8 @@ def mtf_shortfall(book: ledger.Book, quotes: dict[str, LiveQuote]) -> Decimal:
         if prod != "MTF" or p.qty <= 0 or q is None:
             continue
         value = q.ltp * p.qty
-        own = value - book.mtf.funded(p.cost) - book.accrued(p)
-        short += max(value / book.mtf.leverage - own, Decimal(0))
+        own = value - book.mtf.funded(p.cost, tok) - book.accrued(p)
+        short += max(value / book.mtf.lev(tok) - own, Decimal(0))
     return paise(short)
 
 

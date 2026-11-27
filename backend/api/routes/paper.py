@@ -120,9 +120,6 @@ def preview(body: OrderIn, found: Found, db: Db, angel: Angel) -> PreviewOut:
         raise _rejected(exc) from exc
     required = pv.margin + pv.charges
     day = clock.ist_day(now)
-    lev = {"MIS": rules.MIS_LEVERAGE.at(day), "MTF": rules.MTF_LEVERAGE.at(day)}.get(
-        body.product, 1
-    )
     funded = (
         pv.ref_price * body.qty - pv.margin if body.product == "MTF" and body.side == "buy" else 0
     )
@@ -135,7 +132,9 @@ def preview(body: OrderIn, found: Found, db: Db, angel: Angel) -> PreviewOut:
         enough=required <= pv.available,
         amo=pv.amo,
         valid_day=pv.valid_day,
-        leverage=str(lev),
+        leverage=f"{pv.leverage.normalize():f}"
+        if pv.leverage == pv.leverage.to_integral()
+        else f"{pv.leverage:.2f}",
         funded=f"{funded:.2f}",
         interest_day=f"{Decimal(funded) * rules.MTF_DAILY_RATE.at(day):.2f}",
     )

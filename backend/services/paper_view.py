@@ -122,6 +122,7 @@ class MtfOut(BaseModel):
     pnl_pct: str  # on your own money
     day_change: str
     days: int  # since the oldest lot was bought
+    leverage: str  # this stock's MTF leverage (100 / NSE margin %, at most 4x)
 
 
 class SnapshotOut(BaseModel):
@@ -226,7 +227,7 @@ def _holding(p: ledger.Position, lots: list[ledger.Lot], q: LiveQuote | None) ->
 def _mtf(p: ledger.Position, book: ledger.Book, q: LiveQuote | None, today: date) -> MtfOut:
     qty = p.qty
     cost = p.cost
-    own = paise(cost / book.mtf.leverage)
+    own = paise(cost / book.mtf.lev(p.token))
     interest = paise(book.accrued(p))
     value = paise(q.ltp * qty) if q else None
     pnl = paise((value if value is not None else cost) - cost - interest)
@@ -249,6 +250,7 @@ def _mtf(p: ledger.Position, book: ledger.Book, q: LiveQuote | None, today: date
         pnl_pct=_pct(pnl, own) or "0",
         day_change=str(paise(day)),
         days=(today - min(lot.day for lot in p.lots)).days,
+        leverage=f"{book.mtf.lev(p.token):.2f}",
     )
 
 

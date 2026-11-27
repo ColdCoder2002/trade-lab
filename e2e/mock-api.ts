@@ -486,7 +486,7 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
         positions: paperQty ? [{ symbol: "RELIANCE", product: "MIS", qty: paperQty, avg: "1020.00", ltp: "1021.00", realized: "0.00", unrealized: (paperQty * 1).toFixed(2), pnl: (paperQty * 1).toFixed(2), pnl_pct: "0.10" }] : [],
         holdings: [{ symbol: "TCS", qty: 5, avg: "900.00", ltp: "987.00", prev_close: "1000.00", invested: "4500.00", value: "4935.00", pnl: "435.00", pnl_pct: "9.67", day_change: "-65.00" }],
         mtf: mtfQty
-          ? [{ symbol: "RELIANCE", name: "Reliance Industries Ltd.", qty: mtfQty, avg: "1020.00", ltp: "1021.00", invested: (mtfQty * 1020).toFixed(2), own: (mtfQty * 255).toFixed(2), funded: (mtfQty * 765).toFixed(2), value: (mtfQty * 1021).toFixed(2), interest: (mtfQty * 0.31).toFixed(2), pnl: (mtfQty * 0.69).toFixed(2), pnl_pct: "0.27", day_change: (mtfQty * 1).toFixed(2), days: 1 }]
+          ? [{ symbol: "RELIANCE", name: "Reliance Industries Ltd.", qty: mtfQty, avg: "1020.00", ltp: "1021.00", invested: (mtfQty * 1020).toFixed(2), own: (mtfQty * 255).toFixed(2), funded: (mtfQty * 765).toFixed(2), value: (mtfQty * 1021).toFixed(2), interest: (mtfQty * 0.31).toFixed(2), pnl: (mtfQty * 0.69).toFixed(2), pnl_pct: "0.27", day_change: (mtfQty * 1).toFixed(2), days: 1, leverage: "4.00" }]
           : [],
         orders: paperOrders,
         trades: [],

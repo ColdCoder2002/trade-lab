@@ -44,6 +44,7 @@ export type MtfPosition = {
   pnl_pct: string;
   day_change: string;
   days: number;
+  leverage: string;
 };
 
 export type Position = {

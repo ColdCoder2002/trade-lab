@@ -20,14 +20,14 @@ export function MtfView({ snap, hidden }: { snap: Snapshot; hidden: boolean }) {
   const f = snap.funds;
   const { open } = useSearch();
   const amt = (v: string, signed = false) => (hidden ? MASK : rupees(v, signed));
-  const rules = `${f.mtf_leverage}x funding · interest ${Number(f.mtf_rate).toFixed(3)}% a day on the funded part · pledge ₹20 + GST per buy`;
+  const rules = `Up to ${f.mtf_leverage}x funding (each stock: 100 ÷ its NSE margin %) · interest ${Number(f.mtf_rate).toFixed(3)}% a day on the funded part · pledge ₹20 + GST per buy`;
   if (!rows.length) {
     return (
       <Card className="mt-4 py-12 text-center">
         <p className="text-3xl">⚡</p>
         <p className="mt-3 font-medium">MTF: buy now, pay later</p>
         <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">
-          Pay a quarter of the price, the broker funds the rest. {rules}. If losses eat into your margin and your free cash can&apos;t cover it, positions are sold.
+          Pay part of the price, the broker funds the rest. Only liquid stocks (about 730 from Nifty Total Market) qualify. {rules}. If losses eat into your margin and your free cash can&apos;t cover it, positions are sold.
         </p>
         <button type="button" onClick={open} className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium on-accent hover:bg-emerald-500">
           Find a stock to buy with MTF
@@ -109,6 +109,7 @@ function MtfRow({ m, hidden }: { m: MtfPosition; hidden: boolean }) {
               <Info label="Funded" value={amt(m.funded)} />
               <Info label="Interest so far" value={amt(m.interest)} />
               <Info label="LTP" value={m.ltp ? money(m.ltp) : "—"} />
+              <Info label="Leverage" value={`${Number(m.leverage).toFixed(2).replace(/\.00$/, "")}x`} />
             </div>
             <div className="flex justify-end gap-2 px-4 pb-4">
               <Link href={`/stock/${m.symbol}`} className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-800">

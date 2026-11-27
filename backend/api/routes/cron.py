@@ -3,7 +3,8 @@
 import hmac
 import logging
 import time
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -21,6 +22,7 @@ from backend.services import (
     holidays,
     index_history,
     instruments,
+    mtf,
     runs,
     sessions,
     storage,
@@ -72,6 +74,26 @@ def sync_instruments(body: MasterIn, db: Annotated[Session, Depends(get_db)]) ->
     counts = instruments.member_counts(db)
     log.info("instruments_synced", extra={"count": n, "members": counts})
     return MasterOut(instruments=n, members=counts)
+
+
+# ---------- MTF margins (NSE VaR file) ----------
+
+
+class MtfIn(BaseModel):
+    day: date
+    margins: dict[str, Annotated[Decimal, Field(gt=0, le=100)]] = Field(max_length=10000)
+
+
+class MtfOut(BaseModel):
+    stocks: int
+
+
+@router.post("/mtf-margins", response_model=MtfOut, dependencies=[Depends(require_cron)])
+def sync_mtf(body: MtfIn, db: Annotated[Session, Depends(get_db)]) -> MtfOut:
+    """Replace the MTF-eligible list (symbol -> NSE margin %) with today's file."""
+    n = mtf.replace(db, body.day, body.margins)
+    log.info("mtf_margins_synced", extra={"count": n, "day": body.day.isoformat()})
+    return MtfOut(stocks=n)
 
 
 # ---------- candles ----------
