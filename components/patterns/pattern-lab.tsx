@@ -17,10 +17,13 @@ import { Screener } from "@/components/patterns/screener";
 import { endpoints } from "@/lib/api";
 import type { Occurrence, PatternInfo, PatternResult, PatternSetup, PatternSide, PatternStat } from "@/lib/patterns/types";
 import { histogram, ranked, ringDash, SIDE_COLOR, SIDE_LABEL } from "@/lib/patterns/view";
+import { DEFAULT_SETUP, describeRules, OUTCOME_LABEL, SKIP_LABEL, STOP_KINDS, STOP_LABEL, STOP_VALUES, TARGET_KINDS, TARGET_LABEL, TARGET_VALUES, unit } from "@/lib/patterns/rules";
+import { rupees } from "@/lib/format";
 
-const HOLDS = [3, 5, 10, 20];
+const HOLDS = [3, 5, 10, 20, 40];
 const YEARS = [1, 3, 5, 10, 15];
-const RRS = [1, 1.5, 2, 3];
+const RISKS = [0.5, 1, 2];
+const CAPITALS = [50_000, 100_000, 500_000, 1_000_000];
 type SideFilter = "all" | PatternSide;
 type Sort = "seen" | "win" | "edge";
 
@@ -36,11 +39,11 @@ export function PatternLabPage() {
   );
 }
 
-function Seg<T extends string | number>({ label, value, options, onChange, fmt }: { label: string; value: T; options: T[]; onChange: (v: T) => void; fmt?: (v: T) => string }) {
+function Seg<T extends string | number>({ label, value, options, onChange, fmt, wrap = false }: { label: string; value: T; options: T[]; onChange: (v: T) => void; fmt?: (v: T) => string; wrap?: boolean }) {
   return (
     <div className="min-w-0">
       <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-300/70">{label}</p>
-      <div className="flex gap-1 rounded-xl bg-zinc-950/60 p-1 ring-1 ring-violet-500/15">
+      <div className={`flex gap-1 rounded-xl bg-zinc-950/60 p-1 ring-1 ring-violet-500/15 ${wrap ? "flex-wrap" : ""}`}>
         {options.map((o) => (
           <button
             key={String(o)}
@@ -111,7 +114,7 @@ function SymbolPicker({ value, onPick }: { value: string; onPick: (s: string) =>
 function PatternLab() {
   const [setup, setSetup] = useState<PatternSetup>(() => {
     const sym = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("symbol") : null;
-    return { symbol: (sym || "RELIANCE").toUpperCase(), patterns: [], hold: 5, entry: "next_open", exit: "hold", rr: 2, years: 5 };
+    return { ...DEFAULT_SETUP, symbol: (sym || "RELIANCE").toUpperCase() };
   });
   const [focus, setFocus] = useState<string | null>(null);
   const [picked, setPicked] = useState<Occurrence | null>(null);
@@ -152,18 +155,7 @@ function PatternLab() {
         <SymbolPicker value={setup.symbol} onPick={(symbol) => set({ symbol })} />
       </div>
 
-      <div className="mt-5 grid gap-3 rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.07] via-transparent to-amber-500/[0.05] p-4 backdrop-blur sm:grid-cols-2 lg:grid-cols-4">
-        <Seg label="Hold for" value={setup.hold} options={HOLDS} onChange={(hold) => set({ hold })} fmt={(v) => `${v} days`} />
-        <Seg label="Enter" value={setup.entry} options={["next_open", "breakout"] as const as unknown as PatternSetup["entry"][]} onChange={(entry) => set({ entry })} fmt={(v) => (v === "next_open" ? "Next open" : "On breakout")} />
-        <Seg label="Exit" value={setup.exit} options={["hold", "stop_target"] as PatternSetup["exit"][]} onChange={(exit) => set({ exit })} fmt={(v) => (v === "hold" ? "After the days" : "Stop + target")} />
-        <Seg label="History" value={setup.years} options={YEARS} onChange={(years) => set({ years })} fmt={(v) => `${v}Y`} />
-        {setup.exit === "stop_target" && (
-          <div className="sm:col-span-2 lg:col-span-4">
-            <Seg label="Target (times the risk)" value={setup.rr} options={RRS} onChange={(rr) => set({ rr })} fmt={(v) => `${v}R`} />
-            <p className="mt-1 text-[11px] text-zinc-500">Stop at the other end of the pattern (its low for bullish, high for bearish); exit at the target, the stop, or after {setup.hold} days.</p>
-          </div>
-        )}
-      </div>
+      <Rules setup={setup} set={set} />
 
       <Screener
         onPick={(symbol, pattern) => {
@@ -219,11 +211,49 @@ function PatternLab() {
 
           {r && <Occurrences r={r} info={info} focus={focus} picked={picked} onPick={setPicked} />}
           <p className="text-[11px] text-zinc-500">
-            Returns are in the pattern&apos;s direction (a fall counts as a win for a bearish pattern), before charges. &quot;Edge&quot; = average return minus an ordinary {setup.hold}-day move on this stock. Past patterns do not promise future moves; paper trading only.
+            % returns are in the pattern&apos;s direction (a fall counts as a win for a bearish pattern), before charges; ₹ figures are after charges. Bearish trades are tested as shorts, which the cash market does not let you hold overnight (futures / options do). &quot;Edge&quot; = average return minus an ordinary {setup.hold}-day move on this stock. Past patterns do not promise future moves; paper trading only.
           </p>
         </div>
       </div>
     </div>
+  );
+}
+
+function Rules({ setup, set }: { setup: PatternSetup; set: (p: Partial<PatternSetup>) => void }) {
+  const sv = STOP_VALUES[setup.sl];
+  const tv = TARGET_VALUES[setup.target];
+  return (
+    <section aria-label="Trade rules" className="mt-5 space-y-3 rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.07] via-transparent to-amber-500/[0.05] p-4 backdrop-blur">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Seg label="Hold at most" value={setup.hold} options={HOLDS} onChange={(hold) => set({ hold })} fmt={(v) => `${v}d`} />
+        <Seg label="Enter" value={setup.entry} options={["next_open", "breakout"] as PatternSetup["entry"][]} onChange={(entry) => set({ entry })} fmt={(v) => (v === "next_open" ? "Next open" : "On breakout")} />
+        <Seg label="History" value={setup.years} options={YEARS} onChange={(years) => set({ years })} fmt={(v) => `${v}Y`} />
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="space-y-2">
+          <Seg wrap label="Stop-loss" value={setup.sl} options={STOP_KINDS} onChange={(sl) => set({ sl, sl_value: STOP_VALUES[sl]?.[0] ?? setup.sl_value })} fmt={(v) => STOP_LABEL[v]} />
+          {sv && <Seg label={`Stop distance (${unit(setup.sl)})`} value={setup.sl_value} options={sv.slice().sort((a, b) => a - b)} onChange={(sl_value) => set({ sl_value })} fmt={(v) => `${v}${unit(setup.sl) === "%" ? "%" : "×"}`} />}
+        </div>
+        <div className="space-y-2">
+          <Seg wrap label="Target" value={setup.target} options={TARGET_KINDS} onChange={(target) => set({ target, target_value: TARGET_VALUES[target]?.[0] ?? setup.target_value })} fmt={(v) => TARGET_LABEL[v]} />
+          {tv && <Seg label={`Target size (${unit(setup.target)})`} value={setup.target_value} options={tv.slice().sort((a, b) => a - b)} onChange={(target_value) => set({ target_value })} fmt={(v) => `${v}${unit(setup.target) === "%" ? "%" : unit(setup.target) === "R" ? "R" : "×"}`} />}
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-[auto_1fr_1fr]">
+        <div>
+          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-300/70">Breakeven</p>
+          <button type="button" role="switch" aria-checked={setup.breakeven} disabled={setup.sl === "none"} onClick={() => set({ breakeven: !setup.breakeven })} className={`rounded-xl px-3 py-2 text-xs font-medium ring-1 transition disabled:opacity-40 ${setup.breakeven ? "bg-emerald-500/15 text-emerald-300 ring-emerald-400/40" : "bg-zinc-950/60 text-zinc-400 ring-violet-500/15"}`}>
+            {setup.breakeven ? "On: stop to entry at +1R" : "Off"}
+          </button>
+        </div>
+        <Seg label="Capital per trade" value={setup.capital} options={CAPITALS} onChange={(capital) => set({ capital })} fmt={(v) => (v >= 100_000 ? `₹${v / 100_000}L` : `₹${v / 1000}K`)} />
+        <Seg label="Risk per trade" value={setup.risk_pct} options={RISKS} onChange={(risk_pct) => set({ risk_pct })} fmt={(v) => `${v}%`} />
+      </div>
+      <p className="rounded-2xl bg-zinc-950/50 px-3 py-2 text-xs leading-relaxed text-zinc-300 ring-1 ring-zinc-800" data-testid="rules-summary">
+        <span className="font-semibold text-amber-200">Rule: </span>
+        {describeRules(setup)}
+      </p>
+    </section>
   );
 }
 
@@ -358,12 +388,7 @@ function FocusCard({ p, s, r, hold }: { p: PatternInfo; s: PatternStat | undefin
         <p className="mt-4 text-sm text-zinc-400">This pattern did not form on {r.symbol} in the last {r.years} years.</p>
       ) : (
         <>
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Kpi label="Seen" value={`${s.seen}×`} sub={s.untriggered ? `${s.untriggered} never broke out` : `${s.trades} tested`} />
-            <Kpi label={`Avg ${hold}-day return`} value={pct(s.avg_ret)} cls={tone(s.avg_ret)} sub={`median ${pct(s.median_ret)}`} />
-            <Kpi label="Edge vs normal day" value={pct(s.edge)} cls={tone(s.edge)} sub={`normal ${hold}-day move ${pct(p.side === "bear" ? -r.baseline : r.baseline)}`} />
-            <Kpi label="Profit factor" value={s.profit_factor === null ? "—" : s.profit_factor.toFixed(2)} cls={s.profit_factor !== null && s.profit_factor >= 1 ? "text-emerald-400" : "text-rose-400"} sub={`best ${pct(s.best)} · worst ${pct(s.worst)}`} />
-          </div>
+          <MoneyKpis s={s} p={p} r={r} hold={hold} />
           <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
             <div>
               <p className="text-xs font-medium text-zinc-400">Return after each appearance</p>
@@ -390,16 +415,67 @@ function FocusCard({ p, s, r, hold }: { p: PatternInfo; s: PatternStat | undefin
               <p className="font-medium text-zinc-400">While held (average)</p>
               <Bar label="Best move" v={s.avg_mfe ?? 0} max={Math.max(Math.abs(s.avg_mfe ?? 0), Math.abs(s.avg_mae ?? 0), 0.1)} good />
               <Bar label="Worst move" v={s.avg_mae ?? 0} max={Math.max(Math.abs(s.avg_mfe ?? 0), Math.abs(s.avg_mae ?? 0), 0.1)} />
-              {(s.targets > 0 || s.stops > 0) && (
-                <p className="text-zinc-400">
-                  Target hit <span className="text-emerald-400">{s.targets}</span> · stop hit <span className="text-rose-400">{s.stops}</span>
-                </p>
-              )}
+              <ExitMix s={s} />
             </div>
           </div>
         </>
       )}
     </motion.section>
+  );
+}
+
+const money = (v: string | null | undefined, sign = false) => (v === null || v === undefined ? "—" : rupees(v, sign));
+const moneyTone = (v: string | null | undefined) => tone(v === null || v === undefined ? null : Number(v));
+
+function MoneyKpis({ s, p, r, hold }: { s: PatternStat; p: PatternInfo; r: PatternResult; hold: number }) {
+  const m = s.money;
+  return (
+    <div className="mt-5 space-y-2" aria-label="Track record">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Kpi label="Appeared" value={`${s.seen}×`} sub={`${s.trades} traded${s.untriggered ? ` · ${s.untriggered} no breakout` : ""}${s.too_wide ? ` · ${s.too_wide} stop too far` : ""}`} />
+        <Kpi label="Wins / losses" value={`${m.wins} / ${m.losses}`} cls={m.wins >= m.losses ? "text-emerald-400" : "text-rose-400"} sub={`win rate ${m.win_rate ?? "—"}%`} />
+        <Kpi label="Avg holding" value={m.avg_bars ? `${m.avg_bars} candles` : "—"} sub={m.avg_days ? `${m.avg_days} calendar days` : undefined} />
+        <Kpi label="Net P&L" value={money(m.net, true)} cls={moneyTone(m.net)} sub={`after ${money(m.charges)} charges`} />
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Kpi label="Total profit" value={money(m.gross_profit)} cls="text-emerald-400" sub={`avg win ${money(m.avg_win)}`} />
+        <Kpi label="Total loss" value={money(m.gross_loss)} cls="text-rose-400" sub={`avg loss ${money(m.avg_loss)}`} />
+        <Kpi label="Per trade" value={money(m.expectancy, true)} cls={moneyTone(m.expectancy)} sub={`avg ${s.avg_r === null ? "—" : `${s.avg_r > 0 ? "+" : ""}${s.avg_r}R`} · PF ${m.profit_factor ?? "—"}`} />
+        <Kpi label="Max drawdown" value={money(m.max_drawdown)} cls="text-amber-300" sub={`${m.longest_losing_streak} losses in a row at worst`} />
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Kpi label="Avg return" value={pct(s.avg_ret)} cls={tone(s.avg_ret)} sub={`median ${pct(s.median_ret)}`} />
+        <Kpi label="Edge vs normal" value={pct(s.edge)} cls={tone(s.edge)} sub={`normal ${hold}-day move ${pct(p.side === "bear" ? -r.baseline : r.baseline)}`} />
+        <Kpi label="Best trade" value={pct(s.best)} cls="text-emerald-400" />
+        <Kpi label="Worst trade" value={pct(s.worst)} cls="text-rose-400" />
+      </div>
+    </div>
+  );
+}
+
+function ExitMix({ s }: { s: PatternStat }) {
+  const parts = [
+    { k: "Target", n: s.targets, c: "bg-emerald-400" },
+    { k: "Stop-loss", n: s.stops, c: "bg-rose-400" },
+    { k: "Breakeven", n: s.breakevens, c: "bg-sky-400" },
+    { k: "Time exit", n: s.time_exits, c: "bg-zinc-400" },
+  ];
+  const total = Math.max(1, parts.reduce((a, b) => a + b.n, 0));
+  return (
+    <div className="pt-1">
+      <p className="font-medium text-zinc-400">How trades ended</p>
+      <div className="mt-1 flex h-2.5 overflow-hidden rounded-full bg-zinc-800" role="img" aria-label="Exit mix">
+        {parts.map((x) => (x.n ? <div key={x.k} className={x.c} style={{ width: `${(x.n / total) * 100}%` }} /> : null))}
+      </div>
+      <ul className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-zinc-400">
+        {parts.map((x) => (
+          <li key={x.k} className="flex items-center gap-1.5">
+            <span className={`h-1.5 w-1.5 rounded-full ${x.c}`} />
+            {x.k} <span className="ml-auto tabular-nums text-zinc-200">{x.n}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -495,8 +571,8 @@ function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResult; inf
                   <td className={`px-2 py-2 text-right font-medium tabular-nums ${tone(t?.ret)}`}>{t ? pct(t.ret) : "—"}</td>
                   <td className="px-2 py-2 text-right text-xs tabular-nums text-zinc-500">{t ? `${pct(t.mfe)} / ${pct(t.mae)}` : "—"}</td>
                   <td className="px-4 py-2 text-right">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] ${!t ? "bg-zinc-800 text-zinc-400" : t.outcome === "target" ? "bg-emerald-500/15 text-emerald-300" : t.outcome === "stop" ? "bg-rose-500/15 text-rose-300" : t.ret > 0 ? "bg-emerald-500/10 text-emerald-300" : "bg-rose-500/10 text-rose-300"}`}>
-                      {!t ? (o.side === "neutral" ? "not traded" : "no entry") : t.outcome === "time" ? (t.ret > 0 ? "win" : "loss") : t.outcome}
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] ${!t ? "bg-zinc-800 text-zinc-400" : t.outcome === "target" ? "bg-emerald-500/15 text-emerald-300" : t.outcome === "stop" ? "bg-rose-500/15 text-rose-300" : t.outcome === "breakeven" ? "bg-sky-500/15 text-sky-300" : t.ret > 0 ? "bg-emerald-500/10 text-emerald-300" : "bg-rose-500/10 text-rose-300"}`}>
+                      {!t ? (o.skipped ? SKIP_LABEL[o.skipped] : "no entry") : t.outcome === "time" ? (t.ret > 0 ? "time · win" : "time · loss") : OUTCOME_LABEL[t.outcome]}
                     </span>
                   </td>
                 </tr>

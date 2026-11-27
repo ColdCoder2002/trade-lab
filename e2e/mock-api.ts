@@ -562,13 +562,19 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
     if (path === "/api/patterns/backtest") {
       const cs = candles(260, 86400).map((c) => ({ t: c.t, o: Number(c.o), h: Number(c.h), l: Number(c.l), c: Number(c.c) }));
       const occ = (i: number, pattern: string, side: string, ret: number | null) => ({
-        pattern, side, start_t: cs[i].t, end_t: cs[i].t,
-        trade: ret === null ? null : { entry_t: cs[i + 1].t, entry: cs[i + 1].o, exit_t: cs[i + 5].t, exit: cs[i + 5].c, ret, mfe: Math.max(ret, 0) + 1.2, mae: Math.min(ret, 0) - 0.8, outcome: "time" },
+        pattern, side, start_t: cs[i].t, end_t: cs[i].t, skipped: ret === null ? "neutral" : null,
+        trade: ret === null ? null : {
+          entry_t: cs[i + 1].t, entry: cs[i + 1].o, exit_t: cs[i + 5].t, exit: cs[i + 5].c, ret, mfe: Math.max(ret, 0) + 1.2, mae: Math.min(ret, 0) - 0.8,
+          outcome: ret < 0 ? "stop" : ret > 3 ? "target" : "time", stop: Math.round(cs[i].l * 0.99 * 100) / 100, target: Math.round(cs[i + 1].o * 1.05 * 100) / 100, atr: 12.5, r: Math.round((ret / 2.5) * 100) / 100,
+          bars: 5, days: 7, ambiguous: false, qty: 40, gross: (ret * 400).toFixed(2), net: (ret * 400 - 60).toFixed(2), net_pct: (ret - 0.15).toFixed(2),
+          charges: { brokerage: "40.00", stt: "8", exchange: "2.10", sebi: "0.10", stamp: "1", gst: "7.60", dp: "1.20", total: "60.00" },
+        },
       });
       const occurrences = [occ(40, "hammer", "bull", 3.2), occ(80, "hammer", "bull", -1.1), occ(120, "bullish_engulfing", "bull", 4.4), occ(150, "hammer", "bull", 2.5), occ(170, "evening_star", "bear", 1.8), occ(200, "doji", "neutral", null), occ(230, "hammer", "bull", 1.9), occ(240, "hammer", "bull", 0.6)];
-      const stat = (pattern: string, name: string, side: string, seen: number, trades: number, win: number, avg: number, edge: number) => ({ pattern, name, side, seen, trades, untriggered: 0, win_rate: win, avg_ret: avg, median_ret: avg, best: 4.4, worst: -1.1, profit_factor: 2.4, avg_mfe: 2.6, avg_mae: -0.9, edge, targets: 0, stops: 0 });
+      const stat = (pattern: string, name: string, side: string, seen: number, trades: number, win: number, avg: number, edge: number) => ({ pattern, name, side, seen, trades, untriggered: 0, win_rate: win, avg_ret: avg, median_ret: avg, best: 4.4, worst: -1.1, profit_factor: 2.4, avg_mfe: 2.6, avg_mae: -0.9, edge, too_wide: 0, avg_r: 0.55, avg_bars: 5, targets: 1, stops: 1, breakevens: 0, time_exits: trades - 2 > 0 ? trades - 2 : 0,
+        money: { trades, wins: Math.round((trades * win) / 100), losses: trades - Math.round((trades * win) / 100), win_rate: win.toFixed(1), gross_profit: "3280.00", gross_loss: "-500.00", net: "2780.00", charges: "300.00", avg_win: "820.00", avg_loss: "-500.00", expectancy: "556.00", profit_factor: "6.56", max_drawdown: "500.00", longest_losing_streak: 1, avg_bars: "5.0", avg_days: "7.0" } });
       return json(200, {
-        symbol: "RELIANCE", name: "Reliance Industries Ltd.", as_of: "2026-11-26", years: 5, baseline: 0.42, candles: cs, occurrences,
+        symbol: "RELIANCE", name: "Reliance Industries Ltd.", as_of: "2026-11-26", years: 5, capital: "100000", risk_pct: "1", baseline: 0.42, candles: cs, occurrences,
         stats: [stat("hammer", "Hammer", "bull", 5, 5, 80, 1.42, 1.0), stat("bullish_engulfing", "Bullish Engulfing", "bull", 1, 1, 100, 4.4, 3.98), stat("evening_star", "Evening Star", "bear", 1, 1, 100, 1.8, 2.2), stat("doji", "Doji", "neutral", 1, 0, 0, 0, 0)],
         today: [{ pattern: "hammer", name: "Hammer", side: "bull", state: "confirmed", end_t: cs[cs.length - 1].t }],
       });

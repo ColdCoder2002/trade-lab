@@ -1,6 +1,7 @@
 """Patterns API: catalog and a stock's pattern track record."""
 
 from datetime import date, timedelta
+from decimal import Decimal
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
@@ -47,10 +48,22 @@ def test_catalog_and_backtest(client: TestClient, session_factory: sessionmaker[
     assert all(o["pattern"] == "hammer" for o in res["occurrences"])
     bad = client.post("/api/patterns/backtest", json=body | {"patterns": ["nope"]})
     assert bad.status_code == 400
-    stop = client.post(
-        "/api/patterns/backtest", json=body | {"exit": "stop_target", "rr": 1}
+    stop = client.post("/api/patterns/backtest", json=body | {"target_value": 1}).json()
+    st = stop["stats"][0]
+    assert st["targets"] + st["stops"] > 0
+    m = st["money"]
+    assert m["trades"] == st["trades"] and m["wins"] + m["losses"] == m["trades"]
+    assert Decimal(m["net"]) == Decimal(m["gross_profit"]) + Decimal(m["gross_loss"])
+    traded = [o["trade"] for o in stop["occurrences"] if o["trade"]]
+    first = traded[0]
+    assert first["qty"] > 0 and first["stop"] < first["entry"] and first["r"] is not None
+    assert Decimal(first["charges"]["total"]) > 0
+    bare = client.post(
+        "/api/patterns/backtest", json=body | {"sl": "none", "target": "none"}
     ).json()
-    assert stop["stats"][0]["targets"] + stop["stats"][0]["stops"] > 0
+    assert bare["stats"][0]["time_exits"] == bare["stats"][0]["trades"]
+    bad_sl = client.post("/api/patterns/backtest", json=body | {"sl": "magic"})
+    assert bad_sl.status_code == 422
 
 
 def test_screener_and_chart_marks(

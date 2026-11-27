@@ -19,16 +19,23 @@ test("pattern lab: library with structures, chart, focus card and every appearan
   const card = page.getByRole("region", { name: "Hammer on RELIANCE" });
   await expect(card.getByRole("img", { name: "Hammer structure" })).toBeVisible();
   await expect(card.getByLabel("Win rate 80%")).toBeVisible();
-  await expect(card.getByText("+1.00%")).toBeVisible();
+  await expect(card.getByText("+1.00%")).toBeVisible(); // edge
+  await expect(card.getByText("+₹2,780.00")).toBeVisible(); // net P&L after charges
+  await expect(card.getByText("4 / 1")).toBeVisible(); // wins / losses
+  await expect(page.getByTestId("rules-summary")).toContainText("0.1 ATR buffer");
   const table = page.getByRole("region", { name: "Every appearance" });
   await expect(table.getByRole("row")).toHaveCount(6); // header + 5 hammers
   await table.getByRole("row").nth(1).click();
 
-  await page.getByRole("button", { name: "Stop + target" }).click();
-  await page.getByRole("button", { name: "10Y" }).click();
+  const rules = page.getByRole("region", { name: "Trade rules" });
+  await rules.getByRole("button", { name: "ATR multiple" }).first().click();
+  await rules.getByRole("button", { name: "10Y" }).click();
+  await rules.getByRole("switch").click();
+  type Body = { sl: string; sl_value: number; years: number; breakeven: boolean };
   await expect
-    .poll(() => calls.some((c) => c.url().endsWith("/api/patterns/backtest") && (c.postDataJSON() as { exit: string; years: number }).exit === "stop_target" && (c.postDataJSON() as { years: number }).years === 10))
+    .poll(() => calls.some((c) => c.url().endsWith("/api/patterns/backtest") && ((b: Body) => b.sl === "atr" && b.sl_value === 1.5 && b.years === 10 && b.breakeven)(c.postDataJSON() as Body)))
     .toBe(true);
+  await expect(page.getByTestId("rules-summary")).toContainText("stop 1.5 × ATR(14)");
   await lib.getByRole("button", { name: "Bearish" }).click();
   await expect(lib.getByRole("button", { name: /Evening Star/ })).toBeVisible();
   await expect(lib.getByRole("button", { name: /Hammer/ })).toHaveCount(0);
