@@ -7,7 +7,7 @@ the missed 1-minute candles, so fills do not depend on whether anyone was watchi
 
 import json
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import cast
 
@@ -31,7 +31,7 @@ from backend.paper.types import (
 from backend.reference import paper as rules
 from backend.reference.brokers import PROFILES, BrokerProfile
 from backend.reference.charges import GST
-from backend.services import broker_profiles
+from backend.services import alerts, broker_profiles
 from backend.services import mtf as mtf_rates
 from backend.services.paper_prices import CATCH_UP_S, LiveQuote, Prices
 
@@ -94,8 +94,8 @@ def fills(db: Session, user_id: int) -> list[PaperFill]:
     )
 
 
-def build_book(db: Session, user_id: int, opening: Decimal, today: date) -> ledger.Book:
-    rows = (
+def ledger_fills(db: Session, user_id: int) -> list[ledger.LedgerFill]:
+    return [
         ledger.LedgerFill(
             f.token,
             f.symbol,
@@ -107,11 +107,39 @@ def build_book(db: Session, user_id: int, opening: Decimal, today: date) -> ledg
             f.charges,
         )
         for f in fills(db, user_id)
+    ]
+
+
+ORDER_KEEP_DAYS = 90  # cancelled / rejected orders (they have no fills); fills are kept for good
+
+
+def purge_orders(db: Session, today: date) -> int:
+    """Retention: drop cancelled and rejected orders older than ORDER_KEEP_DAYS."""
+    cutoff = datetime.combine(today, datetime.min.time(), UTC) - timedelta(days=ORDER_KEEP_DAYS)
+    res = db.execute(
+        delete(PaperOrder).where(
+            PaperOrder.status.in_(("CANCELLED", "REJECTED")),
+            PaperOrder.updated_at < cutoff,
+            ~PaperOrder.id.in_(select(PaperFill.order_id)),
+        )
     )
+    return int(getattr(res, "rowcount", 0) or 0)
+
+
+def reconcile_check(db: Session, user_id: int, today: date) -> list[str]:
+    """P&L reconciles: the book rebuilt from fills agrees with the raw fills."""
+    rows = ledger_fills(db, user_id)
+    book = ledger.build(rows, account(db, user_id).opening, rules.MIS_LEVERAGE.at(today), today)
+    return ledger.check(rows, book)
+
+
+def build_book(db: Session, user_id: int, opening: Decimal, today: date) -> ledger.Book:
     mtf = ledger.MtfRule(
         rules.MTF_LEVERAGE.at(today), rules.MTF_DAILY_RATE.at(today), mtf_rates.margins(db)
     )
-    return ledger.build(rows, opening, rules.MIS_LEVERAGE.at(today), today, mtf)
+    return ledger.build(
+        ledger_fills(db, user_id), opening, rules.MIS_LEVERAGE.at(today), today, mtf
+    )
 
 
 def paper_charges(
@@ -341,4 +369,5 @@ def sync(
     margin_call(db, user_id, acc.opening, quotes, now)
     acc.checked_until = now
     db.commit()
+    alerts.fills(db, user_id, new_fills)
     return SyncResult(quotes, new_fills, replay)

@@ -218,3 +218,30 @@ def order_margin(
     if o.product == "MTF":
         return paise(price * opening / mtf_leverage) if o.side == "buy" else ZERO
     return paise(price * opening / leverage)
+
+
+def check(fills: Iterable[LedgerFill], book: Book) -> list[str]:
+    """Reconcile the book with the raw fills: shares per stock, charges, and for every closed
+    position, FIFO profit = money in - money out. Empty list = all good."""
+    qty: dict[tuple[str, Product], int] = {}
+    flow: dict[tuple[str, Product], Decimal] = {}
+    charges = ZERO
+    for f in fills:
+        key = (f.token, f.product)
+        sign = 1 if f.side == "buy" else -1
+        qty[key] = qty.get(key, 0) + sign * f.qty
+        flow[key] = flow.get(key, ZERO) - sign * f.price * f.qty
+        charges += f.charges
+    problems: list[str] = []
+    if paise(charges) != paise(book.charges):
+        problems.append(f"charges {paise(book.charges)} != fills {paise(charges)}")
+    for key, q in qty.items():
+        pos = book.positions.get(key)
+        held = pos.qty if pos else 0
+        if held != q:
+            problems.append(f"{key[0]}/{key[1]} shares {held} != fills {q}")
+        elif q == 0 and pos is not None and paise(pos.realized) != paise(flow[key]):
+            problems.append(
+                f"{key[0]}/{key[1]} P&L {paise(pos.realized)} != cash {paise(flow[key])}"
+            )
+    return problems

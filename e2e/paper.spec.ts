@@ -86,3 +86,24 @@ test("MTF shows each stock's own leverage, or not available", async ({ page }) =
   await page.getByRole("button", { name: "Buy", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Buy TCS" }).getByRole("button", { name: /^MTF/ })).toContainText("not available");
 });
+
+test("auto paper-trading with a kill switch, and Telegram linking", async ({ page }) => {
+  const calls = await mockApi(page, { user: OWNER });
+  await page.goto("/paper");
+  await page.getByRole("button", { name: "Auto" }).click();
+  await expect(page.getByText("Auto paper-trading is OFF")).toBeVisible();
+  await page.getByRole("button", { name: /EMA 20\/50 crossover/ }).click();
+  await page.getByRole("button", { name: "Nifty Next 50" }).click();
+  await page.getByLabel("Amount per trade").fill("25000");
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByText("Auto paper-trading is ON")).toBeVisible();
+  const put = calls.find((c) => c.method() === "PUT" && c.url().endsWith("/api/paper/auto"))?.postDataJSON();
+  expect(put).toEqual({ enabled: true, strategies: ["ema-20-50-cross"], universe: "NIFTYNXT50", per_trade: "25000" });
+  await page.getByRole("button", { name: "Kill switch" }).click();
+  await expect(page.getByText("Auto paper-trading is OFF")).toBeVisible();
+
+  await page.getByRole("button", { name: "Funds" }).click();
+  await page.getByRole("button", { name: "Link Telegram" }).click();
+  await expect(page.getByText("/start AB12CD34")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the bot in Telegram" })).toHaveAttribute("href", "https://t.me/tradelab_bot?start=AB12CD34");
+});

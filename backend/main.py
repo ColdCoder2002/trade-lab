@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from backend.api.routes import (
+    alerts,
     auth,
     backtests,
     board,
@@ -56,6 +57,7 @@ def create_app() -> FastAPI:
         watchlists,
         drawings,
         paper,
+        alerts,
     ):
         app.include_router(module.router)
 

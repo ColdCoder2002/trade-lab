@@ -190,3 +190,18 @@ export type Analysis = {
   harvest: HarvestRow[];
   saving: string;
 };
+
+export type AlertKind = "fills" | "stops" | "board" | "auto" | "system";
+export type TelegramStatus = { configured: boolean; bot: string | null; linked: boolean; alerts: AlertKind[] };
+export type TelegramLink = { code: string; url: string | null };
+
+export type AutoSettings = {
+  enabled: boolean;
+  strategies: string[];
+  universe: string;
+  per_trade: string;
+  last_run: string | null;
+  last_note: string;
+  available: { id: string; name: string; category: string }[];
+  universes: string[];
+};

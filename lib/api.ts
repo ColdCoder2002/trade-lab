@@ -19,7 +19,7 @@ import type {
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
 import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
-import type { Analysis, MtfInfo, OrderChanges, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
+import type { AlertKind, Analysis, AutoSettings, MtfInfo, OrderChanges, TelegramLink, TelegramStatus, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
 
 export class ApiError extends Error {
   constructor(
@@ -165,6 +165,14 @@ export const endpoints = {
   paperExit: (symbol: string, product: Product) => api<PaperOrder>("/api/paper/exit", json("POST", { symbol, product })),
   paperReset: () => api<{ opening: string; resets: number }>("/api/paper/reset", { method: "POST" }),
   paperAnalysis: () => api<Analysis>("/api/paper/analysis"),
+  telegram: () => api<TelegramStatus>("/api/telegram"),
+  telegramLink: () => api<TelegramLink>("/api/telegram/link", { method: "POST" }),
+  telegramAlerts: (alerts: AlertKind[]) => api<TelegramStatus>("/api/telegram", json("PATCH", { alerts })),
+  telegramUnlink: () => api<TelegramStatus>("/api/telegram", { method: "DELETE" }),
+  paperAuto: () => api<AutoSettings>("/api/paper/auto"),
+  paperAutoSave: (body: { enabled: boolean; strategies: string[]; universe: string; per_trade: string }) =>
+    api<AutoSettings>("/api/paper/auto", json("PUT", body)),
+  paperAutoKill: () => api<AutoSettings>("/api/paper/auto/kill", { method: "POST" }),
   paperMtf: (symbol: string) => api<MtfInfo>(`/api/paper/mtf/${q(symbol)}`),
   paperTrades: (before?: number) => api<PaperFill[]>(`/api/paper/trades${before ? `?before=${before}` : ""}`),
   saveBrokerProfile: (p: Omit<BrokerProfile, "id">) => api<BrokerProfile>("/api/backtests/broker-profile", json("PUT", p)),

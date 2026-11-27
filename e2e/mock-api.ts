@@ -310,6 +310,7 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
   const paperOrders: PaperOrder[] = [];
   let paperQty = 0;
   let mtfQty = 0;
+  let auto = { enabled: false, strategies: [] as string[], universe: "NIFTY50", per_trade: "50000.00", last_run: null as string | null, last_note: "" };
   const paperFunds = (): Record<string, unknown> => ({
     opening: "1000000.00", cash: "1000000.00", blocked: "0.00", available: (1000000 - paperQty * 204).toFixed(2), intraday_margin: (paperQty * 204).toFixed(2),
     delivery_value: "0.00", realized: "0.00", charges: "1.50", unrealized: (paperQty * 1).toFixed(2), day_pnl: (paperQty * 1 - 1.5).toFixed(2),
@@ -540,6 +541,20 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       return json(200, { opening: "1000000.00", resets: 1 });
     }
     if (path === "/api/paper/trades") return json(200, []);
+    if (path === "/api/telegram" && req.method() === "GET") return json(200, { configured: true, bot: "tradelab_bot", linked: false, alerts: ["fills", "stops", "board", "auto", "system"] });
+    if (path === "/api/telegram/link") return json(200, { code: "AB12CD34", url: "https://t.me/tradelab_bot?start=AB12CD34" });
+    if (path.startsWith("/api/paper/auto")) {
+      const available = [
+        { id: "ema-20-50-cross", name: "EMA 20/50 crossover", category: "trend" },
+        { id: "rsi-30-70", name: "RSI 30/70 reversal", category: "mean_reversion" },
+      ];
+      if (path === "/api/paper/auto/kill") auto = { ...auto, enabled: false };
+      else if (req.method() === "PUT") {
+        const b = req.postDataJSON() as { enabled: boolean; strategies: string[]; universe: string; per_trade: string };
+        auto = { ...auto, ...b, per_trade: Number(b.per_trade).toFixed(2) };
+      }
+      return json(200, { ...auto, available, universes: ["NIFTY50", "NIFTYNXT50", "NIFTYMID100", "WATCHLIST"] });
+    }
     const mtfInfo = path.match(/^\/api\/paper\/mtf\/([A-Z0-9&_-]+)$/);
     if (mtfInfo) {
       const lev: Record<string, string> = { RELIANCE: "4.00", AFCONS: "2.86" };

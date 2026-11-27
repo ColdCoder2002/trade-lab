@@ -1,0 +1,18 @@
+name: Telegram setup
+
+on:
+  workflow_dispatch: # run once after TELEGRAM_* env vars are set on Vercel
+
+permissions: {}
+
+jobs:
+  webhook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Point the bot webhook at Trade-Lab
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --max-time 30 -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            https://trade-lab-nse.vercel.app/api/cron/telegram-setup

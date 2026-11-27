@@ -1,0 +1,34 @@
+name: Paper auto
+
+on:
+  workflow_run:
+    workflows: ["Signal board"] # right after tonight's board
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  evening:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Morning-board Telegram message (top 10 buys)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --retry 2 --retry-delay 20 --max-time 60 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://trade-lab-nse.vercel.app/api/cron/telegram-board || echo "::warning::Telegram board message failed"
+      - name: Strategy auto paper-trading (orders for the next open)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          resp=$(curl -fsS --retry 2 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://trade-lab-nse.vercel.app/api/cron/paper-auto)
+          echo "$resp"
+          if [ "$(echo "$resp" | jq -r .failed)" != "0" ]; then
+            echo "::warning::Auto paper-trading failed for some users"
+          fi

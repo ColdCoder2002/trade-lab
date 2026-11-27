@@ -10,19 +10,23 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.api.deps import AngelFactory, config_or_503, get_angel_factory
 from backend.core import config
 from backend.core.errors import ApiError
+from backend.db.models import PaperAccount
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
 from backend.services import (
+    alerts,
     candles,
     holidays,
     index_history,
     instruments,
     mtf,
+    paper,
     runs,
     sessions,
     storage,
@@ -197,6 +201,13 @@ def storage_guard(db: Annotated[Session, Depends(get_db)]) -> GuardOut:
     """Nightly: trim the candle cache back under its cap and report free space."""
     removed = storage.evict_cache(db)
     expired = runs.purge_expired(db)
+    today = datetime.now(IST).date()
+    paper.purge_orders(db, today)
+    for user_id in db.scalars(select(PaperAccount.user_id)):
+        problems = paper.reconcile_check(db, user_id, today)
+        if problems:
+            log.error("paper_reconcile_mismatch", extra={"user_id": user_id, "problems": problems})
+            alerts.notify_owner(db, "system", f"⚠️ Paper P&L check failed: {problems[0]}")
     db.commit()
     rep = storage.report(db)
     out = GuardOut(
@@ -210,6 +221,9 @@ def storage_guard(db: Annotated[Session, Depends(get_db)]) -> GuardOut:
     log.info("storage_guard", extra=out.model_dump())
     if not rep.ok:
         log.warning("storage_low", extra={"free_mb": out.free_mb})
+        alerts.notify_owner(
+            db, "system", f"⚠️ Trade-Lab storage low: {out.free_mb} MB free of the Neon 500 MB."
+        )
     return out
 
 

@@ -83,3 +83,19 @@ def test_mtf_margin_and_daily_interest_on_the_funded_part() -> None:
     assert ledger.order_margin(order(product="MTF", side="sell", qty=100), 100, D(100), D(5)) == D(
         0
     )
+
+
+def test_check_reconciles_the_book_with_the_fills() -> None:
+    fills = [
+        fill("buy", 10, 100, charges=5),
+        fill("sell", 10, 112, day=NEXT, charges=6),
+        fill("buy", 5, 200, product="MIS", charges=1),
+    ]
+    book = ledger.build(fills, D(100000), D(5), NEXT)
+    assert ledger.check(fills, book) == []
+    # A book that lost a fill no longer reconciles.
+    broken = ledger.build(fills[:1] + fills[2:], D(100000), D(5), NEXT)
+    problems = ledger.check(fills, broken)
+    assert any("shares 10 != fills 0" in p for p in problems) and any(
+        "charges" in p for p in problems
+    )

@@ -416,3 +416,35 @@ class MtfMargin(Base):
     token: Mapped[str] = mapped_column(String(16), primary_key=True)
     margin: Mapped[Decimal] = mapped_column(Numeric(6, 2))  # % of the value, 100 = no funding
     day: Mapped[date] = mapped_column(Date)
+
+
+class TelegramLink(Base):
+    """A user's Telegram chat for alerts, linked with a one-time code sent to the bot."""
+
+    __tablename__ = "telegram_links"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    code: Mapped[str | None] = mapped_column(String(16), unique=True)
+    code_expires: Mapped[int | None] = mapped_column(BigInteger)  # epoch seconds
+    alerts: Mapped[str] = mapped_column(String(80), default="fills,stops,board,auto,system")
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PaperAuto(Base):
+    """Daily strategy auto paper-trading for one user (owner decision 2026-11-24: 1D only)."""
+
+    __tablename__ = "paper_auto"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)  # the kill switch
+    strategies: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of built-in ids
+    universe: Mapped[str] = mapped_column(String(20), default="NIFTY50")  # index or "WATCHLIST"
+    per_trade: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal(50000))
+    last_run: Mapped[date | None] = mapped_column(Date)
+    last_note: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

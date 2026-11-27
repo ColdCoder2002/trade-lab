@@ -53,3 +53,20 @@ def cron_secret() -> str:
     if len(value) < 32:
         raise ConfigError("CRON_SECRET")
     return value
+
+
+def telegram_token() -> str | None:
+    """Bot token from @BotFather; alerts are off without it."""
+    return os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() or None
+
+
+def telegram_bot_name() -> str | None:
+    """The bot's @username (without @), for the t.me link."""
+    return os.environ.get("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@") or None
+
+
+def telegram_webhook_secret() -> str:
+    value = _required("TELEGRAM_WEBHOOK_SECRET")
+    if len(value) < 32:
+        raise ConfigError("TELEGRAM_WEBHOOK_SECRET")
+    return value

@@ -287,3 +287,19 @@ def test_board_buys_have_guard_rails(db: Session, monkeypatch: pytest.MonkeyPatc
         paper_orders.place(db, 1, sbin, board, prices, at(10, 4))
     with pytest.raises(OrderError, match="signal was not found"):
         paper_orders.place(db, 1, sbin, req(journal_entry_id=999), prices, at(10, 4))
+
+
+def test_retention_drops_old_cancelled_orders_and_book_reconciles(db: Session) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    prices = FakePrices()
+    prices.set("2885", 100, bid=100, ask=100)
+    paper_orders.place(db, 1, rel(db), req(qty=5), prices, at(10, 0))
+    o = paper_orders.place(db, 1, rel(db), req(kind="LIMIT", price=90, qty=5), prices, at(10, 0))
+    paper_orders.cancel(db, 1, o.id)
+    o.updated_at = datetime.now(UTC) - timedelta(days=120)
+    db.commit()
+    assert paper.purge_orders(db, datetime.now(UTC).date()) == 1
+    assert db.get(PaperOrder, o.id) is None
+    assert len(paper.fills(db, 1)) == 1  # fills are kept
+    assert paper.reconcile_check(db, 1, DAY) == []

@@ -12,6 +12,8 @@ import type { PaperFill, PaperOrder, Position, Snapshot } from "@/lib/paper/type
 import { changeClass, Skeleton } from "@/components/common/price";
 import { Card, Page, RequireLogin } from "@/components/auth/require-login";
 import { useSearch } from "@/components/layout/search-palette";
+import { AlertsCard } from "@/components/paper/alerts-card";
+import { AutoView } from "@/components/paper/auto-view";
 import { Holdings } from "@/components/paper/holdings";
 import { MtfView } from "@/components/paper/mtf-view";
 import { MASK, useHideAmounts } from "@/components/paper/use-hide";
@@ -19,7 +21,7 @@ import { useTicket } from "@/components/paper/ticket-provider";
 import { useToast } from "@/components/paper/toasts";
 import { usePaper, useRefreshPaper } from "@/components/paper/use-paper";
 
-type Tab = "holdings" | "positions" | "orders" | "trades" | "funds";
+type Tab = "holdings" | "positions" | "orders" | "trades" | "funds" | "auto";
 type Segment = "equity" | "mtf" | "fno";
 
 export function PaperPage() {
@@ -49,6 +51,7 @@ function PaperView() {
     { id: "orders", label: "Orders", n: openOrders || undefined },
     { id: "trades", label: "Trades", n: data?.trades.length || undefined },
     { id: "funds", label: "Funds" },
+    { id: "auto", label: "Auto" },
   ];
 
   return (
@@ -117,6 +120,7 @@ function PaperView() {
                   {tab === "orders" && <Orders rows={data.orders} />}
                   {tab === "trades" && <Trades today={data.trades} />}
                   {tab === "funds" && <Funds snap={data} />}
+                  {tab === "auto" && <AutoView />}
                 </motion.div>
               </AnimatePresence>
             </>
@@ -428,6 +432,9 @@ function Funds({ snap }: { snap: Snapshot }) {
         )}
         <p className="mt-3 text-[11px] text-zinc-500">Charges use the {f.broker === "angel_one" ? "Angel One" : f.broker} plan.</p>
       </Card>
+      <div className="md:col-start-2">
+        <AlertsCard />
+      </div>
     </div>
   );
 }
