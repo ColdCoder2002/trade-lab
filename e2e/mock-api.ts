@@ -541,6 +541,28 @@ export async function mockApi(page: Page, opts: Options = {}): Promise<Request[]
       return json(200, { opening: "1000000.00", resets: 1 });
     }
     if (path === "/api/paper/trades") return json(200, []);
+    if (path === "/api/patterns") {
+      return json(200, [
+        { id: "hammer", name: "Hammer", side: "bull", bars: 1, kind: "reversal", about: "Small body at the top, long lower shadow after a fall.", shape: [[44, 48, 10, 47]] },
+        { id: "bullish_engulfing", name: "Bullish Engulfing", side: "bull", bars: 2, kind: "reversal", about: "A green body that swallows the previous red body.", shape: [[55, 58, 38, 40], [36, 72, 34, 70]] },
+        { id: "evening_star", name: "Evening Star", side: "bear", bars: 3, kind: "reversal", about: "Long green, small star, long red.", shape: [[15, 55, 12, 52], [62, 70, 58, 64], [58, 60, 22, 25]] },
+        { id: "doji", name: "Doji", side: "neutral", bars: 1, kind: "indecision", about: "Open and close almost equal.", shape: [[50, 66, 34, 50.5]] },
+      ]);
+    }
+    if (path === "/api/patterns/backtest") {
+      const cs = candles(260, 86400).map((c) => ({ t: c.t, o: Number(c.o), h: Number(c.h), l: Number(c.l), c: Number(c.c) }));
+      const occ = (i: number, pattern: string, side: string, ret: number | null) => ({
+        pattern, side, start_t: cs[i].t, end_t: cs[i].t,
+        trade: ret === null ? null : { entry_t: cs[i + 1].t, entry: cs[i + 1].o, exit_t: cs[i + 5].t, exit: cs[i + 5].c, ret, mfe: Math.max(ret, 0) + 1.2, mae: Math.min(ret, 0) - 0.8, outcome: "time" },
+      });
+      const occurrences = [occ(40, "hammer", "bull", 3.2), occ(80, "hammer", "bull", -1.1), occ(120, "bullish_engulfing", "bull", 4.4), occ(150, "hammer", "bull", 2.5), occ(170, "evening_star", "bear", 1.8), occ(200, "doji", "neutral", null), occ(230, "hammer", "bull", 1.9), occ(240, "hammer", "bull", 0.6)];
+      const stat = (pattern: string, name: string, side: string, seen: number, trades: number, win: number, avg: number, edge: number) => ({ pattern, name, side, seen, trades, untriggered: 0, win_rate: win, avg_ret: avg, median_ret: avg, best: 4.4, worst: -1.1, profit_factor: 2.4, avg_mfe: 2.6, avg_mae: -0.9, edge, targets: 0, stops: 0 });
+      return json(200, {
+        symbol: "RELIANCE", name: "Reliance Industries Ltd.", as_of: "2026-11-26", years: 5, baseline: 0.42, candles: cs, occurrences,
+        stats: [stat("hammer", "Hammer", "bull", 5, 5, 80, 1.42, 1.0), stat("bullish_engulfing", "Bullish Engulfing", "bull", 1, 1, 100, 4.4, 3.98), stat("evening_star", "Evening Star", "bear", 1, 1, 100, 1.8, 2.2), stat("doji", "Doji", "neutral", 1, 0, 0, 0, 0)],
+        today: [{ pattern: "hammer", name: "Hammer", side: "bull", state: "confirmed", end_t: cs[cs.length - 1].t }],
+      });
+    }
     if (path === "/api/telegram" && req.method() === "GET") return json(200, { configured: true, bot: "tradelab_bot", linked: false, alerts: ["fills", "stops", "board", "auto", "system"] });
     if (path === "/api/telegram/link") return json(200, { code: "AB12CD34", url: "https://t.me/tradelab_bot?start=AB12CD34" });
     if (path.startsWith("/api/paper/auto")) {

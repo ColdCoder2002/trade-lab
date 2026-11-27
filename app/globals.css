@@ -125,6 +125,13 @@ body {
   --color-amber-300: #b45309;
   --color-amber-400: #b45309;
   --color-violet-400: #7c3aed;
+  --color-violet-300: #6d28d9;
+  --color-violet-200: #5b21b6;
+  --color-violet-100: #4c1d95;
+  --color-fuchsia-200: #a21caf;
+  --color-amber-200: #92400e;
+  --color-rose-300: #be123c;
+  --color-rose-400: #e11d48;
 }
 :root[data-theme="light"] .aurora span {
   opacity: 0.07;

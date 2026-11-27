@@ -19,6 +19,7 @@ import type {
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
 import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
+import type { PatternInfo, PatternResult, PatternSetup } from "@/lib/patterns/types";
 import type { AlertKind, Analysis, AutoSettings, MtfInfo, OrderChanges, TelegramLink, TelegramStatus, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
 
 export class ApiError extends Error {
@@ -165,6 +166,8 @@ export const endpoints = {
   paperExit: (symbol: string, product: Product) => api<PaperOrder>("/api/paper/exit", json("POST", { symbol, product })),
   paperReset: () => api<{ opening: string; resets: number }>("/api/paper/reset", { method: "POST" }),
   paperAnalysis: () => api<Analysis>("/api/paper/analysis"),
+  patterns: () => api<PatternInfo[]>("/api/patterns"),
+  patternBacktest: (body: PatternSetup) => api<PatternResult>("/api/patterns/backtest", json("POST", body)),
   telegram: () => api<TelegramStatus>("/api/telegram"),
   telegramLink: () => api<TelegramLink>("/api/telegram/link", { method: "POST" }),
   telegramAlerts: (alerts: AlertKind[]) => api<TelegramStatus>("/api/telegram", json("PATCH", { alerts })),

@@ -123,6 +123,14 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
               </Link>
             )}
             {kind === "EQ" && (
+              <Link
+                href={`/backtest/patterns?symbol=${encodeURIComponent(symbol)}`}
+                className="hidden shrink-0 rounded-lg border border-violet-500/40 px-3 py-1.5 text-sm font-medium text-violet-200 hover:bg-violet-500/10 sm:block"
+              >
+                Patterns
+              </Link>
+            )}
+            {kind === "EQ" && (
               <span className="hidden shrink-0 sm:block">
                 <TradeButtons symbol={symbol} name={d?.name} />
               </span>

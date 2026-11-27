@@ -180,9 +180,17 @@ function Lab({
           <h1 className="text-2xl font-semibold">Backtest</h1>
           <p className="text-sm text-zinc-500">Test a strategy on past prices with real charges, stops and trailing stops.</p>
         </div>
-        <a href="/backtest/runs" className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-900">
-          ★ Saved runs
-        </a>
+        <span className="flex gap-2">
+          <a
+            href={`/backtest/patterns?symbol=${encodeURIComponent(form.symbol.trim().toUpperCase() || "RELIANCE")}`}
+            className="rounded-lg border border-violet-500/40 bg-gradient-to-r from-violet-500/15 to-amber-500/10 px-3 py-1.5 text-sm text-violet-100 hover:from-violet-500/25"
+          >
+            🕯 Pattern Lab
+          </a>
+          <a href="/backtest/runs" className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-900">
+            ★ Saved runs
+          </a>
+        </span>
       </div>
 
       <Card>
