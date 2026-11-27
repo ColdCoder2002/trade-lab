@@ -47,13 +47,56 @@ test("wrong credentials show the error and clear the TOTP", async ({ page }) => 
   await expect(page.getByLabel(/TOTP/)).toHaveValue("");
 });
 
-test("markets home shows indices, movers and sectors", async ({ page }) => {
-  await mockApi(page, { user: OWNER });
+test("markets home: heatmap on top, movers by market cap, candle patterns, tools", async ({ page }) => {
+  const calls = await mockApi(page, { user: OWNER });
   await page.goto("/");
   await expect(page.getByRole("link", { name: /Nifty 50/ }).first()).toBeVisible();
-  await expect(page.getByText("Top gainers")).toBeVisible();
+  await expect(page.getByText("Nifty 50 heatmap")).toBeVisible();
   await expect(page.getByText("Sectors today")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Paper/ }).first()).toHaveAttribute("href", "/paper");
+
+  const movers = page.getByRole("region", { name: "Top movers" });
+  await expect(movers.getByRole("link", { name: /RELIANCE Ltd\./ })).toBeVisible();
+  await expect(movers.getByRole("link", { name: /TCS Ltd\./ })).toHaveCount(0);
+  await movers.getByRole("button", { name: "Losers" }).click();
+  await expect(movers.getByRole("link", { name: /TCS Ltd\./ })).toBeVisible();
+  await expect(movers.getByRole("link", { name: /RELIANCE Ltd\./ })).toHaveCount(0);
+  await movers.getByLabel("Market cap").selectOption("mid");
+  await expect(movers.getByRole("link", { name: /MIDB Ltd\./ })).toBeVisible();
+  expect(calls.some((c) => c.url().includes("/api/market/movers?universe=mid"))).toBe(true);
+  const all = movers.getByRole("link", { name: /See all losers/ });
+  await expect(all).toHaveAttribute("href", "/movers?u=mid&tab=losers");
+  await expect(all).toHaveAttribute("target", "_blank");
+
+  const pats = page.getByRole("region", { name: "Candlestick patterns" });
+  await expect(pats.getByRole("link", { name: /TCS.*Hammer/ })).toContainText("Forming · live candle");
+  await pats.getByRole("group", { name: "Pattern side" }).getByRole("button", { name: "Bearish" }).click();
+  await expect(pats.getByRole("link", { name: /SBIN.*Evening Star/ })).toContainText("Confirmed");
+  await expect(pats.getByRole("link", { name: /TCS.*Hammer/ })).toHaveCount(0);
+  await expect(pats.getByRole("link", { name: /See all candlestick patterns/ })).toHaveAttribute("href", "/patterns");
+
+  const tools = page.getByRole("region", { name: "Products and tools" });
+  await expect(tools.getByRole("link", { name: "Candle backtest" })).toHaveAttribute("href", "/backtest/patterns");
+  await expect(page.getByRole("region", { name: "Your investments" })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("see-all movers page: tabs and market cap like a broker's list", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/movers?u=large&tab=losers");
+  await expect(page.getByRole("heading", { name: "Top losers today" })).toBeVisible();
+  const rows = page.getByRole("row");
+  await expect(rows).toHaveCount(3); // header + TCS + SBIN
+  await expect(rows.nth(1)).toContainText("TCS");
+  await page.getByRole("button", { name: "Top by volume" }).click();
+  await expect(rows.nth(1)).toContainText("SBIN");
+  await expect(rows.nth(1)).toContainText("90,00,000");
+  await page.getByRole("button", { name: "52W high" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText("RELIANCE");
+  await page.getByLabel("Stock list").selectOption("small");
+  await expect(page.getByText(/list is being loaded/)).toBeVisible();
+  await expect(page).toHaveURL(/u=small&tab=high52/);
 });
 
 test("no horizontal scroll", async ({ page }) => {

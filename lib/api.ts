@@ -19,7 +19,8 @@ import type {
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
 import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
-import type { PatternInfo, PatternMark, PatternResult, PatternSetup, Screener } from "@/lib/patterns/types";
+import type { LivePatterns, PatternInfo, PatternMark, PatternResult, PatternSetup } from "@/lib/patterns/types";
+import type { Movers, Universe } from "@/lib/movers";
 import type { AlertKind, Analysis, AutoSettings, MtfInfo, OrderChanges, TelegramLink, TelegramStatus, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
 
 export class ApiError extends Error {
@@ -167,7 +168,8 @@ export const endpoints = {
   paperReset: () => api<{ opening: string; resets: number }>("/api/paper/reset", { method: "POST" }),
   paperAnalysis: () => api<Analysis>("/api/paper/analysis"),
   patterns: () => api<PatternInfo[]>("/api/patterns"),
-  patternScreener: () => api<Screener>("/api/patterns/today"),
+  patternsLive: () => api<LivePatterns>("/api/patterns/live"),
+  movers: (universe: Universe) => api<Movers>(`/api/market/movers?universe=${universe}`),
   patternMarks: (symbol: string) => api<PatternMark[]>(`/api/patterns/marks?symbol=${q(symbol)}`),
   patternBacktest: (body: PatternSetup) => api<PatternResult>("/api/patterns/backtest", json("POST", body)),
   telegram: () => api<TelegramStatus>("/api/telegram"),

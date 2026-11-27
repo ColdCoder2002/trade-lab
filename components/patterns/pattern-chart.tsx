@@ -1,9 +1,9 @@
 "use client";
 
-/** Daily candles with every pattern occurrence marked; a picked occurrence is zoomed to and its
- * candles are shaded. */
+/** Daily candles with every pattern occurrence marked. A picked occurrence is zoomed to, with its
+ * trade drawn: entry, stop-loss and target lines and the entry / exit marks. */
 
-import { CandlestickSeries, createChart, createSeriesMarkers, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type Time, type UTCTimestamp } from "lightweight-charts";
+import { CandlestickSeries, createChart, createSeriesMarkers, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp } from "lightweight-charts";
 import { useEffect, useMemo, useRef } from "react";
 
 import { useTheme } from "@/components/layout/theme";
@@ -25,6 +25,7 @@ export function PatternChart({ candles, occurrences, info, focus, picked, onPick
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const marks = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const lines = useRef<IPriceLine[]>([]);
   const { theme } = useTheme();
   const byEnd = useMemo(() => new Map(occurrences.map((o) => [chartTime(o.end_t) as number, o])), [occurrences]);
   const pickRef = useRef(onPick);
@@ -70,10 +71,29 @@ export function PatternChart({ candles, occurrences, info, focus, picked, onPick
   }, [candles]);
 
   useEffect(() => {
-    const m = markers(occurrences, info, (t) => chartTime(t) as number, focus).map((x) => ({ ...x, time: x.time as UTCTimestamp }));
+    const m: SeriesMarker<Time>[] = markers(occurrences, info, (t) => chartTime(t) as number, focus).map((x) => ({ ...x, time: x.time as UTCTimestamp }));
+    const s = series.current;
+    for (const l of lines.current) s?.removePriceLine(l);
+    lines.current = [];
+    const t = picked?.trade;
     if (picked) {
-      const t = chartTime(picked.end_t);
-      for (const x of m) if (x.time === t) x.text = "▲ picked";
+      const at = chartTime(picked.end_t);
+      for (const x of m) if (x.time === at) x.text = info.get(picked.pattern)?.name ?? "picked";
+    }
+    if (s && t) {
+      const bull = picked.side === "bull";
+      const line = (price: number | null, color: string, title: string, style = LineStyle.Dashed) => {
+        if (price !== null) lines.current.push(s.createPriceLine({ price, color, lineWidth: 2, lineStyle: style, axisLabelVisible: true, title }));
+      };
+      line(t.entry, "#e4e4e7", "Entry", LineStyle.Solid);
+      line(t.stop, "#fb7185", "SL 8%");
+      line(t.target, "#34d399", "Target");
+      m.push({ time: chartTime(t.entry_t) as UTCTimestamp, position: bull ? "belowBar" : "aboveBar", color: "#e4e4e7", shape: bull ? "arrowUp" : "arrowDown", text: bull ? "Buy" : "Short" });
+      if (t.outcome !== "open") {
+        const won = t.outcome === "target";
+        m.push({ time: chartTime(t.exit_t) as UTCTimestamp, position: bull === won ? "aboveBar" : "belowBar", color: won ? "#34d399" : "#fb7185", shape: "square", text: `${won ? "Target" : "SL"} ${t.ret > 0 ? "+" : ""}${t.ret.toFixed(1)}%` });
+      }
+      m.sort((a, b) => Number(a.time) - Number(b.time));
     }
     marks.current?.setMarkers(m);
   }, [occurrences, info, focus, picked]);
@@ -82,7 +102,9 @@ export function PatternChart({ candles, occurrences, info, focus, picked, onPick
     if (!picked || !chart.current) return;
     const idx = candles.findIndex((k) => k.t >= picked.start_t);
     if (idx < 0) return;
-    chart.current.timeScale().setVisibleLogicalRange({ from: Math.max(0, idx - 30), to: Math.min(candles.length + 3, idx + 40) });
+    const exitT = picked.trade?.exit_t ?? picked.end_t;
+    const end = Math.max(idx + 15, candles.findIndex((k) => k.t >= exitT));
+    chart.current.timeScale().setVisibleLogicalRange({ from: Math.max(0, idx - 25), to: Math.min(candles.length + 3, end + 12) });
   }, [picked, candles]);
 
   return <div ref={box} className="h-[22rem] w-full sm:h-[28rem]" aria-label="Pattern chart" />;

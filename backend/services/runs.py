@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.db.models import BacktestRun, CandleSeries, utcnow
 from backend.reference import brokers, charges, corporate_actions, session, tax
+from backend.services import pattern_scan
 from backend.services.indices import BY_SYMBOL as INDEX_DEFS
 
 UNSAVED_DAYS = 30
@@ -47,7 +48,7 @@ def data_version(db: Session, token: str) -> list[list[Any]]:
             CandleSeries.last_ts,
             CandleSeries.count,
         )
-        .where(CandleSeries.token.in_(tokens))
+        .where(CandleSeries.token.in_(tokens), CandleSeries.interval != pattern_scan.TAIL)
         .order_by(CandleSeries.token, CandleSeries.interval)
     ).all()
     return [list(r) for r in rows]

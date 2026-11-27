@@ -21,6 +21,10 @@ INDICES: tuple[IndexDef, ...] = (
     IndexDef("NIFTYNXT50", "Nifty Next 50", "99926013", "ind_niftynext50list.csv", "broad"),
     IndexDef("NIFTY100", "Nifty 100", "99926012", None, "broad"),
     IndexDef("NIFTYMID100", "Nifty Midcap 100", "99926011", "ind_niftymidcap100list.csv", "broad"),
+    IndexDef("NIFTYMID150", "Nifty Midcap 150", "99926060", "ind_niftymidcap150list.csv", "broad"),
+    IndexDef(
+        "NIFTYSML250", "Nifty Smallcap 250", "99926062", "ind_niftysmallcap250list.csv", "broad"
+    ),
     IndexDef("NIFTY500", "Nifty 500", "99926004", "ind_nifty500list.csv", "broad"),
     IndexDef("INDIAVIX", "India VIX", "99926017", None, "broad"),
     IndexDef("NIFTYIT", "Nifty IT", "99926008", "ind_niftyitlist.csv", "sector"),

@@ -54,10 +54,21 @@ export function histogram(values: number[], bins = 12): Bin[] {
   return out;
 }
 
-/** Patterns worth a look on this stock: enough trades, best edge first. */
-export function ranked(stats: PatternStat[], minTrades = 5): PatternStat[] {
-  return stats.filter((s) => s.trades >= minTrades && s.edge !== null).sort((a, b) => (b.edge ?? 0) - (a.edge ?? 0) || b.trades - a.trades);
+/** Patterns worth a look on this stock: enough closed trades, best win rate first. */
+export function ranked(stats: PatternStat[], minTrades = 3): PatternStat[] {
+  return stats.filter((s) => s.trades >= minTrades && s.win_rate !== null).sort((a, b) => (b.win_rate ?? 0) - (a.win_rate ?? 0) || b.trades - a.trades);
 }
+
+export const SKIP_LABEL: Record<string, string> = {
+  neutral: "Neutral pattern: no direction to trade",
+  no_target: "No swing high above the entry (no room to the target)",
+  no_room: "Opened past the stop",
+  untriggered: "Never broke out",
+  too_wide: "Stop too far",
+  no_atr: "Not enough history",
+};
+
+export const OUTCOME_LABEL: Record<string, string> = { target: "Target hit", stop: "Stop-loss hit", open: "Still open" };
 
 export type Marker = { time: number; position: "aboveBar" | "belowBar" | "inBar"; color: string; shape: "arrowUp" | "arrowDown" | "circle"; text: string };
 
@@ -94,4 +105,31 @@ export function ringDash(pct: number, r: number): string {
   const c = 2 * Math.PI * r;
   const v = Math.max(0, Math.min(100, pct)) / 100;
   return `${(c * v).toFixed(2)} ${(c * (1 - v)).toFixed(2)}`;
+}
+
+export const SKIP_SHORT: Record<string, string> = {
+  neutral: "neutral",
+  no_target: "no swing above",
+  no_room: "gap past stop",
+  untriggered: "no breakout",
+  too_wide: "stop too far",
+  no_atr: "short history",
+};
+
+export const RULE_TEXT =
+  "Buy at the next day's open (sell short after a bearish pattern). Stop-loss 8% away. Target = the last swing high (low for bearish) of the 20 candles before the pattern. The trade runs until one of them is hit.";
+
+export type StateFilter = "all" | "forming" | "confirmed";
+
+export const STATE_LABEL: Record<string, string> = {
+  forming: "Forming · live candle",
+  formed: "Formed today",
+  confirmed: "Confirmed",
+  triggered: "Confirmed · broke out",
+};
+
+/** Live pattern rows for a state group, a side and optionally one pattern. "Confirmed" covers
+ * every finished candle (formed today after the close, confirmed, triggered). */
+export function filterLive<T extends { state: string; side: string; pattern: string }>(rows: T[], state: StateFilter, side: "all" | "bull" | "bear", pattern: string | null = null): T[] {
+  return rows.filter((r) => (state === "all" || (state === "forming" ? r.state === "forming" : r.state !== "forming")) && (side === "all" || r.side === side) && (!pattern || r.pattern === pattern));
 }

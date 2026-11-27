@@ -17,7 +17,9 @@ Target (`target`): rr = `target_value` x the risk, atr = `target_value` x ATR, p
 (no target when that is not above the entry), none.
 `breakeven` moves the stop to the entry once price has gone 1R in favour (from the next candle).
 
-Exit: stop or target, whichever comes first, else the close after `hold` candles. Gaps fill at
+Exit: stop or target, whichever comes first, else the close after `hold` candles (hold 0: no time
+limit; a trade with neither hit by the last candle is "open"). With the swing target and no swing
+above the entry the trade is not taken ("no_target"). Gaps fill at
 the open; when the stop and the target are both inside one candle the stop counts.
 Returns are in the pattern's direction (a fall is a win for a bearish pattern), before charges.
 Neutral patterns are counted but not traded. ATR is read at the pattern's last candle.
@@ -35,7 +37,7 @@ from backend.analytics.patterns.shapes import Bars
 Entry = Literal["next_open", "breakout"]
 StopKind = Literal["pattern_atr", "pattern", "swing", "atr", "pct", "none"]
 TargetKind = Literal["rr", "atr", "pct", "swing", "none"]
-Outcome = Literal["target", "stop", "breakeven", "time"]
+Outcome = Literal["target", "stop", "breakeven", "time", "open"]
 Atr = Sequence[float | None]
 
 SWING_SL = 10
@@ -97,14 +99,16 @@ class Trade:
         return (self.exit - self.entry) / abs(self.entry - self.stop) * (1 if self.bull else -1)
 
 
-Skip = Literal["neutral", "untriggered", "too_wide", "no_atr", "no_room"]
+Skip = Literal["neutral", "untriggered", "too_wide", "no_atr", "no_room", "no_target"]
 
 
 @dataclass
 class Stats:
     pattern: str
     seen: int = 0
-    trades: list[Trade] = field(default_factory=list)
+    trades: list[Trade] = field(default_factory=list)  # closed
+    open: list[Trade] = field(default_factory=list)  # neither stop nor target hit yet
+    skipped: dict[str, int] = field(default_factory=dict)  # reason -> count
     untriggered: int = 0
     too_wide: int = 0  # skipped: the stop was more than max_risk_atr x ATR away
 
@@ -122,6 +126,9 @@ class Stats:
         return {
             "seen": self.seen,
             "trades": n,
+            "wins": self.wins,
+            "losses": n - self.wins,
+            "open": len(self.open),
             "untriggered": self.untriggered,
             "too_wide": self.too_wide,
             "win_rate": round(self.wins / n * 100, 1) if n else None,
@@ -134,6 +141,10 @@ class Stats:
             "avg_mae": round(sum(t.mae_pct for t in self.trades) / n, 2) if n else None,
             "avg_r": round(sum(rs) / len(rs), 2) if rs else None,
             "avg_bars": round(sum(t.bars_held for t in self.trades) / n, 1) if n else None,
+            "avg_win": round(sum(x for x in r if x > 0) / self.wins, 2) if self.wins else None,
+            "avg_loss": round(sum(x for x in r if x <= 0) / (n - self.wins), 2)
+            if n > self.wins
+            else None,
             "edge": round(avg - baseline, 2) if avg is not None else None,
             "targets": sum(1 for t in self.trades if t.outcome == "target"),
             "stops": sum(1 for t in self.trades if t.outcome == "stop"),
@@ -239,7 +250,7 @@ def attempt(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | Skip |
     if got is None:
         return "untriggered" if s.entry == "breakout" and h.end + s.trigger_bars < n else None
     ei, entry = got
-    last = ei + s.hold - 1
+    last = ei + s.hold - 1 if s.hold else n - 1
     if last >= n:
         return None
     a = (atr if atr is not None else atr_of(b))[h.end]
@@ -247,6 +258,8 @@ def attempt(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | Skip |
     if isinstance(stop, str):
         return stop
     target = _target(b, h, s, entry, stop, a)
+    if s.target == "swing" and target is None:
+        return "no_target"
     cur = stop
     one_r = entry + sign * abs(entry - stop) if stop is not None else None
     moved = False
@@ -272,15 +285,21 @@ def attempt(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | Skip |
         if s.breakeven and not moved and reached:
             cur, moved = entry, True
     px = b.close[last]
-    return Trade(
-        h, ei, entry, last, px, _pct(entry, px, sign), best, worst, "time", stop, target, a
-    )
+    end: Outcome = "time" if s.hold else "open"
+    return Trade(h, ei, entry, last, px, _pct(entry, px, sign), best, worst, end, stop, target, a)
 
 
 def trade(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | None:
     """None: no trade (neutral, not triggered, skipped, or not enough candles after it)."""
     t = attempt(b, h, s, atr)
     return t if isinstance(t, Trade) else None
+
+
+def after(b: Bars, h: Hit, n: int = 10) -> float | None:
+    """Close-to-close move from the pattern's last candle to `n` candles later (or the last
+    candle so far): did the stock go up or down after it. None when nothing came after."""
+    k = min(h.end + n, len(b) - 1)
+    return None if k <= h.end else _pct(b.close[h.end], b.close[k], 1)
 
 
 def baseline(b: Bars, hold: int, start: int = 0) -> float:
@@ -312,11 +331,12 @@ def backtest(b: Bars, s: Setup, patterns: tuple[Pattern, ...] = PATTERNS, start:
         st.seen += 1
         t = attempt(b, h, s, a)
         if isinstance(t, Trade):
-            st.trades.append(t)
+            (st.open if t.outcome == "open" else st.trades).append(t)
             trades[(h.pattern, h.end)] = t
             continue
         if t is not None:
             skips[(h.pattern, h.end)] = t
+            st.skipped[t] = st.skipped.get(t, 0) + 1
         if t == "untriggered":
             st.untriggered += 1
         elif t == "too_wide":

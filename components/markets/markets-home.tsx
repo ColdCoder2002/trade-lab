@@ -5,7 +5,6 @@ import { motion, type Variants } from "motion/react";
 import Link from "next/link";
 import { useMemo } from "react";
 
-import { money } from "@/lib/format";
 import { endpoints, hrefFor, type Quote } from "@/lib/api";
 import { formatDuration, greeting } from "@/lib/market";
 import { useMarketClock } from "@/hooks/use-market-clock";
@@ -13,6 +12,8 @@ import { useLiveWindow } from "@/hooks/live";
 import { Change, changeClass, LivePrice, Skeleton } from "@/components/common/price";
 import { Heatmap } from "@/components/markets/heatmap";
 import { Card } from "@/components/auth/require-login";
+import { Investments, RecentlyViewed, Tools, TopMovers, WatchlistCard } from "@/components/markets/home-sections";
+import { LivePatternsCard } from "@/components/patterns/live-patterns";
 
 const SECTORS = new Set([
   "BANKNIFTY",
@@ -123,46 +124,31 @@ export function MarketsHome({ name }: { name: string }) {
         </motion.div>
       </div>
 
-      <div className="mt-5 grid gap-5 md:grid-cols-2">
-        <motion.div variants={rise}>
-          <Movers title="Top gainers" items={data?.gainers ?? []} loading={isLoading} />
-        </motion.div>
-        <motion.div variants={rise}>
-          <Movers title="Top losers" items={data?.losers ?? []} loading={isLoading} />
-        </motion.div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-8 lg:col-span-2">
+          <motion.div variants={rise}>
+            <RecentlyViewed />
+          </motion.div>
+          <motion.div variants={rise}>
+            <TopMovers />
+          </motion.div>
+          <motion.div variants={rise}>
+            <LivePatternsCard />
+          </motion.div>
+          <motion.div variants={rise}>
+            <Tools />
+          </motion.div>
+        </div>
+        <div className="space-y-5">
+          <motion.div variants={rise}>
+            <Investments />
+          </motion.div>
+          <motion.div variants={rise}>
+            <WatchlistCard />
+          </motion.div>
+        </div>
       </div>
     </motion.div>
-  );
-}
-
-function Movers({ title, items, loading }: { title: string; items: Quote[]; loading: boolean }) {
-  return (
-    <Card>
-      <h2 className="mb-2 font-semibold">
-        {title} <span className="text-xs font-normal text-zinc-500">Nifty 50</span>
-      </h2>
-      {loading && Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="my-2 h-9" />)}
-      {!loading && items.length === 0 && <p className="py-4 text-sm text-zinc-500">Nothing here right now.</p>}
-      <ul className="divide-y divide-zinc-900">
-        {items.map((q) => (
-          <li key={q.symbol}>
-            <Link href={hrefFor(q)} className="flex items-center gap-3 py-2.5 transition-colors hover:bg-zinc-900/50">
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{q.symbol}</span>
-                <span className="block truncate text-xs text-zinc-500">{q.name}</span>
-              </span>
-              <span className="text-right">
-                <span className="block text-sm tabular-nums">₹{money(q.ltp)}</span>
-                <span className={`block text-xs tabular-nums ${changeClass(q.change_pct)}`}>
-                  {Number(q.change_pct) >= 0 ? "+" : ""}
-                  {Number(q.change_pct).toFixed(2)}%
-                </span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
   );
 }
 

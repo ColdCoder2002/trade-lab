@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Occurrence, PatternInfo, PatternStat } from "@/lib/patterns/types";
-import { histogram, initials, markers, ranked, ringDash, shapeBoxes } from "@/lib/patterns/view";
+import { filterLive, histogram, initials, markers, ranked, ringDash, shapeBoxes } from "@/lib/patterns/view";
 
 describe("pattern lab helpers", () => {
   it("lays out textbook candles with the high at the top", () => {
@@ -28,9 +28,9 @@ describe("pattern lab helpers", () => {
     expect(histogram([])).toEqual([]);
   });
 
-  it("ranks by edge with enough trades", () => {
-    const s = (pattern: string, trades: number, edge: number | null) => ({ pattern, trades, edge }) as PatternStat;
-    expect(ranked([s("a", 3, 9), s("b", 10, 1), s("c", 8, 2), s("d", 9, null)]).map((x) => x.pattern)).toEqual(["c", "b"]);
+  it("ranks by win rate with enough closed trades", () => {
+    const s = (pattern: string, trades: number, win_rate: number | null) => ({ pattern, trades, win_rate }) as PatternStat;
+    expect(ranked([s("a", 2, 90), s("b", 10, 40), s("c", 8, 60), s("d", 9, null)]).map((x) => x.pattern)).toEqual(["c", "b"]);
   });
 
   it("builds chart markers by side, optionally for one pattern", () => {
@@ -39,8 +39,8 @@ describe("pattern lab helpers", () => {
       ["bearish_engulfing", { id: "bearish_engulfing", name: "Bearish Engulfing" } as PatternInfo],
     ]);
     const occ = [
-      { pattern: "bearish_engulfing", side: "bear", start_t: 1, end_t: 20, trade: null },
-      { pattern: "hammer", side: "bull", start_t: 5, end_t: 10, trade: null },
+      { pattern: "bearish_engulfing", side: "bear", start_t: 1, end_t: 20, after: null, trade: null, skipped: null },
+      { pattern: "hammer", side: "bull", start_t: 5, end_t: 10, after: null, trade: null, skipped: null },
     ] as Occurrence[];
     const m = markers(occ, info, (t) => t + 1, null);
     expect(m.map((x) => [x.time, x.shape, x.text])).toEqual([
@@ -50,5 +50,21 @@ describe("pattern lab helpers", () => {
     expect(markers(occ, info, (t) => t, "hammer")).toHaveLength(1);
     expect(initials("Three White Soldiers")).toBe("TWS");
     expect(ringDash(50, 10)).toBe("31.42 31.42");
+  });
+});
+
+describe("live pattern filters", () => {
+  const rows = [
+    { state: "forming", side: "bull", pattern: "hammer" },
+    { state: "formed", side: "bear", pattern: "shooting_star" },
+    { state: "confirmed", side: "bull", pattern: "doji" },
+    { state: "triggered", side: "bull", pattern: "hammer" },
+  ];
+  it("groups finished candles under confirmed and filters side and pattern", () => {
+    expect(filterLive(rows, "forming", "all")).toHaveLength(1);
+    expect(filterLive(rows, "confirmed", "all")).toHaveLength(3);
+    expect(filterLive(rows, "all", "bear")).toHaveLength(1);
+    expect(filterLive(rows, "all", "all", "hammer")).toHaveLength(2);
+    expect(filterLive(rows, "confirmed", "bull", "hammer")).toHaveLength(1);
   });
 });

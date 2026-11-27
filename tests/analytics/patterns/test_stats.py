@@ -2,7 +2,16 @@ from collections.abc import Sequence
 
 from backend.analytics.patterns.library import BY_ID
 from backend.analytics.patterns.shapes import Bars
-from backend.analytics.patterns.stats import Hit, Setup, attempt, backtest, baseline, state, trade
+from backend.analytics.patterns.stats import (
+    Hit,
+    Setup,
+    after,
+    attempt,
+    backtest,
+    baseline,
+    state,
+    trade,
+)
 
 Row = tuple[float, float, float, float]
 
@@ -133,3 +142,23 @@ def test_backtest_counts_every_appearance() -> None:
     # default stop needs ATR(14), not ready 11 candles in: counted, not traded, reason kept
     warm = backtest(bars(fall + ROWS), setup(hold=2), (BY_ID["hammer"],))
     assert not warm.stats["hammer"].trades and warm.skips[("hammer", 10)] == "no_atr"
+
+
+def test_no_time_limit_runs_to_stop_or_target_else_open() -> None:
+    # The Lab rule: 8% stop (92), swing target = highest high before the pattern (111).
+    lab = setup(hold=0, sl="pct", sl_value=8, target="swing", max_risk_atr=0)
+    t = trade(bars(ROWS), HIT, lab)
+    # candle 5 reaches 112 (target 111) and falls to 89 (stop 92): both, so the stop counts
+    assert t is not None and t.stop == 92 and t.target == 111 and t.outcome == "stop"
+    calm = [*ROWS[:5], (107, 109, 105, 108)]
+    o = trade(bars(calm), HIT, lab)
+    assert o is not None and o.outcome == "open" and o.exit == 108 and o.exit_i == 5
+
+
+def test_swing_target_below_the_entry_is_not_taken_and_after_move() -> None:
+    lab = setup(hold=0, sl="pct", sl_value=8, target="swing", max_risk_atr=0)
+    low_before = [(90, 95, 88, 92), (92, 96, 89, 94), (98, 99, 90, 98.5), (100, 104, 99, 103)]
+    assert attempt(bars(low_before), HIT, lab) == "no_target"  # 96 is below the entry 100
+    up = after(bars(ROWS), HIT, 2)  # close 98.5 -> 107 two candles later
+    assert up is not None and round(up, 4) == round((107 - 98.5) / 98.5 * 100, 4)
+    assert after(bars(ROWS[:3]), HIT) is None

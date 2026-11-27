@@ -1,34 +1,29 @@
 """Candlestick patterns: the catalog, each pattern's track record on a stock (for the Patterns
 page and its chart), pattern marks for the pro chart, and today's screener."""
 
-from dataclasses import asdict
+import time
 from datetime import date, datetime, timedelta
-from decimal import Decimal
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from backend.analytics.backtest.charges import Charges
 from backend.analytics.patterns.library import BY_ID, PATTERNS
-from backend.analytics.patterns.money import Money, Priced, Totals, price, totals
 from backend.analytics.patterns.shapes import Bars
 from backend.analytics.patterns.stats import (
     Setup,
-    StopKind,
-    TargetKind,
+    Trade,
+    after,
     backtest,
-    baseline,
     scan,
     state,
 )
 from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instrument
-from backend.api.routes.backtests import ChargesOut
 from backend.core.errors import ApiError
+from backend.db.models import Instrument
 from backend.integrations.angel import AngelClient
-from backend.reference.brokers import DEFAULT_PROFILE, PROFILES
-from backend.services import backtests, candles, pattern_scan, series
+from backend.services import backtests, candles, holidays, instruments, pattern_scan, series
 
 router = APIRouter(prefix="/api/patterns")
 IST = ZoneInfo("Asia/Kolkata")
@@ -61,19 +56,16 @@ def catalog(_: Found) -> list[PatternOut]:
     ]
 
 
+# The one rule the Lab tests: buy at the next open (sell short after a bearish pattern), stop 8%
+# away, target the last swing high (low) of the 20 candles before the pattern, no time limit.
+RULE = Setup(hold=0, entry="next_open", sl="pct", sl_value=8, target="swing", max_risk_atr=0)
+AFTER = 10  # candles: "what happened next" for every appearance
+
+
 class BacktestIn(BaseModel):
     symbol: str = Field(min_length=1, max_length=40)
     patterns: list[str] = Field(default_factory=list, max_length=80)  # empty = all
-    hold: Annotated[int, Field(ge=1, le=60)] = 10
-    entry: Literal["next_open", "breakout"] = "next_open"
-    sl: StopKind = "pattern_atr"
-    sl_value: Annotated[float, Field(gt=0, le=20)] = 1.5
-    target: TargetKind = "rr"
-    target_value: Annotated[float, Field(gt=0, le=50)] = 2.0
-    breakeven: bool = False
     years: Annotated[int, Field(ge=1, le=15)] = 5
-    capital: Annotated[Decimal, Field(ge=1000, le=10**9)] = Decimal(100_000)
-    risk_pct: Annotated[Decimal, Field(gt=0, le=100)] = Decimal(1)
 
 
 class CandleOut(BaseModel):
@@ -89,22 +81,14 @@ class TradeOut(BaseModel):
     entry: float
     exit_t: int
     exit: float
-    ret: float  # % in the pattern's direction, before charges
+    ret: float  # % in the pattern's direction (a fall is a gain after a bearish pattern)
     mfe: float
     mae: float
-    outcome: str  # target / stop / breakeven / time
+    outcome: str  # target / stop / open
     stop: float | None
     target: float | None
-    atr: float | None
-    r: float | None  # result in multiples of the risk
     bars: int  # candles held
     days: int  # calendar days held
-    ambiguous: bool
-    qty: int
-    gross: str
-    charges: ChargesOut
-    net: str
-    net_pct: str
 
 
 class OccurrenceOut(BaseModel):
@@ -112,27 +96,9 @@ class OccurrenceOut(BaseModel):
     side: str
     start_t: int
     end_t: int
+    after: float | None  # % close-to-close move AFTER candles later: up or down
     trade: TradeOut | None
-    skipped: str | None  # why there is no trade: untriggered / too_wide / no_room / ...
-
-
-class MoneyOut(BaseModel):
-    trades: int
-    wins: int
-    losses: int
-    win_rate: str | None
-    gross_profit: str
-    gross_loss: str
-    net: str
-    charges: str
-    avg_win: str | None
-    avg_loss: str | None
-    expectancy: str | None
-    profit_factor: str | None
-    max_drawdown: str
-    longest_losing_streak: int
-    avg_bars: str | None
-    avg_days: str | None
+    skipped: str | None  # why no trade: neutral / no_target / no_room
 
 
 class StatOut(BaseModel):
@@ -140,25 +106,22 @@ class StatOut(BaseModel):
     name: str
     side: str
     seen: int
-    trades: int
-    untriggered: int
+    trades: int  # closed (stop or target hit)
+    wins: int
+    losses: int
+    open: int  # still running
     win_rate: float | None
     avg_ret: float | None
-    median_ret: float | None
+    avg_win: float | None
+    avg_loss: float | None
     best: float | None
     worst: float | None
-    profit_factor: float | None
-    avg_mfe: float | None
-    avg_mae: float | None
-    edge: float | None
-    too_wide: int
-    avg_r: float | None
     avg_bars: float | None
     targets: int
     stops: int
-    breakevens: int
-    time_exits: int
-    money: MoneyOut
+    not_taken: dict[str, int]  # reason -> count
+    up_after: int  # appearances followed by a rise over AFTER candles
+    down_after: int
 
 
 class TodayOut(BaseModel):
@@ -174,9 +137,6 @@ class BacktestOut(BaseModel):
     name: str
     as_of: date | None
     years: int
-    capital: str
-    risk_pct: str
-    baseline: float  # average move over `hold` candles from any open, for comparison
     candles: list[CandleOut]
     occurrences: list[OccurrenceOut]
     stats: list[StatOut]
@@ -223,43 +183,51 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
     first = next((i for i, b in enumerate(raw) if b.ts >= cutoff), 0)
     show = max(0, first - 20)  # a little context before the window on the chart
     b = _bars(raw)
-    setup = Setup(
-        hold=body.hold,
-        entry=body.entry,
-        sl=body.sl,
-        sl_value=body.sl_value,
-        target=body.target,
-        target_value=body.target_value,
-        breakeven=body.breakeven,
-    )
-    res = backtest(b, setup, chosen, start=first)
-    base = baseline(b, body.hold, first)
+    res = backtest(b, RULE, chosen, start=first)
     ts = [x.ts for x in raw]
-    m = Money(capital=body.capital, risk_pct=body.risk_pct)
-    profile = PROFILES[DEFAULT_PROFILE]
-    priced = {k: price(t, ts, m, profile) for k, t in res.trades.items()}
-    occ: list[OccurrenceOut] = []
-    for h in res.hits[-MAX_OCCURRENCES:]:
-        p = priced.get((h.pattern, h.end))
-        occ.append(
-            OccurrenceOut(
-                pattern=h.pattern,
-                side=h.side,
-                start_t=ts[h.start],
-                end_t=ts[h.end],
-                trade=None if p is None else _trade_out(p),
-                skipped=res.skips.get((h.pattern, h.end)),
-            )
+    moves = {(h.pattern, h.end): after(b, h, AFTER) for h in res.hits}
+    occ = [
+        OccurrenceOut(
+            pattern=h.pattern,
+            side=h.side,
+            start_t=ts[h.start],
+            end_t=ts[h.end],
+            after=_r(moves[(h.pattern, h.end)]),
+            trade=_trade_out(t, ts) if (t := res.trades.get((h.pattern, h.end))) else None,
+            skipped=res.skips.get((h.pattern, h.end)),
         )
+        for h in res.hits[-MAX_OCCURRENCES:]
+    ]
     out_stats = []
     for pat in chosen:
         st = res.stats[pat.id]
         if not st.seen:
             continue
-        s = st.summary(base if pat.side != "bear" else -base)
-        rows = [priced[(t.hit.pattern, t.hit.end)] for t in st.trades]
+        s = st.summary(0.0)
+        mv = [m for (pid, _), m in moves.items() if pid == pat.id and m is not None]
         out_stats.append(
-            StatOut(pattern=pat.id, name=pat.name, side=pat.side, money=_money(totals(rows)), **s)  # type: ignore[arg-type]
+            StatOut(
+                pattern=pat.id,
+                name=pat.name,
+                side=pat.side,
+                seen=st.seen,
+                trades=len(st.trades),
+                wins=st.wins,
+                losses=len(st.trades) - st.wins,
+                open=len(st.open),
+                win_rate=s["win_rate"],
+                avg_ret=s["avg_ret"],
+                avg_win=s["avg_win"],
+                avg_loss=s["avg_loss"],
+                best=s["best"],
+                worst=s["worst"],
+                avg_bars=s["avg_bars"],
+                targets=_count(st.trades, "target"),
+                stops=_count(st.trades, "stop"),
+                not_taken=dict(st.skipped),
+                up_after=sum(1 for m in mv if m > 0),
+                down_after=sum(1 for m in mv if m < 0),
+            )
         )
     out_stats.sort(key=lambda x: (-x.seen, x.name))
     recent = scan(b, chosen, start=len(b) - 2)
@@ -268,9 +236,6 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
         name=inst.name,
         as_of=series.ist(raw[-1].ts).date(),
         years=body.years,
-        capital=str(body.capital),
-        risk_pct=str(body.risk_pct),
-        baseline=round(base, 2),
         candles=[
             CandleOut(t=x.ts, o=x.o / 100, h=x.h / 100, l=x.low / 100, c=x.c / 100)
             for x in raw[show:]
@@ -290,21 +255,19 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
     )
 
 
-def _opt(v: Decimal | None) -> str | None:
-    return None if v is None else str(v)
+def _count(trades: list[Trade], outcome: str) -> int:
+    return sum(1 for t in trades if t.outcome == outcome)
 
 
-def _charges_out(c: Charges) -> ChargesOut:
-    return ChargesOut(**{k: str(v) for k, v in asdict(c).items()}, total=str(c.total))
+def _r(v: float | None) -> float | None:
+    return None if v is None else round(v, 2)
 
 
-def _trade_out(p: Priced) -> TradeOut:
-    t = p.trade
-    r = t.r_multiple
+def _trade_out(t: Trade, ts: list[int]) -> TradeOut:
     return TradeOut(
-        entry_t=p.entry_ts,
+        entry_t=ts[t.entry_i],
         entry=round(t.entry, 2),
-        exit_t=p.exit_ts,
+        exit_t=ts[t.exit_i],
         exit=round(t.exit, 2),
         ret=round(t.ret_pct, 2),
         mfe=round(t.mfe_pct, 2),
@@ -312,37 +275,8 @@ def _trade_out(p: Priced) -> TradeOut:
         outcome=t.outcome,
         stop=None if t.stop is None else round(t.stop, 2),
         target=None if t.target is None else round(t.target, 2),
-        atr=None if t.atr is None else round(t.atr, 2),
-        r=None if r is None else round(r, 2),
         bars=t.bars_held,
-        days=(p.exit_ts - p.entry_ts) // 86400,
-        ambiguous=t.ambiguous,
-        qty=p.qty,
-        gross=str(p.gross),
-        charges=_charges_out(p.charges),
-        net=str(p.net),
-        net_pct=str(p.pct),
-    )
-
-
-def _money(x: Totals) -> MoneyOut:
-    return MoneyOut(
-        trades=x.trades,
-        wins=x.wins,
-        losses=x.losses,
-        win_rate=_opt(x.win_rate),
-        gross_profit=str(x.gross_profit),
-        gross_loss=str(x.gross_loss),
-        net=str(x.net),
-        charges=str(x.charges),
-        avg_win=_opt(x.avg_win),
-        avg_loss=_opt(x.avg_loss),
-        expectancy=_opt(x.expectancy),
-        profit_factor=_opt(x.profit_factor),
-        max_drawdown=str(x.max_drawdown),
-        longest_losing_streak=x.longest_losing_streak,
-        avg_bars=_opt(x.avg_bars),
-        avg_days=_opt(x.avg_days),
+        days=(ts[t.exit_i] - ts[t.entry_i]) // 86400,
     )
 
 
@@ -412,3 +346,88 @@ def marks(symbol: str, found: Found, db: Db) -> list[MarkOut]:
         MarkOut(t=window[h.end].ts, pattern=h.pattern, name=BY_ID[h.pattern].name, side=h.side)
         for h in scan(b, start=offset)
     ]
+
+
+class LiveRowOut(BaseModel):
+    symbol: str
+    name: str
+    industry: str
+    pattern: str
+    pattern_name: str
+    side: str
+    state: str  # forming (today's open candle) / formed (today, closed) / confirmed / triggered
+    day: date
+
+
+class LiveOut(BaseModel):
+    market_open: bool
+    days: list[date]  # scanned sessions, newest first (today first when it was checked live)
+    rows: list[LiveRowOut]
+
+
+SESSION_END_MIN = 15 * 60 + 30
+
+
+def _now() -> datetime:
+    return datetime.now(IST)
+
+
+_live_cache: dict[str, tuple[float, list[tuple[Instrument, str, str]]]] = {}
+LIVE_TTL = 60.0  # seconds: the forming scan quotes all of the Nifty 500
+
+
+@router.get("/live", response_model=LiveOut)
+def live(found: Found, db: Db, angel: Angel) -> LiveOut:
+    """Candle patterns across the Nifty 500: forming on today's candle (from live quotes, while
+    the nightly scan has not run) plus what the last 3 nightly scans found."""
+    user, session = found
+    now = _now()
+    today = now.date()
+    minute = now.hour * 60 + now.minute
+    days = pattern_scan.recent_days(db, 3)
+    trading = holidays.is_trading_day(today) and minute >= series.SESSION_START_MIN
+    market_open = trading and minute < SESSION_END_MIN
+    rows: list[LiveRowOut] = []
+    if trading and (not days or days[0] < today):
+        key = f"{user.id}:{today}"
+        hit = _live_cache.get(key)
+        if hit and time.monotonic() - hit[0] < LIVE_TTL:
+            found_now = hit[1]
+        else:
+            insts = instruments.members(db, "NIFTY500")
+            tail = pattern_scan.tails(db, [i.token for i in insts])
+            with angel_errors(user, "patterns_live"):
+                found_now = pattern_scan.forming(angel_client(angel, session), insts, tail, now)
+            _live_cache.clear()
+            _live_cache[key] = (time.monotonic(), found_now)
+        state_now = "forming" if market_open else "formed"
+        rows += [
+            LiveRowOut(
+                symbol=i.symbol,
+                name=i.name,
+                industry=i.industry,
+                pattern=p,
+                pattern_name=BY_ID[p].name,
+                side=side,
+                state=state_now,
+                day=today,
+            )
+            for i, p, side in sorted(found_now, key=lambda x: (x[0].symbol, x[1]))
+            if p in BY_ID
+        ]
+        days = [today, *days[:2]]
+    rows += [
+        LiveRowOut(
+            symbol=inst.symbol,
+            name=inst.name,
+            industry=inst.industry,
+            pattern=h.pattern,
+            pattern_name=BY_ID[h.pattern].name,
+            side=h.side,
+            state=h.state,
+            day=h.day,
+        )
+        for h, inst in pattern_scan.for_days(db, days)
+        if h.pattern in BY_ID
+    ]
+    return LiveOut(market_open=market_open, days=days, rows=rows)

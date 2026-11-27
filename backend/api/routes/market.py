@@ -18,7 +18,15 @@ from backend.integrations.angel import (
     AngelClient,
     AngelError,
 )
-from backend.services import candles, holidays, index_history, instruments, series, weights
+from backend.services import (
+    candles,
+    holidays,
+    index_history,
+    instruments,
+    movers,
+    series,
+    weights,
+)
 from backend.services.indices import BY_SYMBOL as INDEX_DEFS
 from backend.services.indices import INDICES
 from backend.services.series import Bar
@@ -422,5 +430,53 @@ def index_heatmap(symbol: str, found: Found, db: Db, angel: Angel) -> HeatmapOut
         cells=heat_cells(db, sym, members, quotes),
         weights_as_of=snap.as_of if snap else None,
         weights_source=snap.source if snap else "equal weights (NSE does not publish them)",
+        time_ist=_now_str(),
+    )
+
+
+class MoverOut(BaseModel):
+    symbol: str
+    name: str
+    industry: str
+    ltp: str
+    change: str
+    change_pct: str
+    volume: int
+    high52: str | None
+    low52: str | None
+
+
+class MoversOut(BaseModel):
+    universe: str
+    rows: list[MoverOut]  # every member, A-Z; the page sorts
+    time_ist: str
+
+
+@router.get("/market/movers", response_model=MoversOut)
+def market_movers(universe: movers.Universe, found: Found, db: Db, angel: Angel) -> MoversOut:
+    """Live quotes (with volume and 52-week range) for a whole universe: large / mid / small
+    caps, Nifty 100 or Nifty 500."""
+    user, session = found
+    insts = movers.members(db, universe)
+    rows: list[movers.Row] = []
+    if insts:
+        with angel_errors(user, "movers"):
+            rows = movers.quotes(angel_client(angel, session), insts)
+    return MoversOut(
+        universe=universe,
+        rows=[
+            MoverOut(
+                symbol=r.symbol,
+                name=r.name,
+                industry=r.industry,
+                ltp=str(r.ltp),
+                change=str(r.change),
+                change_pct=str(r.change_pct),
+                volume=r.volume,
+                high52=None if r.high52 is None else str(r.high52),
+                low52=None if r.low52 is None else str(r.low52),
+            )
+            for r in rows
+        ],
         time_ist=_now_str(),
     )

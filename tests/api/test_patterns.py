@@ -1,12 +1,13 @@
 """Patterns API: catalog and a stock's pattern track record."""
 
-from datetime import date, timedelta
-from decimal import Decimal
+from datetime import date, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.services import candles
+from backend.services import candles, series
+from tests.conftest import FakeAngel
 from tests.helpers import OWNER
 from tests.services.test_journal import bar, trading_days
 
@@ -39,31 +40,24 @@ def test_catalog_and_backtest(client: TestClient, session_factory: sessionmaker[
     with session_factory() as db:
         candles.save(db, "2885", "1d", history(400))
         db.commit()
-    body = {"symbol": "RELIANCE", "patterns": ["hammer"], "hold": 3, "years": 2}
+    body = {"symbol": "RELIANCE", "patterns": ["hammer"], "years": 2}
     res = client.post("/api/patterns/backtest", json=body).json()
     assert res["symbol"] == "RELIANCE" and res["candles"] and res["occurrences"]
     s = res["stats"][0]
     assert s["pattern"] == "hammer" and s["seen"] >= 20 and s["trades"] >= 20
-    assert s["win_rate"] > 50  # in this zig-zag the hammer comes right before each rise
+    assert s["win_rate"] is not None
     assert all(o["pattern"] == "hammer" for o in res["occurrences"])
     bad = client.post("/api/patterns/backtest", json=body | {"patterns": ["nope"]})
     assert bad.status_code == 400
-    stop = client.post("/api/patterns/backtest", json=body | {"target_value": 1}).json()
-    st = stop["stats"][0]
-    assert st["targets"] + st["stops"] > 0
-    m = st["money"]
-    assert m["trades"] == st["trades"] and m["wins"] + m["losses"] == m["trades"]
-    assert Decimal(m["net"]) == Decimal(m["gross_profit"]) + Decimal(m["gross_loss"])
-    traded = [o["trade"] for o in stop["occurrences"] if o["trade"]]
+    st = res["stats"][0]
+    assert st["wins"] + st["losses"] == st["trades"] and st["up_after"] + st["down_after"] > 0
+    traded = [o["trade"] for o in res["occurrences"] if o["trade"]]
     first = traded[0]
-    assert first["qty"] > 0 and first["stop"] < first["entry"] and first["r"] is not None
-    assert Decimal(first["charges"]["total"]) > 0
-    bare = client.post(
-        "/api/patterns/backtest", json=body | {"sl": "none", "target": "none"}
-    ).json()
-    assert bare["stats"][0]["time_exits"] == bare["stats"][0]["trades"]
-    bad_sl = client.post("/api/patterns/backtest", json=body | {"sl": "magic"})
-    assert bad_sl.status_code == 422
+    # the Lab rule: 8% stop below the entry, target above it, no time limit
+    assert first["stop"] == round(first["entry"] * 0.92, 2) and first["target"] > first["entry"]
+    assert first["outcome"] in ("target", "stop", "open")
+    assert all(o["after"] is not None for o in res["occurrences"][:-1])
+    assert client.post("/api/patterns/backtest", json=body | {"years": 20}).status_code == 422
 
 
 def test_screener_and_chart_marks(
@@ -99,3 +93,103 @@ def test_screener_and_chart_marks(
     assert client.get("/api/patterns/today", params={"side": "bear"}).json()["rows"] == []
     marks = client.get("/api/patterns/marks", params={"symbol": "RELIANCE"}).json()
     assert any(m["pattern"] == "hammer" and m["side"] == "bull" for m in marks)
+
+
+def _falling_tail(end: date, n: int = 30) -> list[series.Bar]:
+    """n falling daily candles ending the trading day before `end`."""
+    days = trading_days(end - timedelta(days=int(n * 1.6) + 5), n + 1)
+    days = [d for d in days if d < end][-n:]
+    out, price = [], 600.0
+    for d in days:
+        out.append(bar(d, price, price + 1, price - 7, price - 6))
+        price -= 6
+    return out
+
+
+def test_live_patterns_forming_then_formed_then_nightly(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    fake_angel: FakeAngel,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.api.routes import patterns as route
+    from backend.db.models import PatternHit
+    from backend.services import instruments
+    from backend.services.pattern_scan import TAIL
+
+    today = date(2026, 11, 27)  # a Friday session
+    with session_factory() as db:
+        instruments.replace_master(
+            db,
+            [
+                instruments.MasterItem("2885", "RELIANCE", "Reliance Industries Ltd.", "EQ", "Oil"),
+                instruments.MasterItem(
+                    "11536", "TCS", "Tata Consultancy Services Ltd.", "EQ", "IT"
+                ),
+            ],
+            {"NIFTY500": ["RELIANCE", "TCS"]},
+        )
+        tail = _falling_tail(today)
+        candles.save(db, "2885", TAIL, tail)  # TCS has no tail yet: skipped
+        db.add(
+            PatternHit(
+                day=date(2026, 11, 26),
+                token="11536",  # noqa: S106 (instrument token)
+                pattern="doji",
+                side="neutral",
+                state="confirmed",
+            )
+        )
+        db.commit()
+    p = tail[-1].c / 100
+    # today's live candle: a hammer at the bottom of the fall
+    fake_angel.quotes["2885"] = {
+        "open": p,
+        "high": p + 0.5,
+        "low": p - 14,
+        "ltp": p + 0.3,
+        "close": p,
+    }
+    client.post("/api/auth/login", json=OWNER)
+    route._live_cache.clear()
+
+    def at(h: int, m: int) -> None:
+        monkeypatch.setattr(route, "_now", lambda: datetime(2026, 11, 27, h, m, tzinfo=route.IST))
+        route._live_cache.clear()
+
+    at(11, 0)
+    body = client.get("/api/patterns/live").json()
+    assert body["market_open"] is True and body["days"][:2] == ["2026-11-27", "2026-11-26"]
+    forming = [r for r in body["rows"] if r["state"] == "forming"]
+    assert any(r["symbol"] == "RELIANCE" and r["pattern"] == "hammer" for r in forming)
+    assert {r["day"] for r in forming} == {"2026-11-27"}
+    old = [r for r in body["rows"] if r["day"] == "2026-11-26"]
+    assert old == [old[0]] and old[0]["symbol"] == "TCS" and old[0]["state"] == "confirmed"
+
+    at(16, 0)  # closed, nightly not run yet: today's candle is done
+    body = client.get("/api/patterns/live").json()
+    assert body["market_open"] is False
+    assert {r["state"] for r in body["rows"] if r["day"] == "2026-11-27"} == {"formed"}
+
+    with session_factory() as db:  # the nightly scan ran for today: no more live quotes
+        db.add(
+            PatternHit(day=today, token="2885", pattern="hammer", side="bull", state="confirmed")  # noqa: S106
+        )
+        db.commit()
+    calls = len(fake_angel.calls)
+    body = client.get("/api/patterns/live").json()
+    assert len(fake_angel.calls) == calls
+    assert {r["state"] for r in body["rows"]} == {"confirmed"}
+
+    at(8, 0)  # before the open: only the stored scans
+    with session_factory() as db:
+        db.query(PatternHit).filter(PatternHit.day == today).delete()
+        db.commit()
+    body = client.get("/api/patterns/live").json()
+    assert body["days"] == ["2026-11-26"] and len(fake_angel.calls) == calls
+
+
+def test_nightly_save_keeps_a_candle_tail() -> None:
+    from backend.services import pattern_scan
+
+    assert pattern_scan.TAIL_BARS >= pattern_scan.LOOKBACK
