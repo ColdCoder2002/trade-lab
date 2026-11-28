@@ -45,7 +45,7 @@ export type PatternStat = {
 
 export type PatternCandle = { t: number; o: number; h: number; l: number; c: number };
 
-export type PatternToday = { pattern: string; name: string; side: PatternSide; state: string; end_t: number };
+export type PatternToday = { pattern: string; name: string; side: PatternSide; state: string; end_t: number; broke_t?: number | null };
 
 export type PatternResult = {
   symbol: string;
@@ -65,5 +65,5 @@ export type Screener = { day: string | null; rows: ScreenerRow[] };
 export type PatternMark = { t: number; pattern: string; name: string; side: PatternSide; after?: number | null; trade?: PatternTrade | null; skipped?: SkipReason | null; target_gap?: number | null };
 
 export type LiveState = "forming" | "formed" | "confirmed" | "triggered";
-export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string };
-export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[] };
+export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string; formed?: string; cap?: "large" | "mid" | "small" | ""; watch?: boolean };
+export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[]; watch_outside?: number };

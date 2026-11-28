@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Occurrence, PatternInfo, PatternStat } from "@/lib/patterns/types";
-import { filterLive, histogram, initials, markers, ranked, ringDash, shapeBoxes } from "@/lib/patterns/view";
+import { histogram, initials, markers, ranked, ringDash, shapeBoxes } from "@/lib/patterns/view";
 
 describe("pattern lab helpers", () => {
   it("lays out textbook candles with the high at the top", () => {
@@ -50,21 +50,5 @@ describe("pattern lab helpers", () => {
     expect(markers(occ, info, (t) => t, "hammer")).toHaveLength(1);
     expect(initials("Three White Soldiers")).toBe("TWS");
     expect(ringDash(50, 10)).toBe("31.42 31.42");
-  });
-});
-
-describe("live pattern filters", () => {
-  const rows = [
-    { state: "forming", side: "bull", pattern: "hammer" },
-    { state: "formed", side: "bear", pattern: "shooting_star" },
-    { state: "confirmed", side: "bull", pattern: "doji" },
-    { state: "triggered", side: "bull", pattern: "hammer" },
-  ];
-  it("groups finished candles under confirmed and filters side and pattern", () => {
-    expect(filterLive(rows, "forming", "all")).toHaveLength(1);
-    expect(filterLive(rows, "confirmed", "all")).toHaveLength(3);
-    expect(filterLive(rows, "all", "bear")).toHaveLength(1);
-    expect(filterLive(rows, "all", "all", "hammer")).toHaveLength(2);
-    expect(filterLive(rows, "confirmed", "bull", "hammer")).toHaveLength(1);
   });
 });

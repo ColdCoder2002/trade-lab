@@ -102,7 +102,7 @@ function PatternLab() {
           <span className="font-semibold text-amber-200">Just formed on {r.symbol}:</span>
           {r.today.map((t) => (
             <button key={t.pattern + t.end_t} type="button" onClick={() => setFocus(t.pattern)} className="rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ background: `${SIDE_COLOR[t.side]}22`, color: SIDE_COLOR[t.side] }}>
-              {t.name} · {t.state} · {date(t.end_t)}
+              {t.name} · Formed {date(t.end_t)}{t.broke_t ? ` · broke out ${date(t.broke_t)}` : ""}
             </button>
           ))}
         </motion.div>

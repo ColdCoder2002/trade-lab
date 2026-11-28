@@ -45,16 +45,21 @@ test("patterns page: which stock has which pattern, filter by pattern; board bad
   await page.goto("/patterns");
   await expect(page.getByRole("heading", { name: "Candlestick patterns" })).toBeVisible();
   const stocks = page.getByRole("region", { name: "Stocks with patterns" });
-  await expect(stocks.getByRole("link")).toHaveCount(3);
+  const items = stocks.getByRole("list", { name: "Stocks" }).getByRole("listitem");
+  await expect(items).toHaveCount(4); // AAVAS has two patterns, one row
+  await expect(items.first()).toContainText("AAVAS");
+  await expect(items.first()).toContainText("Confirmed · broke out");
   await page.getByRole("group", { name: "Pattern state" }).getByRole("button", { name: "Forming" }).click();
-  await expect(stocks.getByRole("link")).toHaveCount(2);
+  await expect(items).toHaveCount(2);
   await page.getByRole("group", { name: "Pattern state" }).getByRole("button", { name: "All" }).click();
   const lib = page.getByRole("region", { name: "All patterns" });
   await expect(lib.getByRole("button", { name: /Hammer/ })).toContainText("1 stock now");
   await lib.getByRole("button", { name: /Evening Star/ }).click();
-  await expect(stocks.getByRole("link")).toHaveCount(1);
-  await expect(stocks.getByRole("link").first()).toHaveAttribute("href", "/backtest/patterns?symbol=SBIN&pattern=evening_star");
-  await stocks.getByRole("link").first().click();
+  await expect(items).toHaveCount(1);
+  await expect(stocks.getByRole("link", { name: "SBIN: all patterns in the Pattern Lab" })).toHaveAttribute("href", "/backtest/patterns?symbol=SBIN");
+  const sbin = stocks.getByRole("link", { name: "SBIN Evening Star in the Pattern Lab" });
+  await expect(sbin).toHaveAttribute("href", "/backtest/patterns?symbol=SBIN&pattern=evening_star");
+  await sbin.click();
   await expect.poll(() => calls.some((c) => c.url().endsWith("/api/patterns/backtest") && (c.postDataJSON() as { symbol: string }).symbol === "SBIN")).toBe(true);
 
   await page.goto("/board");
@@ -88,7 +93,7 @@ test("patterns page: which stock has which pattern, filter by pattern; board bad
 
   // the choice is remembered
   await page.reload();
-  await expect(page.getByRole("dialog", { name: /advanced chart/ }).getByRole("button", { name: /🕯 Patterns/ })).toHaveText("🕯 Patterns · All");
+  await expect(page.getByRole("dialog", { name: /advanced chart/ }).getByRole("button", { name: /🕯 Patterns/ })).toHaveText("🕯 Patterns · All", { timeout: 20_000 });
 });
 
 test("patterns page keeps the home filters; the Lab follows the stock picked each time", async ({ page }) => {
@@ -96,15 +101,16 @@ test("patterns page keeps the home filters; the Lab follows the stock picked eac
   await page.goto("/patterns?side=bear");
   const stocks = page.getByRole("region", { name: "Stocks with patterns" });
   await expect(page.getByRole("group", { name: "Pattern side" }).getByRole("button", { name: "Bearish" })).toHaveAttribute("aria-pressed", "true");
-  await expect(stocks.getByRole("link")).toHaveCount(1);
+  const items = stocks.getByRole("list", { name: "Stocks" }).getByRole("listitem");
+  await expect(items).toHaveCount(1);
   await page.getByRole("group", { name: "Pattern side" }).getByRole("button", { name: "All" }).click();
   await expect(page).toHaveURL(/\/patterns$/); // the filter lives in the URL, so Back keeps it
 
   // open one stock, come back, open another: the Lab must show the second one
-  await stocks.getByRole("link", { name: /SBIN/ }).click();
+  await stocks.getByRole("link", { name: "SBIN: all patterns in the Pattern Lab" }).click();
   await expect(page.getByText("SBIN · State Bank of India")).toBeVisible();
   await page.goBack();
-  await stocks.getByRole("link", { name: /TCS/ }).click();
+  await stocks.getByRole("link", { name: "TCS Hammer in the Pattern Lab" }).click();
   await expect(page.getByText(/^TCS · /)).toBeVisible();
   await expect(page).toHaveURL(/symbol=TCS&pattern=hammer/);
   await expect.poll(() => calls.some((c) => c.url().endsWith("/api/patterns/backtest") && (c.postDataJSON() as { symbol: string }).symbol === "TCS")).toBe(true);
@@ -127,4 +133,23 @@ test("pattern lab: a too-close target says why, columns split, phone shows cards
   await expect(table.getByRole("list", { name: "Appearances" }).getByText("Not taken · target too close (2.10% away, min 5%)")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("patterns list: stock list dropdown, mixed badge, watchlist note, choice remembered", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/patterns");
+  const stocks = page.getByRole("region", { name: "Stocks with patterns" });
+  const items = stocks.getByRole("list", { name: "Stocks" }).getByRole("listitem");
+  const list = page.getByRole("combobox", { name: "Stock list" });
+  await expect(list).toHaveValue("n500");
+  await list.selectOption("mid");
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("AAVAS");
+  await expect(page).toHaveURL(/list=mid/);
+  await list.selectOption("wl");
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("TCS");
+  await expect(stocks.getByText("2 watchlist stocks are outside the Nifty 500 and not scanned.")).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Candlestick patterns" }).getByRole("combobox", { name: "Stock list" })).toHaveValue("wl");
 });

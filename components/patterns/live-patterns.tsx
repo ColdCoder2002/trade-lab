@@ -1,8 +1,9 @@
 "use client";
 
-/** Candlestick patterns across the Nifty 500. `LivePatternsCard` is the home preview;
- * `LivePatternsPage` lists which stock has which pattern (forming on today's candle or
- * confirmed) on the left, and every pattern on the right to filter by. */
+/** Candlestick patterns across the Nifty 500, one row per stock with its patterns of the last
+ * sessions (lib/patterns/group.ts). `LivePatternsCard` is the home preview; `LivePatternsPage`
+ * lists the stocks on the left and every pattern on the right to filter by. A row opens the
+ * stock in the Pattern Lab; a pattern name opens it with that pattern. */
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -14,24 +15,25 @@ import { Skeleton } from "@/components/common/price";
 import { PatternGlyph } from "@/components/patterns/pattern-glyph";
 import { useLiveWindow } from "@/hooks/live";
 import { endpoints } from "@/lib/api";
-import type { LiveRow, PatternInfo } from "@/lib/patterns/types";
-import { filterLive, SIDE_COLOR, SIDE_LABEL, STATE_LABEL, type StateFilter } from "@/lib/patterns/view";
-
-type Side = "all" | "bull" | "bear";
+import { dateLine, groupLive, readUniverse, stateBadge, stocksPerPattern, UNIVERSE_KEY, UNIVERSES, type Side, type StockGroup, type Universe } from "@/lib/patterns/group";
+import type { PatternInfo } from "@/lib/patterns/types";
+import { SIDE_COLOR, SIDE_LABEL, type StateFilter } from "@/lib/patterns/view";
 
 const STATE_VALUES: StateFilter[] = ["all", "forming", "confirmed"];
 const SIDE_VALUES: Side[] = ["all", "bull", "bear"];
 
 /** `/patterns` link that keeps the card's filters. */
-export function patternsHref(state: StateFilter, side: Side): string {
+export function patternsHref(state: StateFilter, side: Side, universe: Universe = "n500"): string {
   const q = new URLSearchParams();
   if (state !== "all") q.set("state", state);
   if (side !== "all") q.set("side", side);
+  if (universe !== "n500") q.set("list", universe);
   const qs = q.toString();
   return qs ? `/patterns?${qs}` : "/patterns";
 }
 
 const day = (d: string) => new Date(`${d}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const lab = (symbol: string, pattern?: string) => `/backtest/patterns?symbol=${encodeURIComponent(symbol)}${pattern ? `&pattern=${pattern}` : ""}`;
 
 function useLive() {
   const live = useLiveWindow();
@@ -41,21 +43,54 @@ function useLive() {
   return { cat, rows, info };
 }
 
+function storedUniverse(): Universe {
+  try {
+    return readUniverse(window.localStorage.getItem(UNIVERSE_KEY));
+  } catch {
+    return "n500";
+  }
+}
+
+function remember(u: Universe) {
+  try {
+    window.localStorage.setItem(UNIVERSE_KEY, u);
+  } catch {
+    // not remembered; the choice still applies now
+  }
+}
+
 function Chips<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+    <div className="flex shrink-0 gap-1.5" role="group" aria-label={label}>
       {options.map(([v, text]) => (
         <button
           key={v}
           type="button"
           aria-pressed={value === v}
           onClick={() => onChange(v)}
-          className={`rounded-full border px-3.5 py-1.5 text-sm transition ${value === v ? "border-sky-500 bg-sky-600 text-white" : "border-zinc-700 text-zinc-300 hover:border-zinc-500"}`}
+          className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm transition ${value === v ? "border-sky-500 bg-sky-600 text-white" : "border-zinc-700 text-zinc-300 hover:border-zinc-500"}`}
         >
           {text}
         </button>
       ))}
     </div>
+  );
+}
+
+function UniversePick({ value, onChange }: { value: Universe; onChange: (u: Universe) => void }) {
+  return (
+    <select
+      aria-label="Stock list"
+      value={value}
+      onChange={(e) => onChange(readUniverse(e.target.value))}
+      className="shrink-0 cursor-pointer rounded-full border border-zinc-700 bg-zinc-950 px-3.5 py-1.5 text-sm text-zinc-200 outline-none hover:border-zinc-500 focus:border-sky-500"
+    >
+      {UNIVERSES.map(([v, text]) => (
+        <option key={v} value={v}>
+          {text}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -70,62 +105,97 @@ const SIDES: [Side, string][] = [
   ["bear", "Bearish"],
 ];
 
-function Row({ r, p }: { r: LiveRow; p?: PatternInfo }) {
-  const forming = r.state === "forming";
+function Filters({ state, side, universe, setState, setSide, setUniverse }: { state: StateFilter; side: Side; universe: Universe; setState: (v: StateFilter) => void; setSide: (v: Side) => void; setUniverse: (v: Universe) => void }) {
   return (
-    <li>
-      <Link href={`/backtest/patterns?symbol=${encodeURIComponent(r.symbol)}&pattern=${r.pattern}`} className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-zinc-900/60">
-        <span className="grid h-12 w-14 shrink-0 place-items-center">{p && <PatternGlyph shape={p.shape} size={44} />}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm">
-            <span className="font-semibold">{r.symbol}</span> <span className="text-zinc-400">{r.name}</span>
+    <div className="-mx-1 flex items-center gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <Chips label="Pattern state" value={state} options={STATES} onChange={setState} />
+      <span aria-hidden className="h-6 w-px shrink-0 bg-zinc-800" />
+      <Chips label="Pattern side" value={side} options={SIDES} onChange={setSide} />
+      <UniversePick value={universe} onChange={setUniverse} />
+    </div>
+  );
+}
+
+function StockRow({ g, info }: { g: StockGroup; info: Map<string, PatternInfo> }) {
+  const first = info.get(g.rows[0].pattern);
+  return (
+    <li className="relative transition-colors hover:bg-zinc-900/60">
+      <Link href={lab(g.symbol)} aria-label={`${g.symbol}: all patterns in the Pattern Lab`} className="absolute inset-0" />
+      <div className="pointer-events-none relative flex items-start gap-4 px-4 py-3.5">
+        <span className="grid h-12 w-14 shrink-0 place-items-center">{first && <PatternGlyph shape={first.shape} size={44} />}</span>
+        <span className="min-w-0 flex-1 space-y-2">
+          <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+            <span className="font-semibold">{g.symbol}</span>
+            <span className="truncate text-zinc-400">{g.name}</span>
+            {g.mixed && <span className="rounded-full border border-amber-500/50 px-2 py-0.5 text-[11px] font-semibold text-amber-300">Mixed</span>}
           </span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-2">
-            <span className="font-medium">{r.pattern_name}</span>
-            <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: `${SIDE_COLOR[r.side]}22`, color: SIDE_COLOR[r.side] }}>
-              {SIDE_LABEL[r.side]}
+          {g.rows.map((r) => (
+            <span key={`${r.pattern}-${r.day}`} className="block space-y-0.5">
+              <span className="flex flex-wrap items-center gap-2">
+                <Link href={lab(g.symbol, r.pattern)} aria-label={`${g.symbol} ${r.pattern_name} in the Pattern Lab`} className="pointer-events-auto relative font-medium hover:underline">
+                  {r.pattern_name}
+                </Link>
+                <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: `${SIDE_COLOR[r.side]}22`, color: SIDE_COLOR[r.side] }}>
+                  {SIDE_LABEL[r.side]}
+                </span>
+                <span className={`rounded-full border px-2 py-0.5 text-xs ${r.state === "forming" ? "border-amber-400/40 bg-amber-500/10 text-amber-300" : "border-zinc-700 text-zinc-300"}`}>{stateBadge(r)}</span>
+              </span>
+              <span className={`block text-xs ${r.state === "forming" ? "text-amber-300/90" : "text-zinc-500"}`}>{dateLine(r)}</span>
             </span>
-            <span className={`rounded-full border px-2 py-0.5 text-xs ${forming ? "border-amber-400/40 bg-amber-500/10 text-amber-300" : "border-zinc-700 text-zinc-300"}`}>{STATE_LABEL[r.state] ?? r.state}</span>
-          </span>
-          <span className="mt-0.5 block text-xs text-zinc-500">
-            {day(r.day)}
-            {forming && <span className="text-amber-300/90"> · can change until the 3:30 PM close</span>}
-          </span>
+          ))}
         </span>
-      </Link>
+      </div>
     </li>
   );
 }
 
-/** Home page preview: the first rows with the same filters, and a link to the full page. */
+function WatchNote({ universe, outside }: { universe: Universe; outside?: number }) {
+  if (universe !== "wl" || !outside) return null;
+  return (
+    <p className="border-b border-zinc-800 px-4 py-2 text-xs text-zinc-500">
+      {outside} watchlist stock{outside === 1 ? " is" : "s are"} outside the Nifty 500 and not scanned.
+    </p>
+  );
+}
+
+/** Home page preview: the first stocks with the same filters, and a link to the full page. */
 export function LivePatternsCard() {
   const { rows, info } = useLive();
   const [state, setState] = useState<StateFilter>("all");
   const [side, setSide] = useState<Side>("all");
-  const list = filterLive(rows.data?.rows ?? [], state, side);
+  const [universe, setUniverse] = useState<Universe>(storedUniverse);
+  const groups = groupLive(rows.data?.rows ?? [], state, side, universe);
   return (
     <section aria-label="Candlestick patterns">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="space-y-3">
         <div>
           <h2 className="text-xl font-semibold">Candlestick patterns</h2>
-          <p className="text-sm text-zinc-500">Nifty 500 · today&apos;s candle and the last sessions</p>
+          <p className="text-sm text-zinc-500">Today&apos;s candle and the last 3 sessions</p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <Chips label="Pattern state" value={state} options={STATES} onChange={setState} />
-          <Chips label="Pattern side" value={side} options={SIDES} onChange={setSide} />
-        </div>
+        <Filters
+          state={state}
+          side={side}
+          universe={universe}
+          setState={setState}
+          setSide={setSide}
+          setUniverse={(u) => {
+            setUniverse(u);
+            remember(u);
+          }}
+        />
       </div>
       <div className="mt-3 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/60">
+        <WatchNote universe={universe} outside={rows.data?.watch_outside} />
         {rows.isLoading && <Skeleton className="m-4 h-40" />}
         {rows.error && <p className="p-4 text-sm text-amber-300">{(rows.error as Error).message}</p>}
-        {!rows.isLoading && !rows.error && list.length === 0 && <p className="p-6 text-center text-sm text-zinc-500">No patterns here right now.</p>}
-        <ul className="divide-y divide-zinc-800/80">
-          {list.slice(0, 5).map((r) => (
-            <Row key={`${r.symbol}-${r.pattern}-${r.day}`} r={r} p={info.get(r.pattern)} />
+        {!rows.isLoading && !rows.error && groups.length === 0 && <p className="p-6 text-center text-sm text-zinc-500">No patterns here right now.</p>}
+        <ul className="divide-y divide-zinc-800/80" aria-label="Stocks">
+          {groups.slice(0, 5).map((g) => (
+            <StockRow key={g.symbol} g={g} info={info} />
           ))}
         </ul>
-        <Link href={patternsHref(state, side)} className="block border-t border-zinc-800 px-4 py-3 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
-          See all candlestick patterns{rows.data ? ` (${list.length})` : ""} →
+        <Link href={patternsHref(state, side, universe)} className="block border-t border-zinc-800 px-4 py-3 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
+          See all candlestick patterns{rows.data ? ` (${groups.length})` : ""} →
         </Link>
       </div>
     </section>
@@ -147,50 +217,58 @@ function LivePatterns() {
   const params = useSearchParams();
   const urlState = STATE_VALUES.find((v) => v === params.get("state")) ?? "all";
   const urlSide = SIDE_VALUES.find((v) => v === params.get("side")) ?? "all";
+  const urlList = params.get("list");
+  const urlUniverse = urlList ? readUniverse(urlList) : null;
   const [state, setState] = useState<StateFilter>(urlState);
   const [side, setSide] = useState<Side>(urlSide);
+  const [universe, setUniverse] = useState<Universe>(() => urlUniverse ?? storedUniverse());
   const [pattern, setPattern] = useState<string | null>(null);
   // kept alive between visits (cacheComponents): a new "See all" link brings new filters
-  const urlKey = `${urlState}|${urlSide}`;
+  const urlKey = `${urlState}|${urlSide}|${urlList ?? ""}`;
   const [seenUrl, setSeenUrl] = useState(urlKey);
   if (urlKey !== seenUrl) {
     setSeenUrl(urlKey);
     setState(urlState);
     setSide(urlSide);
+    if (urlUniverse) setUniverse(urlUniverse);
     setPattern(null);
   }
   useEffect(() => {
     try {
-      const want = patternsHref(state, side);
+      const want = patternsHref(state, side, universe);
       if (window.location.pathname + window.location.search !== want) window.history.replaceState(null, "", want);
     } catch {
       // URL not updated; the filters still work.
     }
-  }, [state, side]);
+  }, [state, side, universe]);
+
   const all = useMemo(() => rows.data?.rows ?? [], [rows.data]);
-  const list = filterLive(all, state, side, pattern);
-  const counts = useMemo(() => {
-    const c = new Map<string, number>();
-    for (const r of filterLive(all, state, side)) c.set(r.pattern, (c.get(r.pattern) ?? 0) + 1);
-    return c;
-  }, [all, state, side]);
+  const groups = groupLive(all, state, side, universe, pattern);
+  const counts = useMemo(() => stocksPerPattern(groupLive(all, state, side, universe)), [all, state, side, universe]);
   const patterns = (cat.data ?? []).filter((p) => side === "all" || p.side === side).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   const picked = pattern ? info.get(pattern) : undefined;
 
   return (
     <Page>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="space-y-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Candlestick patterns</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Nifty 500 stocks · {rows.data?.market_open ? "today's candle is live (forming)" : "market closed"}
+            {rows.data?.market_open ? "Today's candle is live (forming)" : "Market closed"}
             {rows.data?.days.length ? ` · sessions: ${rows.data.days.map(day).join(", ")}` : ""}
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <Chips label="Pattern state" value={state} options={STATES} onChange={setState} />
-          <Chips label="Pattern side" value={side} options={SIDES} onChange={setSide} />
-        </div>
+        <Filters
+          state={state}
+          side={side}
+          universe={universe}
+          setState={setState}
+          setSide={setSide}
+          setUniverse={(u) => {
+            setUniverse(u);
+            remember(u);
+          }}
+        />
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -198,7 +276,7 @@ function LivePatterns() {
           <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
             <p className="text-sm font-semibold">
               {picked ? `${picked.name}: ` : ""}
-              {list.length} stock{list.length === 1 ? "" : "s"}
+              {groups.length} stock{groups.length === 1 ? "" : "s"}
             </p>
             {picked && (
               <button type="button" onClick={() => setPattern(null)} className="rounded-full border border-zinc-700 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-800">
@@ -206,12 +284,13 @@ function LivePatterns() {
               </button>
             )}
           </div>
+          <WatchNote universe={universe} outside={rows.data?.watch_outside} />
           {rows.isLoading && <Skeleton className="m-4 h-64" />}
           {rows.error && <p className="p-4 text-sm text-amber-300">{(rows.error as Error).message}</p>}
-          {!rows.isLoading && !rows.error && list.length === 0 && <p className="p-8 text-center text-sm text-zinc-500">No stock has this right now.</p>}
-          <ul className="max-h-[70vh] divide-y divide-zinc-800/80 overflow-y-auto">
-            {list.map((r) => (
-              <Row key={`${r.symbol}-${r.pattern}-${r.day}`} r={r} p={info.get(r.pattern)} />
+          {!rows.isLoading && !rows.error && groups.length === 0 && <p className="p-8 text-center text-sm text-zinc-500">No stock has this right now.</p>}
+          <ul className="max-h-[70vh] divide-y divide-zinc-800/80 overflow-y-auto" aria-label="Stocks">
+            {groups.map((g) => (
+              <StockRow key={g.symbol} g={g} info={info} />
             ))}
           </ul>
         </section>
@@ -248,7 +327,7 @@ function LivePatterns() {
           </ul>
         </section>
       </div>
-      <p className="mt-3 text-xs text-zinc-500">Tap a stock to backtest that pattern on it (8% stop-loss, swing-high target). Forming patterns use the live price and can change until the close.</p>
+      <p className="mt-3 text-xs text-zinc-500">Tap a stock to open it in the Pattern Lab, or a pattern name to open it with that pattern (8% stop-loss, swing target at least 5% away). Forming patterns use the live price and can change until the close.</p>
     </Page>
   );
 }

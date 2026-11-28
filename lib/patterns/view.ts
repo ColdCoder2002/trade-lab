@@ -123,16 +123,3 @@ export const RULE_TEXT =
   "Buy at the next day's open (sell short after a bearish pattern). Stop-loss 8% away. Target = the last swing high (low for bearish) of the 20 candles before the pattern; no trade when it is less than 5% away. The trade runs until the stop or the target is hit.";
 
 export type StateFilter = "all" | "forming" | "confirmed";
-
-export const STATE_LABEL: Record<string, string> = {
-  forming: "Forming · live candle",
-  formed: "Formed today",
-  confirmed: "Confirmed",
-  triggered: "Confirmed · broke out",
-};
-
-/** Live pattern rows for a state group, a side and optionally one pattern. "Confirmed" covers
- * every finished candle (formed today after the close, confirmed, triggered). */
-export function filterLive<T extends { state: string; side: string; pattern: string }>(rows: T[], state: StateFilter, side: "all" | "bull" | "bear", pattern: string | null = null): T[] {
-  return rows.filter((r) => (state === "all" || (state === "forming" ? r.state === "forming" : r.state !== "forming")) && (side === "all" || r.side === side) && (!pattern || r.pattern === pattern));
-}

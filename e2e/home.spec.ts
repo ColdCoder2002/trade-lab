@@ -93,17 +93,17 @@ test("markets home: heatmap on top, movers by market cap, candle patterns, tools
   await expect(all).toHaveAttribute("target", "_blank");
 
   const pats = page.getByRole("region", { name: "Candlestick patterns" });
-  await expect(pats.getByRole("link", { name: /TCS.*Hammer/ })).toContainText(
-    "Forming · live candle",
-  );
+  const stock = (s: string) => pats.getByRole("listitem").filter({ hasText: s });
+  await expect(stock("TCS")).toContainText("Forming · live candle");
+  // one row per stock, broke out first
+  await expect(pats.getByRole("list", { name: "Stocks" }).getByRole("listitem").first()).toContainText("AAVAS");
+  await expect(stock("AAVAS")).toContainText("Formed 25 Nov · broke out 26 Nov");
   await pats
     .getByRole("group", { name: "Pattern side" })
     .getByRole("button", { name: "Bearish" })
     .click();
-  await expect(
-    pats.getByRole("link", { name: /SBIN.*Evening Star/ }),
-  ).toContainText("Confirmed");
-  await expect(pats.getByRole("link", { name: /TCS.*Hammer/ })).toHaveCount(0);
+  await expect(stock("SBIN")).toContainText("Confirmed");
+  await expect(stock("TCS")).toHaveCount(0);
   // the count and the link follow the filters (1 bearish of 3)
   const seeAll = pats.getByRole("link", { name: /See all candlestick patterns/ });
   await expect(seeAll).toHaveText("See all candlestick patterns (1) →");

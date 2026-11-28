@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from backend.analytics.patterns.library import BY_ID, PATTERNS
 from backend.analytics.patterns.rules import AFTER, MIN_TARGET_PCT, RULE, RULE_TEXT
@@ -21,7 +22,7 @@ from backend.analytics.patterns.stats import (
 )
 from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instrument
 from backend.core.errors import ApiError
-from backend.db.models import Instrument
+from backend.db.models import IndexMember, Instrument, Watchlist, WatchlistItem
 from backend.integrations.angel import AngelClient
 from backend.services import backtests, candles, holidays, instruments, pattern_scan, series
 
@@ -124,7 +125,8 @@ class TodayOut(BaseModel):
     name: str
     side: str
     state: str
-    end_t: int
+    end_t: int  # the candle that completed it
+    broke_t: int | None = None  # triggered: the next candle, which broke out of it
 
 
 class BacktestOut(BaseModel):
@@ -247,6 +249,7 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
                 side=h.side,
                 state=state(b, h),
                 end_t=ts[h.end],
+                broke_t=ts[h.end + 1] if state(b, h) == "triggered" else None,
             )
             for h in recent
         ],
@@ -373,13 +376,44 @@ class LiveRowOut(BaseModel):
     pattern_name: str
     side: str
     state: str  # forming (today's open candle) / formed (today, closed) / confirmed / triggered
-    day: date
+    day: date  # the scan day (triggered: the day it broke out)
+    formed: date  # the day the pattern completed (triggered: the trading day before)
+    cap: str  # large (Nifty 100) / mid (Midcap 150) / small (Smallcap 250) / "" (other)
+    watch: bool  # in one of this user's watchlists
 
 
 class LiveOut(BaseModel):
     market_open: bool
     days: list[date]  # scanned sessions, newest first (today first when it was checked live)
     rows: list[LiveRowOut]
+    watch_outside: int = 0  # this user's watchlist stocks the scan does not cover
+
+
+CAP_INDICES = {
+    "NIFTY50": "large",
+    "NIFTYNXT50": "large",
+    "NIFTYMID150": "mid",
+    "NIFTYSML250": "small",
+}
+
+
+def _caps(db: Db) -> dict[str, str]:
+    rows = db.execute(
+        select(IndexMember.token, IndexMember.index_symbol).where(
+            IndexMember.index_symbol.in_(list(CAP_INDICES))
+        )
+    )
+    return {token: CAP_INDICES[idx] for token, idx in rows}
+
+
+def _watched(db: Db, user_id: int) -> set[str]:
+    return set(
+        db.scalars(
+            select(WatchlistItem.token)
+            .join(Watchlist, Watchlist.id == WatchlistItem.watchlist_id)
+            .where(Watchlist.user_id == user_id)
+        )
+    )
 
 
 SESSION_END_MIN = 15 * 60 + 30
@@ -405,6 +439,8 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
     trading = holidays.is_trading_day(today) and minute >= series.SESSION_START_MIN
     market_open = trading and minute < SESSION_END_MIN
     rows: list[LiveRowOut] = []
+    caps = _caps(db)
+    watched = _watched(db, user.id)
     if trading and (not days or days[0] < today):
         key = f"{user.id}:{today}"
         hit = _live_cache.get(key)
@@ -428,6 +464,9 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
                 side=side,
                 state=state_now,
                 day=today,
+                formed=today,
+                cap=caps.get(i.token, ""),
+                watch=i.token in watched,
             )
             for i, p, side in sorted(found_now, key=lambda x: (x[0].symbol, x[1]))
             if p in BY_ID
@@ -443,8 +482,16 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
             side=h.side,
             state=h.state,
             day=h.day,
+            formed=holidays.previous_trading_day(h.day) if h.state == "triggered" else h.day,
+            cap=caps.get(inst.token, ""),
+            watch=inst.token in watched,
         )
         for h, inst in pattern_scan.for_days(db, days)
         if h.pattern in BY_ID
     ]
-    return LiveOut(market_open=market_open, days=days, rows=rows)
+    scanned = set(
+        db.scalars(select(IndexMember.token).where(IndexMember.index_symbol == "NIFTY500"))
+    )
+    return LiveOut(
+        market_open=market_open, days=days, rows=rows, watch_outside=len(watched - scanned)
+    )

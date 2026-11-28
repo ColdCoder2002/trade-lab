@@ -203,3 +203,60 @@ def test_nightly_save_keeps_a_candle_tail() -> None:
     from backend.services import pattern_scan
 
     assert pattern_scan.TAIL_BARS >= pattern_scan.LOOKBACK
+
+
+def test_live_rows_carry_cap_watchlist_and_formed_day(
+    client: TestClient, session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.api.routes import patterns as route
+    from backend.db.models import PatternHit
+    from backend.services import instruments
+
+    with session_factory() as db:
+        instruments.replace_master(
+            db,
+            [
+                instruments.MasterItem("2885", "RELIANCE", "Reliance Industries Ltd.", "EQ", "Oil"),
+                instruments.MasterItem(
+                    "11536", "TCS", "Tata Consultancy Services Ltd.", "EQ", "IT"
+                ),
+                instruments.MasterItem("380", "BBTC", "The Bombay Burmah", "EQ", ""),
+            ],
+            {"NIFTY500": ["RELIANCE", "TCS"], "NIFTY50": ["RELIANCE"], "NIFTYMID150": ["TCS"]},
+        )
+        db.add_all(
+            [
+                PatternHit(
+                    day=date(2026, 11, 27),
+                    token="2885",  # noqa: S106 (instrument token)
+                    pattern="hammer",
+                    side="bull",
+                    state="triggered",
+                ),
+                PatternHit(
+                    day=date(2026, 11, 27),
+                    token="11536",  # noqa: S106 (instrument token)
+                    pattern="doji",
+                    side="neutral",
+                    state="confirmed",
+                ),
+            ]
+        )
+        db.commit()
+    client.post("/api/auth/login", json=OWNER)
+    wl = client.get("/api/watchlists").json()[0]
+    for s in ("RELIANCE", "BBTC"):
+        client.post(f"/api/watchlists/{wl['id']}/items", json={"symbol": s})
+    monkeypatch.setattr(
+        route, "_now", lambda: datetime(2026, 11, 28, 10, 0, tzinfo=route.IST)
+    )  # Saturday
+    body = client.get("/api/patterns/live").json()
+    rows = {r["symbol"]: r for r in body["rows"]}
+    assert (rows["RELIANCE"]["cap"], rows["RELIANCE"]["watch"]) == ("large", True)
+    assert (rows["RELIANCE"]["day"], rows["RELIANCE"]["formed"]) == ("2026-11-27", "2026-11-26")
+    assert (rows["TCS"]["cap"], rows["TCS"]["watch"], rows["TCS"]["formed"]) == (
+        "mid",
+        False,
+        "2026-11-27",
+    )
+    assert body["watch_outside"] == 1  # BBTC is watched but not scanned
