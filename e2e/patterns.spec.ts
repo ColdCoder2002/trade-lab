@@ -62,9 +62,33 @@ test("patterns page: which stock has which pattern, filter by pattern; board bad
 
   await page.goto("/stock/RELIANCE?chart=pro");
   const pro = page.getByRole("dialog", { name: /advanced chart/ });
-  await pro.getByRole("button", { name: "🕯 Patterns" }).click();
-  await expect(pro.getByRole("button", { name: "🕯 Patterns" })).toHaveAttribute("aria-pressed", "true");
+  const toggle = pro.getByRole("button", { name: /🕯 Patterns/ });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false"); // off until chosen
+  await toggle.click();
+  const menu = pro.getByRole("menu", { name: "Show candlestick patterns" });
+  await expect(menu.getByRole("menuitemradio")).toHaveText([/^Off/, "All", "Bullish", "Bearish", "Neutral"]);
+  await menu.getByRole("menuitemradio", { name: "All" }).click();
+  await expect(toggle).toHaveText("🕯 Patterns · All");
   await expect.poll(() => calls.some((c) => c.url().includes("/api/patterns/marks?symbol=RELIANCE"))).toBe(true);
+
+  // click along the price area until a marked candle opens its card
+  const area = pro.locator("canvas").first();
+  const box = (await area.boundingBox())!;
+  const card = pro.getByTestId("pattern-card");
+  for (let x = box.width - 70; x > box.width * 0.4 && !(await card.isVisible()); x -= 3) {
+    await area.click({ position: { x, y: box.height / 2 }, force: true });
+  }
+  await expect(card).toContainText("Hammer");
+  await expect(card).toContainText("Entry ₹1400.00 · Stop-loss ₹1288.00 · Target ₹1512.00");
+  await expect(card).toContainText("Target hit on");
+  await expect(card).toContainText("Next 10 days: ▲ +3.10%");
+  await expect(card.getByRole("link", { name: "Open in Pattern Lab →" })).toHaveAttribute("href", "/backtest/patterns?symbol=RELIANCE&pattern=hammer");
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(card).toBeHidden();
+
+  // the choice is remembered
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: /advanced chart/ }).getByRole("button", { name: /🕯 Patterns/ })).toHaveText("🕯 Patterns · All");
 });
 
 test("patterns page keeps the home filters; the Lab follows the stock picked each time", async ({ page }) => {

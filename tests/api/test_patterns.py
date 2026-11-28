@@ -93,6 +93,16 @@ def test_screener_and_chart_marks(
     assert client.get("/api/patterns/today", params={"side": "bear"}).json()["rows"] == []
     marks = client.get("/api/patterns/marks", params={"symbol": "RELIANCE"}).json()
     assert any(m["pattern"] == "hammer" and m["side"] == "bull" for m in marks)
+    # every mark carries what the Lab rule made of it, so the chart card needs no other call
+    for m in marks:
+        if m["side"] == "neutral":
+            assert m["trade"] is None and m["skipped"] == "neutral"
+        if m["trade"]:
+            tr = m["trade"]
+            assert tr["entry"] > 0 and tr["outcome"] in {"target", "stop", "open"}
+            assert abs(tr["stop"] / tr["entry"] - (0.92 if m["side"] == "bull" else 1.08)) < 0.001
+        if m["skipped"] == "too_close":
+            assert m["target_gap"] is not None and m["target_gap"] < 5
 
 
 def _falling_tail(end: date, n: int = 30) -> list[series.Bar]:

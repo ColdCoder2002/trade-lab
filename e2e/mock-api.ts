@@ -1198,7 +1198,28 @@ export async function mockApi(
     if (path === "/api/patterns/marks") {
       const cs = candles(260, 86400);
       return json(200, [
-        { t: cs[250].t, pattern: "hammer", name: "Hammer", side: "bull" },
+        {
+          t: cs[250].t,
+          pattern: "hammer",
+          name: "Hammer",
+          side: "bull",
+          after: 3.1,
+          skipped: null,
+          trade: {
+            entry_t: cs[251].t,
+            entry: 1400,
+            exit_t: cs[255].t,
+            exit: 1512,
+            ret: 8,
+            mfe: 9,
+            mae: -1,
+            outcome: "target",
+            stop: 1288,
+            target: 1512,
+            bars: 4,
+            days: 6,
+          },
+        },
         {
           t: cs[200].t,
           pattern: "evening_star",

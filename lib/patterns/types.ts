@@ -62,7 +62,7 @@ export type PatternResult = {
 
 export type ScreenerRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: string };
 export type Screener = { day: string | null; rows: ScreenerRow[] };
-export type PatternMark = { t: number; pattern: string; name: string; side: PatternSide };
+export type PatternMark = { t: number; pattern: string; name: string; side: PatternSide; after?: number | null; trade?: PatternTrade | null; skipped?: SkipReason | null; target_gap?: number | null };
 
 export type LiveState = "forming" | "formed" | "confirmed" | "triggered";
 export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string };

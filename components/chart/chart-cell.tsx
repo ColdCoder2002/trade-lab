@@ -18,7 +18,7 @@ import { StudyLegend, type LegendValue } from "@/components/chart/studies/study-
 import { StudySettings } from "@/components/chart/studies/study-settings";
 import { useChartStudies } from "@/components/chart/studies/use-chart-studies";
 import { SymbolSearch } from "@/components/chart/symbol-search";
-import { PatternMarks } from "@/components/chart/trading/pattern-marks";
+import { PatternLayer } from "@/components/chart/trading/pattern-marks";
 import { TradeLines } from "@/components/chart/trading/trade-lines";
 import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
 import { useTheme } from "@/components/layout/theme";
@@ -76,7 +76,6 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   const [drawEdit, setDrawEdit] = useState<string | null>(null);
   const [placed, setPlaced] = useState(0);
   const [hist, setHist] = useState<{ past: Drawing[][]; future: Drawing[][] }>({ past: [], future: [] });
-  const [patterns, setPatterns] = useState(false);
   const live = useLiveWindow();
   // Name and live price: from the stock page for its own symbol, fetched for others.
   const instQ = useQuery({ queryKey: ["instrument", symbol], queryFn: () => endpoints.instrument(symbol), enabled: !meta });
@@ -502,18 +501,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
         <div className="relative min-w-0 flex-1">
           <div ref={box} className={`absolute inset-0 ${cursorClass}`} />
           {kind === "EQ" && <TradeLines symbol={symbol} ltp={ltp} chartRef={chart} seriesRef={mainRef} drawing={!!tool} />}
-          {kind === "EQ" && interval === "1d" && patterns && <PatternMarks key={symbol} symbol={symbol} chartRef={chart} seriesRef={mainRef} />}
-          {kind === "EQ" && interval === "1d" && (
-            <button
-              type="button"
-              onClick={() => setPatterns((v) => !v)}
-              aria-pressed={patterns}
-              title="Mark candlestick patterns"
-              className={`absolute bottom-10 left-3 z-10 rounded-full border px-2.5 py-1 text-xs ${patterns ? "border-violet-400/60 bg-violet-500/20 text-violet-200" : "border-zinc-700 bg-zinc-900/90 text-zinc-300 hover:text-white"}`}
-            >
-              🕯 Patterns
-            </button>
-          )}
+          {kind === "EQ" && interval === "1d" && <PatternLayer key={symbol} symbol={symbol} chartRef={chart} seriesRef={mainRef} drawing={!!tool} />}
           {selected && !drawEdit && (
             <DrawingToolbar
               key={selected.id}

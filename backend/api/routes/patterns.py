@@ -327,6 +327,10 @@ class MarkOut(BaseModel):
     pattern: str
     name: str
     side: str
+    after: float | None = None  # % move over the next AFTER candles
+    trade: TradeOut | None = None  # the Lab rule's trade on it
+    skipped: str | None = None  # why there is no trade
+    target_gap: float | None = None  # too_close: how far (%) the target was
 
 
 @router.get("/marks", response_model=list[MarkOut])
@@ -340,10 +344,25 @@ def marks(symbol: str, found: Found, db: Db) -> list[MarkOut]:
     window = bars[max(0, start - 60) :]
     b = _bars(window)
     offset = len(window) - (len(bars) - start)
-    return [
-        MarkOut(t=window[h.end].ts, pattern=h.pattern, name=BY_ID[h.pattern].name, side=h.side)
-        for h in scan(b, start=offset)
-    ]
+    ts = [x.ts for x in window]
+    res = backtest(b, RULE, PATTERNS, start=offset)
+    out = []
+    for h in res.hits:
+        key = (h.pattern, h.end)
+        t = res.trades.get(key)
+        out.append(
+            MarkOut(
+                t=ts[h.end],
+                pattern=h.pattern,
+                name=BY_ID[h.pattern].name,
+                side=h.side,
+                after=_r(after(b, h, AFTER)),
+                trade=_trade_out(t, ts) if t else None,
+                skipped=res.skips.get(key),
+                target_gap=res.gaps.get(key),
+            )
+        )
+    return out
 
 
 class LiveRowOut(BaseModel):
