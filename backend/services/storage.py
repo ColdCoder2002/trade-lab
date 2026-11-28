@@ -39,7 +39,8 @@ BUDGET_MB: dict[str, int] = {
     "paper_trading": 20,
     "patterns": 20,
     "app": 20,
-    "overhead": 120,
+    "delivery": 25,
+    "overhead": 95,
 }
 
 
@@ -156,6 +157,7 @@ APP_TABLES = (
     "broker_profiles",
 )
 RUN_TABLES = ("backtest_runs",)
+DELIVERY_TABLES = ("delivery_series",)
 PAPER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_auto")
 BOARD_TABLES = (
     "board_rows",
@@ -188,7 +190,8 @@ def report(db: Session) -> Report:
     backtests = _table_bytes(db, RUN_TABLES)
     patterns = _table_bytes(db, BOARD_TABLES)
     paper = _table_bytes(db, PAPER_TABLES)
-    known = pre + sum(cache.values()) + app + backtests + patterns + paper
+    deliv = _table_bytes(db, DELIVERY_TABLES)
+    known = pre + sum(cache.values()) + app + backtests + patterns + paper + deliv
     used_by = {
         "preload_candles": pre,
         "cached_candles": sum(cache.values()),
@@ -196,6 +199,7 @@ def report(db: Session) -> Report:
         "paper_trading": paper,
         "patterns": patterns,
         "app": app,
+        "delivery": deliv,
         "overhead": max(used - known, 0),
     }
     return Report(

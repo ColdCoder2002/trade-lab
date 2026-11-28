@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from backend.api.deps import Db, Found
 from backend.db.models import CandleSeries, Instrument, MtfMargin
 from backend.reference import charges
-from backend.services import board, holidays, pattern_scan, storage, updates, weights
+from backend.services import board, delivery, holidays, pattern_scan, storage, updates, weights
 
 router = APIRouter(prefix="/api/system")
 
@@ -88,10 +88,12 @@ def status(_: Found, db: Db) -> SystemOut:
     board_day = board.latest_day(db)
     pattern_day = pattern_scan.latest_day(db)
     mtf_day = db.scalar(select(func.max(MtfMargin.day)))
+    delivery_day = delivery.latest_day(db)
     for name, day in (
         ("Signal Board (last board day)", board_day),
         ("Candle pattern scan", pattern_day),
         ("MTF margins (NSE VaR file)", mtf_day),
+        ("Delivery data (NSE daily file)", delivery_day),
     ):
         datasets.append(
             DatasetOut(name=name, as_of=_iso(day), stale=day is None or (today - day).days > 4)

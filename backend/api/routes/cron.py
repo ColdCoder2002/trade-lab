@@ -23,6 +23,7 @@ from backend.services import (
     alerts,
     api_keys,
     candles,
+    delivery,
     holidays,
     index_history,
     instruments,
@@ -99,6 +100,33 @@ def sync_mtf(body: MtfIn, db: Annotated[Session, Depends(get_db)]) -> MtfOut:
     n = mtf.replace(db, body.day, body.margins)
     log.info("mtf_margins_synced", extra={"count": n, "day": body.day.isoformat()})
     return MtfOut(stocks=n)
+
+
+# ---------- delivery data (NSE daily file) ----------
+
+DeliveryPoint = tuple[date, Annotated[int, Field(ge=0)], Annotated[int, Field(ge=0, le=10000)]]
+
+
+class DeliveryIn(BaseModel):
+    exchange: Literal["NSE"] = "NSE"
+    # symbol -> [day, delivered qty, delivery % in basis points]
+    series: dict[str, Annotated[list[DeliveryPoint], Field(max_length=4000)]] = Field(
+        max_length=6000
+    )
+
+
+class DeliveryOut(BaseModel):
+    stocks: int
+    unknown: int
+
+
+@router.post("/delivery", response_model=DeliveryOut, dependencies=[Depends(require_cron)])
+def sync_delivery(body: DeliveryIn, db: Annotated[Session, Depends(get_db)]) -> DeliveryOut:
+    """Merge daily delivery figures into each stock's series (resending days is harmless)."""
+    pts = {s: [delivery.Point(*p) for p in v] for s, v in body.series.items()}
+    n, unknown = delivery.save(db, body.exchange, pts)
+    log.info("delivery_synced", extra={"stocks": n, "unknown": len(unknown)})
+    return DeliveryOut(stocks=n, unknown=len(unknown))
 
 
 # ---------- candles ----------

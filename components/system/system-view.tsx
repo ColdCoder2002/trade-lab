@@ -12,6 +12,7 @@ const AREA_LABEL: Record<string, string> = {
   paper_trading: "Paper trading",
   patterns: "Patterns / screener",
   app: "Users, watchlists, drawings, audit",
+  delivery: "Delivery data (NSE, 5 years)",
   overhead: "Postgres overhead",
 };
 

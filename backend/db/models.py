@@ -420,6 +420,22 @@ class MtfMargin(Base):
     day: Mapped[date] = mapped_column(Date)
 
 
+class DeliverySeries(Base):
+    """Daily delivered quantity and delivery % per stock from the exchange's daily file
+    (NSE `sec_bhavdata_full`), one compressed series per exchange + token (see
+    backend/services/delivery.py). Public data, shared by all users."""
+
+    __tablename__ = "delivery_series"
+
+    exchange: Mapped[str] = mapped_column(String(4), primary_key=True)  # NSE (BSE later)
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    count: Mapped[int] = mapped_column(Integer)
+    first_day: Mapped[date] = mapped_column(Date)
+    last_day: Mapped[date] = mapped_column(Date)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class TelegramLink(Base):
     """A user's Telegram chat for alerts, linked with a one-time code sent to the bot."""
 

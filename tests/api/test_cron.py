@@ -33,7 +33,7 @@ def daily_rows(n: int) -> list[list[object]]:
     return sorted(out, key=lambda r: str(r[0]))
 
 
-@pytest.mark.parametrize("url", [BATCH, MASTER])
+@pytest.mark.parametrize("url", [BATCH, MASTER, "/api/cron/delivery"])
 def test_rejects_missing_or_wrong_secret(client: TestClient, url: str) -> None:
     assert client.post(url, json={}).status_code == 401
     assert client.post(url, json={}, headers=auth("x" * 40)).status_code == 401
@@ -156,3 +156,11 @@ def test_update_checks(client: TestClient) -> None:
     body = res.json()
     assert body["title"].startswith("Update checklist:") and "## Automatic checks" in body["body"]
     assert body["problems"] >= 1  # no candles synced in the test database
+
+
+def test_delivery_figures_are_merged_per_stock(client: TestClient) -> None:
+    body = {"series": {"RELIANCE": [["2026-11-27", 1000, 4512]], "NOSUCH": [["2026-11-27", 1, 1]]}}
+    res = client.post("/api/cron/delivery", json=body, headers=auth())
+    assert res.json() == {"stocks": 1, "unknown": 1}
+    bad = {"series": {"RELIANCE": [["2026-11-27", 1000, 20000]]}}  # over 100%
+    assert client.post("/api/cron/delivery", json=bad, headers=auth()).status_code == 422

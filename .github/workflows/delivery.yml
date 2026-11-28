@@ -1,0 +1,38 @@
+name: Delivery data
+
+on:
+  schedule:
+    - cron: "30 14 * * 1-5" # 20:00 IST: NSE's daily delivery file is out by then
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Backfill this many years (blank = last 7 days)"
+        required: false
+        default: ""
+      start:
+        description: "Or start from this day (YYYY-MM-DD), e.g. to resume a backfill"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Send delivery figures
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          YEARS: ${{ inputs.years }}
+          START: ${{ inputs.start }}
+        run: |
+          args=""
+          if [ -n "$YEARS" ]; then args="--years $YEARS"; fi
+          if [ -n "$START" ]; then args="--from $START"; fi
+          python scripts/sync_delivery.py $args
