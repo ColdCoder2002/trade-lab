@@ -28,19 +28,20 @@ MB = 1024 * 1024
 DB_LIMIT = 500 * MB
 KEEP_FREE = 100 * MB
 VIEW_ONLY_AT = DB_LIMIT - KEEP_FREE  # above this, new stocks are shown but not stored
-CACHE_CAP = 120 * MB
+CACHE_CAP = 80 * MB
 TOUCH_EVERY = timedelta(hours=1)
 
-# planned share of the 500 MB per area (shown on the system page)
+# planned share of the 500 MB per area (shown on the system page), sized on 2026-11-29 from
+# what each area really used plus its growth; together they add up to VIEW_ONLY_AT
 BUDGET_MB: dict[str, int] = {
-    "preload_candles": 60,
-    "cached_candles": 120,
-    "backtests": 40,
-    "paper_trading": 20,
-    "patterns": 20,
-    "app": 20,
-    "delivery": 35,  # ~13 MB of data; daily rewrites keep ~2x of it allocated
-    "overhead": 85,
+    "preload_candles": 90,  # 51 MB; grows with every day of candles and new index members
+    "cached_candles": 80,  # = CACHE_CAP, ~730 searched stocks before the oldest are evicted
+    "backtests": 30,  # 1 MB; unsaved runs expire after 30 days
+    "paper_trading": 15,  # 0.2 MB
+    "patterns": 20,  # 2 MB; board + pattern hits kept 90 days, journal grows slowly
+    "app": 15,  # 1.6 MB
+    "delivery": 60,  # 13 MB of data (~32 MB on disk after rewrites), +~5 MB a year, BSE later
+    "overhead": 90,  # 23 MB; indexes, catalog, free space inside tables
 }
 
 

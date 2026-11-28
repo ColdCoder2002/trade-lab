@@ -143,14 +143,16 @@ The 1 to 1.5 year forward test of the system, and the proof needed before any Sa
 Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1 MB (527 instruments); ~110 KB per stock with 15y daily.
 | Area | Max | Rule |
 |---|---|---|
-| Preload candles (527, 1D 15y + 1h 2y + 15m 6mo) | ~60 MB | always kept |
-| Searched stocks outside the preload set | 120 MB (~1,100 stocks) | LRU by `last_viewed_at`, evicted only when full |
-| Backtest runs | 40 MB | saved runs kept; unsaved expire after 30 days; per-user cap |
-| Paper trading | 20 MB | kept (orders, fills, wallets; stocks with paper orders or trades are pinned) |
+| Preload candles (527, 1D 15y + 1h 2y + 15m 6mo) | 90 MB | always kept |
+| Searched stocks outside the preload set | 80 MB (~730 stocks) | LRU by `last_viewed_at`, evicted only when full |
+| Backtest runs | 30 MB | saved runs kept; unsaved expire after 30 days; per-user cap |
+| Paper trading | 15 MB | kept (orders, fills, wallets; stocks with paper orders or trades are pinned) |
 | Patterns / screener / Signal Board | 20 MB | latest + 90 days |
-| Users, watchlists, drawings, audit | 20 MB | audit 90 days |
-| Delivery data (NSE daily file, every NSE stock, 5 years) | 35 MB | kept; compact series per stock (`delivery_series`); measured 2026-11-29: 13 MB of data, ~32 MB on disk after the backfill's rewrites (reused by daily updates) |
-| Postgres overhead | ~85 MB | margin |
+| Users, watchlists, drawings, audit | 15 MB | audit 90 days |
+| Delivery data (NSE daily file, every NSE stock, 5 years) | 60 MB | kept; compact series per stock (`delivery_series`); measured 2026-11-29: 13 MB of data, ~32 MB on disk after the backfill's rewrites (reused by daily updates) |
+| Postgres overhead | ~90 MB | margin |
+
+Budgets rebalanced 2026-11-29 from measured use (preload 51, cache 0.3, runs 1, paper 0.2, patterns 2.1, app 1.6, delivery 32.5, overhead 23.2 MB); the hard limits are only the 400 MB view-only line and the cache cap.
 - Pinned (never evicted): watchlist stocks, stocks with drawings, open paper positions, stocks in saved strategies / runs
 - Eviction removes candles only; drawings, trades and runs are separate tables (drawings store time + price, so they reappear when the candles are fetched again)
 - Above 400 MB used: new stocks are shown but not stored (view-only) until space is freed

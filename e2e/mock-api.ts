@@ -814,7 +814,7 @@ export async function mockApi(
         cached_stocks: 3,
         areas: [
           { name: "preload_candles", used_mb: 48.1, budget_mb: 60 },
-          { name: "cached_candles", used_mb: 0.4, budget_mb: 120 },
+          { name: "cached_candles", used_mb: 0.4, budget_mb: 80 },
         ],
         datasets: [
           { name: "Holiday calendar", as_of: "covers 2026", stale: false },
