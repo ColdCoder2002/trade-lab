@@ -149,8 +149,8 @@ Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1
 | Paper trading | 20 MB | kept (orders, fills, wallets; stocks with paper orders or trades are pinned) |
 | Patterns / screener / Signal Board | 20 MB | latest + 90 days |
 | Users, watchlists, drawings, audit | 20 MB | audit 90 days |
-| Delivery data (NSE daily file, every NSE stock, 5 years) | 25 MB | kept; compact series per stock (`delivery_series`) |
-| Postgres overhead | ~95 MB | margin |
+| Delivery data (NSE daily file, every NSE stock, 5 years) | 35 MB | kept; compact series per stock (`delivery_series`); measured 2026-11-29: 13 MB of data, ~32 MB on disk after the backfill's rewrites (reused by daily updates) |
+| Postgres overhead | ~85 MB | margin |
 - Pinned (never evicted): watchlist stocks, stocks with drawings, open paper positions, stocks in saved strategies / runs
 - Eviction removes candles only; drawings, trades and runs are separate tables (drawings store time + price, so they reappear when the candles are fetched again)
 - Above 400 MB used: new stocks are shown but not stored (view-only) until space is freed

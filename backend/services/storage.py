@@ -39,8 +39,8 @@ BUDGET_MB: dict[str, int] = {
     "paper_trading": 20,
     "patterns": 20,
     "app": 20,
-    "delivery": 25,
-    "overhead": 95,
+    "delivery": 35,  # ~13 MB of data; daily rewrites keep ~2x of it allocated
+    "overhead": 85,
 }
 
 
