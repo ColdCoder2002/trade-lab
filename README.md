@@ -18,7 +18,7 @@ GitHub Actions ──► CI (lint, types, tests, e2e) ──► deploy to Vercel
                    nightly storage guard
 ```
 
-- **Login:** client code + MPIN + TOTP go straight to Angel (`loginByPassword`). Only allowlisted client codes may sign in; failed attempts are rate-limited. MPIN and TOTP are never stored or logged.
+- **Login:** client code + MPIN + TOTP go straight to Angel (`loginByPassword`). Each user uses their own SmartAPI key, asked once and stored encrypted. Only allowlisted client codes may sign in; failed attempts are rate-limited. MPIN and TOTP are never stored or logged.
 - **Sessions:** httpOnly, Secure, SameSite cookie (hashed in the DB). Angel tokens are stored AES-256-GCM encrypted.
 - **Safety:** the Angel client allowlists login and market-data endpoints; a test proves order, GTT and eDIS endpoints are unreachable. Every query is scoped by `user_id`.
 - **Data:** one zlib-compressed series per instrument and interval (integer paise); 1D 15y, 1h 2y, 15m 6m stored; 2h/4h/1W/1M derived.
@@ -60,7 +60,7 @@ npm run dev:api                                    # FastAPI on :8000
 npm run dev                                        # Next.js on :3000
 ```
 
-Environment variables (`.env` locally, Vercel and GitHub Secrets in production): `DATABASE_URL`, `ANGEL_API_KEY`, `ALLOWED_CLIENT_CODES` (first one is the owner), `SESSION_ENC_KEY`, `CRON_SECRET`. Real values never go into git.
+Environment variables (`.env` locally, Vercel and GitHub Secrets in production): `DATABASE_URL`, `ANGEL_API_KEY` (optional: the owner's key until their first login stores it), `ALLOWED_CLIENT_CODES` (first one is the owner), `SESSION_ENC_KEY`, `CRON_SECRET`. Real values never go into git.
 
 ## Quality gate
 

@@ -211,7 +211,7 @@ Design: fills always happen on the server (`backend/paper/`, pure and tested); l
 - TradingView Advanced Charts library (free, needs an application to TradingView): full TradingView UI on our own Angel data via a datafeed. Only if approved; until then our Lightweight Charts pro chart + link-out.
 - Sector index weights for their heatmaps (currently equal weight), if a reliable source is found.
 - Tick-by-tick live prices via a small WebSocket relay (e.g. Cloudflare Workers free) if 3s polling is not enough. Discussed 2026-11-23, not approved yet.
-- Per-user Angel API keys ("2 lock-key"), needed before the friend joins (decided 2026-11-23: owner-only until then):
+- [x] (done 2026-11-28) Per-user Angel API keys ("2 lock-key"), needed before the friend joins (decided 2026-11-23: owner-only until then):
   - Each user creates their own SmartAPI app/key; asked once on first login (POST body), stored AES-256-GCM encrypted per user; "Change API key" option.
   - Daily login stays client code + MPIN + TOTP. Owner's key moves from Vercel env to the DB; cron uses the owner's stored key.
   - Never share Angel credentials between users.

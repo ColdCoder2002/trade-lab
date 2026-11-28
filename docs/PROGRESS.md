@@ -9,13 +9,14 @@
 | 2 Backtesting | ✅ Done (2026-11-25) |
 | 3 Paper trading | ✅ Done (2026-11-27), waiting for migration 0016 |
 | 4 Hardening + patterns | 🟡 Built 2026-11-27 (owner strategies + secrets pending) |
+| Friend onboarding (per-user SmartAPI keys) | ✅ Done (2026-11-28) |
 | 5 F&O | — |
 
 ## Live
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)
 - Repo: https://github.com/ColdCoder2002/trade-lab (private)
 - Vercel project `trade-lab-nse` (team `alpha-centauri3`), functions pinned to `sin1` (Singapore, next to Neon)
-- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0017` (0016 + 0017 written 2026-11-27, owner to apply)
+- Neon `neon-bisque-harbor` (ap-southeast-1), Alembic head `0018`
 - Cron: `paper-reconcile.yml` Mon-Fri 15:50 IST (+ 18:00 fallback); `signal-board.yml` after "Daily candles" (fallback 19:15 IST Mon-Fri), then the journal step; `proven-stats.yml` Sunday 06:00 IST; `update-checklist.yml` 1st of every month 09:00 IST (opens a GitHub issue); `storage-guard.yml` daily 18:30 IST; `daily-candles.yml` Mon-Fri 16:30 IST (batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists)
 - CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
@@ -127,6 +128,13 @@
 - Phase 4 (2026-11-27, batch): heatmap tooltip now follows the hovered tile. Candlestick patterns: `backend/analytics/patterns/` (shapes, 69-pattern library, stats: next-open / breakout entry, hold / stop+R exit, win rate, edge vs an ordinary N-day move, MFE / MAE), `/api/patterns` (catalog, backtest, today, marks), Pattern Lab `/backtest/patterns` (links from Backtest and the stock page), nightly scan inside the board batch (`backend/services/pattern_scan.py`, table `pattern_hits`, migration `0017`), screener, board badges, pro chart toggle, Telegram watchlist pattern alert (kind "patterns"), pattern rules in strategies + 3 built-ins (candle-reversal-uptrend, candle-oversold-rsi, candle-soldiers-trend). Hardening: `docs/SECURITY.md`, CI audits, dependency bumps, `backup.yml` + `docs/BACKUPS.md`, security headers in `vercel.json`, `/system` job freshness rows.
 - Phase 4 rework (2026-11-27, owner feedback): Pattern Lab simplified to one rule (next open entry, 8% stop, target = last swing high/low of the 20 candles before, no time limit; trades still running are "open"), each appearance shows the move over the next 10 days and whether the trade was taken (or why not), win rate and wins/losses, chart draws entry / SL / target lines with buy and exit marks. Home rebuilt below the heatmap: recently viewed, top movers by market cap (Large / Mid / Small / Nifty 100 / Nifty 500, `/api/market/movers`, FULL quotes) with a "see all" page `/movers` (gainers, losers, top by volume, 52W high / low), candlestick patterns card and `/patterns` page (`/api/patterns/live`: forming on today's live candle for the Nifty 500 plus the last 3 nightly scans; the nightly batch keeps a 80-candle `1d_tail` series per stock for this), products and tools, paper investments, first watchlist. New index lists Nifty Midcap 150 and Smallcap 250 (loaded by the Instruments workflow).
 
+## Friend onboarding delivered (2026-11-27 / 28)
+- Each user signs in with their own SmartAPI key: asked once on the first login ("Your SmartAPI key" field, POST body only), checked by the Angel login, then stored AES-256-GCM encrypted in `users.api_key_enc` (migration `0018`). "New or changed SmartAPI key?" on the login form replaces it (saved only after Angel accepts it). Audit event `api_key_saved`.
+- Every Angel call uses the caller's own key and session (`deps.angel_client`, `api_keys.for_user`); paper reconcile and auto-run use each user's own key; the nightly data jobs use only the owner's stored key and session. The owner's old env key moved to the DB on their first login; no other user ever gets it.
+- Data separation (owner chose the safe side): other users' chart candles come straight from their own Angel session and never read or write the shared candle cache. Backtests, screener, Pattern Lab and the Signal Board still read the owner-filled cache (computed results; per-user history for 500 stocks does not fit the free tier).
+- Tests: the fake Angel checks every call carries the key of the session's own account; per-user key, chart and cron tests (`tests/api/test_auth_api_keys.py`, `tests/api/test_user_keys.py`). pytest 557, vitest 265, Playwright 104.
+- Live: `ALLOWED_CLIENT_CODES` = owner, friend; both users have their own key stored.
+
 ## Phase 2 delivered (2026-11-25)
 Indicators (34, hand-checked) and the pro chart indicator dialog; strategies as validated JSON (60 built-ins with explanations); the backtest engine (fills, stops, 6 trailing types, sizing, charges, tax, train / test, precise mode) and `/backtest` with a full report (trades on chart, trade list with reasons, equity, monthly heatmap, charges, tax, train / test); strategy scan; many-stocks portfolios; saved runs with an instant cache, CSV and own broker charges; Signal Board (nightly, score v2) and Signal Journal (rule v2, forward test); 15-year daily data, storage guard, update checklist, dated index lists. Parked: Signal Board v3 review, no-code builder, dividends, past index lists (Phase 6); compare / optimizer / MTF (after Phase 3).
 
@@ -144,12 +152,12 @@ Indicators (34, hand-checked) and the pro chart indicator dialog; strategies as 
 - Angel publisher login (redirect) works only for old API keys → switched to MPIN + TOTP login (CLAUDE.md updated).
 - Nothing sensitive in any URL, ever (test guards API routes).
 - Live prices by polling, not browser WebSocket (WebSocket would need tokens in the URL). Tick-level relay is in the backlog.
-- Owner-only for now; friend joins later with per-user API keys (Phase 6 backlog).
+- Owner-only at first; the friend joined on 2026-11-27 with their own SmartAPI key (see Friend onboarding).
 - Data design for ~2000 stocks (on-demand, compact storage, 1W/1M from daily) recorded in Phase 1.
 - UI polish waits until data, indicators and default backtests exist.
 
 ## Secrets (names only; values never in git or chat)
-- Vercel (Sensitive, Production + Preview): `DATABASE_URL` (+ Neon vars), `ANGEL_API_KEY`, `ALLOWED_CLIENT_CODES` (first = owner), `SESSION_ENC_KEY`, `CRON_SECRET`
+- Vercel (Sensitive, Production + Preview): `DATABASE_URL` (+ Neon vars), `ANGEL_API_KEY` (old owner key, only a fallback now; can be removed), `ALLOWED_CLIENT_CODES` (first = owner, then the friend), `SESSION_ENC_KEY`, `CRON_SECRET`
 - GitHub Actions: `CRON_SECRET`
 - Local `.env` (gitignored): `DATABASE_URL_UNPOOLED` for running migrations
 
