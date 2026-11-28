@@ -63,10 +63,14 @@ def preload_tokens(db: Session) -> list[str]:
 
 
 def search(db: Session, query: str, limit: int = 20) -> list[Instrument]:
-    q = query.strip().upper()
+    q = " ".join(query.upper().split())
     if not q:
         return []
-    like = f"%{q}%"
+    # every word must appear in the symbol or the name, in any order ("burmah bombay" finds BBTC)
+    words = [
+        or_(Instrument.symbol.like(f"%{w}%"), func.upper(Instrument.name).like(f"%{w}%"))
+        for w in q.split()[:5]
+    ]
     in_index = select(IndexMember.token).scalar_subquery()
     rank = case(
         (Instrument.symbol == q, 0),
@@ -75,12 +79,7 @@ def search(db: Session, query: str, limit: int = 20) -> list[Instrument]:
         else_=3,
     )
     preload = case((Instrument.kind == "INDEX", 0), (Instrument.token.in_(in_index), 1), else_=2)
-    stmt = (
-        select(Instrument)
-        .where(or_(Instrument.symbol.like(like), func.upper(Instrument.name).like(like)))
-        .order_by(rank, preload, Instrument.symbol)
-        .limit(limit)
-    )
+    stmt = select(Instrument).where(*words).order_by(rank, preload, Instrument.symbol).limit(limit)
     return list(db.scalars(stmt))
 
 

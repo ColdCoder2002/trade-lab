@@ -33,6 +33,11 @@ def test_search_ranks_exact_and_prefix_first(logged_in: TestClient) -> None:
     by_name = logged_in.get("/api/search", params={"q": "state bank"}).json()
     assert [r["symbol"] for r in by_name] == ["SBIN"]
     assert logged_in.get("/api/search", params={"q": "  "}).json() == []
+    # words in any order, each anywhere in the symbol or the name
+    assert [
+        r["symbol"] for r in logged_in.get("/api/search", params={"q": "bank state"}).json()
+    ] == ["SBIN"]
+    assert logged_in.get("/api/search", params={"q": "state xyz"}).json() == []
 
 
 def test_search_escapes_nothing_dangerous(logged_in: TestClient) -> None:

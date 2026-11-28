@@ -1,4 +1,5 @@
-"""Build the instrument payload (Angel scrip master + index CSVs) and send it to the API.
+"""Build the instrument payload (Angel scrip master + index CSVs + NSE equity list) and send it to
+the API.
 
 Usage:
   python scripts/sync_instruments.py --dry-run [--master path.json]
@@ -21,6 +22,7 @@ from backend.services.indices import COVERAGE, INDICES, THEMES  # noqa: E402
 
 MASTER_URL = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
 CSV_DIR = ROOT / "data" / "indices"
+EQUITY_CSV = ROOT / "data" / "equities" / "EQUITY_L.csv"  # every NSE stock with its company name
 
 
 def load_master(path: str | None) -> list[dict[str, Any]]:
@@ -33,6 +35,19 @@ def load_master(path: str | None) -> list[dict[str, Any]]:
 def read_csv(name: str) -> list[dict[str, str]]:
     with (CSV_DIR / name).open(encoding="utf-8-sig") as f:
         return [{k.strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(f)]
+
+
+def company_names() -> dict[str, str]:
+    """Symbol -> company name for every NSE-listed stock (fills names outside the index lists)."""
+    if not EQUITY_CSV.exists():
+        return {}
+    with EQUITY_CSV.open(encoding="utf-8-sig") as f:
+        rows = [{k.strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(f)]
+    return {
+        r["SYMBOL"]: r["NAME OF COMPANY"]
+        for r in rows
+        if r.get("SYMBOL") and r.get("NAME OF COMPANY")
+    }
 
 
 def build(master: list[dict[str, Any]]) -> dict[str, Any]:
@@ -74,9 +89,11 @@ def build(master: list[dict[str, Any]]) -> dict[str, Any]:
                 sym = r["Symbol"]
                 info[sym] = (info.get(sym, (r.get("Company Name", ""), ""))[0], label)
 
+    names = company_names()
     items = []
     for sym, m in sorted(eq.items()):
-        name, industry = info.get(sym, (str(m.get("name") or sym), ""))
+        name, industry = info.get(sym, ("", ""))
+        name = name or names.get(sym) or str(m.get("name") or sym)
         items.append(
             {
                 "token": m["token"],

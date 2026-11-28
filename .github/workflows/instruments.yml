@@ -26,6 +26,13 @@ jobs:
               && head -1 "/tmp/$name" | grep -q "Symbol" && cp "/tmp/$name" "$f" \
               || echo "kept committed $name"
           done
+      - name: Refresh the NSE equity list (company names; keeps the committed copy if NSE blocks us)
+        run: |
+          curl -fsS -A "Mozilla/5.0" --max-time 30 -o /tmp/EQUITY_L.csv \
+            "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv" \
+            && head -1 /tmp/EQUITY_L.csv | grep -q "NAME OF COMPANY" \
+            && cp /tmp/EQUITY_L.csv data/equities/EQUITY_L.csv \
+            || echo "kept committed EQUITY_L.csv"
       - name: Send instruments
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}

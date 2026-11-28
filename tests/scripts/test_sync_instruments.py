@@ -31,3 +31,9 @@ def test_industry_from_total_market_with_finer_themes() -> None:
     # Outside Nifty 500 but in Nifty Total Market: still gets an industry (also Defence here).
     assert items["AXISCADES"]["industry"] == "Defence"
     assert items["TINYCO"]["industry"] == ""
+
+
+def test_company_name_from_the_nse_equity_list_outside_the_indices() -> None:
+    master = [{"exch_seg": "NSE", "symbol": "BBTC-EQ", "token": "380", "name": "BBTC"}]
+    items = {i["symbol"]: i for i in load().build(master)["instruments"]}
+    assert items["BBTC"]["name"] == "The Bombay Burmah Trading Corporation Limited"
