@@ -198,6 +198,18 @@ Design: fills always happen on the server (`backend/paper/`, pure and tested); l
 - [ ] Owner's own strategies (need candlestick patterns, quarterly results and fundamentals): `pattern` conditions now exist; `fundamental` conditions need a free and legal fundamentals source (Angel has none; options: NSE / BSE result filings, owner CSV upload). Owner writes the strategies in plain words beforehand
 - **Done when:** pattern alerts fire daily; security checklist passes.
 
+### Candlestick update (agreed 2026-11-29; build order A + C, B, D, E, owner "done" after each)
+Mockup (owner approved): row as today (glyph, symbol, pattern, side badge, "Confirmed" / "Confirmed · broke out", date below), confirmations meter in the corner, details only on click.
+- A. Bugs: Pattern Lab keeps the old stock when opened again from another row (sync stock and pattern from the URL); home card "See all (N)" counts the filtered list and opens `/patterns` with the same filters.
+- B. Pro chart: patterns menu Off · All · Bullish · Bearish · Neutral (default Off, remembered); click a mark: card with name, meaning, entry (next open), 8% stop, 20-candle swing target, result and 10-day move.
+- C. Pattern Lab: separate Entry | SL | Target columns on the web, no wrapping; phone: stacked focus card and appearance cards; no subtitle under the heading; trade not taken when the target is under 5% away, every "Not taken" shows its reason ("target too close (0.22% away, min 5%)"); 10-day move coloured by the pattern's direction; Pattern column hidden when one pattern is focused; each appearance shows its confirmations (N/7, details on click) and a "Min confirmations" filter recomputes the win rate; the trade rule lives in one place.
+- D. Home card + `/patterns`: one row per stock with its patterns of the last 3 sessions, "Mixed" badge for bullish + bearish; labels "Formed 27 Nov" / "Formed 26 Nov · broke out 27 Nov" (same in the Lab); sort: broke out, then more same-direction patterns, then more confirmations, mixed / neutral last; stock list dropdown next to All / Bullish / Bearish: Nifty 500, Large cap (Nifty 100), Mid cap (Midcap 150), Small cap (Smallcap 250), Watchlist (note for watchlist stocks outside the scan); click a pattern name: Lab with that pattern; click the row: Lab with all patterns; click the meter: confirmations only.
+- E. Confirmations (7), computed in the nightly scan and stored with each hit: volume (x 20-day average), delivery (% and x usual, from `delivery_series`), trend (200 DMA), support / resistance (price and distance), RSI(14), candle size (x ATR), market (Nifty 20 days); meter "N/7" with values on click; filters Volume ≥, Delivery ≥, Min confirmations, With trend, At support / resistance; volume and delivery only after the close; missing data = "no data", not a fail.
+- All thresholds (volume 1.5x, delivery 50% and 1.2x, RSI 35 / 65, candle 1.3x ATR, support within 3%, min target 5%) in one settings file.
+- Review after 1-2 months (with the Journal's quarterly review): which confirmations really lift the win rate in the Lab; drop or retune the rest.
+- Done already: nightly crash fix, 100 MB free reserve, company names in search, delivery data for every NSE stock (5 years + daily job).
+- Later: Telegram alerts in the new format (with the Telegram update after Signal Board / Journal).
+
 ## Phase 5: F&O + Index paper trading
 - [ ] Index live data; option chain (LTP, OI where available), expiries, lot sizes
 - [ ] Futures/options paper orders, approximate margin, expiry settlement
