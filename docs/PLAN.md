@@ -223,6 +223,7 @@ Design: fills always happen on the server (`backend/paper/`, pure and tested); l
 - Signal Board / scanner on all NSE stocks (now Nifty 500): extra Angel calls and Actions minutes.
 - Watchlist upgrades (owner request 2026-11-24): a lot of work planned on watchlists; owner will list the details.
 - Paper fill slippage (owner 2026-11-27): optional small slippage (e.g. 0.05%) on paper fills so results are more realistic; off by default, shown in the trade details.
+- Telegram bot stays silent to strangers (owner 2026-11-28): reply only to linked chats and valid `/start CODE` messages; unknown chats get no answer.
 - _(add ideas here)_
 
 ## Known limits
