@@ -45,6 +45,14 @@ def unlink(db: Session, user_id: int) -> None:
         db.commit()
 
 
+OWNER_ONLY = ("system",)
+
+
+def kinds_for(is_owner: bool) -> tuple[str, ...]:
+    """Alert kinds a user may pick; system warnings are for the owner only."""
+    return KINDS if is_owner else tuple(k for k in KINDS if k not in OWNER_ONLY)
+
+
 def set_alerts(db: Session, user_id: int, kinds: list[str]) -> list[str]:
     row = link_of(db, user_id) or TelegramLink(user_id=user_id)
     row.alerts = ",".join(k for k in KINDS if k in kinds)

@@ -13,7 +13,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.analytics.patterns.library import BY_ID
-from backend.api.deps import AngelFactory, Db, Found, config_or_503, get_angel_factory
+from backend.api.deps import (
+    AngelFactory,
+    Db,
+    Found,
+    config_or_503,
+    get_angel_factory,
+    is_owner,
+)
 from backend.api.routes.cron import require_cron
 from backend.core import config
 from backend.core.errors import ApiError
@@ -38,6 +45,7 @@ class TelegramOut(BaseModel):
     bot: str | None
     linked: bool
     alerts: list[str]
+    kinds: list[str]  # the alerts this user may pick
 
 
 class LinkOut(BaseModel):
@@ -49,19 +57,22 @@ class AlertsIn(BaseModel):
     alerts: list[Kind] = Field(max_length=6)
 
 
-def _status(db: Session, user_id: int) -> TelegramOut:
-    row = alerts.link_of(db, user_id)
+def _status(db: Session, user: User) -> TelegramOut:
+    row = alerts.link_of(db, user.id)
+    kinds = alerts.kinds_for(is_owner(user))
+    chosen = (row.alerts if row else ",".join(kinds)).split(",")
     return TelegramOut(
         configured=alerts.enabled(),
         bot=config.telegram_bot_name(),
         linked=bool(row and row.chat_id),
-        alerts=[k for k in (row.alerts if row else ",".join(alerts.KINDS)).split(",") if k],
+        alerts=[k for k in chosen if k in kinds],
+        kinds=list(kinds),
     )
 
 
 @router.get("/api/telegram", response_model=TelegramOut)
 def telegram_status(found: Found, db: Db) -> TelegramOut:
-    return _status(db, found[0].id)
+    return _status(db, found[0])
 
 
 @router.post("/api/telegram/link", response_model=LinkOut)
@@ -76,14 +87,15 @@ def telegram_link(found: Found, db: Db) -> LinkOut:
 
 @router.patch("/api/telegram", response_model=TelegramOut)
 def telegram_alerts(body: AlertsIn, found: Found, db: Db) -> TelegramOut:
-    alerts.set_alerts(db, found[0].id, list(body.alerts))
-    return _status(db, found[0].id)
+    allowed = alerts.kinds_for(is_owner(found[0]))
+    alerts.set_alerts(db, found[0].id, [k for k in body.alerts if k in allowed])
+    return _status(db, found[0])
 
 
 @router.delete("/api/telegram", response_model=TelegramOut)
 def telegram_unlink(found: Found, db: Db) -> TelegramOut:
     alerts.unlink(db, found[0].id)
-    return _status(db, found[0].id)
+    return _status(db, found[0])
 
 
 @router.post("/api/telegram/webhook")

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.integrations import telegram
 from backend.services import paper, paper_auto
+from tests.conftest import FRIEND_KEY
 from tests.helpers import OWNER
 from tests.paper.helpers import at
 
@@ -39,6 +40,23 @@ def test_telegram_link_flow(client: TestClient, monkeypatch: pytest.MonkeyPatch)
     assert client.get("/api/telegram").json()["linked"] is True
     assert client.patch("/api/telegram", json={"alerts": ["stops"]}).json()["alerts"] == ["stops"]
     assert client.delete("/api/telegram").json()["linked"] is False
+
+
+def test_system_warnings_are_owner_only(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    client.post("/api/auth/login", json=OWNER)
+    owner = client.get("/api/telegram").json()
+    assert "system" in owner["kinds"] and "system" in owner["alerts"]
+    client.post("/api/auth/logout")
+
+    friend = {"client_code": "FRIEND2", "mpin": "2222", "totp": "654321", "api_key": FRIEND_KEY}
+    client.post("/api/auth/login", json=friend)
+    status = client.get("/api/telegram").json()
+    assert "system" not in status["kinds"] and "system" not in status["alerts"]
+    picked = client.patch("/api/telegram", json={"alerts": ["fills", "system"]}).json()
+    assert picked["alerts"] == ["fills"]
 
 
 def test_auto_settings_kill_switch_and_job(client: TestClient) -> None:

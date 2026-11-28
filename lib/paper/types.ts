@@ -192,7 +192,14 @@ export type Analysis = {
 };
 
 export type AlertKind = "fills" | "stops" | "board" | "patterns" | "auto" | "system";
-export type TelegramStatus = { configured: boolean; bot: string | null; linked: boolean; alerts: AlertKind[] };
+export type TelegramStatus = {
+  configured: boolean;
+  bot: string | null;
+  linked: boolean;
+  alerts: AlertKind[];
+  /** the alerts this user may pick (system warnings are owner-only) */
+  kinds: AlertKind[];
+};
 export type TelegramLink = { code: string; url: string | null };
 
 export type AutoSettings = {

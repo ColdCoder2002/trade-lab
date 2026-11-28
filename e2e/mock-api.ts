@@ -1320,6 +1320,7 @@ export async function mockApi(
         bot: "tradelab_bot",
         linked: false,
         alerts: ["fills", "stops", "board", "auto", "system"],
+        kinds: ["fills", "stops", "board", "patterns", "auto", "system"],
       });
     if (path === "/api/telegram/link")
       return json(200, {

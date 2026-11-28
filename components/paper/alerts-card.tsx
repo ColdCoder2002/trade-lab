@@ -45,7 +45,7 @@ export function AlertsCard() {
         <>
           <p className="mt-1 text-xs text-zinc-500">Choose what comes to your Telegram:</p>
           <ul className="mt-2 space-y-1.5">
-            {KINDS.map((k) => (
+            {KINDS.filter((k) => t.kinds.includes(k.id)).map((k) => (
               <li key={k.id}>
                 <label className="flex items-center gap-2 text-sm">
                   <input
