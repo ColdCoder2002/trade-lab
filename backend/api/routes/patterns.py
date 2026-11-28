@@ -10,9 +10,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from backend.analytics.patterns.library import BY_ID, PATTERNS
+from backend.analytics.patterns.rules import AFTER, MIN_TARGET_PCT, RULE, RULE_TEXT
 from backend.analytics.patterns.shapes import Bars
 from backend.analytics.patterns.stats import (
-    Setup,
     Trade,
     after,
     backtest,
@@ -56,12 +56,6 @@ def catalog(_: Found) -> list[PatternOut]:
     ]
 
 
-# The one rule the Lab tests: buy at the next open (sell short after a bearish pattern), stop 8%
-# away, target the last swing high (low) of the 20 candles before the pattern, no time limit.
-RULE = Setup(hold=0, entry="next_open", sl="pct", sl_value=8, target="swing", max_risk_atr=0)
-AFTER = 10  # candles: "what happened next" for every appearance
-
-
 class BacktestIn(BaseModel):
     symbol: str = Field(min_length=1, max_length=40)
     patterns: list[str] = Field(default_factory=list, max_length=80)  # empty = all
@@ -98,7 +92,8 @@ class OccurrenceOut(BaseModel):
     end_t: int
     after: float | None  # % close-to-close move AFTER candles later: up or down
     trade: TradeOut | None
-    skipped: str | None  # why no trade: neutral / no_target / no_room
+    skipped: str | None  # why no trade: neutral / no_target / no_room / too_close
+    target_gap: float | None = None  # too_close: how far (%) the target was
 
 
 class StatOut(BaseModel):
@@ -141,6 +136,8 @@ class BacktestOut(BaseModel):
     occurrences: list[OccurrenceOut]
     stats: list[StatOut]
     today: list[TodayOut]  # patterns completed on the last two candles
+    rule: str = RULE_TEXT
+    min_target_pct: float = MIN_TARGET_PCT
 
 
 def _bars(bars: list[series.Bar]) -> Bars:
@@ -195,6 +192,7 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
             after=_r(moves[(h.pattern, h.end)]),
             trade=_trade_out(t, ts) if (t := res.trades.get((h.pattern, h.end))) else None,
             skipped=res.skips.get((h.pattern, h.end)),
+            target_gap=res.gaps.get((h.pattern, h.end)),
         )
         for h in res.hits[-MAX_OCCURRENCES:]
     ]

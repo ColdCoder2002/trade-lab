@@ -66,6 +66,7 @@ export const SKIP_LABEL: Record<string, string> = {
   untriggered: "Never broke out",
   too_wide: "Stop too far",
   no_atr: "Not enough history",
+  too_close: "Target too close to be worth the charges",
 };
 
 export const OUTCOME_LABEL: Record<string, string> = { target: "Target hit", stop: "Stop-loss hit", open: "Still open" };
@@ -114,10 +115,12 @@ export const SKIP_SHORT: Record<string, string> = {
   untriggered: "no breakout",
   too_wide: "stop too far",
   no_atr: "short history",
+  too_close: "target too close",
 };
 
+/** Fallback until the backtest answers; the API sends the text built from the rule's settings. */
 export const RULE_TEXT =
-  "Buy at the next day's open (sell short after a bearish pattern). Stop-loss 8% away. Target = the last swing high (low for bearish) of the 20 candles before the pattern. The trade runs until one of them is hit.";
+  "Buy at the next day's open (sell short after a bearish pattern). Stop-loss 8% away. Target = the last swing high (low for bearish) of the 20 candles before the pattern; no trade when it is less than 5% away. The trade runs until the stop or the target is hit.";
 
 export type StateFilter = "all" | "forming" | "confirmed";
 

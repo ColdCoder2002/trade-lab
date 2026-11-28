@@ -6,7 +6,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { Page, RequireLogin } from "@/components/auth/require-login";
 import { Skeleton } from "@/components/common/price";
@@ -17,6 +18,18 @@ import type { LiveRow, PatternInfo } from "@/lib/patterns/types";
 import { filterLive, SIDE_COLOR, SIDE_LABEL, STATE_LABEL, type StateFilter } from "@/lib/patterns/view";
 
 type Side = "all" | "bull" | "bear";
+
+const STATE_VALUES: StateFilter[] = ["all", "forming", "confirmed"];
+const SIDE_VALUES: Side[] = ["all", "bull", "bear"];
+
+/** `/patterns` link that keeps the card's filters. */
+export function patternsHref(state: StateFilter, side: Side): string {
+  const q = new URLSearchParams();
+  if (state !== "all") q.set("state", state);
+  if (side !== "all") q.set("side", side);
+  const qs = q.toString();
+  return qs ? `/patterns?${qs}` : "/patterns";
+}
 
 const day = (d: string) => new Date(`${d}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
@@ -111,8 +124,8 @@ export function LivePatternsCard() {
             <Row key={`${r.symbol}-${r.pattern}-${r.day}`} r={r} p={info.get(r.pattern)} />
           ))}
         </ul>
-        <Link href="/patterns" className="block border-t border-zinc-800 px-4 py-3 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
-          See all candlestick patterns{rows.data ? ` (${rows.data.rows.length})` : ""} →
+        <Link href={patternsHref(state, side)} className="block border-t border-zinc-800 px-4 py-3 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
+          See all candlestick patterns{rows.data ? ` (${list.length})` : ""} →
         </Link>
       </div>
     </section>
@@ -122,16 +135,38 @@ export function LivePatternsCard() {
 export function LivePatternsPage() {
   return (
     <RequireLogin>
-      <LivePatterns />
+      <Suspense>
+        <LivePatterns />
+      </Suspense>
     </RequireLogin>
   );
 }
 
 function LivePatterns() {
   const { cat, rows, info } = useLive();
-  const [state, setState] = useState<StateFilter>("all");
-  const [side, setSide] = useState<Side>("all");
+  const params = useSearchParams();
+  const urlState = STATE_VALUES.find((v) => v === params.get("state")) ?? "all";
+  const urlSide = SIDE_VALUES.find((v) => v === params.get("side")) ?? "all";
+  const [state, setState] = useState<StateFilter>(urlState);
+  const [side, setSide] = useState<Side>(urlSide);
   const [pattern, setPattern] = useState<string | null>(null);
+  // kept alive between visits (cacheComponents): a new "See all" link brings new filters
+  const urlKey = `${urlState}|${urlSide}`;
+  const [seenUrl, setSeenUrl] = useState(urlKey);
+  if (urlKey !== seenUrl) {
+    setSeenUrl(urlKey);
+    setState(urlState);
+    setSide(urlSide);
+    setPattern(null);
+  }
+  useEffect(() => {
+    try {
+      const want = patternsHref(state, side);
+      if (window.location.pathname + window.location.search !== want) window.history.replaceState(null, "", want);
+    } catch {
+      // URL not updated; the filters still work.
+    }
+  }, [state, side]);
   const all = useMemo(() => rows.data?.rows ?? [], [rows.data]);
   const list = filterLive(all, state, side, pattern);
   const counts = useMemo(() => {

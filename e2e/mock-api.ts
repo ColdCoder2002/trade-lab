@@ -1248,6 +1248,7 @@ export async function mockApi(
       });
       const occurrences = [
         occ(40, "hammer", "bull", 3.2),
+        { ...occ(60, "hammer", "bull", null), skipped: "too_close", target_gap: 2.1 },
         occ(80, "hammer", "bull", -1.1),
         occ(120, "bullish_engulfing", "bull", 4.4),
         occ(150, "hammer", "bull", 2.5),
@@ -1256,6 +1257,8 @@ export async function mockApi(
         occ(230, "hammer", "bull", 1.9),
         occ(240, "hammer", "bull", null),
       ];
+      const asked = (route.request().postDataJSON() ?? {}) as { symbol?: string };
+      const sym = (asked.symbol ?? "RELIANCE").toUpperCase();
       const stat = (
         pattern: string,
         name: string,
@@ -1291,10 +1294,12 @@ export async function mockApi(
         down_after: 1,
       });
       return json(200, {
-        symbol: "RELIANCE",
-        name: "Reliance Industries Ltd.",
+        symbol: sym,
+        name: sym === "RELIANCE" ? "Reliance Industries Ltd." : sym === "SBIN" ? "State Bank of India" : `${sym} Ltd.`,
         as_of: "2026-11-26",
         years: 5,
+        rule: "Buy at the next day's open (sell short after a bearish pattern). Stop-loss 8% away. Target = the last swing high (low for bearish) of the 20 candles before the pattern; no trade when it is less than 5% away. The trade runs until the stop or the target is hit.",
+        min_target_pct: 5,
         candles: cs,
         occurrences,
         stats: [

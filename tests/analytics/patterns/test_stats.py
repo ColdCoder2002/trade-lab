@@ -10,6 +10,7 @@ from backend.analytics.patterns.stats import (
     backtest,
     baseline,
     state,
+    target_gap,
     trade,
 )
 
@@ -162,3 +163,20 @@ def test_swing_target_below_the_entry_is_not_taken_and_after_move() -> None:
     up = after(bars(ROWS), HIT, 2)  # close 98.5 -> 107 two candles later
     assert up is not None and round(up, 4) == round((107 - 98.5) / 98.5 * 100, 4)
     assert after(bars(ROWS[:3]), HIT) is None
+
+
+def test_target_too_close_is_skipped_with_its_distance() -> None:
+    # Swing target 111 from the entry 100 is 11% away: kept at a 5% minimum, skipped at 15%.
+    near = setup(hold=0, sl="pct", sl_value=8, target="swing", max_risk_atr=0, min_target_pct=15)
+    assert attempt(bars(ROWS), HIT, near, ATR5) == "too_close"
+    assert target_gap(bars(ROWS), HIT, near, ATR5) == 11.0
+    ok = setup(hold=0, sl="pct", sl_value=8, target="swing", max_risk_atr=0, min_target_pct=5)
+    assert not isinstance(attempt(bars(ROWS), HIT, ok, ATR5), str)
+
+
+def test_the_lab_rule_lives_in_one_place() -> None:
+    from backend.analytics.patterns import rules
+
+    assert rules.RULE.min_target_pct == rules.MIN_TARGET_PCT == 5
+    assert rules.RULE.sl_value == rules.STOP_PCT == 8
+    assert "less than 5% away" in rules.RULE_TEXT and "Stop-loss 8% away" in rules.RULE_TEXT

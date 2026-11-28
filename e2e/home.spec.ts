@@ -104,9 +104,10 @@ test("markets home: heatmap on top, movers by market cap, candle patterns, tools
     pats.getByRole("link", { name: /SBIN.*Evening Star/ }),
   ).toContainText("Confirmed");
   await expect(pats.getByRole("link", { name: /TCS.*Hammer/ })).toHaveCount(0);
-  await expect(
-    pats.getByRole("link", { name: /See all candlestick patterns/ }),
-  ).toHaveAttribute("href", "/patterns");
+  // the count and the link follow the filters (1 bearish of 3)
+  const seeAll = pats.getByRole("link", { name: /See all candlestick patterns/ });
+  await expect(seeAll).toHaveText("See all candlestick patterns (1) →");
+  await expect(seeAll).toHaveAttribute("href", "/patterns?side=bear");
 
   const tools = page.getByRole("region", { name: "Products and tools" });
   await expect(

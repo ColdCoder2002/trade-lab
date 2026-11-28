@@ -15,10 +15,10 @@ export type PatternInfo = {
 export type PatternSetup = { symbol: string; patterns: string[]; years: number };
 
 export type Outcome = "target" | "stop" | "open";
-export type SkipReason = "neutral" | "no_target" | "no_room" | "untriggered" | "too_wide" | "no_atr";
+export type SkipReason = "neutral" | "no_target" | "no_room" | "untriggered" | "too_wide" | "no_atr" | "too_close";
 
 export type PatternTrade = { entry_t: number; entry: number; exit_t: number; exit: number; ret: number; mfe: number; mae: number; outcome: Outcome; stop: number | null; target: number | null; bars: number; days: number };
-export type Occurrence = { pattern: string; side: PatternSide; start_t: number; end_t: number; after: number | null; trade: PatternTrade | null; skipped: SkipReason | null };
+export type Occurrence = { pattern: string; side: PatternSide; start_t: number; end_t: number; after: number | null; trade: PatternTrade | null; skipped: SkipReason | null; target_gap?: number | null };
 
 export type PatternStat = {
   pattern: string;
@@ -56,6 +56,8 @@ export type PatternResult = {
   occurrences: Occurrence[];
   stats: PatternStat[];
   today: PatternToday[];
+  rule?: string;
+  min_target_pct?: number;
 };
 
 export type ScreenerRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: string };

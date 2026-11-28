@@ -58,6 +58,7 @@ class Setup:
     buffer_atr: float = 0.1
     min_risk_atr: float = 0.5
     max_risk_atr: float = 3.0
+    min_target_pct: float = 0.0  # skip trades whose target is closer than this % (0 = never)
 
 
 @dataclass(frozen=True)
@@ -99,7 +100,7 @@ class Trade:
         return (self.exit - self.entry) / abs(self.entry - self.stop) * (1 if self.bull else -1)
 
 
-Skip = Literal["neutral", "untriggered", "too_wide", "no_atr", "no_room", "no_target"]
+Skip = Literal["neutral", "untriggered", "too_wide", "no_atr", "no_room", "no_target", "too_close"]
 
 
 @dataclass
@@ -237,6 +238,24 @@ def _target(
     return None
 
 
+def _gap(entry: float, target: float) -> float:
+    return abs(target - entry) / entry * 100
+
+
+def target_gap(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> float | None:
+    """How far (% of the entry) the target is, for the "target too close" reason."""
+    got = _entry(b, h, s, max(b.high[h.start : h.end + 1]), min(b.low[h.start : h.end + 1]))
+    if got is None:
+        return None
+    entry = got[1]
+    a = (atr if atr is not None else atr_of(b))[h.end]
+    stop = _stop(b, h, s, entry, a)
+    if isinstance(stop, str):
+        return None
+    target = _target(b, h, s, entry, stop, a)
+    return round(_gap(entry, target), 2) if target is not None else None
+
+
 def attempt(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | Skip | None:
     """The trade after a pattern, why there is none, or None when there are too few candles."""
     if h.side == "neutral":
@@ -260,6 +279,8 @@ def attempt(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | Skip |
     target = _target(b, h, s, entry, stop, a)
     if s.target == "swing" and target is None:
         return "no_target"
+    if s.min_target_pct and target is not None and _gap(entry, target) < s.min_target_pct:
+        return "too_close"
     cur = stop
     one_r = entry + sign * abs(entry - stop) if stop is not None else None
     moved = False
@@ -318,6 +339,7 @@ class Result:
     stats: dict[str, Stats]
     trades: dict[tuple[str, int], Trade]  # (pattern, end) -> its trade
     skips: dict[tuple[str, int], Skip]  # (pattern, end) -> why it has no trade
+    gaps: dict[tuple[str, int], float] = field(default_factory=dict)  # too_close: target % away
 
 
 def backtest(b: Bars, s: Setup, patterns: tuple[Pattern, ...] = PATTERNS, start: int = 0) -> Result:
@@ -325,6 +347,7 @@ def backtest(b: Bars, s: Setup, patterns: tuple[Pattern, ...] = PATTERNS, start:
     stats = {p.id: Stats(p.id) for p in patterns}
     trades: dict[tuple[str, int], Trade] = {}
     skips: dict[tuple[str, int], Skip] = {}
+    gaps: dict[tuple[str, int], float] = {}
     a = atr_of(b)
     for h in hits:
         st = stats[h.pattern]
@@ -337,11 +360,13 @@ def backtest(b: Bars, s: Setup, patterns: tuple[Pattern, ...] = PATTERNS, start:
         if t is not None:
             skips[(h.pattern, h.end)] = t
             st.skipped[t] = st.skipped.get(t, 0) + 1
+        if t == "too_close" and (g := target_gap(b, h, s, a)) is not None:
+            gaps[(h.pattern, h.end)] = g
         if t == "untriggered":
             st.untriggered += 1
         elif t == "too_wide":
             st.too_wide += 1
-    return Result(hits, stats, trades, skips)
+    return Result(hits, stats, trades, skips, gaps)
 
 
 def state(b: Bars, h: Hit) -> Literal["confirmed", "triggered"]:
