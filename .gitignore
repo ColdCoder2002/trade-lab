@@ -20,6 +20,7 @@ node_modules/
 # data / backups
 data/*
 !data/indices/
+!data/equities/
 backups/
 *.db
 
