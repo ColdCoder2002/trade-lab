@@ -132,7 +132,7 @@ def test_report_and_view_only(
             1,
         )
         assert rep.ok and not rep.view_only
-        # the area budgets add up to exactly what may be used (500 - 200 MB)
+        # the area budgets add up to exactly what may be used (500 - 100 MB)
         assert sum(a.budget_bytes for a in rep.areas) == storage.VIEW_ONLY_AT
         assert not storage.view_only(s)
         monkeypatch.setattr(storage, "db_bytes", lambda db: storage.VIEW_ONLY_AT)

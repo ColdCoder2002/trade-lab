@@ -1,8 +1,10 @@
 from datetime import date
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from backend.analytics.patterns.stats import Hit
 from backend.db.models import PatternHit
 from backend.services import pattern_scan, series
 from tests.services.test_journal import bar, trading_days
@@ -40,3 +42,22 @@ def test_save_replaces_the_day_and_purge(session_factory: sessionmaker[Session])
         )
         pattern_scan.purge(db, DAYS[11])
         assert db.scalars(select(PatternHit)).all() == []
+
+
+def test_one_row_per_pattern_when_it_hits_two_days_running(
+    session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # e.g. three black crows completed yesterday (and broken today) and again today
+    bars = falling_then(HAMMER, HAMMER)
+    last = len(bars) - 1
+    hits = [
+        Hit("three_black_crows", last - 3, last - 1, "bear"),
+        Hit("three_black_crows", last - 2, last, "bear"),
+    ]
+    monkeypatch.setattr(pattern_scan, "scan", lambda b, start: hits)
+    monkeypatch.setattr(pattern_scan, "state", lambda b, h: "triggered")
+    assert pattern_scan.find(bars) == [("three_black_crows", "bear", "confirmed")]
+    with session_factory() as db:
+        pattern_scan.save(db, DAYS[11], "2885", bars)
+        db.commit()  # used to fail on the (day, token, pattern) key
+        assert len(db.scalars(select(PatternHit)).all()) == 1

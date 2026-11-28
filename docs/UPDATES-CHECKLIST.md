@@ -11,7 +11,7 @@ NSE, SEBI, the Budget and brokers change their rules. Trade-Lab keeps these valu
 | Check | Fails when |
 |---|---|
 | Holiday calendar | the list does not cover this year, or next year from November on (CI also fails a month before it runs out) |
-| Database size | less than 200 MB of Neon's 500 MB is free |
+| Database size | less than 100 MB of Neon's 500 MB is free |
 | Reference data checked recently | any item below is past its limit |
 | Nifty 50 weights | older than 200 days |
 | Daily candle sync | no sync in the last 5 days (it needs the owner's Angel login that day) |
@@ -30,7 +30,7 @@ After checking a source, **set its date in `backend/reference/verified.py`** (ev
 | MTF rates (interest a day, pledge fee, leverage cap, eligibility rule) | when Angel One changes its MTF page | angelone.in/margin-trading-facility | `backend/reference/paper.py` (`MTF_*`) | "Angel One changed MTF interest / pledge / leverage to ..." |
 | Corporate actions (splits, bonuses Angel did not adjust) | when a backtest shows a "possible split" note (60 days) | NSE corporate actions page | `backend/reference/corporate_actions.py` | "SYMBOL had a 1:5 split on DD MMM YYYY that the data does not adjust: add it" |
 | Angel SmartAPI changes | every two months, or when something breaks (60 days) | SmartAPI forum and docs | `backend/integrations/angel.py` | "Angel changed endpoint / field X: update the client" |
-| Free-tier limits: Vercel Hobby, Neon, GitHub Actions | quarterly (90 days) | Vercel, Neon and GitHub pricing pages | `docs/PLAN.md` (stack), `backend/services/storage.py` (500 MB / keep 200 MB) | "Neon free storage is now X MB: update the storage guard" |
+| Free-tier limits: Vercel Hobby, Neon, GitHub Actions | quarterly (90 days) | Vercel, Neon and GitHub pricing pages | `docs/PLAN.md` (stack), `backend/services/storage.py` (500 MB / keep 100 MB) | "Neon free storage is now X MB: update the storage guard" |
 | Instrument master (symbols, renames, new listings) | automatic, monthly (`instruments.yml`) | none | `backend/services/instruments.py` | only if the job fails |
 
 ## Other reminders

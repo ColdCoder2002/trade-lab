@@ -1,4 +1,4 @@
-"""Storage budget: keep at least 200 MB of Neon's 500 MB free.
+"""Storage budget: keep at least 100 MB of Neon's 500 MB free.
 
 Candles of stocks outside the preload set are a cache: when it grows past its cap, the
 stocks opened longest ago lose their candles (they download again on the next view).
@@ -26,20 +26,20 @@ from backend.services import instruments
 
 MB = 1024 * 1024
 DB_LIMIT = 500 * MB
-KEEP_FREE = 200 * MB
+KEEP_FREE = 100 * MB
 VIEW_ONLY_AT = DB_LIMIT - KEEP_FREE  # above this, new stocks are shown but not stored
-CACHE_CAP = 60 * MB
+CACHE_CAP = 120 * MB
 TOUCH_EVERY = timedelta(hours=1)
 
 # planned share of the 500 MB per area (shown on the system page)
 BUDGET_MB: dict[str, int] = {
     "preload_candles": 60,
-    "cached_candles": 60,
+    "cached_candles": 120,
     "backtests": 40,
     "paper_trading": 20,
     "patterns": 20,
     "app": 20,
-    "overhead": 80,
+    "overhead": 120,
 }
 
 

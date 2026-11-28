@@ -12,10 +12,10 @@ def test_status(client: TestClient) -> None:
     res = client.get("/api/system/status")
     assert res.status_code == 200
     body = res.json()
-    assert body["limit_mb"] == 500 and body["keep_free_mb"] == 200 and body["ok"]
+    assert body["limit_mb"] == 500 and body["keep_free_mb"] == 100 and body["ok"]
     names = [a["name"] for a in body["areas"]]
     assert names[:2] == ["preload_candles", "cached_candles"]
-    assert sum(a["budget_mb"] for a in body["areas"]) == 300
+    assert sum(a["budget_mb"] for a in body["areas"]) == 400
     datasets = {d["name"] for d in body["datasets"]}
     assert {"Holiday calendar", "Nifty 50 weights", "Instrument master"} <= datasets
     verified = {v["key"]: v for v in body["verified"]}

@@ -33,16 +33,16 @@ def to_bars(bars: list[series.Bar]) -> Bars:
 
 
 def find(bars: list[series.Bar]) -> list[tuple[str, str, str]]:
-    """(pattern, side, state) on the last candle."""
+    """(pattern, side, state) on the last candle, one row per pattern."""
     b = to_bars(bars[-LOOKBACK:])
     last = len(b) - 1
-    out: list[tuple[str, str, str]] = []
+    out: dict[str, tuple[str, str, str]] = {}
     for h in scan(b, start=last - 1):
         if h.end == last:
-            out.append((h.pattern, h.side, "confirmed"))
+            out[h.pattern] = (h.pattern, h.side, "confirmed")  # today's hit wins over yesterday's
         elif state(b, h) == "triggered":
-            out.append((h.pattern, h.side, "triggered"))
-    return out
+            out.setdefault(h.pattern, (h.pattern, h.side, "triggered"))
+    return list(out.values())
 
 
 def save(db: Session, day: date, token: str, bars: list[series.Bar]) -> int:

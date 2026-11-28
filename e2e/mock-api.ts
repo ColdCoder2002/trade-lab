@@ -808,13 +808,13 @@ export async function mockApi(
         db_mb: 61.2,
         limit_mb: 500,
         free_mb: 438.8,
-        keep_free_mb: 200,
+        keep_free_mb: 100,
         ok: true,
         view_only: false,
         cached_stocks: 3,
         areas: [
           { name: "preload_candles", used_mb: 48.1, budget_mb: 60 },
-          { name: "cached_candles", used_mb: 0.4, budget_mb: 60 },
+          { name: "cached_candles", used_mb: 0.4, budget_mb: 120 },
         ],
         datasets: [
           { name: "Holiday calendar", as_of: "covers 2026", stale: false },

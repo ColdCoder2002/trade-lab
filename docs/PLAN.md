@@ -139,20 +139,20 @@ The 1 to 1.5 year forward test of the system, and the proof needed before any Sa
 - Reviews: monthly mini report; quarterly review report (Indian FY quarters) with an "enough data?" badge (under ~50 signals = too early) and a change log with before / after; small changes per quarter, big ones only after 2+ quarters
 - Phase 3 paper trades link to journal rows (what the system said vs what was bought)
 
-### Data and storage budget (agreed 2026-11-24): keep ≥ 200 MB of Neon's 500 MB free
+### Data and storage budget (agreed 2026-11-24; free reserve cut to 100 MB on 2026-11-28): keep ≥ 100 MB of Neon's 500 MB free
 Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1 MB (527 instruments); ~110 KB per stock with 15y daily.
 | Area | Max | Rule |
 |---|---|---|
 | Preload candles (527, 1D 15y + 1h 2y + 15m 6mo) | ~60 MB | always kept |
-| Searched stocks outside the preload set | 60 MB (~550 stocks) | LRU by `last_viewed_at`, evicted only when full |
+| Searched stocks outside the preload set | 120 MB (~1,100 stocks) | LRU by `last_viewed_at`, evicted only when full |
 | Backtest runs | 40 MB | saved runs kept; unsaved expire after 30 days; per-user cap |
 | Paper trading | 20 MB | kept (orders, fills, wallets; stocks with paper orders or trades are pinned) |
 | Patterns / screener / Signal Board | 20 MB | latest + 90 days |
 | Users, watchlists, drawings, audit | 20 MB | audit 90 days |
-| Postgres overhead | ~80 MB | margin |
+| Postgres overhead | ~120 MB | margin |
 - Pinned (never evicted): watchlist stocks, stocks with drawings, open paper positions, stocks in saved strategies / runs
 - Eviction removes candles only; drawings, trades and runs are separate tables (drawings store time + price, so they reappear when the candles are fetched again)
-- Above 300 MB used: new stocks are shown but not stored (view-only) until space is freed
+- Above 400 MB used: new stocks are shown but not stored (view-only) until space is freed
 - Nightly storage guard (GitHub Actions): measures sizes, cleans in order (expired runs → old history → LRU candles), alerts on the health page (Telegram from Phase 3); storage meter per area on the health page
 - Every new feature ships with its retention rule and a test
 - 1m candles are not stored (Angel gives 30 days per call; 5y would need ~2 GB); see backlog
