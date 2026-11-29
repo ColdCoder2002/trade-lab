@@ -49,6 +49,27 @@ export type JSignal = {
 export type PatternJournal = { updated: string | null; started: string | null; approaches: ApproachInfo[]; signals: JSignal[] };
 export type JDay = { day: string; close: number; day_rs: number; total_rs: number; stop: number | null };
 
+/** One Mon-Fri week of one approach (GET /api/journal/patterns/week). Day P&L and running
+ * amounts are before charges; closed trades after. */
+export type JWeek = {
+  code: ApproachCode;
+  start: string;
+  end: string;
+  prev: string;
+  next: string | null;
+  new: number;
+  bought: number;
+  not_bought: number;
+  closed: { symbol: string; pattern: string; pattern_name: string; status: JStatus; net_rs: number; net_pct: number; days: number }[];
+  running: { symbol: string; net_rs: number }[];
+  booked: number;
+  open_rs: number;
+  won: number;
+  per_trade: number | null;
+  days: { day: string; pnl: number }[];
+  ways: Partial<Record<ApproachCode, number | null>>;
+};
+
 export const CLOSED: JStatus[] = ["target", "stop", "trail", "time"];
 export const FINAL: JStatus[] = [...CLOSED, "not_bought", "skipped"];
 export const TEST_DAYS = 180;

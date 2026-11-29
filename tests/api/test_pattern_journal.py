@@ -42,3 +42,31 @@ def test_signals_trades_and_days(
     assert rows[-1]["close"] == a1["exit"]
     assert round(sum(r["day_rs"] for r in rows), 2) == rows[-1]["total_rs"]
     assert client.get("/api/journal/patterns/999/days", params={"code": "A1"}).status_code == 404
+
+
+def test_week_card(client: TestClient, session_factory: sessionmaker[Session]) -> None:
+    from datetime import date as d
+    from datetime import timedelta
+
+    client.post("/api/auth/login", json=OWNER)
+    days = seed(session_factory)
+    with session_factory() as db:
+        db.add_all([hit(days[390])])
+        db.commit()
+        pattern_journal.run(db, None, 50)
+    a1 = client.get("/api/journal/patterns").json()["signals"][0]["trades"]["A1"]
+    exit_day = d.fromisoformat(a1["exit_day"])
+    monday = exit_day - timedelta(days=exit_day.weekday())
+    w = client.get(
+        "/api/journal/patterns/week", params={"code": "A1", "monday": monday.isoformat()}
+    ).json()
+    assert w["start"] == monday.isoformat() and len(w["days"]) == 5
+    assert [c["symbol"] for c in w["closed"]] == ["RELIANCE"] and w["won"] == 1
+    assert w["closed"][0]["pattern_name"] == "Hammer" and w["booked"] > 0
+    assert w["prev"] == (monday - timedelta(days=7)).isoformat() and set(w["ways"]) == {
+        "A1",
+        "A2",
+        "B1",
+        "B2",
+    }
+    assert client.get("/api/journal/patterns/week", params={"code": "Z9"}).status_code == 400

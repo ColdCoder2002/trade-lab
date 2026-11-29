@@ -192,3 +192,45 @@ def test_rupees_read_the_indian_way() -> None:
     assert pattern_alerts.inr(812.4) == "₹812.40"
     assert pattern_alerts.inr(-4950, True) == pattern_alerts.MINUS + "₹4,950"
     assert pattern_alerts.inr(1232, True) == "+₹1,232"
+
+
+def test_sunday_report_of_the_week_just_ended(
+    session_factory: sessionmaker[Session], bot: Bot
+) -> None:
+    from datetime import timedelta
+
+    from backend.services import pattern_week
+
+    seed(session_factory, N)
+    night(session_factory, N + 12, DAYS[N + 11])  # bought the next day, target hit since
+    with session_factory() as db:
+        from backend.db.models import PatternTrade
+
+        b1 = db.scalar(select(PatternTrade).where(PatternTrade.code == "B1"))
+        assert b1 is not None and b1.status == "target" and b1.exit_day is not None
+        sunday = b1.exit_day + timedelta(days=6 - b1.exit_day.weekday())
+        assert (
+            pattern_week.last_full_week(sunday)[0]
+            <= b1.exit_day
+            <= pattern_week.last_full_week(sunday)[1]
+        )
+        bot.calls.clear()
+        assert pattern_alerts.weekly(db, sunday, NAMES) == 1
+    text = bot.of("send")[0]["text"]
+    assert text.startswith("📅 <b>Weekly report · ")
+    assert "🎯 RELIANCE · Hammer · +₹" in text and "✅ Won <b>1 of 1</b>" in text
+    assert "<b>All 4 ways this week</b>" in text and "🏅" in text
+    assert "<b>Since the start</b>" in text and "B1 <b>+₹" in text
+    labels = [b[0] for b in bot.of("send")[0]["buttons"][0]]
+    assert labels == ["📓 Open Journal", "📊 This week"]
+
+
+def test_week_bounds() -> None:
+    from backend.services import pattern_week
+
+    # a Wednesday: the week before; a Sunday: the week just ended
+    assert pattern_week.last_full_week(date(2026, 12, 2)) == (
+        date(2026, 11, 23),
+        date(2026, 11, 27),
+    )
+    assert pattern_week.last_full_week(date(2026, 12, 6)) == (date(2026, 11, 30), date(2026, 12, 4))

@@ -1,0 +1,25 @@
+name: Pattern weekly report
+
+on:
+  schedule:
+    - cron: "30 3 * * 0" # Sunday 09:00 IST
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pattern-weekly
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The Pattern Journal's week on Telegram
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --retry 2 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://trade-lab-nse.vercel.app/api/cron/pattern-weekly

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram weekly report · mockup</title>
+<style>
+*{box-sizing:border-box;scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 15% -10%,#1e1b4b 0%,transparent 60%),radial-gradient(700px 400px at 100% 100%,#082f49 0%,transparent 60%),#09090b;color:#fafafa;font:15px/1.45 Inter,system-ui,sans-serif;display:flex;gap:36px;justify-content:center;align-items:flex-start;flex-wrap:wrap;padding:24px 16px}
+.side{max-width:360px;display:flex;flex-direction:column;gap:12px;padding-top:30px}
+.side h1{margin:0;font-size:22px}
+.muted{color:#a1a1aa}.small{font-size:13px}
+.side ul{margin:0;padding-left:18px;color:#d4d4d8;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.side button{background:#fafafa;color:#09090b;border:0;border-radius:12px;padding:12px;font:600 14px Inter,system-ui,sans-serif;cursor:pointer;min-height:46px}
+
+.phone{width:400px;height:860px;border-radius:48px;border:12px solid #27272a;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 2px #3f3f46;overflow:hidden;display:flex;flex-direction:column;background:#0e1621;position:relative;flex:none}
+.phone::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:110px;height:26px;border-radius:14px;background:#000;z-index:3}
+.head{padding:44px 14px 10px;background:#17212b;display:flex;gap:12px;align-items:center;border-bottom:1px solid #0b1118}
+.ava{width:40px;height:40px;border-radius:50%;background:conic-gradient(#f59e0b,#ec4899,#8b5cf6,#22d3ee,#f59e0b);display:grid;place-items:center;font-weight:800;font-size:13px;color:#09090b}
+.head b{display:block;font-size:15px}.head span{font-size:12px;color:#7f9bb3}
+.chat{flex:1;overflow-y:auto;padding:12px 10px 16px;display:flex;flex-direction:column;gap:8px;background:radial-gradient(circle at 20% 20%,rgba(34,211,238,.05),transparent 40%),radial-gradient(circle at 80% 70%,rgba(139,92,246,.06),transparent 40%),#0e1621}
+.day{align-self:center;background:rgba(0,0,0,.35);color:#cbd5e1;font-size:12px;border-radius:999px;padding:3px 10px;margin:4px 0}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.msg{align-self:flex-start;max-width:94%;animation:pop .4s cubic-bezier(.2,.8,.2,1) both}
+.bubble{background:#182533;border-radius:14px 14px 14px 4px;padding:9px 11px 6px;font-size:14px;line-height:1.5}
+.bubble .t{float:right;font-size:11px;color:#6d8aa3;margin:6px 0 0 10px}
+.bubble hr{border:0;border-top:1px solid #2b3b4d;margin:7px 0}
+.g{color:#4ade80}.r{color:#f87171}.y{color:#fcd34d}.c{color:#67e8f9}.p{color:#f0abfc}.v{color:#c4b5fd}.b{color:#93c5fd}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:13px;letter-spacing:-.3px}
+.kb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px}
+.kb a{background:rgba(24,37,51,.75);border-radius:8px;color:#e2e8f0;font:600 13px Inter,system-ui,sans-serif;padding:8px 4px;text-align:center;text-decoration:none;min-height:36px}
+.kb a:hover{background:#22364a}
+.foot{background:#17212b;padding:10px 12px 22px}
+.foot span{display:block;background:#0e1621;border-radius:20px;padding:9px 14px;color:#6d8aa3;font-size:13px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+
+<div class="side">
+<h1>Weekly report · Sunday</h1>
+<div class="muted small">Every Sunday 9 AM, one message with the whole week. The same numbers show in the Journal as a "This week" card.</div>
+<ul>
+<li>The week in 4 lines: signals, bought, closed, P&amp;L</li>
+<li>Day-by-day bars (Mon–Fri)</li>
+<li>Every trade closed this week with its result</li>
+<li>Trades still running</li>
+<li>All 4 approaches this week, and since the start</li>
+<li>Best and worst stock of the week</li>
+</ul>
+<button type="button" onclick="replay()">▶ Replay</button>
+<div class="muted small">Sample numbers for the mockup only.</div>
+</div>
+
+<div class="phone">
+<div class="head"><span class="ava">TL</span><div><b>Trade-Lab</b><span>bot</span></div></div>
+<div class="chat" id="chat"></div>
+<div class="foot"><span>Message</span></div>
+</div>
+
+<template id="msg">
+<div class="day">Sunday, 6 December</div>
+<div class="msg"><div class="bubble">
+<b>📅 Weekly report · 30 Nov – 4 Dec</b><br>
+<span class="muted small">Candlestick journal · <span class="c">B1</span> (the Telegram one)</span>
+<hr>
+🆕 New ★ signals <b>9</b> · 🔵 Bought <b>6</b><br>
+🚪 Closed <b>4</b> · ⏳ Not bought <b>2</b><br>
+💰 Booked <b class="g">+₹12,290</b> · Running <b class="g">+₹3,110</b><br>
+✅ Won <b>3 of 4</b> · <b class="g">+3.2% per trade</b> after charges
+<hr>
+<b>Day by day</b> (booked + running)<br>
+<span class="mono">Mon <span class="g">▰▰▰▱▱▱▱▱</span> <span class="g">+₹2,140</span><br>
+Tue <span class="r">▰▱▱▱▱▱▱▱</span> <span class="r">−₹  880</span><br>
+Wed <span class="g">▰▰▰▰▰▰▱▱</span> <span class="g">+₹5,310</span><br>
+Thu <span class="g">▰▰▱▱▱▱▱▱</span> <span class="g">+₹1,620</span><br>
+Fri <span class="g">▰▰▰▰▰▰▰▰</span> <span class="g">+₹7,210</span></span>
+<hr>
+<b>Closed this week</b><br>
+🎯 LT · Hammer · <span class="g">+₹9,180 (+9.4%)</span> · 7 days<br>
+🎯 HAL · Inverted Hammer · <span class="g">+₹6,424 (+6.5%)</span> · 8 days<br>
+⏱ TCS · Morning Star · <span class="g">+₹1,636 (+1.6%)</span> · 15 days<br>
+🛑 ITC · Piercing Line · <span class="r">−₹4,950 (−4.9%)</span> · 3 days
+<hr>
+<b>Still running (3)</b><br>
+SBIN <span class="g">+₹2,310</span> · INFY <span class="r">−₹1,134</span> · TITAN <span class="g">+₹1,934</span>
+<hr>
+<b>All 4 ways this week</b> (per trade)<br>
+<span class="b">A1</span> +1.2% · <span class="v">A2</span> +3.1% · <span class="c">B1</span> +3.2% · <span class="p">B2</span> <b class="g">+3.8%</b> 🏅
+<hr>
+<b>Since the start</b> (day 14 of 180)<br>
+<span class="c">B1</span> <b class="g">+₹28,900</b> · 8 of 12 won · +2.2% per trade<br>
+Ahead now: <span class="p">B2</span> +2.9% per trade · 12 of 40 trades
+<hr>
+🏆 Best: <b>LT +9.4%</b> · 😬 Worst: <b>ITC −4.9%</b><br>
+<span class="muted small">Paper only. Past results are not a promise.</span>
+<span class="t">09:00</span>
+</div>
+<div class="kb"><a href="#" onclick="return false">📓 Open Journal</a><a href="#" onclick="return false">📊 This week</a></div>
+</div>
+</template>
+
+<script>
+const chat = document.getElementById("chat");
+function replay() {
+  chat.innerHTML = "";
+  setTimeout(() => chat.appendChild(document.getElementById("msg").content.cloneNode(true)), 150);
+}
+replay();
+</script>
+</body>
+</html>

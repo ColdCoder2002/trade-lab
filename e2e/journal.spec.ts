@@ -64,6 +64,16 @@ test("journal candlestick: one approach at a time, running / waiting / closed, d
   await expect(picker).toContainText("Breakout + Target");
   await expect(picker).toContainText("Telegram alerts");
 
+  // this week: the Sunday report's numbers, previous / next week
+  const week = page.getByRole("region", { name: "This week" });
+  await expect(week).toContainText("30 Nov");
+  await expect(week.getByRole("list", { name: "Closed this week" }).getByRole("listitem")).toHaveCount(2);
+  await expect(week).toContainText("🏅");
+  await expect(week.getByRole("button", { name: "Next week" })).toBeDisabled();
+  await week.getByRole("button", { name: "Previous week" }).click();
+  await expect(week).toContainText("23 Nov");
+  await expect(week.getByRole("button", { name: "Next week" })).toBeEnabled();
+
   const summary = page.getByRole("region", { name: "Summary" });
   await expect(summary).toContainText("Total profit");
   await expect(summary).toContainText("1 of 2"); // B1 closed: LT won, ITC lost

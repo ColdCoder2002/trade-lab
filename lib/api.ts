@@ -19,7 +19,7 @@ import type {
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
 import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
-import type { JDay, PatternJournal } from "@/lib/journal/patterns";
+import type { JDay, JWeek, PatternJournal } from "@/lib/journal/patterns";
 import type { LivePatterns, PatternInfo, PatternMark, PatternRun, PatternSetup, StockEdges } from "@/lib/patterns/types";
 import type { Movers, Universe } from "@/lib/movers";
 import type { AlertKind, Analysis, AutoSettings, MtfInfo, OrderChanges, TelegramLink, TelegramStatus, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
@@ -172,6 +172,7 @@ export const endpoints = {
   patternsLive: () => api<LivePatterns>("/api/patterns/live"),
   movers: (universe: Universe) => api<Movers>(`/api/market/movers?universe=${universe}`),
   patternJournal: () => api<PatternJournal>("/api/journal/patterns"),
+  patternJournalWeek: (code: string, monday?: string | null) => api<JWeek>(`/api/journal/patterns/week?code=${q(code)}${monday ? `&monday=${q(monday)}` : ""}`),
   patternJournalDays: (id: number, code: string) => api<JDay[]>(`/api/journal/patterns/${id}/days?code=${q(code)}`),
   patternEdges: (symbol: string) => api<StockEdges>(`/api/patterns/edges?symbol=${q(symbol)}`),
   patternMarks: (symbol: string, interval = "1d") => api<PatternMark[]>(`/api/patterns/marks?symbol=${q(symbol)}&interval=${q(interval)}`),

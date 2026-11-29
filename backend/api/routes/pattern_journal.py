@@ -1,7 +1,7 @@
 """Pattern Journal (Journal → Candlestick): every top-pattern signal and its 4 paper trades,
 and one trade's day-by-day record. Shared computed data, like the Signal Board."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -9,11 +9,12 @@ from sqlalchemy import select
 
 from backend.analytics.patterns.confirm import Values, count, passed
 from backend.analytics.patterns.library import BY_ID
-from backend.analytics.patterns.rules import ABOUT, ALERTS
+from backend.analytics.patterns.rules import ABOUT, ALERTS, APPROACHES
 from backend.api.deps import Db, Found
 from backend.core.errors import ApiError
 from backend.db.models import Instrument, PatternSignal
 from backend.services import pattern_journal_view as view
+from backend.services import pattern_week
 
 router = APIRouter(prefix="/api/journal/patterns")
 
@@ -149,6 +150,86 @@ def journal(_: Found, db: Db) -> JournalOut:
             )
             for v in sigs
         ],
+    )
+
+
+class WeekClosedOut(BaseModel):
+    symbol: str
+    pattern: str
+    pattern_name: str
+    status: str
+    net_rs: float
+    net_pct: float
+    days: int
+
+
+class WeekDayOut(BaseModel):
+    day: date
+    pnl: float  # ₹ of all trades that day, before charges
+
+
+class WeekRunningOut(BaseModel):
+    symbol: str
+    net_rs: float  # at the week's last close, before charges
+
+
+class WeekOut(BaseModel):
+    code: str
+    start: date
+    end: date
+    prev: date  # Monday of the week before
+    next: date | None  # Monday of the week after (None: this is the latest)
+    new: int
+    bought: int
+    not_bought: int
+    closed: list[WeekClosedOut]
+    running: list[WeekRunningOut]
+    booked: float
+    open_rs: float
+    won: int
+    per_trade: float | None
+    days: list[WeekDayOut]
+    ways: dict[str, float | None]
+
+
+@router.get("/week", response_model=WeekOut)
+def week(_: Found, db: Db, code: str = "B1", monday: date | None = None) -> WeekOut:
+    """One Mon-Fri week of the journal for one approach (default: the latest week with data)."""
+    if code not in APPROACHES:
+        raise ApiError(400, "unknown_approach", "Approach must be A1, A2, B1 or B2.")
+    views, latest = view.listing(db, {})
+    newest = pattern_week.week_of(latest or date.today())[0]
+    start, end = pattern_week.week_of(monday or newest)
+    w = pattern_week.build(db, views, code, start, end)
+    nxt = start + timedelta(days=7)
+    return WeekOut(
+        code=code,
+        start=start,
+        end=end,
+        prev=start - timedelta(days=7),
+        next=nxt if nxt <= newest else None,
+        new=w.new,
+        bought=w.bought,
+        not_bought=w.not_bought,
+        closed=[
+            WeekClosedOut(
+                symbol=c.symbol,
+                pattern=c.pattern,
+                pattern_name=BY_ID[c.pattern].name if c.pattern in BY_ID else c.pattern,
+                status=c.status,
+                net_rs=round(c.net_rs, 2),
+                net_pct=round(c.net_pct, 2),
+                days=c.days,
+            )
+            for c in w.closed
+        ],
+        running=[WeekRunningOut(symbol=r.symbol, net_rs=round(r.net_rs, 2)) for r in w.running],
+        booked=w.booked,
+        open_rs=w.open_rs,
+        won=w.won,
+        per_trade=w.per_trade,
+        days=[WeekDayOut(day=d, pnl=v) for d, v in w.days],
+        ways=w.ways,
     )
 
 

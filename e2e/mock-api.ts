@@ -1655,6 +1655,39 @@ export async function mockApi(
         ],
       });
     }
+    if (path === "/api/journal/patterns/week") {
+      const monday = url.searchParams.get("monday") ?? "2026-11-30";
+      const latest = monday === "2026-11-30";
+      return json(200, {
+        code: url.searchParams.get("code") ?? "B1",
+        start: monday,
+        end: latest ? "2026-12-04" : "2026-11-27",
+        prev: latest ? "2026-11-23" : "2026-11-16",
+        next: latest ? null : "2026-11-30",
+        new: latest ? 9 : 3,
+        bought: latest ? 6 : 2,
+        not_bought: 2,
+        closed: latest
+          ? [
+              { symbol: "LT", pattern: "hammer", pattern_name: "Hammer", status: "target", net_rs: 9180, net_pct: 9.4, days: 7 },
+              { symbol: "ITC", pattern: "piercing_line", pattern_name: "Piercing Line", status: "stop", net_rs: -4950, net_pct: -4.9, days: 3 },
+            ]
+          : [],
+        running: [{ symbol: "HAL", net_rs: 3872 }],
+        booked: latest ? 4230 : 0,
+        open_rs: 3872,
+        won: latest ? 1 : 0,
+        per_trade: latest ? 2.25 : null,
+        days: [
+          { day: monday, pnl: 2140 },
+          { day: "2026-12-01", pnl: -880 },
+          { day: "2026-12-02", pnl: 5310 },
+          { day: "2026-12-03", pnl: 1620 },
+          { day: "2026-12-04", pnl: 7210 },
+        ],
+        ways: { A1: 1.2, A2: 3.1, B1: 2.25, B2: 3.8 },
+      });
+    }
     if (path === "/api/journal/patterns") {
       const tr = (code: string, status: string, x: Record<string, unknown> = {}) => ({
         code,

@@ -12,6 +12,7 @@ import { ApproachPicker, shortDay } from "@/components/journal/candles/parts";
 import { SummaryCard } from "@/components/journal/candles/summary-card";
 import { TestProgress } from "@/components/journal/candles/test-progress";
 import { TradeCard } from "@/components/journal/candles/trade-card";
+import { WeekCard } from "@/components/journal/candles/week-card";
 import { endpoints } from "@/lib/api";
 import { progress, rowsFor, summary, type Summary } from "@/lib/journal/patterns";
 import { APPROACH_CODES, APPROACH_COLOR, APPROACH_INFO, readApproach } from "@/lib/patterns/approach";
@@ -25,6 +26,8 @@ export function CandleJournal() {
   const q = useQuery({ queryKey: ["pattern-journal"], queryFn: endpoints.patternJournal, staleTime: 5 * 60_000 });
   const [code, setCodeState] = useState<ApproachCode>(() => (typeof window === "undefined" ? "B1" : readApproach(window.localStorage.getItem(KEY))));
   const [tab, setTab] = useState<Tab>("running");
+  // a link from the Sunday Telegram report opens that week
+  const [week] = useState<string | null>(() => (typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("week")));
   const setCode = (c: ApproachCode) => {
     setCodeState(c);
     try {
@@ -59,6 +62,7 @@ export function CandleJournal() {
               No signals yet. Every evening after the pattern scan, each ★ top pattern that formed is added here and bought on paper 4 ways.
             </p>
           )}
+          <WeekCard key={code} code={code} initial={week} />
           <SummaryCard s={sums[code]} color={APPROACH_COLOR[code]} firstDay={shortDay(q.data.started)} />
 
           <div role="tablist" aria-label="Trade status" className="no-scrollbar flex gap-2 overflow-x-auto">

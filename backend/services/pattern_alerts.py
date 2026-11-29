@@ -23,7 +23,7 @@ from backend.analytics.patterns.stats import Hit, planned
 from backend.core import config
 from backend.db.models import PatternAlert, PatternSignal, TelegramLink, utcnow
 from backend.integrations import telegram
-from backend.services import candles, pattern_edges, series
+from backend.services import candles, pattern_edges, pattern_week, series
 from backend.services import pattern_journal_view as view
 
 KIND = "patterns"
@@ -391,3 +391,126 @@ def tap(db: Session, chat_id: int, message_id: int, data: str) -> str | None:
     plan = plan_for(db, v.signal)
     telegram.edit_message(chat_id, message_id, alert_text(db, v, plan, why), buttons(v.signal, why))
     return None
+
+
+# ---------- Sunday: the week's report ----------
+
+ICON = {"target": "🎯", "stop": "🛑", "trail": "📉", "time": "⏱"}
+DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri")
+
+
+def _bars(values: list[float], width: int = 8) -> list[str]:
+    top = max((abs(v) for v in values), default=0) or 1
+    return [
+        "▰" * max(1 if v else 0, round(abs(v) / top * width))
+        + "▱" * (width - max(1 if v else 0, round(abs(v) / top * width)))
+        for v in values
+    ]
+
+
+def weekly_text(w: pattern_week.Week, views: list[view.SignalView], today: date) -> str:
+    names = {
+        v.signal.pattern: BY_ID[v.signal.pattern].name for v in views if v.signal.pattern in BY_ID
+    }
+    lines = [
+        f"📅 <b>Weekly report · {day(w.start)} {NO_DATA} {day(w.end)}</b>",
+        f"Candlestick journal · <b>{w.code}</b> (the Telegram one)",
+        LINE,
+        f"🆕 New ★ signals <b>{w.new}</b> · 🔵 Bought <b>{w.bought}</b>",
+        f"🚪 Closed <b>{len(w.closed)}</b> · ⏳ Not bought <b>{w.not_bought}</b>",
+        f"💰 Booked <b>{inr(w.booked, True)}</b> · Running <b>{inr(w.open_rs, True)}</b>",
+    ]
+    if w.closed:
+        lines.append(
+            f"✅ Won <b>{w.won} of {len(w.closed)}</b> · <b>{pct(w.per_trade)} per trade</b>"
+            " after charges"
+        )
+    vals = [v for _, v in w.days]
+    if any(vals):
+        lines += [LINE, "<b>Day by day</b> (before charges)"]
+        for (d, v), b in zip(w.days, _bars(vals), strict=True):
+            lines.append(f"<code>{DAYS[d.weekday()]} {b}</code> {inr(v, True)}")
+    if w.closed:
+        lines += [LINE, "<b>Closed this week</b>"]
+        for c in w.closed:
+            lines.append(
+                f"{ICON.get(c.status, '🚪')} {html.escape(c.symbol)} · "
+                f"{html.escape(names.get(c.pattern, c.pattern))} · "
+                f"{inr(c.net_rs, True)} ({pct(c.net_pct)}) · {c.days} days"
+            )
+    if w.running:
+        lines += [LINE, f"<b>Still running ({len(w.running)})</b>"]
+        lines.append(
+            " · ".join(f"{html.escape(r.symbol)} {inr(r.net_rs, True)}" for r in w.running[:12])
+        )
+    ways = {c: v for c, v in w.ways.items() if v is not None}
+    if ways:
+        best = max(ways, key=lambda c: ways[c])
+        lines += [LINE, "<b>All 4 ways this week</b> (per trade)"]
+        lines.append(
+            " · ".join(
+                f"{c} {pct(w.ways[c])}{' 🏅' if c == best else ''}"
+                if w.ways[c] is not None
+                else f"{c} —"
+                for c in w.ways
+            )
+        )
+    since = _since_start(views, today)
+    if since:
+        lines += [LINE, *since]
+    if w.closed:
+        top, low = w.closed[0], w.closed[-1]
+        lines += [
+            LINE,
+            f"🏆 Best: <b>{html.escape(top.symbol)} {pct(top.net_pct)}</b>"
+            f" · 😬 Worst: <b>{html.escape(low.symbol)} {pct(low.net_pct)}</b>",
+        ]
+    lines.append("Paper only. Past results are not a promise.")
+    return "\n".join(lines)
+
+
+def _since_start(views: list[view.SignalView], today: date) -> list[str]:
+    if not views:
+        return []
+    started = min(v.signal.formed for v in views)
+    n = min(180, (today - started).days + 1)
+    closed: dict[str, list[tuple[float, float]]] = {}
+    running = 0.0
+    for v in views:
+        for code, t in v.trades.items():
+            if t.row.status in pattern_week.CLOSED and t.net_bp is not None:
+                closed.setdefault(code, []).append((t.net_bp / 100, (t.net_paise or 0) / 100))
+            elif code == ALERTS and t.row.status == "running":
+                running += (t.net_paise or 0) / 100
+    mine = closed.get(ALERTS, [])
+    out = [f"<b>Since the start</b> (day {n} of 180)"]
+    if mine:
+        total = sum(rs for _, rs in mine) + running
+        avg = sum(p for p, _ in mine) / len(mine)
+        won = sum(1 for p, _ in mine if p > 0)
+        out.append(
+            f"{ALERTS} <b>{inr(total, True)}</b> · {won} of {len(mine)} won · {pct(avg)} per trade"
+        )
+    if closed:
+        avgs = {c: sum(p for p, _ in x) / len(x) for c, x in closed.items()}
+        lead = max(avgs, key=lambda c: avgs[c])
+        out.append(
+            f"Ahead now: {lead} {pct(avgs[lead])} per trade · {len(closed[lead])} of 40 trades"
+        )
+    return out
+
+
+def weekly(db: Session, today: date, names: dict[str, str]) -> int:
+    """Sunday: the week just ended (alert rule B1) to everyone who wants pattern alerts."""
+    chats = _chats(db)
+    if not chats or not config.telegram_token():
+        return 0
+    start, end = pattern_week.last_full_week(today)
+    views, _ = view.listing(db, names)
+    if not views:
+        return 0
+    w = pattern_week.build(db, views, ALERTS, start, end)
+    text = weekly_text(w, views, today)
+    url = f"{config.app_url()}/journal?tab=candles"
+    keys: telegram.Keyboard = [[("📓 Open Journal", url), ("📊 This week", f"{url}&week={start}")]]
+    return sum(1 for _, chat in chats if telegram.send_message(chat, text, keys))

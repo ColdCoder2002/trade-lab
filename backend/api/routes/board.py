@@ -111,6 +111,19 @@ def pattern_alerts_run(db: Annotated[Session, Depends(get_db)]) -> PatternAlerts
     return PatternAlertsOut(**vars(res))
 
 
+class WeeklyOut(BaseModel):
+    sent: int
+
+
+@router.post(
+    "/api/cron/pattern-weekly", response_model=WeeklyOut, dependencies=[Depends(require_cron)]
+)
+def pattern_weekly(db: Annotated[Session, Depends(get_db)]) -> WeeklyOut:
+    """Sunday morning: the Pattern Journal's week just ended, on Telegram."""
+    names = dict(db.execute(select(Instrument.symbol, Instrument.name)).tuples().all())
+    return WeeklyOut(sent=pattern_alerts.weekly(db, datetime.now(IST).date(), names))
+
+
 class ProvenOut(BaseModel):
     trades: int
     win_rate_pct: float
