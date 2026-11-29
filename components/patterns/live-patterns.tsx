@@ -84,19 +84,23 @@ function Chips<T extends string>({ value, options, onChange, label }: { value: T
 }
 
 function UniversePick({ value, onChange }: { value: Universe; onChange: (u: Universe) => void }) {
+  // a native select is as wide as its longest option; show only the picked name ("Large cap")
+  // and lay the real select over it, so the box fits its text and the list keeps full names
+  const label = (UNIVERSES.find(([v]) => v === value)?.[1] ?? "").split(" (")[0];
   return (
-    <select
-      aria-label="Stock list"
-      value={value}
-      onChange={(e) => onChange(readUniverse(e.target.value))}
-      className="w-auto shrink-0 cursor-pointer rounded-full border border-zinc-700 bg-zinc-950 py-1 pl-3 pr-7 text-xs text-zinc-200 outline-none hover:border-zinc-500 focus:border-sky-500"
-    >
-      {UNIVERSES.map(([v, text]) => (
-        <option key={v} value={v}>
-          {text}
-        </option>
-      ))}
-    </select>
+    <span className="relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-700 bg-zinc-950 py-1 pl-3 pr-2.5 text-xs text-zinc-200 focus-within:border-sky-500 hover:border-zinc-500">
+      {label}
+      <svg aria-hidden viewBox="0 0 10 6" className="h-1.5 w-2.5 text-zinc-400">
+        <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <select aria-label="Stock list" value={value} onChange={(e) => onChange(readUniverse(e.target.value))} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+        {UNIVERSES.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </span>
   );
 }
 
