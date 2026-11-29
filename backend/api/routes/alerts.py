@@ -132,7 +132,7 @@ def telegram_setup(request: Request) -> SetupOut:
     url = str(request.base_url).rstrip("/").replace("http://", "https://") + "/api/telegram/webhook"
     res = httpx.post(
         f"{TELEGRAM_API}/bot{token}/setWebhook",
-        json={"url": url, "secret_token": secret, "allowed_updates": ["message"]},
+        json={"url": url, "secret_token": secret, "allowed_updates": ["message", "callback_query"]},
         timeout=10,
     )
     body = res.json() if res.headers.get("content-type", "").startswith("application/json") else {}

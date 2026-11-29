@@ -74,3 +74,8 @@ def telegram_webhook_secret() -> str:
     if len(value) < 32:
         raise ConfigError("TELEGRAM_WEBHOOK_SECRET")
     return value
+
+
+def app_url() -> str:
+    """The app's public address, for links in Telegram messages."""
+    return os.environ.get("APP_URL", "").strip().rstrip("/") or "https://trade-lab-nse.vercel.app"

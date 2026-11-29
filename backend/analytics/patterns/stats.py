@@ -386,6 +386,21 @@ def attempt(
     return Trade(h, ei, entry, last, px, _pct(entry, px, sign), best, worst, end, stop, target, a)
 
 
+def planned(
+    b: Bars, h: Hit, s: Setup, atr: Atr | None = None
+) -> tuple[float, float | None, float | None] | None:
+    """Before a breakout buy: (buy level = the pattern's high, its stop, its target) as the rule
+    would set them if bought right at that level; None when the rule would skip it."""
+    if h.side != "bull":
+        return None
+    entry = max(b.high[h.start : h.end + 1])
+    a = (atr if atr is not None else atr_of(b))[h.end]
+    stop = _stop(b, h, s, entry, a)
+    if isinstance(stop, str):
+        return None
+    return entry, stop, _target(b, h, s, entry, stop, a)
+
+
 def trade(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | None:
     """None: no trade (neutral, not triggered, skipped, or not enough candles after it)."""
     t = attempt(b, h, s, atr)

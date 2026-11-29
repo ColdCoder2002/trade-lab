@@ -16,9 +16,16 @@ from backend.analytics.strategy import library
 from backend.api.deps import Db, Found
 from backend.api.routes.cron import require_cron
 from backend.core.errors import ApiError
-from backend.db.models import BoardDay, IndexMember, JournalEntry, PatternHit, StrategyProven
+from backend.db.models import (
+    BoardDay,
+    IndexMember,
+    Instrument,
+    JournalEntry,
+    PatternHit,
+    StrategyProven,
+)
 from backend.db.session import get_db
-from backend.services import board, pattern_edges, pattern_journal
+from backend.services import board, pattern_alerts, pattern_edges, pattern_journal
 
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")
@@ -82,6 +89,26 @@ def pattern_journal_run(body: JobIn, db: Annotated[Session, Depends(get_db)]) ->
         new_signals=len(res.new_signals),
         changes=len(res.changes),
     )
+
+
+class PatternAlertsOut(BaseModel):
+    sent: int
+    edited: int
+    replies: int
+    summaries: int
+
+
+@router.post(
+    "/api/cron/pattern-alerts",
+    response_model=PatternAlertsOut,
+    dependencies=[Depends(require_cron)],
+)
+def pattern_alerts_run(db: Annotated[Session, Depends(get_db)]) -> PatternAlertsOut:
+    """After the Pattern Journal: Telegram alerts for new top-pattern signals, status edits and
+    replies on the old ones, and the evening summary (nothing is sent twice)."""
+    names = dict(db.execute(select(Instrument.symbol, Instrument.name)).tuples().all())
+    res = pattern_alerts.run(db, datetime.now(IST).date(), names)
+    return PatternAlertsOut(**vars(res))
 
 
 class ProvenOut(BaseModel):

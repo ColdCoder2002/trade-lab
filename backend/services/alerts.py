@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from backend.core import config
 from backend.db.models import PaperFill, PaperOrder, TelegramLink, User
 from backend.integrations import telegram
+from backend.services import pattern_alerts
 
 log = logging.getLogger("trade_lab.alerts")
 
@@ -62,7 +63,12 @@ def set_alerts(db: Session, user_id: int, kinds: list[str]) -> list[str]:
 
 
 def handle_update(db: Session, update: dict[str, object], now: int | None = None) -> None:
-    """Bot webhook: `/start CODE` links this chat, `/stop` unlinks it."""
+    """Bot webhook: `/start CODE` links this chat, `/stop` unlinks it; a tap on a pattern
+    alert's Why? / Less button shows or hides its reasons."""
+    tap = update.get("callback_query")
+    if isinstance(tap, dict):
+        _tap(db, tap)
+        return
     msg = update.get("message")
     if not isinstance(msg, dict):
         return
@@ -95,6 +101,18 @@ def handle_update(db: Session, update: dict[str, object], now: int | None = None
     telegram.send(
         chat_id, "Open Trade-Lab → Paper → Funds → Telegram alerts, then tap Link to connect."
     )
+
+
+def _tap(db: Session, tap: dict[object, object]) -> None:
+    tap_id, data, msg = tap.get("id"), tap.get("data"), tap.get("message")
+    if not isinstance(tap_id, str):
+        return
+    chat = msg.get("chat") if isinstance(msg, dict) else None
+    chat_id = chat.get("id") if isinstance(chat, dict) else None
+    message_id = msg.get("message_id") if isinstance(msg, dict) else None
+    if isinstance(chat_id, int) and isinstance(message_id, int) and isinstance(data, str):
+        pattern_alerts.tap(db, chat_id, message_id, data)
+    telegram.answer_callback(tap_id)
 
 
 def notify(db: Session, user_id: int, kind: str, text: str) -> bool:

@@ -54,3 +54,10 @@ jobs:
             cursor=$(echo "$resp" | jq -c .next_cursor)
           done
           echo "::error::did not finish"; exit 1
+      - name: Telegram pattern alerts (new signals, status updates, evening summary)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --retry 2 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://trade-lab-nse.vercel.app/api/cron/pattern-alerts || echo "::warning::Telegram pattern alerts failed"
