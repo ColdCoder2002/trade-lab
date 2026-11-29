@@ -54,7 +54,7 @@ export function DeliveryButton({ prefs, onChange, available }: { prefs: Delivery
           disabled={!available}
           aria-pressed={on}
           aria-label="Delivery data"
-          title={available ? "Delivery data (NSE): delivered volume, spikes, heat strip" : "Delivery data: daily (1D) chart only"}
+          title={available ? "Delivery data (NSE): delivered volume, spikes, heat strip" : "Delivery data: 1D, 1W and 1M charts"}
           className={`grid h-7 w-7 place-items-center text-sm font-extrabold transition-colors ${on ? "bg-amber-400 text-zinc-950" : "text-amber-400 hover:bg-amber-400/10"}`}
         >
           D

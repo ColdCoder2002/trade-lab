@@ -1,5 +1,6 @@
-/** NSE delivery figures on the pro chart (daily candles): per-candle values, ◆ spike marks,
- * accumulation zones and heat-strip colours. Pure, so the chart and the tests share it. */
+/** NSE delivery figures on the pro chart (1D; summed per week / month for 1W / 1M): per-candle
+ * values, ◆ spike marks, accumulation zones and heat-strip colours. Pure, so the chart and the
+ * tests share it. */
 
 export type DeliveryData = { days: string[]; qty: number[]; pct: number[] };
 export type DeliveryView = "vol" | "spike" | "strip";
@@ -38,6 +39,30 @@ export function istDay(t: number): string {
 }
 
 type Candle = { raw: number; open: number; close: number };
+
+/** Weekly / monthly candles: each candle's days summed (delivered shares, and delivery % =
+ * delivered / traded), keyed by the candle's first day so `byDay` and `align` work unchanged. */
+export function perCandle(bars: Candle[], d: DeliveryData): DeliveryData {
+  const out: DeliveryData = { days: [], qty: [], pct: [] };
+  const starts = bars.map((b) => istDay(b.raw));
+  let k = 0;
+  for (let i = 0; i < starts.length; i++) {
+    const end = starts[i + 1];
+    let qty = 0;
+    let traded = 0;
+    while (k < d.days.length && d.days[k] < starts[i]) k++;
+    for (; k < d.days.length && (end === undefined || d.days[k] < end); k++) {
+      qty += d.qty[k];
+      if (d.pct[k] > 0) traded += d.qty[k] / (d.pct[k] / 100);
+    }
+    if (traded > 0) {
+      out.days.push(starts[i]);
+      out.qty.push(qty);
+      out.pct.push(Math.round((qty / traded) * 10000) / 100);
+    }
+  }
+  return out;
+}
 
 export function align(bars: Candle[], days: Map<string, DayDelivery>): (DayDelivery | null)[] {
   return bars.map((b) => days.get(istDay(b.raw)) ?? null);

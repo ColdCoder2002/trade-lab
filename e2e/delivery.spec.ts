@@ -33,10 +33,14 @@ test("pro chart: yellow D shows delivery, ▾ picks the views; Buy / Sell sit un
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
-  // remembered, and daily candles only
+  // remembered; weekly candles sum their days; intraday has no delivery
   await page.reload();
-  const again = page.getByRole("dialog", { name: /advanced chart/ }).getByRole("button", { name: "Delivery data" });
+  const chart = page.getByRole("dialog", { name: /advanced chart/ });
+  const again = chart.getByRole("button", { name: "Delivery data" });
   await expect(again).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
-  await page.getByRole("dialog", { name: /advanced chart/ }).getByRole("tab", { name: "1W" }).click();
+  await chart.getByRole("tab", { name: "1W" }).click();
+  await expect(again).toBeEnabled();
+  await expect(chart.getByText(/📦 Delivered .* · \d+%/)).toBeVisible();
+  await chart.getByRole("tab", { name: "1h" }).click();
   await expect(again).toBeDisabled();
 });

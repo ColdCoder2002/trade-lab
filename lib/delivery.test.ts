@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { align, byDay, istDay, readPrefs, spikes, stripColor, zones, type DayDelivery } from "@/lib/delivery";
+import { align, byDay, istDay, perCandle, readPrefs, spikes, stripColor, zones, type DayDelivery } from "@/lib/delivery";
 
 const day = (i: number) => `2026-01-${String(i + 1).padStart(2, "0")}`;
 
@@ -60,5 +60,18 @@ describe("readPrefs", () => {
     expect(readPrefs(null)).toEqual({ on: false, views: ["vol", "spike", "strip"] });
     expect(readPrefs("{bad")).toEqual({ on: false, views: ["vol", "spike", "strip"] });
     expect(readPrefs('{"on":true,"views":["strip","x"]}')).toEqual({ on: true, views: ["strip"] });
+  });
+});
+
+describe("perCandle", () => {
+  it("sums each week's days and weights the % by traded shares", () => {
+    const at = (iso: string) => Date.parse(`${iso}T03:45:00Z`) / 1000; // 09:15 IST
+    const weeks = [at("2026-01-05"), at("2026-01-12")].map((raw) => ({ raw, open: 1, close: 1 }));
+    const d = {
+      days: ["2026-01-02", "2026-01-05", "2026-01-09", "2026-01-12"],
+      qty: [999, 100, 300, 50],
+      pct: [10, 50, 25, 50], // traded 200 + 1200 in week 1
+    };
+    expect(perCandle(weeks, d)).toEqual({ days: ["2026-01-05", "2026-01-12"], qty: [400, 50], pct: [28.57, 50] });
   });
 });

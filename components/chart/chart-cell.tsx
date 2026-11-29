@@ -27,7 +27,7 @@ import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
 import { useTheme } from "@/components/layout/theme";
 import { useLiveWindow } from "@/hooks/live";
 import { endpoints, type Interval, type Kind } from "@/lib/api";
-import { align, byDay, PREFS_KEY, readPrefs, spikes, stripColor, zones, type DeliveryPrefs } from "@/lib/delivery";
+import { align, byDay, perCandle, PREFS_KEY, readPrefs, spikes, stripColor, zones, type DeliveryPrefs } from "@/lib/delivery";
 import { lastStyle, rememberStyle } from "@/lib/drawings/style-memory";
 import { toolByKind, toolForShortcut } from "@/lib/drawings/tools";
 import { normalize, type Drawing } from "@/lib/drawings/types";
@@ -128,10 +128,13 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
       // Not remembered in private mode.
     }
   };
-  const dAvailable = kind === "EQ" && interval === "1d";
+  const dAvailable = kind === "EQ" && ["1d", "1w", "1mo"].includes(interval);
   const dOn = dPrefs.on && dAvailable;
   const deliveryQ = useQuery({ queryKey: ["delivery", symbol], queryFn: () => endpoints.delivery(symbol), enabled: dOn, staleTime: 30 * 60_000 });
-  const dl = useMemo(() => (dOn && deliveryQ.data ? align(bars, byDay(deliveryQ.data)) : null), [dOn, deliveryQ.data, bars]);
+  const dl = useMemo(() => {
+    if (!dOn || !deliveryQ.data) return null;
+    return align(bars, byDay(interval === "1d" ? deliveryQ.data : perCandle(bars, deliveryQ.data)));
+  }, [dOn, deliveryQ.data, bars, interval]);
   const dViews = dPrefs.views;
   const dZones = useMemo(() => (dl ? zones(bars, dl) : null), [dl, bars]);
   const [hover, setHover] = useState<Ohlcv | null>(null);
@@ -673,13 +676,13 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
 
       {/* Trade bar: price and paper Buy / Sell (moved down from the header) */}
       {kind === "EQ" && !compact && (
-        <div className="flex items-center gap-3 border-t border-zinc-800 bg-zinc-950 px-3 py-2">
-          <div className="flex min-w-0 flex-col leading-tight">
-            {ltp ? <LivePrice value={ltp} className="text-[15px] font-semibold" /> : <span className="text-sm text-zinc-500">{symbol}</span>}
+        <div className="flex h-10 items-center gap-2 border-t border-zinc-800 bg-zinc-950 px-3">
+          <div className="flex min-w-0 items-baseline gap-2 text-xs">
+            {ltp ? <LivePrice value={ltp} className="text-sm font-semibold" /> : <span className="text-zinc-500">{symbol}</span>}
             {pct && <Change change={change} pct={pct} />}
           </div>
-          <span className="hidden rounded-full border border-zinc-800 px-2 py-0.5 text-[11px] text-zinc-500 sm:inline">Paper</span>
-          <TradeButtons symbol={symbol} name={name} size="lg" className="ml-auto w-full max-w-[15rem] sm:w-60" />
+          <span className="hidden rounded-full border border-zinc-800 px-2 text-[11px] text-zinc-500 sm:inline">Paper</span>
+          <TradeButtons symbol={symbol} name={name} className="ml-auto [&>button]:h-7 [&>button]:w-20 [&>button]:py-0" />
         </div>
       )}
 
