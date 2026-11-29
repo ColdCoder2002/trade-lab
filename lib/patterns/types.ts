@@ -109,7 +109,8 @@ export type PatternResult = {
 
 export type ScreenerRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: string };
 export type Screener = { day: string | null; rows: ScreenerRow[] };
-export type PatternMark = { t: number; pattern: string; name: string; side: PatternSide; after?: number | null; trade?: PatternTrade | null; skipped?: SkipReason | null; target_gap?: number | null };
+/** `record` false: a timeframe without a tested track record (only daily candles have one). */
+export type PatternMark = { t: number; pattern: string; name: string; side: PatternSide; after?: number | null; trade?: PatternTrade | null; skipped?: SkipReason | null; target_gap?: number | null; record?: boolean };
 
 /** A bullish pattern's record on one stock under the alert rule (B1, whole history, weekly job).
  * `rank` 1..5: one of the stock's top patterns; `fails` says why the others are not. */

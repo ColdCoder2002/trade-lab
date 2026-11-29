@@ -501,7 +501,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
         <div className="relative min-w-0 flex-1">
           <div ref={box} className={`absolute inset-0 ${cursorClass}`} />
           {kind === "EQ" && <TradeLines symbol={symbol} ltp={ltp} chartRef={chart} seriesRef={mainRef} drawing={!!tool} />}
-          {kind === "EQ" && interval === "1d" && <PatternLayer key={symbol} symbol={symbol} chartRef={chart} seriesRef={mainRef} drawing={!!tool} />}
+          {kind === "EQ" && interval !== "5m" && <PatternLayer key={symbol} symbol={symbol} interval={interval} chartRef={chart} seriesRef={mainRef} drawing={!!tool} />}
           {selected && !drawEdit && (
             <DrawingToolbar
               key={selected.id}

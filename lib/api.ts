@@ -174,7 +174,7 @@ export const endpoints = {
   patternJournal: () => api<PatternJournal>("/api/journal/patterns"),
   patternJournalDays: (id: number, code: string) => api<JDay[]>(`/api/journal/patterns/${id}/days?code=${q(code)}`),
   patternEdges: (symbol: string) => api<StockEdges>(`/api/patterns/edges?symbol=${q(symbol)}`),
-  patternMarks: (symbol: string) => api<PatternMark[]>(`/api/patterns/marks?symbol=${q(symbol)}`),
+  patternMarks: (symbol: string, interval = "1d") => api<PatternMark[]>(`/api/patterns/marks?symbol=${q(symbol)}&interval=${q(interval)}`),
   patternBacktest: (body: PatternSetup) => api<PatternRun>("/api/patterns/backtest", json("POST", body)),
   telegram: () => api<TelegramStatus>("/api/telegram"),
   telegramLink: () => api<TelegramLink>("/api/telegram/link", { method: "POST" }),

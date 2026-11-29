@@ -123,6 +123,15 @@ def test_screener_and_chart_marks(
             assert tr["outcome"] in {"target", "stop", "time", "open"}
         if m["skipped"] == "too_close":
             assert m["target_gap"] is not None and m["target_gap"] < 1.5
+    assert all(m["record"] for m in marks)
+    # other timeframes: marks from the stored candles of that timeframe, no track record
+    weekly = client.get("/api/patterns/marks", params={"symbol": "RELIANCE", "interval": "1w"})
+    assert weekly.status_code == 200
+    assert all(not m["record"] and m["trade"] is None for m in weekly.json())
+    hourly = client.get("/api/patterns/marks", params={"symbol": "RELIANCE", "interval": "1h"})
+    assert hourly.json() == []  # no hourly candles stored for it
+    bad = client.get("/api/patterns/marks", params={"symbol": "RELIANCE", "interval": "5m"})
+    assert bad.status_code == 422
 
 
 def _falling_tail(end: date, n: int = 30) -> list[series.Bar]:

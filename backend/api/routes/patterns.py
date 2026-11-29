@@ -510,15 +510,60 @@ class MarkOut(BaseModel):
     name: str
     side: str
     after: float | None = None  # % move over the next AFTER candles
-    trade: TradeOut | None = None  # the alert rule's (B1) trade on it
+    trade: TradeOut | None = None  # the alert rule's (B1) trade on it (daily candles only)
     skipped: str | None = None  # why there is no trade
     target_gap: float | None = None  # too_close: the target in R
+    record: bool = True  # False: a timeframe without a tested track record (not daily)
+
+
+MarkInterval = Literal["15m", "1h", "2h", "4h", "1d", "1w", "1mo"]
+MARK_BASE: dict[str, str] = {
+    "15m": "15m",
+    "1h": "1h",
+    "2h": "1h",
+    "4h": "1h",
+    "1d": "1d",
+    "1w": "1d",
+    "1mo": "1d",
+}
+
+
+def _shaped(bars: list[series.Bar], interval: str) -> list[series.Bar]:
+    if interval == "2h":
+        return series.intraday(bars, 120)
+    if interval == "4h":
+        return series.intraday(bars, 240)
+    if interval == "1w":
+        return series.weekly(bars)
+    if interval == "1mo":
+        return series.monthly(bars)
+    return bars
 
 
 @router.get("/marks", response_model=list[MarkOut])
-def marks(symbol: str, found: Found, db: Db) -> list[MarkOut]:
-    """Patterns on the stored daily candles of the last two years (for the pro chart)."""
+def marks(symbol: str, found: Found, db: Db, interval: MarkInterval = "1d") -> list[MarkOut]:
+    """Patterns on the stored candles of the chart's timeframe (the last 520 candles). Only
+    daily candles carry the alert rule's trade: the track record is tested on them alone."""
     inst = instrument(db, symbol)
+    if interval != "1d":
+        raw = _shaped(candles.load(db, inst.token, MARK_BASE[interval]) or [], interval)
+        if len(raw) < 30:
+            return []
+        start = max(0, len(raw) - 520)
+        win = raw[max(0, start - 60) :]
+        wb = _bars(win)
+        wts = [x.ts for x in win]
+        return [
+            MarkOut(
+                t=wts[h.end],
+                pattern=h.pattern,
+                name=BY_ID[h.pattern].name,
+                side=h.side,
+                after=_r(after(wb, h, AFTER)),
+                record=False,
+            )
+            for h in scan(wb, PATTERNS, start=len(win) - (len(raw) - start))
+        ]
     bars = candles.load(db, inst.token, "1d") or []
     if len(bars) < 30:
         return []

@@ -22,6 +22,7 @@ type Props = {
   seriesRef: RefObject<ISeriesApi<SeriesType> | null>;
   chartRef: RefObject<IChartApi | null>;
   drawing: boolean; // a drawing tool is active: clicks belong to it
+  interval?: string; // the chart's timeframe (marks on its own candles; a record on daily only)
 };
 
 function loadMode(): MarkFilter {
@@ -32,11 +33,11 @@ function loadMode(): MarkFilter {
   }
 }
 
-export function PatternLayer({ symbol, seriesRef, chartRef, drawing }: Props) {
+export function PatternLayer({ symbol, seriesRef, chartRef, drawing, interval = "1d" }: Props) {
   const [mode, setMode] = useState<MarkFilter>(loadMode);
   const [menu, setMenu] = useState(false);
   const [card, setCard] = useState<PatternMark[] | null>(null);
-  const q = useQuery({ queryKey: ["pattern-marks", symbol], queryFn: () => endpoints.patternMarks(symbol), staleTime: 10 * 60_000, enabled: mode !== "off" });
+  const q = useQuery({ queryKey: ["pattern-marks", symbol, interval], queryFn: () => endpoints.patternMarks(symbol, interval), staleTime: 10 * 60_000, enabled: mode !== "off" });
   const cat = useQuery({ queryKey: ["patterns"], queryFn: endpoints.patterns, staleTime: Infinity, enabled: card !== null });
   const info = useMemo(() => new Map((cat.data ?? []).map((p) => [p.id, p])), [cat.data]);
   const shown = useMemo(() => filterMarks(q.data ?? [], mode), [q.data, mode]);
@@ -161,7 +162,9 @@ function MarkCard({ symbol, marks, info, onClose }: { symbol: string; marks: Pat
                 </span>
               </p>
               {info.get(m.pattern)?.about && <p className="text-zinc-400">{info.get(m.pattern)?.about}</p>}
-              {t ? (
+              {m.record === false ? (
+                <p className="text-amber-300/90">No track record on this timeframe: patterns are tested and traded on daily candles only.</p>
+              ) : t ? (
                 <>
                   <p className="tabular-nums text-zinc-300">
                     Entry ₹{t.entry.toFixed(2)} · Stop-loss ₹{t.stop?.toFixed(2) ?? "—"} · Target ₹{t.target?.toFixed(2) ?? "—"}
@@ -173,7 +176,7 @@ function MarkCard({ symbol, marks, info, onClose }: { symbol: string; marks: Pat
               )}
               {m.after !== undefined && m.after !== null && (
                 <p className={moveTone(m.side, m.after)}>
-                  Next 10 days: {m.after > 0 ? "▲" : m.after < 0 ? "▼" : ""} {pct(m.after)}
+                  Next 10 {m.record === false ? "candles" : "days"}: {m.after > 0 ? "▲" : m.after < 0 ? "▼" : ""} {pct(m.after)}
                 </p>
               )}
               <Link href={`/backtest/patterns?symbol=${encodeURIComponent(symbol)}&pattern=${m.pattern}`} className="inline-block text-sky-300 hover:text-sky-200">
