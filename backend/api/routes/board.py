@@ -18,7 +18,7 @@ from backend.api.routes.cron import require_cron
 from backend.core.errors import ApiError
 from backend.db.models import BoardDay, IndexMember, JournalEntry, PatternHit, StrategyProven
 from backend.db.session import get_db
-from backend.services import board, pattern_edges
+from backend.services import board, pattern_edges, pattern_journal
 
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")
@@ -58,6 +58,30 @@ def proven_batch(body: JobIn, db: Annotated[Session, Depends(get_db)]) -> JobOut
 def pattern_edges_batch(body: JobIn, db: Annotated[Session, Depends(get_db)]) -> JobOut:
     """Weekly: which bullish patterns made money on every stock (resume with next_cursor)."""
     return JobOut(**vars(pattern_edges.edges_batch(db, body.cursor, body.budget_s)))
+
+
+class PatternJournalOut(JobOut):
+    new_signals: int
+    changes: int
+
+
+@router.post(
+    "/api/cron/pattern-journal",
+    response_model=PatternJournalOut,
+    dependencies=[Depends(require_cron)],
+)
+def pattern_journal_run(body: JobIn, db: Annotated[Session, Depends(get_db)]) -> PatternJournalOut:
+    """Nightly after the scan: new top-pattern signals, then their 4 paper trades updated
+    (resume with next_cursor)."""
+    res = pattern_journal.run(db, int(body.cursor) if body.cursor else None, body.budget_s)
+    return PatternJournalOut(
+        processed=res.processed,
+        next_cursor=None if res.last_id is None else str(res.last_id),
+        done=res.done,
+        remaining=res.remaining,
+        new_signals=len(res.new_signals),
+        changes=len(res.changes),
+    )
 
 
 class ProvenOut(BaseModel):

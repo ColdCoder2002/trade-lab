@@ -485,6 +485,75 @@ class PatternEdge(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class PatternSignal(Base):
+    """A top pattern that formed on a stock (Pattern Journal, shared by all users), traded on
+    paper 4 ways (PatternTrade). The edge fields are the stock's record for this pattern when it
+    formed, so alerts and the journal show what was known then."""
+
+    __tablename__ = "pattern_signals"
+    __table_args__ = (UniqueConstraint("token", "pattern", "formed", name="uq_pattern_signal"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token: Mapped[str] = mapped_column(String(16), index=True)
+    symbol: Mapped[str] = mapped_column(String(40))
+    pattern: Mapped[str] = mapped_column(String(40))
+    formed: Mapped[date] = mapped_column(Date, index=True)  # the pattern's last candle
+    rank: Mapped[int] = mapped_column(SmallInteger)  # 1..5 among the stock's top patterns
+    edge_avg: Mapped[Decimal] = mapped_column(Numeric(7, 2))  # % per trade after charges
+    edge_trades: Mapped[int] = mapped_column(SmallInteger)
+    edge_win: Mapped[Decimal] = mapped_column(Numeric(5, 1))  # % of trades won
+    checks: Mapped[str | None] = mapped_column(Text, nullable=True)  # confirmations, JSON
+    done: Mapped[bool] = mapped_column(Boolean, default=False)  # all 4 trades finished
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PatternTrade(Base):
+    """One way (A1 / A2 / B1 / B2) of trading a pattern signal, worked out again each night from
+    the stored daily candles. Prices in paise; returns in basis points of the entry value."""
+
+    __tablename__ = "pattern_trades"
+    __table_args__ = (UniqueConstraint("signal_id", "code", name="uq_pattern_trade"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    signal_id: Mapped[int] = mapped_column(
+        ForeignKey("pattern_signals.id", ondelete="CASCADE"), index=True
+    )
+    code: Mapped[str] = mapped_column(String(2))
+    # waiting | running | target | stop | trail | time | not_bought | skipped
+    status: Mapped[str] = mapped_column(String(12))
+    skip: Mapped[str | None] = mapped_column(String(16), nullable=True)  # why it was skipped
+    qty: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    entry_day: Mapped[date | None] = mapped_column(Date, nullable=True)
+    entry: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    stop: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # first stop
+    target: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cur_stop: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # stop for tomorrow
+    exit_day: Mapped[date | None] = mapped_column(Date, nullable=True)  # or the last close
+    exit: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    gross_bp: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cost_bp: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)  # market days held
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PatternAlert(Base):
+    """The Telegram message sent to one user for one pattern signal, kept so the nightly run
+    can edit its status line and reply to it."""
+
+    __tablename__ = "pattern_alerts"
+
+    signal_id: Mapped[int] = mapped_column(
+        ForeignKey("pattern_signals.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    message_id: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(40), default="")  # last status line sent
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class PatternHit(Base):
     """Candlestick patterns found by the nightly scan on a board day (kept 90 days)."""
 

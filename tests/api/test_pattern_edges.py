@@ -39,3 +39,13 @@ def test_weekly_job_then_top_patterns(
     assert hammer["fails"] == [] and hammer["trades"] >= 30
     ranks = [r["rank"] for r in body["rows"] if r["rank"] is not None]
     assert ranks == sorted(ranks) and len(ranks) <= 5
+
+
+def test_pattern_journal_cron_needs_the_secret_and_resumes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    assert client.post("/api/cron/pattern-journal", json={}).status_code == 401
+    auth = {"Authorization": f"Bearer {SECRET}"}
+    res = client.post("/api/cron/pattern-journal", json={"budget_s": 50}, headers=auth).json()
+    assert res["done"] and res["new_signals"] == 0 and res["changes"] == 0

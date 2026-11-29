@@ -304,8 +304,15 @@ def target_gap(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> float | Non
     return round(_gap(entry, target), 2)
 
 
-def attempt(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | Skip | None:
-    """The trade after a pattern, why there is none, or None when there are too few candles."""
+def attempt(
+    b: Bars,
+    h: Hit,
+    s: Setup,
+    atr: Atr | None = None,
+    trace: list[float | None] | None = None,
+) -> Trade | Skip | None:
+    """The trade after a pattern, why there is none, or None when there are too few candles.
+    `trace` (if given) gets the stop in force after each held candle's close, oldest first."""
     if h.side == "neutral":
         return "neutral"
     if s.long_only and h.side == "bear":
@@ -372,6 +379,8 @@ def attempt(b: Bars, h: Hit, s: Setup, atr: Atr | None = None) -> Trade | Skip |
             if moved:
                 level = extreme - sign * s.trail_atr * a
                 cur = max(cur, level) if bull else min(cur, level)
+        if trace is not None:
+            trace.append(cur)
     px = b.close[last]
     end: Outcome = "time" if limit is not None and limit <= n - 1 else "open"
     return Trade(h, ei, entry, last, px, _pct(entry, px, sign), best, worst, end, stop, target, a)
