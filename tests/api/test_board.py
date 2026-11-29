@@ -1,6 +1,8 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
+from backend.db.models import PatternHit
 from backend.services import board
 from tests.helpers import OWNER
 from tests.services.test_board import LAST, store
@@ -35,3 +37,17 @@ def test_board_api(client: TestClient, session_factory: sessionmaker[Session], m
     assert bear["side"] == "bear"
     assert client.get("/api/board?day=2020-01-01").status_code == 404
     assert len(board.board_strategies()) >= 40
+
+
+def test_pattern_recheck_waits_for_the_delivery_file(
+    client: TestClient, session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    assert client.post("/api/cron/pattern-recheck", json={}).status_code == 401
+    auth = {"Authorization": f"Bearer {SECRET}"}
+    with session_factory() as db:
+        db.add(PatternHit(day=LAST, token="2885", pattern="hammer", side="bull", state="confirmed"))  # noqa: S106
+        db.commit()
+    # no delivery file for the scan day yet: nothing to do
+    res = client.post("/api/cron/pattern-recheck", json={}, headers=auth).json()
+    assert res["done"] and res["processed"] == 0 and res["day"] == LAST.isoformat()

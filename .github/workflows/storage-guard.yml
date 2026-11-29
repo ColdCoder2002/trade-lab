@@ -2,7 +2,7 @@ name: Storage guard
 
 on:
   schedule:
-    - cron: "0 13 * * *" # 18:30 IST daily, after the candle update
+    - cron: "0 17 * * *" # 22:30 IST daily, after the candle update
   workflow_dispatch:
 
 permissions: {}

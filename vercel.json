@@ -51,7 +51,7 @@
   "crons": [
     {
       "path": "/api/cron/kickoff",
-      "schedule": "15 11 * * 1-5"
+      "schedule": "0 14 * * 1-5"
     }
   ]
 }

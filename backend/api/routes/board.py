@@ -25,7 +25,14 @@ from backend.db.models import (
     StrategyProven,
 )
 from backend.db.session import get_db
-from backend.services import board, pattern_alerts, pattern_edges, pattern_journal
+from backend.services import (
+    board,
+    delivery,
+    pattern_alerts,
+    pattern_edges,
+    pattern_journal,
+    pattern_scan,
+)
 
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")
@@ -88,6 +95,22 @@ def pattern_journal_run(body: JobIn, db: Annotated[Session, Depends(get_db)]) ->
         remaining=res.remaining,
         new_signals=len(res.new_signals),
         changes=len(res.changes),
+    )
+
+
+@router.post(
+    "/api/cron/pattern-recheck", response_model=JobOut, dependencies=[Depends(require_cron)]
+)
+def pattern_recheck(body: JobIn, db: Annotated[Session, Depends(get_db)]) -> JobOut:
+    """After the delivery file: the newest scan day's delivery checks, measured again where
+    they had no data yet (resume with next_cursor)."""
+    day = pattern_scan.latest_day(db)
+    got = delivery.latest_day(db)
+    if day is None or got is None or got < day:
+        return JobOut(processed=0, next_cursor=None, done=True, remaining=0, day=day)
+    n, last, done, left = pattern_scan.remeasure(db, day, body.cursor, body.budget_s)
+    return JobOut(
+        processed=n, next_cursor=None if done else last, done=done, remaining=left, day=day
     )
 
 

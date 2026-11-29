@@ -2,10 +2,10 @@ name: Daily candles
 
 on:
   schedule:
-    # Started on time by Vercel Cron (GET /api/cron/kickoff, ~16:30-17:30 IST); this GitHub
-    # schedule is only a fallback (GitHub can start it hours late) and stands down when today's
-    # run already finished.
-    - cron: "47 12 * * 1-5" # 18:17 IST, Mon-Fri
+    # Started on time by Vercel Cron (GET /api/cron/kickoff, ~19:30-20:30 IST, once NSE's
+    # delivery file is usually out); this GitHub schedule is only a fallback (GitHub can start it
+    # hours late) and stands down when today's run already finished.
+    - cron: "20 15 * * 1-5" # 20:50 IST, Mon-Fri
   workflow_dispatch:
     inputs:
       force:
@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 100
     permissions:
       actions: write # the fallback check cancels its own run
+      contents: read
     steps:
       - name: Fallback stands down when today's run already finished
         if: github.event_name == 'schedule'
@@ -39,6 +40,16 @@ jobs:
             gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
             sleep 120
           fi
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Delivery data first, so tonight's pattern checks have it (a late file never blocks)
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: python scripts/sync_delivery.py
       - name: Sync in batches until done
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}

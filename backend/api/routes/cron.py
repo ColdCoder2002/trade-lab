@@ -290,8 +290,9 @@ def _now() -> datetime:
 
 @router.get("/kickoff", response_model=KickoffOut, dependencies=[Depends(require_cron)])
 def kickoff() -> KickoffOut:
-    """Trading days after the close (Vercel Cron, GET with the cron secret): start the "Daily
-    candles" workflow now; the board, journal and alerts follow it. GitHub's own schedule stays
+    """Trading days in the evening, once NSE's delivery file is usually out (Vercel Cron, GET
+    with the cron secret): start the "Daily candles" workflow now (delivery file, candles); the
+    board, journal and alerts follow it. GitHub's own schedule stays
     as a late fallback that stands down once today's run has finished. Started once a day."""
     now = _now()
     if not holidays.is_trading_day(now.date()):

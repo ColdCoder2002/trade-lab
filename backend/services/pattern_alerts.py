@@ -5,7 +5,7 @@ docs/mockups/telegram-alert.html), with the B1 rule:
   buttons Chart · Why? · Journal;
 - every night the same message's status line is edited (waiting → bought → running → target /
   SL / not bought), and the buy and the exit also come as replies to it;
-- an evening summary when anything moved. Re-running the job sends nothing twice.
+- an evening summary to each chat that got something. Re-running the job sends nothing twice.
 """
 
 import html
@@ -246,6 +246,7 @@ def run(db: Session, today: date, names: dict[str, str]) -> AlertResult:
         return AlertResult(0, 0, 0, 0)
     views, latest = view.listing(db, names)
     sent = edited = replies = 0
+    touched: set[int] = set()  # chats that got something tonight
     for v in views:
         s = v.signal
         fresh = (today - s.formed).days <= NEW_DAYS and not s.done
@@ -277,6 +278,7 @@ def run(db: Session, today: date, names: dict[str, str]) -> AlertResult:
                         )
                     )
                     sent += 1
+                    touched.add(chat)
                 continue
             if a.status == key:
                 continue
@@ -284,6 +286,7 @@ def run(db: Session, today: date, names: dict[str, str]) -> AlertResult:
             after = key.split(":")[0]
             if telegram.edit_message(a.chat_id, a.message_id, text, buttons(s, False)):
                 edited += 1
+                touched.add(a.chat_id)
             notes = []
             if before == "waiting" and after != "waiting":
                 notes.append(bought_text(v))  # None when it was never bought
@@ -294,15 +297,16 @@ def run(db: Session, today: date, names: dict[str, str]) -> AlertResult:
                     a.chat_id, note, reply_to=a.message_id
                 ):
                     replies += 1
+                    touched.add(a.chat_id)
             a.status = key
             a.sent_at = utcnow()
         db.commit()
     summaries = 0
-    if sent or edited or replies:
+    if touched:
         text = summary_text(views, latest or today, names)
         summaries = sum(
             1
-            for _, chat in chats
+            for chat in sorted(touched)
             if telegram.send_message(
                 chat, text, [[("📓 Open Journal", f"{config.app_url()}/journal?tab=candles")]]
             )

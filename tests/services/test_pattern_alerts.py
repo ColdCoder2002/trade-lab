@@ -1,5 +1,5 @@
 """Telegram alerts for top pattern signals: announce once, edit the status line, reply on the
-buy and the exit, evening summary only when something moved, Why? / Less taps."""
+buy and the exit, evening summary only to chats that got something, Why? / Less taps."""
 
 from datetime import date
 from typing import Any
@@ -126,6 +126,21 @@ def test_announce_then_bought_then_target(session_factory: sessionmaker[Session]
     with session_factory() as db:
         a = db.scalar(select(PatternAlert))
         assert a is not None and a.status == "target"
+
+
+def test_late_linked_friend_gets_the_catch_up_and_summary_alone(
+    session_factory: sessionmaker[Session], bot: Bot
+) -> None:
+    seed(session_factory, N)
+    night(session_factory, N, DAYS[N - 1])
+    with session_factory() as db:
+        db.add(User(id=2, client_code="FRIEND1"))
+        db.add(TelegramLink(user_id=2, chat_id=777, alerts="patterns"))
+        db.commit()
+    bot.calls.clear()
+    res = night(session_factory, N, DAYS[N - 1])
+    assert (res.sent, res.summaries) == (1, 1)
+    assert {c["chat"] for c in bot.of("send")} == {777}  # the owner is not sent it again
 
 
 def test_why_button_expands_and_collapses_the_same_message(

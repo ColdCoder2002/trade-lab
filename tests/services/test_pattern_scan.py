@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from backend.analytics.patterns.confirm import Values
 from backend.analytics.patterns.stats import Hit
-from backend.db.models import PatternHit
-from backend.services import pattern_scan, series
+from backend.db.models import PatternHit, PatternSignal
+from backend.services import candles, delivery, instruments, pattern_scan, series
 from tests.services.test_journal import bar, trading_days
 
 DAYS = trading_days(date(2026, 1, 1), 14)
@@ -76,3 +76,52 @@ def test_saved_hits_carry_checks_from_the_day_the_pattern_formed(
         v = Values.loads(row.checks)
         assert v is not None and v.close == HAMMER[3]  # the hammer's day, not the breakout's
         assert v.market is None and v.delivery is None  # no Nifty / delivery data: no data
+
+
+def test_remeasure_fills_delivery_that_came_after_the_scan(
+    session_factory: sessionmaker[Session],
+) -> None:
+    bars = falling_then(HAMMER)
+    day = DAYS[10]
+    with session_factory() as db:
+        instruments.replace_master(
+            db, [instruments.MasterItem("2885", "RELIANCE", "Reliance", "EQ", "")], {}
+        )
+        candles.save(db, "2885", "1d", bars)
+        pattern_scan.save(db, day, "2885", bars, market=[])
+        db.commit()
+        old = db.get(PatternHit, (day, "2885", "hammer"))
+        assert old is not None and _pct(old.checks) is None
+        db.add(
+            PatternSignal(
+                token="2885",  # noqa: S106
+                symbol="RELIANCE",
+                pattern="hammer",
+                formed=day,
+                rank=1,
+                edge_avg=1,
+                edge_trades=9,
+                edge_win=60,
+                checks=old.checks,
+            )
+        )
+        db.commit()
+        # nothing to measure yet: no delivery figure for the day
+        assert pattern_scan.remeasure(db, day, None, 40)[0] == 1
+        assert _pct(db.get(PatternHit, (day, "2885", "hammer")).checks) is None  # type: ignore[union-attr]
+
+        delivery.save(db, "NSE", {"RELIANCE": [delivery.Point(d, 500, 4200) for d in DAYS[:11]]})
+        n, _, done, left = pattern_scan.remeasure(db, day, None, 40)
+        assert (n, done, left) == (1, True, 0)
+        row = db.get(PatternHit, (day, "2885", "hammer"))
+        assert row is not None and _pct(row.checks) == 42.0
+        sig = db.scalars(select(PatternSignal)).one()
+        assert sig.checks == row.checks
+        # filled: a second run has nothing to do
+        assert pattern_scan.remeasure(db, day, None, 40) == (0, None, True, 0)
+
+
+def _pct(checks: str | None) -> float | None:
+    v = Values.loads(checks)
+    assert v is not None
+    return v.delivery_pct

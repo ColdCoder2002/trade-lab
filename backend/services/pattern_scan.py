@@ -4,20 +4,30 @@ Nightly (inside the Signal Board batch, on the same candles): patterns completed
 ("confirmed") and patterns from the day before that the board day broke out of ("triggered").
 It also keeps each stock's last TAIL_BARS daily candles as a small series, so the live scan can
 check today's still-open candle ("forming") for the whole Nifty 500 in one query plus quotes.
+When NSE's delivery file comes after the scan, `remeasure` fills that day's delivery check later.
 """
 
+import time
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from backend.analytics.patterns.confirm import Confirmer
+from backend.analytics.patterns.confirm import Confirmer, Values
 from backend.analytics.patterns.shapes import Bars
 from backend.analytics.patterns.stats import Hit, scan, state
-from backend.db.models import CandleSeries, Instrument, PatternHit, Watchlist, WatchlistItem
+from backend.db.models import (
+    CandleSeries,
+    Instrument,
+    PatternHit,
+    PatternSignal,
+    Watchlist,
+    WatchlistItem,
+)
 from backend.integrations.angel import QUOTE_BATCH, AngelClient
-from backend.services import candles, delivery, series
+from backend.services import candles, delivery, holidays, series
 from backend.services.indices import BY_SYMBOL
 
 LOOKBACK = 60  # candles: enough for the trend and averages the rules use
@@ -80,24 +90,84 @@ def save(
 ) -> int:
     db.execute(delete(PatternHit).where(PatternHit.day == day, PatternHit.token == token))
     candles.save(db, token, TAIL, bars[-TAIL_BARS:])
+    found = _measured(db, token, bars, market)
+    db.add_all(
+        PatternHit(day=day, token=token, pattern=h.pattern, side=h.side, state=st, checks=checks)
+        for h, st, checks in found
+    )
+    return len(found)
+
+
+def _measured(
+    db: Session, token: str, bars: list[series.Bar], market: list[tuple[date, float]] | None
+) -> list[tuple[Hit, str, str]]:
+    """(hit, state, checks JSON) on the last candle."""
     found = _found(bars)
     if not found:
-        return 0
+        return []
     window = bars[-CONFIRM_BARS:]
     shift = len(window) - min(len(bars), LOOKBACK)  # hit index -> index in window
     c = confirmer(db, token, window, market_closes(db) if market is None else market)
-    db.add_all(
-        PatternHit(
-            day=day,
-            token=token,
-            pattern=h.pattern,
-            side=h.side,
-            state=st,
-            checks=c.measure(Hit(h.pattern, h.start + shift, h.end + shift, h.side)).dumps(),
-        )
+    return [
+        (h, st, c.measure(Hit(h.pattern, h.start + shift, h.end + shift, h.side)).dumps())
         for h, st in found
-    )
-    return len(found)
+    ]
+
+
+def _no_delivery(checks: str | None) -> bool:
+    v = Values.loads(checks)
+    return v is not None and v.delivery_pct is None
+
+
+def remeasure(
+    db: Session,
+    day: date,
+    cursor: str | None,
+    budget_s: float,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[int, str | None, bool, int]:
+    """Measure `day`'s checks again for stocks whose delivery figure was missing at scan time
+    (NSE's file came later), and the Pattern Journal's copy of them. Batched by token: returns
+    (stocks done, last token, done, stocks left). Hits stay as they are; only checks change."""
+    hits = [
+        h
+        for h in db.scalars(
+            select(PatternHit).where(PatternHit.day == day).order_by(PatternHit.token)
+        )
+        if _no_delivery(h.checks) and (cursor is None or h.token > cursor)
+    ]
+    todo = sorted({h.token for h in hits})
+    if not todo:
+        return 0, cursor, True, 0
+    market = market_closes(db)
+    start = clock()
+    n, last = 0, cursor
+    for token in todo:
+        if n and clock() - start > budget_s:
+            break
+        n, last = n + 1, token
+        bars = [b for b in candles.load(db, token, "1d") or [] if series.ist(b.ts).date() <= day]
+        if not bars or series.ist(bars[-1].ts).date() != day:
+            continue
+        fresh = {h.pattern: checks for h, _, checks in _measured(db, token, bars, market)}
+        for row in (h for h in hits if h.token == token):
+            new = fresh.get(row.pattern)
+            if new is None or new == row.checks:
+                continue
+            formed = holidays.previous_trading_day(day) if row.state == "triggered" else day
+            for sig in db.scalars(
+                select(PatternSignal).where(
+                    PatternSignal.token == token,
+                    PatternSignal.pattern == row.pattern,
+                    PatternSignal.formed == formed,
+                    PatternSignal.checks == row.checks,
+                )
+            ):
+                sig.checks = new
+            row.checks = new
+    db.commit()
+    left = len(todo) - n
+    return n, last, left == 0, left
 
 
 def purge(db: Session, before: date) -> None:

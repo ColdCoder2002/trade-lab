@@ -2,7 +2,9 @@ name: Delivery data
 
 on:
   schedule:
-    - cron: "30 14 * * 1-5" # 20:00 IST: NSE's daily delivery file is out by then
+    # Daily candles fetches the file first; this late run catches a file NSE sent after that,
+    # then measures the newest scan day's delivery check again.
+    - cron: "30 16 * * 1-5" # 22:00 IST
   workflow_dispatch:
     inputs:
       years:
@@ -36,3 +38,17 @@ jobs:
           if [ -n "$YEARS" ]; then args="--years $YEARS"; fi
           if [ -n "$START" ]; then args="--from $START"; fi
           python scripts/sync_delivery.py $args
+      - name: Pattern checks of the newest scan day, now with delivery
+        if: inputs.years == '' && inputs.start == ''
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          cursor=null
+          for i in $(seq 1 30); do
+            body=$(jq -nc --argjson c "$cursor" '{cursor: $c, budget_s: 40}')
+            resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST               -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json"               -d "$body" https://trade-lab-nse.vercel.app/api/cron/pattern-recheck)
+            echo "batch $i: $resp"
+            if [ "$(echo "$resp" | jq -r .done)" = "true" ]; then exit 0; fi
+            cursor=$(echo "$resp" | jq -c .next_cursor)
+          done
+          echo "::error::did not finish"; exit 1
