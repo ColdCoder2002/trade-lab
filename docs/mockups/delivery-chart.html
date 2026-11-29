@@ -55,15 +55,13 @@ header{height:48px;flex:none;display:flex;align-items:center;border-bottom:1px s
 @media (max-width:480px){.tv,.wide{display:none}}
 
 /* the new Delivery button */
-.dlv{position:relative;flex:none;display:inline-flex;align-items:stretch;border-radius:8px;border:1px solid #3f3f46;overflow:hidden;transition:all .25s}
-.dlv button{background:none;border:0;color:#d4d4d8;font:inherit;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;padding:4px 10px;min-height:32px}
-.dlv .car{padding:4px 7px;border-left:1px solid #3f3f46;color:#a1a1aa}
-.dlv.on{border-color:transparent;background:linear-gradient(#1c1408,#1c1408) padding-box,linear-gradient(135deg,#f59e0b,#ec4899) border-box;border:1px solid transparent}
-.dlv.on button{color:#fde68a}
-.dlv.on .car{border-left-color:#78350f}
-.dot{width:7px;height:7px;border-radius:50%;background:#52525b;transition:all .25s}
-.dlv.on .dot{background:#f59e0b;box-shadow:0 0 8px #f59e0b}
-.new{font-size:10px;font-weight:700;color:#09090b;background:#fbbf24;border-radius:999px;padding:0 6px;margin-left:2px}
+.dlv{flex:none;display:inline-flex;align-items:stretch;margin-left:4px;border-radius:8px;border:1px solid #a16207;overflow:hidden;transition:all .25s}
+.dlv button{background:none;border:0;font:inherit;cursor:pointer;display:grid;place-items:center;min-height:30px;transition:all .25s}
+.dlv #dlvBtn{width:30px;font-weight:800;font-size:14px;color:#fbbf24}
+.dlv .car{width:20px;font-size:11px;color:#a16207;border-left:1px solid #a16207}
+.dlv.on{border-color:#f59e0b;box-shadow:0 0 12px rgba(245,158,11,.35)}
+.dlv.on #dlvBtn{background:#f59e0b;color:#09090b}
+.dlv.on .car{color:#fbbf24;border-left-color:#b45309}
 .menu{position:fixed;z-index:50;width:280px;background:#0c0c0f;border:1px solid #27272a;border-radius:14px;padding:6px;box-shadow:0 20px 50px rgba(0,0,0,.6);animation:pop .18s ease both}
 @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 .menu p{margin:4px 8px 6px;font-size:12px;color:#71717a}
@@ -74,6 +72,7 @@ header{height:48px;flex:none;display:flex;align-items:center;border-bottom:1px s
 .menu small{display:block;color:#a1a1aa;font-size:12px;line-height:1.3}
 .menu .tick{margin-left:auto;color:#fbbf24;visibility:hidden}
 .menu button[aria-checked=true] .tick{visibility:visible}
+.menu .sw{flex:none;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:12px;background:#18181b;border:1px solid #27272a}
 
 /* body: drawing rail | chart | right strip */
 .body{flex:1;min-height:0;display:flex}
@@ -123,7 +122,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
 <button type="button" data-v="both" aria-pressed="true">Both</button>
 </div>
 </div>
-<p class="note">Tap <b>📦 Delivery</b> in the header to turn it on / off. The small <b>▾</b> next to it picks how it is drawn (4 styles). Buy / Sell moved to a bar under the chart.</p>
+<p class="note">Tap the yellow <b>D</b> after the timeframes to turn delivery on / off (all three views together). The small <b>▾</b> lets you switch any of the three off. Buy / Sell moved to a bar under the chart.</p>
 <div class="stage">
 <div class="webf" id="webf"><div class="chrome"><i></i><i></i><i></i><span>trade-lab / chart / RELIANCE</span></div><iframe title="Web view" id="fw"></iframe></div>
 <div id="phw"><div class="phonef"><iframe title="Phone view" id="fp"></iframe></div><div class="cap">Phone · 390 px</div></div>
@@ -136,12 +135,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
   <div class="hs">
     <button class="hb sym" type="button"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#a1a1aa" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>RELIANCE</button>
     <span class="sep"></span>
-    <div class="dlv" id="dlv">
-      <button type="button" id="dlvBtn" aria-pressed="false" title="Show delivery data on the chart"><span class="dot"></span>📦 Delivery<span class="new">NEW</span></button>
-      <button type="button" class="car" id="dlvCar" aria-haspopup="menu" aria-label="Delivery style">▾</button>
-    </div>
-    <span class="sep"></span>
     <div class="iv"><span>15m</span><span>1h</span><span class="wide">2h</span><span class="wide">4h</span><span class="on">1D</span><span>1W</span><span>1M</span></div>
+    <div class="dlv" id="dlv">
+      <button type="button" id="dlvBtn" aria-pressed="false" aria-label="Delivery data on the chart" title="Delivery data (D)">D</button>
+      <button type="button" class="car" id="dlvCar" aria-haspopup="menu" aria-label="What delivery shows">▾</button>
+    </div>
     <span class="sep"></span>
     <span class="ic on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 4v16M6 8h4v8H6zM16 4v16M14 6h4v6h-4z"/></svg></span>
     <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/></svg></span>
@@ -219,13 +217,14 @@ const days = []; for (let d = new Date(2026, 7, 3); days.length < N; d.setDate(d
 const fmtD = (d) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const lakh = (n) => (n / 1e5).toFixed(1) + "L";
 
-const STYLES = {
-  A: { c: "#22d3ee", t: "Delivered volume", d: "Solid part of each volume bar = delivered, faded = intraday" },
-  B: { c: "#a78bfa", t: "Delivery pane", d: "Own pane: delivery % line and its 20-day average" },
-  C: { c: "#f59e0b", t: "Spike marks", d: "◆ on candles where delivery > 2x its average" },
-  D: { c: "#f472b6", t: "Heat strip", d: "Colour strip under candles: green / red = high delivery" },
+const VIEWS = {
+  vol: { i: '<span style="color:#22c55e">▮</span>', t: "Delivered volume", d: "Solid part of each volume bar = delivered, faded = intraday" },
+  spike: { i: '<span style="color:#f59e0b">◆</span>', t: "Spike marks", d: "◆ on candles where delivery > 2x its 20-day average, and accumulation zones" },
+  strip: { i: '<span style="color:#22c55e">▬</span>', t: "Heat strip", d: "Strip under the candles: green / red = high delivery on an up / down day" },
 };
-let on = false, style = "A", hover = -1, anim = 1;
+const views = new Set(Object.keys(VIEWS));
+const has = (k) => on && views.has(k);
+let on = false, hover = -1, anim = 1;
 const cv = $("cv"), ctx = cv.getContext("2d");
 
 // ---- Delivery button + style menu ----
@@ -240,9 +239,10 @@ $("dlvCar").onclick = (e) => {
   const r = $("dlv").getBoundingClientRect(), m = document.createElement("div");
   m.className = "menu"; m.setAttribute("role", "menu");
   m.style.top = r.bottom + 6 + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - 288)) + "px";
-  m.innerHTML = "<p>Show delivery as</p>" + Object.entries(STYLES).map(([k, s]) =>
-    '<button type="button" role="menuitemradio" data-k="' + k + '" aria-checked="' + (k === style) + '"><span class="k" style="background:' + s.c + '">' + k + '</span><span>' + s.t + '<small>' + s.d + '</small></span><span class="tick">✓</span></button>').join("");
-  m.onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; style = b.dataset.k; host.innerHTML = ""; setOn(true); };
+  const fill = () => (m.innerHTML = "<p>Delivery on the chart</p>" + Object.entries(VIEWS).map(([k, s]) =>
+    '<button type="button" role="menuitemcheckbox" data-k="' + k + '" aria-checked="' + views.has(k) + '"><span class="sw">' + s.i + '</span><span>' + s.t + '<small>' + s.d + '</small></span><span class="tick">✓</span></button>').join(""));
+  fill();
+  m.onclick = (ev) => { ev.stopPropagation(); const b = ev.target.closest("button"); if (!b) return; const k = b.dataset.k; views.has(k) ? views.delete(k) : views.add(k); fill(); setOn(views.size > 0); };
   host.appendChild(m);
 };
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) $("menuHost").innerHTML = ""; });
@@ -265,7 +265,7 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   const axis = W < 480 ? 46 : 58, cw = W - axis - 8, step = cw / N, bw = Math.max(2, step * 0.62);
   const t = Math.min(1, anim), a = on ? t : 0; // delivery fades / grows in
-  const paneB = on && style === "B", strip = on && style === "D";
+  const paneB = false, strip = has("strip");
   const top = 62, priceB = H * (paneB ? 0.58 : 0.72), volT = priceB + (strip ? 26 : 10), volB = H * (paneB ? 0.74 : 0.95);
   const pT = H * 0.78, pB = H - 22;
   const lo = Math.min(...D.map((d) => d.l)) - 10, hi = Math.max(...D.map((d) => d.h)) + 18;
@@ -281,7 +281,7 @@ function draw() {
   for (let i = 0; i < N; i += 15) ctx.fillText(fmtD(days[i]), X(i) - 14, H - 6);
 
   // C: accumulation zone
-  if (on && style === "C") {
+  if (has("spike")) {
     const x0 = X(52) - step / 2, x1 = X(64) + step / 2;
     const g = ctx.createLinearGradient(0, top, 0, priceB); g.addColorStop(0, "rgba(245,158,11," + .16 * a + ")"); g.addColorStop(1, "rgba(245,158,11,0)");
     ctx.fillStyle = g; ctx.fillRect(x0, top, x1 - x0, priceB - top);
@@ -296,7 +296,7 @@ function draw() {
     ctx.fillRect(x - bw / 2, y(Math.max(d.o, d.c)), bw, Math.max(1, Math.abs(y(d.o) - y(d.c))));
   }
   // C: spike marks
-  if (on && style === "C") for (let i = 0; i < N; i++) {
+  if (has("spike")) for (let i = 0; i < N; i++) {
     const d = D[i]; if (d.x < 2) continue;
     const x = X(i), yy = y(d.h) - 12 - (1 - a) * 10, s = W < 480 ? 5 : 6;
     ctx.globalAlpha = a; ctx.fillStyle = d.c < d.o ? "#ef4444" : AMB; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
@@ -312,15 +312,15 @@ function draw() {
   // volume (A: delivered part solid)
   for (let i = 0; i < N; i++) {
     const d = D[i], x = X(i), up = d.c >= d.o, full = (volB - volT) * d.v / vmax;
-    if (on && style === "A") {
+    if (has("vol")) {
       const del = full * d.pct / 100 * a;
       ctx.fillStyle = up ? "rgba(34,197,94,.22)" : "rgba(239,68,68,.22)"; ctx.fillRect(x - bw / 2, volB - full, bw, full - del);
       ctx.fillStyle = up ? "rgba(34,197,94,.9)" : "rgba(239,68,68,.9)"; ctx.fillRect(x - bw / 2, volB - del, bw, del);
     } else { ctx.fillStyle = up ? "rgba(34,197,94,.35)" : "rgba(239,68,68,.35)"; ctx.fillRect(x - bw / 2, volB - full, bw, full); }
   }
   ctx.fillStyle = TXT; ctx.font = "11px Inter,system-ui,sans-serif";
-  ctx.fillText(on && style === "A" ? "Volume · solid = delivered" : "Volume", 6, volT + 10);
-  if (strip) { ctx.fillStyle = "#f472b6"; ctx.fillText("Delivery", 6, priceB + 2); }
+  ctx.fillText(has("vol") ? "Volume · solid = delivered" : "Volume", 6, volT + 10);
+  if (strip) { ctx.fillStyle = "#fbbf24"; ctx.fillText("Delivery", 6, priceB + 2); }
   // B: delivery pane
   if (paneB) {
     const py = (v) => pT + (100 - v) / 100 * (pB - pT), n = Math.ceil(N * a);
