@@ -3,7 +3,7 @@
 import hmac
 import logging
 import time
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -18,6 +18,7 @@ from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.models import PaperAccount
 from backend.db.session import get_db
+from backend.integrations import github
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
 from backend.services import (
     alerts,
@@ -271,3 +272,36 @@ def update_checks(db: Annotated[Session, Depends(get_db)]) -> UpdateChecksOut:
     """Text for the monthly GitHub issue (the workflow opens it)."""
     title, body, problems = updates.issue(db, datetime.now(IST).date())
     return UpdateChecksOut(title=title, body=body, problems=problems)
+
+
+# ---------- daily kickoff (Vercel Cron) ----------
+
+DAILY_WORKFLOW = "daily-candles.yml"
+
+
+class KickoffOut(BaseModel):
+    status: Literal["dispatched", "skipped"]
+    reason: str = ""
+
+
+def _now() -> datetime:
+    return datetime.now(IST)
+
+
+@router.get("/kickoff", response_model=KickoffOut, dependencies=[Depends(require_cron)])
+def kickoff() -> KickoffOut:
+    """Trading days after the close (Vercel Cron, GET with the cron secret): start the "Daily
+    candles" workflow now; the board, journal and alerts follow it. GitHub's own schedule stays
+    as a late fallback that stands down once today's run has finished. Started once a day."""
+    now = _now()
+    if not holidays.is_trading_day(now.date()):
+        return KickoffOut(status="skipped", reason="market holiday")
+    if not config.github_dispatch_token():
+        raise ApiError(503, "not_configured", "GITHUB_DISPATCH_TOKEN is not set.")
+    already = github.dispatched_since(DAILY_WORKFLOW, now.astimezone(UTC).date())
+    if already:
+        return KickoffOut(status="skipped", reason="already started today")
+    if not github.dispatch(DAILY_WORKFLOW):
+        raise ApiError(502, "dispatch_failed", "GitHub did not start the workflow.")
+    log.info("daily_kickoff")
+    return KickoffOut(status="dispatched")

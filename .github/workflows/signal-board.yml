@@ -16,9 +16,26 @@ concurrency:
 
 jobs:
   scan:
+    # after a Daily candles run that really updated the candles (a stood-down fallback is cancelled)
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      actions: write # the fallback check cancels its own run
     steps:
+      - name: Fallback stands down when today's run already finished
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          today=$(TZ=Asia/Kolkata date +%F)
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow signal-board.yml --status success --limit 20 --json createdAt \
+            --jq "[.[] | select((.createdAt | fromdateiso8601 + 19800 | strftime(\"%Y-%m-%d\")) == \"$today\")] | length")
+          if [ "$n" -gt 0 ]; then
+            echo "Already done today; cancelling this fallback run."
+            gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
+            sleep 120
+          fi
       - name: Scan in batches until done
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}

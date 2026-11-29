@@ -2,7 +2,10 @@ name: Daily candles
 
 on:
   schedule:
-    - cron: "0 11 * * 1-5" # 16:30 IST, Mon-Fri
+    # Started on time by Vercel Cron (GET /api/cron/kickoff, ~16:30-17:30 IST); this GitHub
+    # schedule is only a fallback (GitHub can start it hours late) and stands down when today's
+    # run already finished.
+    - cron: "47 12 * * 1-5" # 18:17 IST, Mon-Fri
   workflow_dispatch:
     inputs:
       force:
@@ -20,7 +23,22 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 100
+    permissions:
+      actions: write # the fallback check cancels its own run
     steps:
+      - name: Fallback stands down when today's run already finished
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          today=$(TZ=Asia/Kolkata date +%F)
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow daily-candles.yml --status success --limit 20 --json createdAt \
+            --jq "[.[] | select((.createdAt | fromdateiso8601 + 19800 | strftime(\"%Y-%m-%d\")) == \"$today\")] | length")
+          if [ "$n" -gt 0 ]; then
+            echo "Already done today; cancelling this fallback run."
+            gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
+            sleep 120
+          fi
       - name: Sync in batches until done
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}

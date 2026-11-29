@@ -79,3 +79,13 @@ def telegram_webhook_secret() -> str:
 def app_url() -> str:
     """The app's public address, for links in Telegram messages."""
     return os.environ.get("APP_URL", "").strip().rstrip("/") or "https://trade-lab-nse.vercel.app"
+
+
+def github_dispatch_token() -> str | None:
+    """Fine-grained GitHub token limited to this repository's Actions (read and write), used
+    only to start the daily workflow on time."""
+    return os.environ.get("GITHUB_DISPATCH_TOKEN", "").strip() or None
+
+
+def github_repo() -> str:
+    return os.environ.get("GITHUB_REPO", "").strip() or "ColdCoder2002/trade-lab"
