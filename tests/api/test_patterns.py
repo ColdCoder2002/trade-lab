@@ -268,6 +268,15 @@ def test_live_rows_carry_cap_watchlist_and_formed_day(
             ]
         )
         db.commit()
+    with session_factory() as db:  # the weekly job found the hammer is RELIANCE's best pattern
+        from backend.analytics.patterns.edge import Edge, EdgeSet
+        from backend.db.models import PatternEdge
+        from backend.services.pattern_edges import dumps
+
+        best = Edge("hammer", 12, 9, 3.1, 5.2, -2.4, 2.9, 5, 2.2, 2.6, (), 10.7, rank=1)
+        data = dumps(EdgeSet(0.5, 900, [best]))
+        db.add(PatternEdge(token="2885", data=data, first_ts=0, last_ts=1))  # noqa: S106
+        db.commit()
     client.post("/api/auth/login", json=OWNER)
     wl = client.get("/api/watchlists").json()[0]
     for s in ("RELIANCE", "BBTC"):
@@ -289,3 +298,7 @@ def test_live_rows_carry_cap_watchlist_and_formed_day(
     assert (ck["n"], ck["volume"]) == (2, 2.0)
     assert ck["ok"] == [True, None, None, False, None, True, None]
     assert rows["TCS"]["checks"] is None and body["limits"]["volume_x"] == 1.5
+    # the stock's top pattern carries its record; others none
+    e = rows["RELIANCE"]["edge"]
+    assert (e["rank"], e["trades"], e["avg"], e["win_rate"]) == (1, 12, 3.1, 75.0)
+    assert rows["TCS"]["edge"] is None

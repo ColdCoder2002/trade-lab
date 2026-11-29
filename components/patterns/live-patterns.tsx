@@ -263,9 +263,20 @@ function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string,
               return (
                 <div key={`${r.pattern}-${r.day}`} className="grid min-h-[26px] grid-cols-[7px_minmax(0,1fr)_auto_auto] items-center gap-2">
                   <span className="h-[7px] w-[7px] rounded-full" style={{ background: SIDE_COLOR[r.side] }} aria-label={SIDE_LABEL[r.side]} />
-                  <Link href={lab(g.symbol, r.pattern)} aria-label={`${g.symbol} ${r.pattern_name} in the Pattern Lab`} className="pointer-events-auto relative truncate text-[13px] hover:text-sky-300 hover:underline">
-                    {r.pattern_name}
-                  </Link>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Link href={lab(g.symbol, r.pattern)} aria-label={`${g.symbol} ${r.pattern_name} in the Pattern Lab`} className="pointer-events-auto relative truncate text-[13px] hover:text-sky-300 hover:underline">
+                      {r.pattern_name}
+                    </Link>
+                    {r.edge?.rank && (
+                      <StatusTip
+                        aria={`${g.symbol}'s top pattern #${r.edge.rank}: its record`}
+                        title={<span className="text-amber-300">★ Top #{r.edge.rank} for {g.symbol}</span>}
+                        tip={`On ${g.symbol} this pattern made ${r.edge.avg > 0 ? "+" : ""}${r.edge.avg.toFixed(2)}% per trade after charges over ${r.edge.trades} trades (${r.edge.win_rate.toFixed(0)}% won), with the B1 rule: buy above the pattern's high, SL under its low, target 2R.`}
+                        label={<>★{r.edge.rank}</>}
+                        className="shrink-0 rounded-full bg-amber-400/15 px-1.5 text-[10.5px] font-semibold text-amber-300"
+                      />
+                    )}
+                  </span>
                   <StatusTip
                     aria={`${st.text}: what it means`}
                     title={<span className={ICON_STYLE[st.kind]}>{STATUS_KEY.find(([k]) => k === st.kind)?.[1]}</span>}

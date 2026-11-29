@@ -18,7 +18,7 @@ from backend.api.routes.cron import require_cron
 from backend.core.errors import ApiError
 from backend.db.models import BoardDay, IndexMember, JournalEntry, PatternHit, StrategyProven
 from backend.db.session import get_db
-from backend.services import board
+from backend.services import board, pattern_edges
 
 router = APIRouter()
 IST = ZoneInfo("Asia/Kolkata")
@@ -52,6 +52,12 @@ def proven_batch(body: JobIn, db: Annotated[Session, Depends(get_db)]) -> JobOut
     """Weekly: every strategy's record on every stock over its stored history."""
     res = board.proven_batch(db, body.cursor, body.budget_s, datetime.now(IST).date())
     return JobOut(**vars(res))
+
+
+@router.post("/api/cron/pattern-edges", response_model=JobOut, dependencies=[Depends(require_cron)])
+def pattern_edges_batch(body: JobIn, db: Annotated[Session, Depends(get_db)]) -> JobOut:
+    """Weekly: which bullish patterns made money on every stock (resume with next_cursor)."""
+    return JobOut(**vars(pattern_edges.edges_batch(db, body.cursor, body.budget_s)))
 
 
 class ProvenOut(BaseModel):

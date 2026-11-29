@@ -111,7 +111,13 @@ export type ScreenerRow = { symbol: string; name: string; industry: string; patt
 export type Screener = { day: string | null; rows: ScreenerRow[] };
 export type PatternMark = { t: number; pattern: string; name: string; side: PatternSide; after?: number | null; trade?: PatternTrade | null; skipped?: SkipReason | null; target_gap?: number | null };
 
+/** A bullish pattern's record on one stock under the alert rule (B1, whole history, weekly job).
+ * `rank` 1..5: one of the stock's top patterns; `fails` says why the others are not. */
+export type EdgeFail = "few_trades" | "losing" | "low_pf" | "not_better_than_random" | "recent_weak";
+export type EdgeRow = { pattern: string; name: string; rank: number | null; qualified: boolean; trades: number; wins: number; win_rate: number; avg: number; avg_win: number | null; avg_loss: number | null; profit_factor: number | null; recent_trades: number; recent_avg: number | null; beats: number | null; fails: EdgeFail[] };
+export type StockEdges = { symbol: string; updated: string | null; since: string | null; baseline: number | null; baseline_trades: number; min_trades: number; min_profit_factor: number; min_recent: number; rows: EdgeRow[] };
+
 export type LiveState = "forming" | "formed" | "confirmed" | "triggered";
-export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string; formed?: string; cap?: "large" | "mid" | "small" | ""; watch?: boolean; checks?: Checks | null };
+export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string; formed?: string; cap?: "large" | "mid" | "small" | ""; watch?: boolean; checks?: Checks | null; edge?: EdgeRow | null };
 export type MiniBar = { t: string; o: number; h: number; low: number; c: number };
 export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[]; watch_outside?: number; mini?: Record<string, MiniBar[]>; limits?: CheckLimits };

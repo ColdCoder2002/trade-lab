@@ -15,6 +15,11 @@ test("pattern lab: type a stock, every candle pattern, 4 ways to trade, trade ta
   await expect(page.getByTestId("approach-B1")).toContainText("Telegram alerts");
   await expect(page.getByTestId("approach-A2")).toContainText("per trade");
   await expect(page.getByText("Just formed on RELIANCE:")).toBeVisible();
+  // the stock's own top patterns (weekly job, whole history, B1 after charges)
+  const topCard = page.getByRole("region", { name: "Top patterns for RELIANCE" });
+  await expect(topCard.getByRole("button", { name: /★1 .*Hammer/ })).toContainText("+3.90%");
+  await expect(topCard).toContainText("14 trades");
+  await expect(topCard).not.toContainText("Doji Star");
 
   const lib = page.getByRole("complementary", { name: "Pattern library" });
   await expect(lib.getByRole("button", { name: /Hammer/ })).toContainText("5× seen");
@@ -75,6 +80,7 @@ test("patterns page: which stock has which pattern, filter by pattern; board bad
   await expect(items).toHaveCount(4); // AAVAS has two patterns, one row
   await expect(items.first()).toContainText("AAVAS");
   await expect(items.first()).toContainText("↗");
+  await expect(items.first()).toContainText("★1"); // AAVAS's top pattern formed: first in the list
   await page.getByRole("group", { name: "Pattern state" }).getByRole("button", { name: "Forming" }).click();
   await expect(items).toHaveCount(2);
   await page.getByRole("group", { name: "Pattern state" }).getByRole("button", { name: "All" }).click();

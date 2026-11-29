@@ -74,11 +74,12 @@ function passes(r: LiveRow, state: StateFilter, side: Side, pattern: string | nu
   return st && (side === "all" || r.side === side) && (!pattern || r.pattern === pattern) && passesConfirm(r.checks, cf);
 }
 
-const rank = (r: LiveRow) => (r.state === "triggered" ? 0 : 1);
+const rank = (r: LiveRow) => (r.edge ? 0 : 2) + (r.state === "triggered" ? 0 : 1);
 
-/** Sort: broke out, then more same-direction patterns, then more confirmations, then newest;
- * mixed and neutral-only stocks last. With confirmation filters on, a stock shows when any of
- * its patterns passes. */
+/** Sort: stocks where one of their own top patterns formed first (best profit per trade
+ * first), then broke out, then more same-direction patterns, then more confirmations, then
+ * newest; mixed and neutral-only stocks last. Inside a stock its top patterns come first. With
+ * confirmation filters on, a stock shows when any of its patterns passes. */
 export function groupLive(rows: LiveRow[], state: StateFilter, side: Side, universe: Universe, pattern: string | null = null, cf: ConfirmFilter = NO_FILTER): StockGroup[] {
   const by = new Map<string, LiveRow[]>();
   for (const r of rows) {
@@ -87,7 +88,7 @@ export function groupLive(rows: LiveRow[], state: StateFilter, side: Side, unive
     list.push(r);
     by.set(r.symbol, list);
   }
-  const groups: (StockGroup & { tier: number; strength: number; confirms: number; newest: string })[] = [];
+  const groups: (StockGroup & { tier: number; best: number; strength: number; confirms: number; newest: string })[] = [];
   for (const [symbol, all] of by) {
     const kept = all.filter((r) => passes(r, state, side, pattern, cf)).sort((a, b) => rank(a) - rank(b) || b.day.localeCompare(a.day) || a.pattern_name.localeCompare(b.pattern_name));
     if (!kept.length) continue;
@@ -96,6 +97,7 @@ export function groupLive(rows: LiveRow[], state: StateFilter, side: Side, unive
     const mixed = bull > 0 && bear > 0;
     const brokeOut = kept.some((r) => r.state === "triggered");
     const onlyNeutral = bull + bear === 0;
+    const tops = kept.filter((r) => r.edge);
     groups.push({
       symbol,
       name: all[0].name,
@@ -103,13 +105,14 @@ export function groupLive(rows: LiveRow[], state: StateFilter, side: Side, unive
       mixed,
       brokeOut,
       lean: mixed ? { side: "mixed", n: kept.length } : { side: kept.some((r) => r.side === "bull") ? "bull" : kept.some((r) => r.side === "bear") ? "bear" : "neutral", n: kept.length },
-      tier: mixed || onlyNeutral ? 2 : brokeOut ? 0 : 1,
+      tier: tops.length ? -1 : mixed || onlyNeutral ? 2 : brokeOut ? 0 : 1,
+      best: Math.max(-Infinity, ...tops.map((r) => r.edge?.avg ?? -Infinity)),
       strength: Math.max(bull, bear),
       confirms: Math.max(...kept.map((r) => r.checks?.n ?? 0)),
       newest: kept.reduce((m, r) => (r.day > m ? r.day : m), ""),
     });
   }
-  groups.sort((a, b) => a.tier - b.tier || b.strength - a.strength || b.confirms - a.confirms || b.newest.localeCompare(a.newest) || a.symbol.localeCompare(b.symbol));
+  groups.sort((a, b) => a.tier - b.tier || (a.tier === -1 ? b.best - a.best : 0) || b.strength - a.strength || b.confirms - a.confirms || b.newest.localeCompare(a.newest) || a.symbol.localeCompare(b.symbol));
   return groups.map(({ symbol, name, rows: r, mixed, brokeOut, lean }) => ({ symbol, name, rows: r, mixed, brokeOut, lean }));
 }
 

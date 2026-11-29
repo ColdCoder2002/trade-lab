@@ -470,6 +470,21 @@ class PaperAuto(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class PatternEdge(Base):
+    """Which bullish patterns made money on one stock under the alert rule (refreshed weekly,
+    see analytics/patterns/edge). data: JSON {"v": version, "base": random-entry % or null,
+    "base_n": trades, "rows": [[pattern, trades, wins, avg, avg_win, avg_loss, profit_factor,
+    recent_trades, recent_avg, beats, score, rank, fails]]}, best first."""
+
+    __tablename__ = "pattern_edges"
+
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    data: Mapped[str] = mapped_column(Text)
+    first_ts: Mapped[int] = mapped_column(BigInteger)
+    last_ts: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class PatternHit(Base):
     """Candlestick patterns found by the nightly scan on a board day (kept 90 days)."""
 

@@ -12,7 +12,7 @@ import { SIDE_COLOR, SIDE_LABEL } from "@/lib/patterns/view";
 type SideFilter = "all" | PatternSide;
 type Sort = "seen" | "profit";
 
-export function Library({ patterns, stats, focus, onFocus, loading }: { patterns: PatternInfo[]; stats: Map<string, PatternStat>; focus: string | null; onFocus: (id: string) => void; loading: boolean }) {
+export function Library({ patterns, stats, focus, tops, onFocus, loading }: { patterns: PatternInfo[]; stats: Map<string, PatternStat>; focus: string | null; tops?: Map<string, number>; onFocus: (id: string) => void; loading: boolean }) {
   const [side, setSide] = useState<SideFilter>("all");
   const [sort, setSort] = useState<Sort>("seen");
   const [q, setQ] = useState("");
@@ -64,6 +64,11 @@ export function Library({ patterns, stats, focus, onFocus, loading }: { patterns
                   <span className="flex items-center gap-1.5">
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: SIDE_COLOR[p.side] }} />
                     <span className="truncate text-sm font-medium">{p.name}</span>
+                    {tops?.get(p.id) && (
+                      <span className="shrink-0 rounded-full bg-amber-400/15 px-1.5 text-[10px] font-semibold text-amber-300" title="One of this stock's top patterns">
+                        ★{tops.get(p.id)}
+                      </span>
+                    )}
                   </span>
                   <span className="text-[11px] text-zinc-500">
                     {s ? (

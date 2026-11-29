@@ -1099,6 +1099,21 @@ export async function mockApi(
         },
       ]);
     }
+    if (path === "/api/patterns/edges") {
+      const sym = (url.searchParams.get("symbol") ?? "RELIANCE").toUpperCase();
+      const e = (pattern: string, name: string, rank: number | null, trades: number, avg: number, fails: string[] = []) => ({ pattern, name, rank, qualified: !fails.length, trades, wins: Math.round(trades * 0.7), win_rate: 70, avg, avg_win: 5.9, avg_loss: -3.1, profit_factor: 3.2, recent_trades: 4, recent_avg: avg - 0.4, beats: avg + 0.3, fails });
+      return json(200, {
+        symbol: sym,
+        updated: "2026-11-29",
+        since: "2011-12-01",
+        baseline: -0.2,
+        baseline_trades: 1370,
+        min_trades: 8,
+        min_profit_factor: 1.5,
+        min_recent: 2,
+        rows: sym === "TCS" ? [e("hammer", "Hammer", null, 5, 1.6, ["few_trades"])] : [e("hammer", "Hammer", 1, 14, 3.9), e("bullish_engulfing", "Bullish Engulfing", 2, 10, 2.0), e("doji_star", "Doji Star", null, 3, 2.9, ["few_trades"])],
+      });
+    }
     if (path === "/api/patterns/live") {
       return json(200, {
         market_open: true,
@@ -1171,6 +1186,7 @@ export async function mockApi(
             cap: "mid",
             watch: false,
             checks: { n: 5, ok: [true, true, true, true, true, false, false], volume: 2.4, delivery: 1.9, delivery_pct: 58, candle: 1.6, close: 1618, dma: 1550, level: 1600, level_away: 0.6, rsi: 44, market: -2.1 },
+            edge: { pattern: "bullish_engulfing", name: "Bullish Engulfing", rank: 1, qualified: true, trades: 12, wins: 9, win_rate: 75, avg: 3.4, avg_win: 5.6, avg_loss: -3.2, profit_factor: 5.3, recent_trades: 5, recent_avg: 2.8, beats: 3.1, fails: [] },
           },
         ],
         watch_outside: 2,

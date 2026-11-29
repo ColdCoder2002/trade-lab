@@ -11,8 +11,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from backend.analytics.patterns import confirm_rules
+from backend.analytics.patterns import edge as edge_rules
 from backend.analytics.patterns.confirm import Values, count, passed
 from backend.analytics.patterns.costs import coster
+from backend.analytics.patterns.edge import Edge
 from backend.analytics.patterns.library import BY_ID, PATTERNS, Pattern
 from backend.analytics.patterns.rules import (
     ABOUT,
@@ -36,7 +38,15 @@ from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, instr
 from backend.core.errors import ApiError
 from backend.db.models import IndexMember, Instrument, Watchlist, WatchlistItem
 from backend.integrations.angel import AngelClient
-from backend.services import backtests, candles, holidays, instruments, pattern_scan, series
+from backend.services import (
+    backtests,
+    candles,
+    holidays,
+    instruments,
+    pattern_edges,
+    pattern_scan,
+    series,
+)
 
 router = APIRouter(prefix="/api/patterns")
 IST = ZoneInfo("Asia/Kolkata")
@@ -378,6 +388,78 @@ def _trade_out(t: Trade, ts: list[int]) -> TradeOut:
     )
 
 
+class EdgeOut(BaseModel):
+    """A bullish pattern's record on one stock under the alert rule (B1), whole history."""
+
+    pattern: str
+    name: str
+    rank: int | None  # 1..5: one of this stock's top patterns
+    qualified: bool
+    trades: int
+    wins: int
+    win_rate: float
+    avg: float  # profit per trade, % after charges
+    avg_win: float | None
+    avg_loss: float | None
+    profit_factor: float | None
+    recent_trades: int  # last 5 years
+    recent_avg: float | None
+    beats: float | None  # vs the same rule after any day
+    fails: list[str]  # few_trades / losing / low_pf / not_better_than_random / recent_weak
+
+
+class EdgesOut(BaseModel):
+    symbol: str
+    updated: date | None  # when the weekly job last ran for it (None: not yet)
+    since: date | None  # first candle of the history used
+    baseline: float | None  # the rule after any day: % per trade after charges
+    baseline_trades: int
+    min_trades: int = edge_rules.MIN_TRADES
+    min_profit_factor: float = edge_rules.MIN_PF
+    min_recent: int = edge_rules.MIN_RECENT
+    rows: list[EdgeOut]
+
+
+def _edge_out(e: Edge) -> EdgeOut:
+    return EdgeOut(
+        pattern=e.pattern,
+        name=BY_ID[e.pattern].name if e.pattern in BY_ID else e.pattern,
+        rank=e.rank,
+        qualified=e.qualified,
+        trades=e.trades,
+        wins=e.wins,
+        win_rate=e.win_rate,
+        avg=e.avg,
+        avg_win=e.avg_win,
+        avg_loss=e.avg_loss,
+        profit_factor=e.profit_factor,
+        recent_trades=e.recent_trades,
+        recent_avg=e.recent_avg,
+        beats=e.beats,
+        fails=list(e.fails),
+    )
+
+
+@router.get("/edges", response_model=EdgesOut)
+def stock_edges(symbol: str, _: Found, db: Db) -> EdgesOut:
+    """This stock's top patterns (and why the others do not qualify), from the weekly job."""
+    inst = instrument(db, symbol)
+    got = pattern_edges.load(db, inst.token)
+    if got is None:
+        return EdgesOut(
+            symbol=inst.symbol, updated=None, since=None, baseline=None, baseline_trades=0, rows=[]
+        )
+    e, row = got
+    return EdgesOut(
+        symbol=inst.symbol,
+        updated=row.updated_at.astimezone(IST).date(),
+        since=series.ist(row.first_ts).date(),
+        baseline=e.baseline,
+        baseline_trades=e.baseline_trades,
+        rows=[_edge_out(x) for x in e.edges],
+    )
+
+
 class TodayRowOut(BaseModel):
     symbol: str
     name: str
@@ -478,6 +560,7 @@ class LiveRowOut(BaseModel):
     cap: str  # large (Nifty 100) / mid (Midcap 150) / small (Smallcap 250) / "" (other)
     watch: bool  # in one of this user's watchlists
     checks: ChecksOut | None = None  # measured after the close; none while forming
+    edge: EdgeOut | None = None  # one of this stock's top patterns (bullish, weekly job)
 
 
 class MiniBarOut(BaseModel):
@@ -623,6 +706,11 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
         )
         for h, inst in hits
     ]
+    top = pattern_edges.tops(db, tokens.values())
+    for r in rows:
+        e = top.get(tokens.get(r.symbol, ""), {}).get(r.pattern)
+        if e is not None and r.side == "bull":
+            r.edge = _edge_out(e)
     scanned = set(
         db.scalars(select(IndexMember.token).where(IndexMember.index_symbol == "NIFTY500"))
     )

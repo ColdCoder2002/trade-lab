@@ -19,6 +19,21 @@ const row = (symbol: string, pattern: string, side: LiveRow["side"], state: Live
   ...extra,
 });
 
+describe("top patterns first", () => {
+  it("puts a stock whose own top pattern formed above a broke-out one, best profit first", () => {
+    const edge = (avg: number) => ({ pattern: "x", name: "x", rank: 1, qualified: true, trades: 10, wins: 7, win_rate: 70, avg, avg_win: 5, avg_loss: -3, profit_factor: 3, recent_trades: 3, recent_avg: 1, beats: 2, fails: [] });
+    const rows = [
+      row("BROKE", "hammer", "bull", "triggered", "2026-11-27"),
+      row("TOPLOW", "hammer", "bull", "confirmed", "2026-11-26", { edge: edge(1.2) }),
+      row("TOPHIGH", "doji_star", "bull", "confirmed", "2026-11-26"),
+      row("TOPHIGH", "hammer", "bull", "confirmed", "2026-11-26", { edge: edge(4.5) }),
+    ];
+    const g = groupLive(rows, "all", "all", "n500", null, NO_FILTER);
+    expect(g.map((x) => x.symbol)).toEqual(["TOPHIGH", "TOPLOW", "BROKE"]);
+    expect(g[0].rows.map((r) => r.pattern)).toEqual(["hammer", "doji_star"]); // its top pattern first
+  });
+});
+
 const ROWS: LiveRow[] = [
   row("AARTI", "inverted_hammer", "bull", "confirmed", "2026-11-27", { cap: "mid" }),
   row("AAVAS", "bullish_engulfing", "bull", "triggered", "2026-11-27", { formed: "2026-11-26", cap: "mid", watch: true }),

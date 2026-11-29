@@ -19,6 +19,7 @@ import { Seg, SymbolPicker } from "@/components/patterns/lab/controls";
 import { FocusCard } from "@/components/patterns/lab/focus-card";
 import { Library } from "@/components/patterns/lab/library";
 import { Occurrences, PickedStrip } from "@/components/patterns/lab/occurrences";
+import { TopCard } from "@/components/patterns/lab/top-card";
 import { PatternChart } from "@/components/patterns/pattern-chart";
 import { endpoints } from "@/lib/api";
 import { APPROACH_INFO, compare, pickApproach, readApproach } from "@/lib/patterns/approach";
@@ -61,7 +62,9 @@ function PatternLab() {
   }
   const cat = useQuery({ queryKey: ["patterns"], queryFn: endpoints.patterns, staleTime: Infinity });
   const run = useQuery({ queryKey: ["pattern-bt", setup], queryFn: () => endpoints.patternBacktest(setup), staleTime: 5 * 60_000, retry: false });
+  const edges = useQuery({ queryKey: ["pattern-edges", setup.symbol], queryFn: () => endpoints.patternEdges(setup.symbol), staleTime: 30 * 60_000, retry: false });
   const info = useMemo(() => new Map((cat.data ?? []).map((p) => [p.id, p])), [cat.data]);
+  const tops = useMemo(() => new Map((edges.data?.rows ?? []).filter((e) => e.rank !== null).map((e) => [e.pattern, e.rank as number])), [edges.data]);
   const r = useMemo(() => (run.data ? confirmView(pickApproach(run.data, code), minConf) : undefined), [run.data, code, minConf]);
   const rec = useMemo(() => (run.data ? compare(run.data, focus, minConf) : null), [run.data, focus, minConf]);
   const stats = useMemo(() => new Map((r?.stats ?? []).map((s) => [s.pattern, s])), [r]);
@@ -129,6 +132,19 @@ function PatternLab() {
       )}
 
       <div className="mt-4">
+        <TopCard
+          data={edges.data}
+          symbol={setup.symbol}
+          info={info}
+          focus={focus}
+          onFocus={(id) => {
+            setFocus(id);
+            setPicked(null);
+          }}
+        />
+      </div>
+
+      <div className="mt-4">
         <Approaches
           info={run.data?.approaches ?? APPROACH_INFO}
           rec={rec}
@@ -146,6 +162,7 @@ function PatternLab() {
           patterns={cat.data ?? []}
           stats={stats}
           focus={focus}
+          tops={tops}
           onFocus={(id) => {
             setFocus(id === focus ? null : id);
             setPicked(null);
