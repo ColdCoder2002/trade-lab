@@ -28,9 +28,10 @@ describe("pattern lab helpers", () => {
     expect(histogram([])).toEqual([]);
   });
 
-  it("ranks by win rate with enough closed trades", () => {
-    const s = (pattern: string, trades: number, win_rate: number | null) => ({ pattern, trades, win_rate }) as PatternStat;
-    expect(ranked([s("a", 2, 90), s("b", 10, 40), s("c", 8, 60), s("d", 9, null)]).map((x) => x.pattern)).toEqual(["c", "b"]);
+  it("ranks by profit per trade (not win rate) with enough closed trades", () => {
+    const s = (pattern: string, trades: number, win_rate: number | null, avg_ret: number | null) => ({ pattern, trades, win_rate, avg_ret }) as PatternStat;
+    // b wins less often but makes more per trade than c
+    expect(ranked([s("a", 2, 90, 5), s("b", 10, 40, 2.1), s("c", 8, 70, 0.4), s("d", 9, null, null)]).map((x) => x.pattern)).toEqual(["b", "c"]);
   });
 
   it("builds chart markers by side, optionally for one pattern", () => {

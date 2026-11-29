@@ -19,7 +19,7 @@ import type {
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
 import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
-import type { LivePatterns, PatternInfo, PatternMark, PatternResult, PatternSetup } from "@/lib/patterns/types";
+import type { LivePatterns, PatternInfo, PatternMark, PatternRun, PatternSetup } from "@/lib/patterns/types";
 import type { Movers, Universe } from "@/lib/movers";
 import type { AlertKind, Analysis, AutoSettings, MtfInfo, OrderChanges, TelegramLink, TelegramStatus, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
 
@@ -171,7 +171,7 @@ export const endpoints = {
   patternsLive: () => api<LivePatterns>("/api/patterns/live"),
   movers: (universe: Universe) => api<Movers>(`/api/market/movers?universe=${universe}`),
   patternMarks: (symbol: string) => api<PatternMark[]>(`/api/patterns/marks?symbol=${q(symbol)}`),
-  patternBacktest: (body: PatternSetup) => api<PatternResult>("/api/patterns/backtest", json("POST", body)),
+  patternBacktest: (body: PatternSetup) => api<PatternRun>("/api/patterns/backtest", json("POST", body)),
   telegram: () => api<TelegramStatus>("/api/telegram"),
   telegramLink: () => api<TelegramLink>("/api/telegram/link", { method: "POST" }),
   telegramAlerts: (alerts: AlertKind[]) => api<TelegramStatus>("/api/telegram", json("PATCH", { alerts })),

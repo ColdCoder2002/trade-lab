@@ -1,6 +1,7 @@
 "use client";
 
-/** Shown when no pattern is focused: the patterns with the best win rate on this stock. */
+/** Shown when no pattern is focused: the patterns with the best profit per trade on this stock
+ * (after charges, under the chosen approach). */
 
 import { motion } from "motion/react";
 
@@ -16,7 +17,7 @@ export function BestCard({ r, info, onFocus }: { r: PatternResult; info: Map<str
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">What worked on {r.symbol}</h2>
         <p className="text-xs text-zinc-500">
-          {seen} patterns in {r.years}Y · best win rate first (3+ closed trades)
+          {seen} patterns in {r.years}Y · best profit per trade first (3+ closed trades, after charges)
         </p>
       </div>
       {best.length ? (
@@ -34,7 +35,13 @@ export function BestCard({ r, info, onFocus }: { r: PatternResult; info: Map<str
                       {s.trades} trades · {s.wins} win / {s.losses} loss
                     </span>
                   </span>
-                  <span className={`text-sm font-semibold tabular-nums ${(s.win_rate ?? 0) >= 50 ? "text-emerald-400" : "text-rose-400"}`}>{s.win_rate?.toFixed(0)}%</span>
+                  <span className="text-right">
+                    <span className={`block text-sm font-semibold tabular-nums ${(s.avg_ret ?? 0) > 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                      {(s.avg_ret ?? 0) > 0 ? "+" : ""}
+                      {s.avg_ret?.toFixed(1)}%
+                    </span>
+                    <span className="block text-[10px] text-zinc-500">{s.win_rate?.toFixed(0)}% won</span>
+                  </span>
                 </button>
               </li>
             );

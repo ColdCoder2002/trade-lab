@@ -2,12 +2,18 @@ import { expect, test } from "@playwright/test";
 
 import { mockApi, OWNER } from "./mock-api";
 
-test("pattern lab: type a stock, every candle pattern, trade taken or not, win rate", async ({ page }) => {
+test("pattern lab: type a stock, every candle pattern, 4 ways to trade, trade taken or not, win rate", async ({ page }) => {
   const calls = await mockApi(page, { user: OWNER });
   await page.goto("/backtest");
   await page.getByRole("link", { name: /Pattern Lab|Candlestick/ }).first().click();
   await expect(page.getByRole("heading", { name: "Candlestick pattern backtest" })).toBeVisible();
-  await expect(page.getByTestId("rule")).toContainText("Stop-loss 8% away");
+  await expect(page.getByTestId("rule")).toContainText("Stop-loss just under the pattern's low");
+  // the 4 approaches side by side, B1 (the Telegram one) picked
+  const ways = page.getByRole("region", { name: "Ways to trade" });
+  await expect(ways.getByRole("button")).toHaveCount(4);
+  await expect(page.getByTestId("approach-B1")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("approach-B1")).toContainText("Telegram alerts");
+  await expect(page.getByTestId("approach-A2")).toContainText("per trade");
   await expect(page.getByText("Just formed on RELIANCE:")).toBeVisible();
 
   const lib = page.getByRole("complementary", { name: "Pattern library" });
@@ -44,6 +50,12 @@ test("pattern lab: type a stock, every candle pattern, trade taken or not, win r
   await expect(page.getByTestId("rule")).toContainText("at least 4 of 7 confirmations");
   await page.getByRole("group", { name: "Min confirmations" }).getByRole("button", { name: "Any" }).click();
   await expect(items).toHaveCount(6);
+
+  // another approach: its own trades and record, kept in the URL
+  await page.getByTestId("approach-A2").click();
+  await expect(page.getByTestId("approach-A2")).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/approach=A2/);
+  await expect(ways).toContainText("Open + Trailing:");
 
   await page.getByRole("button", { name: "15Y" }).click();
   await expect.poll(() => calls.some((c) => c.url().endsWith("/api/patterns/backtest") && (c.postDataJSON() as { years: number }).years === 15)).toBe(true);
@@ -138,7 +150,7 @@ test("pattern lab: a too-close target says why, columns split, phone shows cards
   await expect(table.getByRole("columnheader", { name: "Entry" })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "Target" })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "Pattern" })).toHaveCount(0); // one pattern focused
-  await expect(table.getByRole("table").getByText("target too close (2.10% away, min 5%)")).toBeVisible();
+  await expect(table.getByRole("table").getByText("target too close (1.2R, min 1.5R)")).toBeVisible();
   // every column fits: the table does not scroll sideways on a laptop screen
   const sideways = await table.locator("table").evaluate((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? 0));
   expect(sideways).toBeLessThanOrEqual(1);
@@ -147,7 +159,7 @@ test("pattern lab: a too-close target says why, columns split, phone shows cards
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(table.getByRole("list", { name: "Appearances" })).toBeVisible();
   await expect(table.getByRole("table")).toBeHidden();
-  await expect(table.getByRole("list", { name: "Appearances" }).getByText("Not taken · target too close (2.10% away, min 5%)")).toBeVisible();
+  await expect(table.getByRole("list", { name: "Appearances" }).getByText("Not taken · target too close (1.2R, min 1.5R)")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });

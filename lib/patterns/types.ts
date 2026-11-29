@@ -32,11 +32,18 @@ export type CheckLimits = { volume_x: number; delivery_x: number; candle_x: numb
 
 export type PatternSetup = { symbol: string; patterns: string[]; years: number };
 
-export type Outcome = "target" | "stop" | "open";
-export type SkipReason = "neutral" | "no_target" | "no_room" | "untriggered" | "too_wide" | "no_atr" | "too_close";
+export type Outcome = "target" | "stop" | "trail" | "time" | "open";
+export type SkipReason = "neutral" | "bearish" | "no_target" | "no_room" | "untriggered" | "gap" | "too_wide" | "no_atr" | "too_close";
 
-export type PatternTrade = { entry_t: number; entry: number; exit_t: number; exit: number; ret: number; mfe: number; mae: number; outcome: Outcome; stop: number | null; target: number | null; bars: number; days: number };
+/** `ret` is after charges and slippage, `gross` before them (both % of the entry). */
+export type PatternTrade = { entry_t: number; entry: number; exit_t: number; exit: number; ret: number; gross?: number; mfe: number; mae: number; outcome: Outcome; stop: number | null; target: number | null; bars: number; days: number };
 export type Occurrence = { pattern: string; side: PatternSide; start_t: number; end_t: number; after: number | null; trade: PatternTrade | null; skipped: SkipReason | null; target_gap?: number | null; checks?: Checks | null };
+
+/** The 4 ways a pattern is traded: A = next day's open, B = breakout above the pattern's high;
+ * 1 = target or SL, 2 = trailing SL. */
+export type ApproachCode = "A1" | "A2" | "B1" | "B2";
+export type ApproachInfo = { code: ApproachCode; name: string; how: string; alerts: boolean };
+export type ApproachHit = { trade: PatternTrade | null; skipped: SkipReason | null; target_gap?: number | null };
 
 export type PatternStat = {
   pattern: string;
@@ -54,8 +61,11 @@ export type PatternStat = {
   best: number | null;
   worst: number | null;
   avg_bars: number | null;
+  profit_factor?: number | null;
   targets: number;
   stops: number;
+  trails?: number;
+  time_exits?: number;
   not_taken: Partial<Record<SkipReason, number>>;
   up_after: number;
   down_after: number;
@@ -65,6 +75,24 @@ export type PatternCandle = { t: number; o: number; h: number; l: number; c: num
 
 export type PatternToday = { pattern: string; name: string; side: PatternSide; state: string; end_t: number; broke_t?: number | null };
 
+/** What /api/patterns/backtest sends: every appearance with its trade under each approach. */
+export type RunOccurrence = Omit<Occurrence, "trade" | "skipped" | "target_gap"> & { by: Record<ApproachCode, ApproachHit> };
+export type PatternRun = {
+  symbol: string;
+  name: string;
+  as_of: string | null;
+  years: number;
+  candles: PatternCandle[];
+  occurrences: RunOccurrence[];
+  stats: Record<ApproachCode, PatternStat[]>;
+  today: PatternToday[];
+  approaches: ApproachInfo[];
+  rule?: string;
+  min_target_r?: number;
+  limits?: CheckLimits;
+};
+
+/** One approach's view of a run, the shape the Lab's parts draw. */
 export type PatternResult = {
   symbol: string;
   name: string;
@@ -75,7 +103,7 @@ export type PatternResult = {
   stats: PatternStat[];
   today: PatternToday[];
   rule?: string;
-  min_target_pct?: number;
+  min_target_r?: number;
   limits?: CheckLimits;
 };
 

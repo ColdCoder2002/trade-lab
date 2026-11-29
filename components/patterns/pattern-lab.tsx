@@ -1,7 +1,8 @@
 "use client";
 
 /** Pattern Lab: every candlestick pattern on one stock's daily chart, and what happened after.
- * One fixed rule (backend/analytics/patterns/rules.py): each appearance says whether the trade
+ * Four fixed ways to trade them (A1 / A2 / B1 / B2, backend/analytics/patterns/rules.py) side by
+ * side; the picked one drives the chart, cards and table: each appearance says whether its trade
  * was taken and why, and how it ended. Parts live in components/patterns/lab/. */
 
 import { useQuery } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { RequireLogin } from "@/components/auth/require-login";
 import { Skeleton } from "@/components/common/price";
+import { Approaches } from "@/components/patterns/lab/approaches";
 import { BestCard } from "@/components/patterns/lab/best-card";
 import { Seg, SymbolPicker } from "@/components/patterns/lab/controls";
 import { FocusCard } from "@/components/patterns/lab/focus-card";
@@ -19,9 +21,10 @@ import { Library } from "@/components/patterns/lab/library";
 import { Occurrences, PickedStrip } from "@/components/patterns/lab/occurrences";
 import { PatternChart } from "@/components/patterns/pattern-chart";
 import { endpoints } from "@/lib/api";
+import { APPROACH_INFO, compare, pickApproach, readApproach } from "@/lib/patterns/approach";
 import { confirmView } from "@/lib/patterns/confirm";
 import { date } from "@/lib/patterns/format";
-import type { Occurrence, PatternSetup } from "@/lib/patterns/types";
+import type { ApproachCode, Occurrence, PatternSetup } from "@/lib/patterns/types";
 import { RULE_TEXT, SIDE_COLOR } from "@/lib/patterns/view";
 
 const YEARS = [1, 3, 5, 10, 15];
@@ -45,6 +48,7 @@ function PatternLab() {
   const [focus, setFocus] = useState<string | null>(urlPattern);
   const [picked, setPicked] = useState<Occurrence | null>(null);
   const [minConf, setMinConf] = useState(0);
+  const [code, setCode] = useState<ApproachCode>(() => readApproach(params.get("approach")));
   // The page is kept alive between visits (cacheComponents), so a link to another stock or
   // pattern arrives as new URL params, not a fresh mount: follow them.
   const urlKey = `${urlSymbol}|${urlPattern ?? ""}`;
@@ -58,7 +62,8 @@ function PatternLab() {
   const cat = useQuery({ queryKey: ["patterns"], queryFn: endpoints.patterns, staleTime: Infinity });
   const run = useQuery({ queryKey: ["pattern-bt", setup], queryFn: () => endpoints.patternBacktest(setup), staleTime: 5 * 60_000, retry: false });
   const info = useMemo(() => new Map((cat.data ?? []).map((p) => [p.id, p])), [cat.data]);
-  const r = useMemo(() => (run.data ? confirmView(run.data, minConf) : undefined), [run.data, minConf]);
+  const r = useMemo(() => (run.data ? confirmView(pickApproach(run.data, code), minConf) : undefined), [run.data, code, minConf]);
+  const rec = useMemo(() => (run.data ? compare(run.data, focus, minConf) : null), [run.data, focus, minConf]);
   const stats = useMemo(() => new Map((r?.stats ?? []).map((s) => [s.pattern, s])), [r]);
   const set = (p: Partial<PatternSetup>) => {
     setSetup((s) => ({ ...s, ...p }));
@@ -70,11 +75,12 @@ function PatternLab() {
       u.searchParams.set("symbol", setup.symbol);
       if (focus) u.searchParams.set("pattern", focus);
       else u.searchParams.delete("pattern");
+      u.searchParams.set("approach", code);
       window.history.replaceState(null, "", u.toString());
     } catch {
       // URL not updated; nothing else depends on it.
     }
-  }, [setup.symbol, focus]);
+  }, [setup.symbol, focus, code]);
 
   const focused = focus ? info.get(focus) : undefined;
   return (
@@ -106,7 +112,7 @@ function PatternLab() {
       </div>
 
       <p className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-950/60 px-4 py-2.5 text-xs leading-relaxed text-zinc-300" data-testid="rule">
-        <span className="font-semibold text-amber-200">Rule: </span>
+        <span className="font-semibold text-amber-200">Rules (same for every stock and pattern): </span>
         {r?.rule ?? RULE_TEXT}
         {minConf > 0 && <span className="text-sky-300"> Counting only appearances with at least {minConf} of 7 confirmations.</span>}
       </p>
@@ -121,6 +127,19 @@ function PatternLab() {
           ))}
         </motion.div>
       )}
+
+      <div className="mt-4">
+        <Approaches
+          info={run.data?.approaches ?? APPROACH_INFO}
+          rec={rec}
+          value={code}
+          onChange={(c) => {
+            setCode(c);
+            setPicked(null);
+          }}
+          scope={focused ? focused.name : `all patterns on ${setup.symbol}`}
+        />
+      </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[330px_minmax(0,1fr)]">
         <Library
@@ -138,7 +157,7 @@ function PatternLab() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 px-4 py-3">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">
-                  {r ? `${r.symbol} · ${r.name}` : setup.symbol} <span className="font-normal text-zinc-500">· 1D · {setup.years}Y</span>
+                  {r ? `${r.symbol} · ${r.name}` : setup.symbol} <span className="font-normal text-zinc-500">· 1D · {setup.years}Y · {code}</span>
                 </p>
                 <p className="text-xs text-zinc-500">{focused ? `${focused.name}: tap a marker or a row to see its trade` : "▲ bullish below the candle · ▼ bearish above · ● neutral. Tap a marker."}</p>
               </div>
@@ -162,7 +181,7 @@ function PatternLab() {
             ) : (
               <Skeleton className="m-4 h-80" />
             )}
-            {picked && <PickedStrip o={picked} info={info} min={r?.min_target_pct} limits={r?.limits} />}
+            {picked && <PickedStrip o={picked} info={info} min={r?.min_target_r} limits={r?.limits} />}
           </section>
 
           <AnimatePresence mode="wait">
@@ -171,7 +190,7 @@ function PatternLab() {
 
           {r && <Occurrences r={r} info={info} focus={focus} picked={picked} onPick={setPicked} />}
           <p className="text-[11px] text-zinc-500">
-            Returns are before charges and in the pattern&apos;s direction (after a bearish pattern a fall is a gain; holding a short overnight needs futures or options). Past patterns do not promise future moves; paper trading only.
+            Returns are after charges and slippage on ₹1,00,000 a trade. Bearish patterns are shown, not traded (holding a short overnight needs futures or options). Past patterns do not promise future moves; paper trading only.
           </p>
         </div>
       </div>

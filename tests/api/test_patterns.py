@@ -43,19 +43,31 @@ def test_catalog_and_backtest(client: TestClient, session_factory: sessionmaker[
     body = {"symbol": "RELIANCE", "patterns": ["hammer"], "years": 2}
     res = client.post("/api/patterns/backtest", json=body).json()
     assert res["symbol"] == "RELIANCE" and res["candles"] and res["occurrences"]
-    s = res["stats"][0]
-    assert s["pattern"] == "hammer" and s["seen"] >= 20 and s["trades"] >= 20
+    # one record per approach (A1 / A2 / B1 / B2), Telegram alerts on B1
+    assert set(res["stats"]) == {"A1", "A2", "B1", "B2"}
+    assert [(a["code"], a["alerts"]) for a in res["approaches"]] == [
+        ("A1", False),
+        ("A2", False),
+        ("B1", True),
+        ("B2", False),
+    ]
+    assert res["min_target_r"] == 1.5
+    s = res["stats"]["B1"][0]
+    assert s["pattern"] == "hammer" and s["seen"] >= 20 and s["trades"] >= 10
     assert s["win_rate"] is not None
     assert all(o["pattern"] == "hammer" for o in res["occurrences"])
     bad = client.post("/api/patterns/backtest", json=body | {"patterns": ["nope"]})
     assert bad.status_code == 400
-    st = res["stats"][0]
-    assert st["wins"] + st["losses"] == st["trades"] and st["up_after"] + st["down_after"] > 0
-    traded = [o["trade"] for o in res["occurrences"] if o["trade"]]
-    first = traded[0]
-    # the Lab rule: 8% stop below the entry, target above it, no time limit
-    assert first["stop"] == round(first["entry"] * 0.92, 2) and first["target"] > first["entry"]
-    assert first["outcome"] in ("target", "stop", "open")
+    assert s["wins"] + s["losses"] == s["trades"] and s["up_after"] + s["down_after"] > 0
+    for code in ("A1", "B1"):
+        traded = [o["by"][code]["trade"] for o in res["occurrences"] if o["by"][code]["trade"]]
+        first = traded[0]
+        # stop under the pattern's low, target above the entry, charges taken off
+        assert first["stop"] < first["entry"] < first["target"]
+        assert first["outcome"] in ("target", "stop", "time", "open")
+        assert first["ret"] < first["gross"]
+    trailed = [o["by"]["B2"]["trade"] for o in res["occurrences"] if o["by"]["B2"]["trade"]]
+    assert trailed and all(t["target"] is None for t in trailed)
     assert all(o["after"] is not None for o in res["occurrences"][:-1])
     # every appearance carries its confirmations (no delivery or Nifty data here: no data)
     late = res["occurrences"][-1]["checks"]
@@ -97,16 +109,20 @@ def test_screener_and_chart_marks(
     assert client.get("/api/patterns/today", params={"side": "bear"}).json()["rows"] == []
     marks = client.get("/api/patterns/marks", params={"symbol": "RELIANCE"}).json()
     assert any(m["pattern"] == "hammer" and m["side"] == "bull" for m in marks)
-    # every mark carries what the Lab rule made of it, so the chart card needs no other call
+    # every mark carries what the alert rule (B1) made of it, so the chart card needs no other
+    # call; bearish patterns are shown, not traded
+    assert any(m["trade"] for m in marks)
     for m in marks:
         if m["side"] == "neutral":
             assert m["trade"] is None and m["skipped"] == "neutral"
+        if m["side"] == "bear":
+            assert m["trade"] is None and m["skipped"] == "bearish"
         if m["trade"]:
             tr = m["trade"]
-            assert tr["entry"] > 0 and tr["outcome"] in {"target", "stop", "open"}
-            assert abs(tr["stop"] / tr["entry"] - (0.92 if m["side"] == "bull" else 1.08)) < 0.001
+            assert tr["stop"] < tr["entry"] < tr["target"]
+            assert tr["outcome"] in {"target", "stop", "time", "open"}
         if m["skipped"] == "too_close":
-            assert m["target_gap"] is not None and m["target_gap"] < 5
+            assert m["target_gap"] is not None and m["target_gap"] < 1.5
 
 
 def _falling_tail(end: date, n: int = 30) -> list[series.Bar]:

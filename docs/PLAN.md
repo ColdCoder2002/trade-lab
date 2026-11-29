@@ -213,9 +213,33 @@ Mockup (owner approved): row as today (glyph, symbol, pattern, side badge, "Conf
 - Done already: nightly crash fix, 100 MB free reserve, company names in search, delivery data for every NSE stock (5 years + daily job).
 - Later: Telegram alerts in the new format (with the Telegram update after Signal Board / Journal).
 
-## Phase 4.5: Candlestick improvements (next chat)
-- Discuss an improved version of the candlestick features with the owner first (his ideas and bugs, then a plan and a mockup), then build step by step. Ideas raised so far: breakout-day volume as a real check, weighting the 7 checks, checks on live (forming) patterns after the close.
-- After that: Signal Board / Journal discussion, then the Telegram format update.
+## Phase 4.5: Candlestick trading system + Journal (agreed 2026-11-29)
+Goal (owner): fair, realistic entry / SL / target so past results are not flattered; find the bullish patterns that really made money on each stock; show and alert them when they form; forward-test 4 ways of trading them for 6 months. Mockup (owner approved): `docs/mockups/journal-candlestick.html` (Web / Phone / Both switch).
+
+Trade rules (one settings file, same for every stock and pattern, fixed before testing):
+- Entry A: next day's open. Entry B: price crosses the pattern's high within 2 days, else no trade; skip when the entry gaps more than 1 x ATR(14) above the high.
+- SL: pattern low − 0.2 x ATR(14); skip when the risk is more than 3 x ATR.
+- Exit 1 (target): 2R, or the last swing high of the 20 candles before when it is nearer; skip when the target is under 1.5R; time exit after 15 trading days.
+- Exit 2 (trailing): at +1R the SL moves to entry, then highest high − 2 x ATR (only moves up); no target; max 30 trading days.
+- A1 = A + 1, A2 = A + 2, B1 = B + 1 (Telegram alerts), B2 = B + 2. Stop first when SL and target fall in one candle. Charges and slippage taken off every result. Bullish patterns are traded; bearish ones stay information only (no overnight shorts in cash).
+- Replaces the 8% stop / 5% minimum target rule in `rules.py`.
+
+Top patterns per stock ("edge"):
+- Weekly job over the 15-year daily data: for every stock x bullish pattern, B1 trades: count, win %, average win / loss, profit per trade after charges, profit factor, a random-entry baseline on the same stock with the same rule, and the last 5 years on their own.
+- Qualifies when: ≥ 8 trades, profit per trade > 0, profit factor ≥ 1.5, beats the random baseline, last 5 years profitable. Top 5 per stock by score. Small table (~15k rows).
+- No pattern passing on a stock is a valid result, shown with the reason.
+
+Steps (owner "done" after each):
+1. Rule engine v2 (A / B entries, both exits, charges) + Pattern Lab shows A1 / A2 / B1 / B2 side by side (profit per trade, win %, average win / loss, trades, "little data" warning).
+2. Pattern edge job + table; "Top for this stock" in the Lab, the home card and `/patterns` (sorted by it).
+3. Pattern Journal backend: every qualified pattern from the nightly scan becomes a signal traded 4 ways (₹1,00,000 each, system rows shared by both users); nightly fill after the candle sync: waiting / running / target / SL / trailing / time / not bought, day-by-day P&L from stored candles.
+4. Journal page: 4 sub-tabs (Candlestick, Signal Board, My Picks, Notes). Candlestick tab as the mockup: approach dropdown (A1-B2 with meaning), summary (total = booked + running, profit over time, today, won ring, profit per trade, days held, average win vs loss, best / worst, charges, "what do these mean?"), Running / Waiting to buy / Closed cards (SL → target bar, facts, "why bought" with the 7 checks, day by day), Test progress at the bottom (timeline, one lane per approach, verdict, "how is the winner picked?"). Colour per approach, animated, phone layout, no visible scrollbars. Signal Board and My Picks keep their data in the same simple layout; old tables move under "More stats"; Notes = change log + monthly review.
+5. Telegram (mockup `docs/mockups/telegram-alert.html`): an alert for every qualified pattern (no daily limit) with its record, B1 buy-above / SL / target and checks; buttons Chart · Why? (expands the same message with the reasons and 7 checks) · Journal; the alert's status line and SL → target bar are edited after each nightly run (waiting → bought → running → target / SL / not bought); bought / exit updates are replies to the alert; evening journal summary (new, bought, exits, running P&L, test so far) with Open Journal · Test progress buttons. Needs: inline keyboards, `editMessageText` (store each alert's message id), replies, callback queries in the webhook.
+6. Pro chart: pattern marks on every timeframe (15m to 1M); track record and alerts stay daily only ("No track record on this timeframe" elsewhere).
+
+Winner rule (fixed now): after 180 days and ≥ 40 closed trades in every approach, the highest profit per trade after charges wins; within 0.3% the higher profit factor wins. The winner stays, the other three are removed and Telegram moves to it.
+
+After Phase 4.5: Signal Board / Journal deeper review, then the rest of the pending list.
 
 ## Phase 5: F&O + Index paper trading
 - [ ] Index live data; option chain (LTP, OI where available), expiries, lot sizes

@@ -2,6 +2,7 @@
 
 import { date, pct } from "@/lib/patterns/format";
 import type { PatternMark, PatternTrade } from "@/lib/patterns/types";
+import { OUTCOME_LABEL } from "@/lib/patterns/view";
 
 export type MarkFilter = "off" | "all" | "bull" | "bear" | "neutral";
 
@@ -29,7 +30,8 @@ export function marksAt(marks: PatternMark[], t: number): PatternMark[] {
   return marks.filter((m) => m.t === t);
 }
 
+/** The trade's result after charges: "Target hit on 3 Dec 26 · +5.80%". */
 export function resultText(t: PatternTrade): string {
   if (t.outcome === "open") return `Still open · ${pct(t.ret)} so far`;
-  return `${t.outcome === "target" ? "Target hit" : "Stop-loss hit"} on ${date(t.exit_t)} · ${pct(t.ret)}`;
+  return `${OUTCOME_LABEL[t.outcome] ?? t.outcome} on ${date(t.exit_t)} · ${pct(t.ret)}`;
 }

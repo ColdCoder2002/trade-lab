@@ -1,6 +1,7 @@
 "use client";
 
-/** Pattern Lab left column: every pattern with how often it formed and its win rate here. */
+/** Pattern Lab left column: every pattern with how often it formed and, under the chosen
+ * approach, its profit per trade (after charges) and win rate here. */
 
 import { useState } from "react";
 
@@ -9,7 +10,7 @@ import type { PatternInfo, PatternSide, PatternStat } from "@/lib/patterns/types
 import { SIDE_COLOR, SIDE_LABEL } from "@/lib/patterns/view";
 
 type SideFilter = "all" | PatternSide;
-type Sort = "seen" | "win";
+type Sort = "seen" | "profit";
 
 export function Library({ patterns, stats, focus, onFocus, loading }: { patterns: PatternInfo[]; stats: Map<string, PatternStat>; focus: string | null; onFocus: (id: string) => void; loading: boolean }) {
   const [side, setSide] = useState<SideFilter>("all");
@@ -19,7 +20,7 @@ export function Library({ patterns, stats, focus, onFocus, loading }: { patterns
     .filter((p) => side === "all" || p.side === side)
     .filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => {
-      const key = (s?: PatternStat) => (sort === "seen" ? (s?.seen ?? -1) : s?.trades ? (s.win_rate ?? -1) : -1);
+      const key = (s?: PatternStat) => (sort === "seen" ? (s?.seen ?? -1) : s?.trades ? (s.avg_ret ?? -1e9) : -1e9);
       return key(stats.get(b.id)) - key(stats.get(a.id)) || a.name.localeCompare(b.name);
     });
   return (
@@ -38,9 +39,9 @@ export function Library({ patterns, stats, focus, onFocus, loading }: { patterns
       </div>
       <div className="mt-1 flex gap-1 text-[11px] text-zinc-500">
         <span className="px-1 py-1">Sort:</span>
-        {(["seen", "win"] as Sort[]).map((s) => (
+        {(["seen", "profit"] as Sort[]).map((s) => (
           <button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} className={`rounded-lg px-2 py-1 ${sort === s ? "text-amber-300" : "hover:text-zinc-300"}`}>
-            {s === "seen" ? "Most seen" : "Win rate"}
+            {s === "seen" ? "Most seen" : "Profit per trade"}
           </button>
         ))}
       </div>
@@ -71,7 +72,11 @@ export function Library({ patterns, stats, focus, onFocus, loading }: { patterns
                         {s.trades ? (
                           <>
                             {" · "}
-                            <span className={(s.win_rate ?? 0) >= 50 ? "text-emerald-400" : "text-rose-400"}>{s.win_rate?.toFixed(0)}% win</span>
+                            <span className={(s.avg_ret ?? 0) > 0 ? "text-emerald-400" : "text-rose-400"}>
+                              {(s.avg_ret ?? 0) > 0 ? "+" : ""}
+                              {s.avg_ret?.toFixed(1)}%/trade
+                            </span>
+                            {` · ${s.win_rate?.toFixed(0)}% win`}
                           </>
                         ) : null}
                       </>

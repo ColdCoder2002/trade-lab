@@ -1318,7 +1318,7 @@ export async function mockApi(
       const ck = (n: number) => ({ checks: { n, ok: Array.from({ length: 7 }, (_, k) => k < n), volume: 1.5 + n / 10, delivery: 1.5, delivery_pct: 50, candle: 1.2, close: 100, dma: 90, level: 98, level_away: 2, rsi: 35, market: 1.2 } });
       const occurrences = [
         { ...occ(40, "hammer", "bull", 3.2), ...ck(5) },
-        { ...occ(60, "hammer", "bull", null), skipped: "too_close", target_gap: 2.1, ...ck(2) },
+        { ...occ(60, "hammer", "bull", null), skipped: "too_close", target_gap: 1.2, ...ck(2) },
         { ...occ(80, "hammer", "bull", -1.1), ...ck(4) },
         { ...occ(120, "bullish_engulfing", "bull", 4.4), ...ck(3) },
         { ...occ(150, "hammer", "bull", 2.5), ...ck(3) },
@@ -1327,6 +1327,8 @@ export async function mockApi(
         { ...occ(230, "hammer", "bull", 1.9), ...ck(5) },
         { ...occ(240, "hammer", "bull", null), ...ck(1) },
       ];
+      // B1 is the base; the other approaches scale its results so the comparison differs
+      const SCALE = { A1: 0.6, A2: 1.3, B1: 1, B2: 1.1 };
       const asked = (route.request().postDataJSON() ?? {}) as { symbol?: string };
       const sym = (asked.symbol ?? "RELIANCE").toUpperCase();
       const stat = (
@@ -1336,6 +1338,7 @@ export async function mockApi(
         seen: number,
         trades: number,
         wins: number,
+        f = 1,
       ) => ({
         pattern,
         name,
@@ -1346,14 +1349,17 @@ export async function mockApi(
         losses: trades - wins,
         open: 0,
         win_rate: trades ? Math.round((wins / trades) * 1000) / 10 : null,
-        avg_ret: 1.42,
+        avg_ret: Math.round(1.42 * f * 100) / 100,
         avg_win: 2.9,
         avg_loss: -1.1,
         best: 4.4,
         worst: -1.1,
         avg_bars: 5,
+        profit_factor: 2.4,
         targets: wins,
         stops: trades - wins,
+        trails: 0,
+        time_exits: 0,
         not_taken:
           seen > trades
             ? side === "neutral"
@@ -1368,17 +1374,40 @@ export async function mockApi(
         name: sym === "RELIANCE" ? "Reliance Industries Ltd." : sym === "SBIN" ? "State Bank of India" : `${sym} Ltd.`,
         as_of: "2026-11-26",
         years: 5,
-        rule: "Buy at the next day's open (sell short after a bearish pattern). Stop-loss 8% away. Target = the last swing high (low for bearish) of the 20 candles before the pattern; no trade when it is less than 5% away. The trade runs until the stop or the target is hit.",
-        min_target_pct: 5,
+        rule: "Stop-loss just under the pattern's low (0.2 ATR below it). Target = 2x the risk, or the last swing high when nearer; no trade when it is under 1.5R; sold after 15 days if neither is hit. Trailing: from +1R the stop moves to the entry, then 2 ATR behind the best price, 30 days at most. Breakout buys need the high crossed within 2 days and are skipped after a gap of more than 1 ATR. Bullish patterns only. ₹1,00,000 a trade; returns are after charges and slippage.",
+        min_target_r: 1.5,
+        approaches: [
+          { code: "A1", name: "Open + Target", how: "Buy at the next day's open. Sell at the target or the SL.", alerts: false },
+          { code: "A2", name: "Open + Trailing", how: "Buy at the next day's open. No target: the SL moves up behind the price.", alerts: false },
+          { code: "B1", name: "Breakout + Target", how: "Buy only when the price crosses the pattern's high (within 2 days). Sell at the target or the SL.", alerts: true },
+          { code: "B2", name: "Breakout + Trailing", how: "Buy only when the price crosses the pattern's high (within 2 days). No target: the SL moves up behind the price.", alerts: false },
+        ],
         limits: { volume_x: 1.5, delivery_x: 1.5, candle_x: 1, level_pct: 3, rsi_bull_max: 40, rsi_bear_min: 60, market_days: 20 },
         candles: cs,
-        occurrences,
-        stats: [
-          stat("hammer", "Hammer", "bull", 5, 4, 3),
-          stat("bullish_engulfing", "Bullish Engulfing", "bull", 1, 1, 1),
-          stat("evening_star", "Evening Star", "bear", 1, 1, 1),
-          stat("doji", "Doji", "neutral", 1, 0, 0),
-        ],
+        occurrences: occurrences.map((o) => {
+          const { trade, skipped, ...rest } = o;
+          const gap = "target_gap" in o ? o.target_gap : null;
+          const by = Object.fromEntries(
+            Object.entries(SCALE).map(([code, f]) => [
+              code,
+              o.side === "bear"
+                ? { trade: null, skipped: "bearish", target_gap: null }
+                : { trade: trade ? { ...trade, ret: Math.round(trade.ret * f * 100) / 100, gross: Math.round((trade.ret * f + 0.38) * 100) / 100 } : null, skipped, target_gap: gap },
+            ]),
+          );
+          return { ...rest, by };
+        }),
+        stats: Object.fromEntries(
+          Object.entries(SCALE).map(([code, f]) => [
+            code,
+            [
+              stat("hammer", "Hammer", "bull", 5, 4, 3, f),
+              stat("bullish_engulfing", "Bullish Engulfing", "bull", 1, 1, 1, f),
+              stat("evening_star", "Evening Star", "bear", 1, 0, 0),
+              stat("doji", "Doji", "neutral", 1, 0, 0),
+            ],
+          ]),
+        ),
         today: [
           {
             pattern: "hammer",

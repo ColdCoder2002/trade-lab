@@ -15,9 +15,9 @@ export function moveTone(side: PatternSide, v: number | null): string {
   return (side === "bull") === v > 0 ? "text-emerald-400" : "text-rose-400";
 }
 
-/** Why an appearance has no trade, with the numbers when the target was too close. */
-export function notTakenReason(o: Pick<Occurrence, "skipped" | "target_gap">, minTarget?: number): string {
+/** Why an appearance has no trade, with the numbers when the target was too close (in R). */
+export function notTakenReason(o: Pick<Occurrence, "skipped" | "target_gap">, minR?: number): string {
   if (!o.skipped) return "too recent";
-  if (o.skipped === "too_close" && o.target_gap != null) return `target too close (${o.target_gap.toFixed(2)}% away${minTarget ? `, min ${minTarget}%` : ""})`;
+  if (o.skipped === "too_close" && o.target_gap != null) return `target too close (${o.target_gap.toFixed(1)}R${minR ? `, min ${minR}R` : ""})`;
   return SKIP_SHORT[o.skipped] ?? o.skipped;
 }

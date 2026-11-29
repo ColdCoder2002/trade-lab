@@ -22,6 +22,8 @@ function Kpi({ label, value, cls = "", sub }: { label: string; value: string; cl
 
 export function FocusCard({ p, s, r }: { p: PatternInfo; s: PatternStat | undefined; r: PatternResult }) {
   const win = s?.win_rate ?? 0;
+  const good = (s?.avg_ret ?? 0) > 0;
+  const exits = s ? [`${s.targets} target`, `${s.stops} SL`, s.trails ? `${s.trails} trailing` : "", s.time_exits ? `${s.time_exits} time` : ""].filter(Boolean).join(" · ") : "";
   const notTaken = s ? Object.entries(s.not_taken) : [];
   const skippedN = notTaken.reduce((a, [, n]) => a + (n ?? 0), 0);
   return (
@@ -43,7 +45,7 @@ export function FocusCard({ p, s, r }: { p: PatternInfo; s: PatternStat | undefi
           <div className="relative order-2 ml-auto grid h-24 w-24 shrink-0 place-items-center sm:order-3 sm:ml-0 sm:h-28 sm:w-28" aria-label={`Win rate ${win.toFixed(0)}%`}>
             <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
               <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(113,113,122,0.25)" strokeWidth="9" />
-              <circle cx="50" cy="50" r="42" fill="none" stroke={win >= 50 ? "#34d399" : "#fb7185"} strokeWidth="9" strokeLinecap="round" strokeDasharray={ringDash(win, 42)} />
+              <circle cx="50" cy="50" r="42" fill="none" stroke={good ? "#34d399" : "#fb7185"} strokeWidth="9" strokeLinecap="round" strokeDasharray={ringDash(win, 42)} />
             </svg>
             <div className="text-center">
               <p className="text-2xl font-bold tabular-nums">{win.toFixed(0)}%</p>
@@ -53,6 +55,7 @@ export function FocusCard({ p, s, r }: { p: PatternInfo; s: PatternStat | undefi
         )}
       </div>
 
+      {p.side === "bear" && <p className="mt-4 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-200">Bearish patterns are shown for information only and not traded: holding a short overnight is not possible in cash shares.</p>}
       {!s ? (
         <p className="mt-4 text-sm text-zinc-400">This pattern did not form on {r.symbol} in the last {r.years} years.</p>
       ) : (
@@ -60,10 +63,10 @@ export function FocusCard({ p, s, r }: { p: PatternInfo; s: PatternStat | undefi
           <Kpi label="Formed" value={`${s.seen}×`} sub={`in ${r.years} years`} />
           <Kpi label="Next 10 days" value={`${s.up_after} up · ${s.down_after} down`} cls={s.up_after >= s.down_after ? "text-emerald-400" : "text-rose-400"} />
           <Kpi label="Total trades" value={`${s.trades}`} sub={`${s.wins} win · ${s.losses} loss${s.open ? ` · ${s.open} still open` : ""}`} />
-          <Kpi label="Win rate" value={s.win_rate === null ? "—" : `${s.win_rate}%`} cls={win >= 50 ? "text-emerald-400" : "text-rose-400"} sub={`${s.targets} target · ${s.stops} stop-loss`} />
+          <Kpi label="Win rate" value={s.win_rate === null ? "—" : `${s.win_rate}%`} cls={good ? "text-emerald-400" : "text-rose-400"} sub={exits} />
           <Kpi label="Avg win" value={pct(s.avg_win)} cls="text-emerald-400" sub={`best ${pct(s.best)}`} />
           <Kpi label="Avg loss" value={pct(s.avg_loss)} cls="text-rose-400" sub={`worst ${pct(s.worst)}`} />
-          <Kpi label="Avg per trade" value={pct(s.avg_ret)} cls={tone(s.avg_ret)} sub={s.avg_bars ? `held ${s.avg_bars} candles on average` : undefined} />
+          <Kpi label="Profit per trade" value={pct(s.avg_ret)} cls={tone(s.avg_ret)} sub={`after charges${s.avg_bars ? ` · held ${s.avg_bars} days` : ""}`} />
           <Kpi label="Not taken" value={`${skippedN}`} sub={notTaken.length ? notTaken.map(([k, n]) => `${n} ${SKIP_SHORT[k] ?? k}`).join(" · ") : "every one traded"} />
         </div>
       )}

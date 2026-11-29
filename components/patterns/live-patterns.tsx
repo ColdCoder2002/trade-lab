@@ -491,7 +491,7 @@ function LivePatterns() {
           </ul>
         </section>
       </div>
-      <p className="mt-3 text-xs text-zinc-500">Tap a stock to open it in the Pattern Lab, or a pattern name to open it with that pattern (8% stop-loss, swing target at least 5% away). Forming patterns use the live price and can change until the close.</p>
+      <p className="mt-3 text-xs text-zinc-500">Tap a stock to open it in the Pattern Lab, or a pattern name to open it with that pattern and see how its 4 ways to trade (A1, A2, B1, B2) did there. Forming patterns use the live price and can change until the close.</p>
     </Page>
   );
 }

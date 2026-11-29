@@ -54,22 +54,33 @@ export function histogram(values: number[], bins = 12): Bin[] {
   return out;
 }
 
-/** Patterns worth a look on this stock: enough closed trades, best win rate first. */
+/** Patterns worth a look on this stock: enough closed trades, best profit per trade (after
+ * charges) first; a high win rate with small wins and big losses does not rank high. */
 export function ranked(stats: PatternStat[], minTrades = 3): PatternStat[] {
-  return stats.filter((s) => s.trades >= minTrades && s.win_rate !== null).sort((a, b) => (b.win_rate ?? 0) - (a.win_rate ?? 0) || b.trades - a.trades);
+  return stats.filter((s) => s.trades >= minTrades && s.avg_ret !== null).sort((a, b) => (b.avg_ret ?? 0) - (a.avg_ret ?? 0) || b.trades - a.trades);
 }
 
 export const SKIP_LABEL: Record<string, string> = {
   neutral: "Neutral pattern: no direction to trade",
+  bearish: "Bearish pattern: shown for information, not traded (no overnight shorts in cash)",
   no_target: "No swing high above the entry (no room to the target)",
   no_room: "Opened past the stop",
-  untriggered: "Never broke out",
-  too_wide: "Stop too far",
+  untriggered: "Price did not cross the pattern's high within 2 days",
+  gap: "Opened more than 1 ATR above the pattern's high (too late to buy)",
+  too_wide: "Stop more than 3 ATR away",
   no_atr: "Not enough history",
-  too_close: "Target too close to be worth the charges",
+  too_close: "Target under 1.5R: not worth the risk",
 };
 
-export const OUTCOME_LABEL: Record<string, string> = { target: "Target hit", stop: "Stop-loss hit", open: "Still open" };
+export const OUTCOME_LABEL: Record<string, string> = { target: "Target hit", stop: "Stop-loss hit", trail: "Trailing SL hit", time: "Sold after the time limit", open: "Still open" };
+export const OUTCOME_SHORT: Record<string, string> = { target: "Target", stop: "Stop-loss", trail: "Trailing SL", time: "Time exit", open: "Open" };
+/** Text colour of an outcome: a trailing or time exit is coloured by its result. */
+export function outcomeTone(outcome: string, ret: number): string {
+  if (outcome === "open") return "text-sky-300";
+  if (outcome === "target") return "text-emerald-400";
+  if (outcome === "stop") return "text-rose-400";
+  return ret > 0 ? "text-emerald-400" : "text-rose-400";
+}
 
 export type Marker = { time: number; position: "aboveBar" | "belowBar" | "inBar"; color: string; shape: "arrowUp" | "arrowDown" | "circle"; text: string };
 
@@ -110,16 +121,18 @@ export function ringDash(pct: number, r: number): string {
 
 export const SKIP_SHORT: Record<string, string> = {
   neutral: "neutral",
+  bearish: "bearish, info only",
   no_target: "no swing above",
   no_room: "gap past stop",
   untriggered: "no breakout",
+  gap: "gapped too far",
   too_wide: "stop too far",
   no_atr: "short history",
   too_close: "target too close",
 };
 
-/** Fallback until the backtest answers; the API sends the text built from the rule's settings. */
+/** Fallback until the backtest answers; the API sends the text built from backend/analytics/patterns/rules.py. */
 export const RULE_TEXT =
-  "Buy at the next day's open (sell short after a bearish pattern). Stop-loss 8% away. Target = the last swing high (low for bearish) of the 20 candles before the pattern; no trade when it is less than 5% away. The trade runs until the stop or the target is hit.";
+  "Stop-loss just under the pattern's low (0.2 ATR below it). Target = 2x the risk, or the last swing high when nearer; no trade when it is under 1.5R; sold after 15 days if neither is hit. Trailing: from +1R the stop moves to the entry, then 2 ATR behind the best price, 30 days at most. Breakout buys need the high crossed within 2 days and are skipped after a gap of more than 1 ATR. Bullish patterns only. ₹1,00,000 a trade; returns are after charges and slippage.";
 
 export type StateFilter = "all" | "forming" | "confirmed";

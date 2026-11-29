@@ -12,10 +12,20 @@ from sqlalchemy import select
 
 from backend.analytics.patterns import confirm_rules
 from backend.analytics.patterns.confirm import Values, count, passed
-from backend.analytics.patterns.library import BY_ID, PATTERNS
-from backend.analytics.patterns.rules import AFTER, MIN_TARGET_PCT, RULE, RULE_TEXT
+from backend.analytics.patterns.costs import coster
+from backend.analytics.patterns.library import BY_ID, PATTERNS, Pattern
+from backend.analytics.patterns.rules import (
+    ABOUT,
+    AFTER,
+    ALERTS,
+    APPROACHES,
+    MIN_TARGET_R,
+    RULE,
+    RULE_TEXT,
+)
 from backend.analytics.patterns.shapes import Bars
 from backend.analytics.patterns.stats import (
+    Stats,
     Trade,
     after,
     backtest,
@@ -112,14 +122,23 @@ class TradeOut(BaseModel):
     entry: float
     exit_t: int
     exit: float
-    ret: float  # % in the pattern's direction (a fall is a gain after a bearish pattern)
+    ret: float  # % after charges and slippage
+    gross: float  # % before them
     mfe: float
     mae: float
-    outcome: str  # target / stop / open
+    outcome: str  # target / stop / trail / time / open
     stop: float | None
     target: float | None
     bars: int  # candles held
     days: int  # calendar days held
+
+
+class ApproachHitOut(BaseModel):
+    """One appearance under one approach: its trade, or why there is none."""
+
+    trade: TradeOut | None = None
+    skipped: str | None = None  # bearish / neutral / untriggered / gap / too_wide / too_close ...
+    target_gap: float | None = None  # too_close: the target in R
 
 
 class OccurrenceOut(BaseModel):
@@ -128,10 +147,15 @@ class OccurrenceOut(BaseModel):
     start_t: int
     end_t: int
     after: float | None  # % close-to-close move AFTER candles later: up or down
-    trade: TradeOut | None
-    skipped: str | None  # why no trade: neutral / no_target / no_room / too_close
-    target_gap: float | None = None  # too_close: how far (%) the target was
+    by: dict[str, ApproachHitOut]  # approach code -> its trade
     checks: ChecksOut | None = None
+
+
+class ApproachOut(BaseModel):
+    code: str
+    name: str
+    how: str
+    alerts: bool  # Telegram alerts use this one
 
 
 class StatOut(BaseModel):
@@ -150,8 +174,11 @@ class StatOut(BaseModel):
     best: float | None
     worst: float | None
     avg_bars: float | None
+    profit_factor: float | None
     targets: int
     stops: int
+    trails: int
+    time_exits: int
     not_taken: dict[str, int]  # reason -> count
     up_after: int  # appearances followed by a rise over AFTER candles
     down_after: int
@@ -173,10 +200,11 @@ class BacktestOut(BaseModel):
     years: int
     candles: list[CandleOut]
     occurrences: list[OccurrenceOut]
-    stats: list[StatOut]
+    stats: dict[str, list[StatOut]]  # approach code -> each pattern's record
     today: list[TodayOut]  # patterns completed on the last two candles
+    approaches: list[ApproachOut]
     rule: str = RULE_TEXT
-    min_target_pct: float = MIN_TARGET_PCT
+    min_target_r: float = MIN_TARGET_R
     limits: LimitsOut = LimitsOut()
 
 
@@ -220,33 +248,80 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
     first = next((i for i, b in enumerate(raw) if b.ts >= cutoff), 0)
     show = max(0, first - 20)  # a little context before the window on the chart
     b = _bars(raw)
-    res = backtest(b, RULE, chosen, start=first)
     ts = [x.ts for x in raw]
-    moves = {(h.pattern, h.end): after(b, h, AFTER) for h in res.hits}
-    shown = res.hits[-MAX_OCCURRENCES:]
+    hits = scan(b, chosen, start=first)
+    cost = coster(ts)
+    runs = {code: backtest(b, s, chosen, cost=cost, hits=hits) for code, s in APPROACHES.items()}
+    moves = {(h.pattern, h.end): after(b, h, AFTER) for h in hits}
+    shown = hits[-MAX_OCCURRENCES:]
     conf = pattern_scan.confirmer(db, inst.token, raw, pattern_scan.market_closes(db))
-    occ = [
-        OccurrenceOut(
-            pattern=h.pattern,
-            side=h.side,
-            start_t=ts[h.start],
-            end_t=ts[h.end],
-            after=_r(moves[(h.pattern, h.end)]),
-            trade=_trade_out(t, ts) if (t := res.trades.get((h.pattern, h.end))) else None,
-            skipped=res.skips.get((h.pattern, h.end)),
-            target_gap=res.gaps.get((h.pattern, h.end)),
-            checks=_checks(conf.measure(h), h.side),
+    occ = []
+    for h in shown:
+        key = (h.pattern, h.end)
+        by: dict[str, ApproachHitOut] = {}
+        for code, res in runs.items():
+            t = res.trades.get(key)
+            by[code] = ApproachHitOut(
+                trade=_trade_out(t, ts) if t else None,
+                skipped=res.skips.get(key),
+                target_gap=res.gaps.get(key),
+            )
+        occ.append(
+            OccurrenceOut(
+                pattern=h.pattern,
+                side=h.side,
+                start_t=ts[h.start],
+                end_t=ts[h.end],
+                after=_r(moves[key]),
+                by=by,
+                checks=_checks(conf.measure(h), h.side),
+            )
         )
-        for h in shown
-    ]
-    out_stats = []
+    stats: dict[str, list[StatOut]] = {
+        code: _stats_out(chosen, res.stats, moves) for code, res in runs.items()
+    }
+    recent = scan(b, chosen, start=len(b) - 2)
+    return BacktestOut(
+        symbol=inst.symbol,
+        name=inst.name,
+        as_of=series.ist(raw[-1].ts).date(),
+        years=body.years,
+        candles=[
+            CandleOut(t=x.ts, o=x.o / 100, h=x.h / 100, l=x.low / 100, c=x.c / 100)
+            for x in raw[show:]
+        ],
+        occurrences=occ,
+        stats=stats,
+        today=[
+            TodayOut(
+                pattern=h.pattern,
+                name=BY_ID[h.pattern].name,
+                side=h.side,
+                state=state(b, h),
+                end_t=ts[h.end],
+                broke_t=ts[h.end + 1] if state(b, h) == "triggered" else None,
+            )
+            for h in recent
+        ],
+        approaches=[
+            ApproachOut(code=a.code, name=a.name, how=a.how, alerts=a.code == ALERTS) for a in ABOUT
+        ],
+    )
+
+
+def _stats_out(
+    chosen: tuple[Pattern, ...],
+    stats: dict[str, Stats],
+    moves: dict[tuple[str, int], float | None],
+) -> list[StatOut]:
+    out = []
     for pat in chosen:
-        st = res.stats[pat.id]
+        st = stats[pat.id]
         if not st.seen:
             continue
         s = st.summary(0.0)
         mv = [m for (pid, _), m in moves.items() if pid == pat.id and m is not None]
-        out_stats.append(
+        out.append(
             StatOut(
                 pattern=pat.id,
                 name=pat.name,
@@ -263,38 +338,18 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
                 best=s["best"],
                 worst=s["worst"],
                 avg_bars=s["avg_bars"],
+                profit_factor=s["profit_factor"],
                 targets=_count(st.trades, "target"),
                 stops=_count(st.trades, "stop"),
+                trails=_count(st.trades, "trail"),
+                time_exits=_count(st.trades, "time"),
                 not_taken=dict(st.skipped),
                 up_after=sum(1 for m in mv if m > 0),
                 down_after=sum(1 for m in mv if m < 0),
             )
         )
-    out_stats.sort(key=lambda x: (-x.seen, x.name))
-    recent = scan(b, chosen, start=len(b) - 2)
-    return BacktestOut(
-        symbol=inst.symbol,
-        name=inst.name,
-        as_of=series.ist(raw[-1].ts).date(),
-        years=body.years,
-        candles=[
-            CandleOut(t=x.ts, o=x.o / 100, h=x.h / 100, l=x.low / 100, c=x.c / 100)
-            for x in raw[show:]
-        ],
-        occurrences=occ,
-        stats=out_stats,
-        today=[
-            TodayOut(
-                pattern=h.pattern,
-                name=BY_ID[h.pattern].name,
-                side=h.side,
-                state=state(b, h),
-                end_t=ts[h.end],
-                broke_t=ts[h.end + 1] if state(b, h) == "triggered" else None,
-            )
-            for h in recent
-        ],
-    )
+    out.sort(key=lambda x: (-x.seen, x.name))
+    return out
 
 
 def _count(trades: list[Trade], outcome: str) -> int:
@@ -311,7 +366,8 @@ def _trade_out(t: Trade, ts: list[int]) -> TradeOut:
         entry=round(t.entry, 2),
         exit_t=ts[t.exit_i],
         exit=round(t.exit, 2),
-        ret=round(t.ret_pct, 2),
+        ret=round(t.net_pct, 2),
+        gross=round(t.ret_pct, 2),
         mfe=round(t.mfe_pct, 2),
         mae=round(t.mae_pct, 2),
         outcome=t.outcome,
@@ -372,9 +428,9 @@ class MarkOut(BaseModel):
     name: str
     side: str
     after: float | None = None  # % move over the next AFTER candles
-    trade: TradeOut | None = None  # the Lab rule's trade on it
+    trade: TradeOut | None = None  # the alert rule's (B1) trade on it
     skipped: str | None = None  # why there is no trade
-    target_gap: float | None = None  # too_close: how far (%) the target was
+    target_gap: float | None = None  # too_close: the target in R
 
 
 @router.get("/marks", response_model=list[MarkOut])
@@ -389,7 +445,7 @@ def marks(symbol: str, found: Found, db: Db) -> list[MarkOut]:
     b = _bars(window)
     offset = len(window) - (len(bars) - start)
     ts = [x.ts for x in window]
-    res = backtest(b, RULE, PATTERNS, start=offset)
+    res = backtest(b, RULE, PATTERNS, start=offset, cost=coster(ts))
     out = []
     for h in res.hits:
         key = (h.pattern, h.end)

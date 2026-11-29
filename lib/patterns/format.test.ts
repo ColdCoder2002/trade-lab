@@ -13,7 +13,9 @@ describe("pattern formatters", () => {
   });
 
   it("explains why a trade was not taken", () => {
-    expect(notTakenReason({ skipped: "too_close", target_gap: 0.22 }, 5)).toBe("target too close (0.22% away, min 5%)");
+    expect(notTakenReason({ skipped: "too_close", target_gap: 1.16 }, 1.5)).toBe("target too close (1.2R, min 1.5R)");
+    expect(notTakenReason({ skipped: "bearish" })).toBe("bearish, info only");
+    expect(notTakenReason({ skipped: "gap" })).toBe("gapped too far");
     expect(notTakenReason({ skipped: "neutral" })).toBe("neutral");
     expect(notTakenReason({ skipped: null })).toBe("too recent");
   });

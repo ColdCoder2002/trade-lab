@@ -10,7 +10,7 @@ import { ChecksChip } from "@/components/patterns/checks-chip";
 import { checkGroups, tone, word } from "@/lib/patterns/confirm";
 import { date, moveTone, notTakenReason, pct } from "@/lib/patterns/format";
 import type { CheckLimits, Occurrence, PatternInfo, PatternResult, PatternTrade } from "@/lib/patterns/types";
-import { OUTCOME_LABEL, SIDE_COLOR } from "@/lib/patterns/view";
+import { OUTCOME_LABEL, OUTCOME_SHORT, outcomeTone, SIDE_COLOR } from "@/lib/patterns/view";
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toFixed(2));
 
@@ -20,10 +20,10 @@ function move(o: Occurrence) {
 
 function Result({ t }: { t: PatternTrade | null }) {
   if (!t) return <span className="text-xs text-zinc-600">—</span>;
-  const cls = t.outcome === "target" ? "bg-emerald-500/15 text-emerald-300" : t.outcome === "stop" ? "bg-rose-500/15 text-rose-300" : "bg-sky-500/15 text-sky-300";
+  const cls = t.outcome === "open" ? "bg-sky-500/15 text-sky-300" : t.ret > 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300";
   return (
-    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${cls}`}>
-      {t.outcome === "target" ? "Target" : t.outcome === "stop" ? "Stop-loss" : "Open"} {pct(t.ret)}
+    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${cls}`} title="After charges and slippage">
+      {OUTCOME_SHORT[t.outcome] ?? t.outcome} {pct(t.ret)}
     </span>
   );
 }
@@ -80,9 +80,9 @@ export function PickedStrip({ o, info, min, limits }: { o: Occurrence; info: Map
       {t ? (
         <>
           <span className="text-zinc-300">
-            Entry ₹{money(t.entry)} · SL ₹{money(t.stop)} · Target ₹{money(t.target)}
+            Entry ₹{money(t.entry)} · SL ₹{money(t.stop)} · {t.target === null ? "Trailing SL" : `Target ₹${money(t.target)}`}
           </span>
-          <span className={t.outcome === "target" ? "text-emerald-400" : t.outcome === "stop" ? "text-rose-400" : "text-sky-300"}>
+          <span className={outcomeTone(t.outcome, t.ret)}>
             {OUTCOME_LABEL[t.outcome]}
             {t.outcome !== "open" ? ` on ${date(t.exit_t)}` : ""} · {pct(t.ret)} · {t.days} days
           </span>
@@ -102,7 +102,7 @@ export function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResu
   const rows = r.occurrences.filter((o) => !focus || o.pattern === focus).slice().reverse();
   const shown = all ? rows : rows.slice(0, 25);
   const name = (o: Occurrence) => info.get(o.pattern)?.name ?? o.pattern;
-  const min = r.min_target_pct;
+  const min = r.min_target_r;
   return (
     <section className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-950/70" aria-label="Every appearance">
       <div className="flex items-center justify-between gap-3 px-4 py-3">

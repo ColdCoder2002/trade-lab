@@ -1,4 +1,6 @@
 from collections.abc import Sequence
+from dataclasses import replace
+from datetime import date
 
 from backend.analytics.patterns.library import BY_ID
 from backend.analytics.patterns.shapes import Bars
@@ -174,9 +176,86 @@ def test_target_too_close_is_skipped_with_its_distance() -> None:
     assert not isinstance(attempt(bars(ROWS), HIT, ok, ATR5), str)
 
 
-def test_the_lab_rule_lives_in_one_place() -> None:
+def test_two_r_or_the_nearer_swing_high_and_min_r() -> None:
+    # ATR 5: stop = low 90 - 0.2 x 5 = 89, entry 100, risk 11; 2R = 122, but the swing high
+    # before the pattern (111) is nearer, so it is the target: only 1R away
+    s = setup(hold=15, target="rr_swing", buffer_atr=0.2, min_risk_atr=0)
+    t = trade(bars(ROWS), HIT, s, ATR5)
+    assert t is not None and (t.stop, t.target) == (89, 111)
+    assert t.outcome == "stop" and t.ambiguous  # candle 5 touches 112 and 89
+    picky = replace(s, min_target_r=1.5)
+    assert attempt(bars(ROWS), HIT, picky, ATR5) == "too_close"
+    assert target_gap(bars(ROWS), HIT, picky, ATR5) == 1.0
+    # no swing high above the entry: the 2R target stays
+    low_before = [(90, 95, 88, 92), (92, 96, 89, 94), (98, 99, 90, 98.5), (100, 104, 99, 103)]
+    t2 = trade(bars(low_before), HIT, picky, ATR5)
+    assert t2 is not None and t2.target == 122 and t2.outcome == "open"
+
+
+def test_breakout_gap_more_than_one_atr_is_skipped() -> None:
+    s = setup(hold=15, entry="breakout", trigger_bars=2, max_gap_atr=1, sl="none", target="none")
+    # high 99: candle 3 opens at 100, 1 above (ATR 5): taken at 100
+    t = trade(bars(ROWS), HIT, s, ATR5)
+    assert t is not None and t.entry == 100
+    gapped = [*ROWS[:3], (106, 108, 105, 107), *ROWS[4:]]
+    assert attempt(bars(gapped), HIT, s, ATR5) == "gap"  # 7 above the high > 1 ATR
+
+
+def test_trailing_stop_from_one_r_hand_checked() -> None:
+    # entry 100, stop 89 (risk 11, 1R = 111), trail 2 x ATR 5 = 10 behind the best high
+    rows = [
+        *ROWS[:4],
+        (103, 112, 102, 110),  # 1R reached: stop to the entry 100, then 112 - 10 = 102
+        (110, 118, 108, 116),  # best 118: stop 108
+        (116, 117, 107, 108),  # falls to 107: out at 108
+    ]
+    s = setup(hold=30, target="none", trail_atr=2, buffer_atr=0.2, min_risk_atr=0)
+    t = trade(bars(rows), HIT, s, [5.0] * 8)
+    assert t is not None and t.outcome == "trail" and t.exit == 108 and t.exit_i == 6
+    assert round(t.ret_pct, 2) == 8.0 and t.target is None
+    # never reached 1R: the first stop stays
+    flat = [*ROWS[:4], (103, 106, 95, 100), (100, 101, 88, 90)]
+    f = trade(bars(flat), HIT, s, [5.0] * 8)
+    assert f is not None and f.outcome == "stop" and f.exit == 89
+
+
+def test_running_past_the_last_candle_is_open_and_bearish_is_not_traded() -> None:
+    t = trade(bars(ROWS), HIT, setup(hold=15, sl="none", target="none"))
+    assert t is not None and t.outcome == "open" and t.exit_i == 5
+    rows: list[Row] = [(100, 101, 99, 100), (100, 102, 95, 96), (96, 97, 90, 91)]
+    s = setup(hold=2, sl="none", target="none", long_only=True)
+    assert attempt(bars(rows), Hit("x", 0, 0, "bear"), s) == "bearish"
+
+
+def test_costs_come_off_every_result() -> None:
+    fall: list[Row] = [(160 - 6 * k, 161 - 6 * k, 153 - 6 * k, 154 - 6 * k) for k in range(8)]
+    s = setup(hold=2, sl="none", target="none")
+    res = backtest(bars(fall + ROWS), s, (BY_ID["hammer"],), cost=lambda t: 0.5)
+    t = res.trades[("hammer", 10)]
+    assert t.cost_pct == 0.5 and round(t.net_pct, 2) == 6.5
+    assert res.stats["hammer"].summary(0.0)["avg_ret"] == 6.5
+
+
+def test_charges_and_slippage_of_one_trade() -> None:
+    from backend.analytics.patterns.costs import SLIPPAGE_PCT, cost_pct
+
+    d = date(2026, 11, 2)
+    stop = cost_pct(1000.0, 950.0, d, d, target=False)
+    hit = cost_pct(1000.0, 1100.0, d, d, target=True)
+    # delivery STT (0.1% a side) and stamp dominate; slippage on both sides unless a target
+    assert 0.2 < stop - 2 * SLIPPAGE_PCT < 0.35
+    assert 0.2 < hit - SLIPPAGE_PCT < 0.35
+    assert cost_pct(0.0, 10.0, d, d, target=False) == 0.0
+
+
+def test_the_four_approaches_live_in_one_place() -> None:
     from backend.analytics.patterns import rules
 
-    assert rules.RULE.min_target_pct == rules.MIN_TARGET_PCT == 5
-    assert rules.RULE.sl_value == rules.STOP_PCT == 8
-    assert "less than 5% away" in rules.RULE_TEXT and "Stop-loss 8% away" in rules.RULE_TEXT
+    a1, a2, b1, b2 = (rules.APPROACHES[c] for c in ("A1", "A2", "B1", "B2"))
+    assert a1.entry == a2.entry == "next_open" and b1.entry == b2.entry == "breakout"
+    assert a1.target == b1.target == "rr_swing" and a1.min_target_r == 1.5 and a1.hold == 15
+    assert a2.trail_atr == b2.trail_atr == 2 and a2.target == "none" and a2.hold == 30
+    assert b1.max_gap_atr == 1 and a1.max_gap_atr == 0 and b1.trigger_bars == 2
+    assert all(x.buffer_atr == 0.2 and x.max_risk_atr == 3 and x.long_only for x in (a1, b2))
+    assert rules.RULE is b1 and rules.ALERTS == "B1"
+    assert [a.code for a in rules.ABOUT] == ["A1", "A2", "B1", "B2"]

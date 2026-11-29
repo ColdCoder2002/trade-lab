@@ -15,7 +15,7 @@ import { endpoints } from "@/lib/api";
 import { date, moveTone, notTakenReason, pct } from "@/lib/patterns/format";
 import { filterMarks, MARK_FILTER_KEY, MARK_FILTERS, readMarkFilter, resultText, type MarkFilter } from "@/lib/patterns/mark-card";
 import type { PatternInfo, PatternMark } from "@/lib/patterns/types";
-import { initials, SIDE_COLOR, SIDE_LABEL } from "@/lib/patterns/view";
+import { initials, outcomeTone, SIDE_COLOR, SIDE_LABEL } from "@/lib/patterns/view";
 
 type Props = {
   symbol: string;
@@ -166,10 +166,10 @@ function MarkCard({ symbol, marks, info, onClose }: { symbol: string; marks: Pat
                   <p className="tabular-nums text-zinc-300">
                     Entry ₹{t.entry.toFixed(2)} · Stop-loss ₹{t.stop?.toFixed(2) ?? "—"} · Target ₹{t.target?.toFixed(2) ?? "—"}
                   </p>
-                  <p className={t.outcome === "target" ? "text-emerald-400" : t.outcome === "stop" ? "text-rose-400" : "text-sky-300"}>{resultText(t)}</p>
+                  <p className={outcomeTone(t.outcome, t.ret)}>{resultText(t)}</p>
                 </>
               ) : (
-                <p className="text-zinc-400">No trade: {notTakenReason({ skipped: m.skipped ?? null, target_gap: m.target_gap })}</p>
+                <p className="text-zinc-400">No trade: {notTakenReason({ skipped: m.skipped ?? null, target_gap: m.target_gap }, 1.5)}</p>
               )}
               {m.after !== undefined && m.after !== null && (
                 <p className={moveTone(m.side, m.after)}>
@@ -183,7 +183,7 @@ function MarkCard({ symbol, marks, info, onClose }: { symbol: string; marks: Pat
           );
         })}
       </ul>
-      <p className="mt-1 text-[10px] text-zinc-500">Rule: buy at the next open (short after a bearish pattern), 8% stop-loss, target the last swing high / low of the 20 candles before (at least 5% away).</p>
+      <p className="mt-1 text-[10px] text-zinc-500">Rule B1 (the Telegram one): buy when the price crosses the pattern&apos;s high within 2 days, SL just under its low, target 2R or the last swing high (at least 1.5R), 15 days at most. Bullish patterns only; results after charges.</p>
     </div>
   );
 }

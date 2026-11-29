@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useTheme } from "@/components/layout/theme";
 import { baseOptions, chartTime } from "@/components/chart/chart-theme";
 import type { Occurrence, PatternCandle, PatternInfo } from "@/lib/patterns/types";
-import { markers } from "@/lib/patterns/view";
+import { markers, OUTCOME_SHORT } from "@/lib/patterns/view";
 
 type Props = {
   candles: PatternCandle[];
@@ -86,12 +86,12 @@ export function PatternChart({ candles, occurrences, info, focus, picked, onPick
         if (price !== null) lines.current.push(s.createPriceLine({ price, color, lineWidth: 2, lineStyle: style, axisLabelVisible: true, title }));
       };
       line(t.entry, "#e4e4e7", "Entry", LineStyle.Solid);
-      line(t.stop, "#fb7185", "SL 8%");
+      line(t.stop, "#fb7185", "SL");
       line(t.target, "#34d399", "Target");
       m.push({ time: chartTime(t.entry_t) as UTCTimestamp, position: bull ? "belowBar" : "aboveBar", color: "#e4e4e7", shape: bull ? "arrowUp" : "arrowDown", text: bull ? "Buy" : "Short" });
       if (t.outcome !== "open") {
-        const won = t.outcome === "target";
-        m.push({ time: chartTime(t.exit_t) as UTCTimestamp, position: bull === won ? "aboveBar" : "belowBar", color: won ? "#34d399" : "#fb7185", shape: "square", text: `${won ? "Target" : "SL"} ${t.ret > 0 ? "+" : ""}${t.ret.toFixed(1)}%` });
+        const won = t.ret > 0;
+        m.push({ time: chartTime(t.exit_t) as UTCTimestamp, position: bull === won ? "aboveBar" : "belowBar", color: won ? "#34d399" : "#fb7185", shape: "square", text: `${OUTCOME_SHORT[t.outcome] ?? t.outcome} ${t.ret > 0 ? "+" : ""}${t.ret.toFixed(1)}%` });
       }
       m.sort((a, b) => Number(a.time) - Number(b.time));
     }
