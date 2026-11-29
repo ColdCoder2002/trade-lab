@@ -21,6 +21,7 @@ export function ChartLegend({
   bar,
   intraday,
   loading,
+  extra,
   rows,
 }: {
   name: string;
@@ -32,6 +33,7 @@ export function ChartLegend({
   bar: Ohlcv | null;
   intraday: boolean;
   loading: boolean;
+  extra?: React.ReactNode; // e.g. the delivery line under OHLC
   rows: React.ReactNode[];
 }) {
   const [open, setOpen] = useState(() => {
@@ -88,6 +90,7 @@ export function ChartLegend({
           )}
         </p>
       )}
+      {extra}
       {loading && <p className="text-zinc-500">Loading…</p>}
       {rows.length > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">

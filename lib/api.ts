@@ -1,5 +1,5 @@
 /** Typed client for our /api. All prices arrive as exact decimal strings. */
-
+import type { DeliveryData } from "@/lib/delivery";
 import type {
   BacktestOptions,
   BacktestRequest,
@@ -120,6 +120,7 @@ export const endpoints = {
   quotes: (symbols: string[]) => api<QuotesResponse>(`/api/quotes?symbols=${q(symbols.join(","))}`),
   candles: (symbol: string, interval: Interval, range: Range) =>
     api<CandlesResponse>(`/api/candles?symbol=${q(symbol)}&interval=${interval}&range=${range}`),
+  delivery: (symbol: string) => api<DeliveryData>(`/api/delivery?symbol=${q(symbol)}`),
   overview: () => api<Overview>("/api/market/overview"),
   heatmap: (index: string) => api<IndexHeatmap>(`/api/indices/${q(index)}/heatmap`),
   watchlists: () => api<Watchlist[]>("/api/watchlists"),

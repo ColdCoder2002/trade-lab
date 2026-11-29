@@ -1259,6 +1259,16 @@ export async function mockApi(
         ],
       });
     }
+    if (path === "/api/delivery") {
+      // Usual ~45% delivery, a run of high days (accumulation) and two spikes.
+      const cs = candles(260, 86400);
+      const pct = cs.map((_, i) => (i === 240 ? 92 : i === 252 ? 95 : i >= 225 && i < 232 ? 70 : 45));
+      return json(200, {
+        days: cs.map((c) => new Date((c.t + 19800) * 1000).toISOString().slice(0, 10)),
+        qty: cs.map((c, i) => Math.round((c.v * pct[i]) / 100) * (i === 240 || i === 252 ? 3 : 1)),
+        pct,
+      });
+    }
     if (path === "/api/patterns/marks") {
       const cs = candles(260, 86400);
       return json(200, [

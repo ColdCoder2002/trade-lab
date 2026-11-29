@@ -1,6 +1,10 @@
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
+from backend.services import delivery
 from tests.conftest import FakeAngel
 
 OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
@@ -21,6 +25,7 @@ def logged_in(client: TestClient) -> TestClient:
         "/api/quotes?symbols=TCS",
         "/api/market/overview",
         "/api/indices/NIFTY50/members",
+        "/api/delivery?symbol=RELIANCE",
     ],
 )
 def test_requires_login(client: TestClient, path: str) -> None:
@@ -112,3 +117,17 @@ def test_index_heatmap(logged_in: TestClient) -> None:
     assert [c["symbol"] for c in body["cells"]] == ["SBIN"]
     assert body["cells"][0]["weight"] == 100 and body["cells"][0]["approx"] is True
     assert logged_in.get("/api/indices/NOPE/heatmap").status_code == 404
+
+
+def test_delivery_series(logged_in: TestClient, session_factory: sessionmaker[Session]) -> None:
+    empty = logged_in.get("/api/delivery", params={"symbol": "RELIANCE"}).json()
+    assert empty == {"days": [], "qty": [], "pct": []}
+    with session_factory() as db:
+        pts = [
+            delivery.Point(date(2026, 11, 26), 500, 6133),
+            delivery.Point(date(2026, 11, 27), 9, 50),
+        ]
+        delivery.save(db, "NSE", {"RELIANCE": pts})
+    body = logged_in.get("/api/delivery", params={"symbol": "reliance"}).json()
+    assert body == {"days": ["2026-11-26", "2026-11-27"], "qty": [500, 9], "pct": [61.33, 0.5]}
+    assert logged_in.get("/api/delivery", params={"symbol": "NOPE"}).status_code == 404

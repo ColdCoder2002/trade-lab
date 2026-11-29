@@ -3,11 +3,12 @@
 /** One chart in the terminal: candles, indicators, drawings and its own header and scale bar. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createChart, PriceScaleMode, type IChartApi, type ISeriesApi, type MouseEventParams, type SeriesType } from "lightweight-charts";
+import { createChart, createSeriesMarkers, HistogramSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type MouseEventParams, type SeriesType, type Time } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChartHeader } from "@/components/chart/chart-header";
 import { ChartLegend } from "@/components/chart/chart-legend";
+import { DeliveryButton } from "@/components/chart/delivery-button";
 import { baseOptions, istLabel, toOhlcv, type Ohlcv } from "@/components/chart/chart-theme";
 import { DrawingSettings, DrawingToolbar } from "@/components/chart/drawings/drawing-settings";
 import { DrawingEngine } from "@/components/chart/drawings/engine";
@@ -20,10 +21,13 @@ import { useChartStudies } from "@/components/chart/studies/use-chart-studies";
 import { SymbolSearch } from "@/components/chart/symbol-search";
 import { PatternLayer } from "@/components/chart/trading/pattern-marks";
 import { TradeLines } from "@/components/chart/trading/trade-lines";
+import { Change, LivePrice } from "@/components/common/price";
+import { TradeButtons } from "@/components/paper/ticket-provider";
 import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
 import { useTheme } from "@/components/layout/theme";
 import { useLiveWindow } from "@/hooks/live";
 import { endpoints, type Interval, type Kind } from "@/lib/api";
+import { align, byDay, PREFS_KEY, readPrefs, spikes, stripColor, zones, type DeliveryPrefs } from "@/lib/delivery";
 import { lastStyle, rememberStyle } from "@/lib/drawings/style-memory";
 import { toolByKind, toolForShortcut } from "@/lib/drawings/tools";
 import { normalize, type Drawing } from "@/lib/drawings/types";
@@ -107,6 +111,29 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   });
 
   const bars = useMemo(() => toOhlcv(data?.candles ?? []), [data]);
+
+  // Delivery (NSE, daily candles of stocks): the yellow "D" in the header.
+  const [dPrefs, setDPrefs] = useState<DeliveryPrefs>(() => {
+    try {
+      return readPrefs(localStorage.getItem(PREFS_KEY));
+    } catch {
+      return readPrefs(null);
+    }
+  });
+  const changeDPrefs = (p: DeliveryPrefs) => {
+    setDPrefs(p);
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    } catch {
+      // Not remembered in private mode.
+    }
+  };
+  const dAvailable = kind === "EQ" && interval === "1d";
+  const dOn = dPrefs.on && dAvailable;
+  const deliveryQ = useQuery({ queryKey: ["delivery", symbol], queryFn: () => endpoints.delivery(symbol), enabled: dOn, staleTime: 30 * 60_000 });
+  const dl = useMemo(() => (dOn && deliveryQ.data ? align(bars, byDay(deliveryQ.data)) : null), [dOn, deliveryQ.data, bars]);
+  const dViews = dPrefs.views;
+  const dZones = useMemo(() => (dl ? zones(bars, dl) : null), [dl, bars]);
   const [hover, setHover] = useState<Ohlcv | null>(null);
   const legend = hover ?? bars.at(-1) ?? null;
 
@@ -287,6 +314,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   useEffect(() => {
     const c = chart.current;
     if (!c) return;
+    const keep = c.timeScale().getVisibleLogicalRange(); // a rebuild keeps the view
     for (const s of added.current) c.removeSeries(s);
     added.current = [];
     mainRef.current = null;
@@ -294,6 +322,17 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     if (!bars.length) return;
 
     const byTime = new Map(bars.map((b) => [b.time as number, b]));
+    const overlay = (scale: string, top: number, bottom: number, pane = 0) => {
+      const h = c.addSeries(HistogramSeries, { priceScaleId: scale, priceLineVisible: false, lastValueVisible: false, base: 0 }, pane);
+      h.priceScale().applyOptions({ scaleMargins: { top, bottom } });
+      added.current.push(h);
+      return h;
+    };
+
+    // Accumulation zones sit behind the candles.
+    if (dl && dZones?.some(Boolean) && dViews.includes("spike")) {
+      overlay("dl-zone", 0, 0).setData(bars.map((b, i) => (dZones[i] ? { time: b.time, value: 1, color: "rgba(245,158,11,0.10)" } : { time: b.time })));
+    }
 
     const main = addPriceSeries(c, bars, style);
     added.current.push(main);
@@ -302,10 +341,54 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
 
     added.current.push(...plotStudies(c, bars, studies, outputs, paneOf));
 
+    let marks: ISeriesMarkersPluginApi<Time> | null = null;
+    if (dl) {
+      const vol = studies.find((x) => x.def === "volume" && !x.hidden);
+      const volPane = vol ? paneOf.get(vol.uid) : undefined;
+      if (dViews.includes("vol") && vol && volPane !== undefined) {
+        // Same scale as the volume bars, so the solid part is the delivered share of each bar.
+        overlay("vol", 0.82, 0, volPane).setData(
+          bars.map((b, i) => {
+            const d = dl[i];
+            return d ? { time: b.time, value: d.qty, color: b.close >= b.open ? "rgba(34,197,94,0.85)" : "rgba(239,68,68,0.85)" } : { time: b.time };
+          }),
+        );
+      }
+      if (dViews.includes("strip")) {
+        overlay("dl-strip", 0.775, 0.195).setData(
+          bars.map((b, i) => {
+            const color = stripColor(dl[i], b.close >= b.open);
+            return color ? { time: b.time, value: 1, color } : { time: b.time };
+          }),
+        );
+      }
+      if (dViews.includes("spike")) {
+        marks = createSeriesMarkers(
+          main,
+          spikes(bars, dl).map((sp) => ({
+            time: bars[sp.i].time,
+            position: "aboveBar" as const,
+            shape: "circle" as const,
+            color: sp.down ? "#ef4444" : "#f59e0b",
+            text: `◆ ${sp.x.toFixed(1)}x`,
+          })),
+        );
+      }
+    }
+
+    if (keep) c.timeScale().setVisibleLogicalRange(keep);
+
     const onMove = (p: MouseEventParams) => setHover(p.time ? (byTime.get(Number(p.time)) ?? null) : null);
     c.subscribeCrosshairMove(onMove);
-    return () => c.unsubscribeCrosshairMove(onMove);
-  }, [bars, style, studies, outputs, paneOf, intraday]);
+    return () => {
+      c.unsubscribeCrosshairMove(onMove);
+      try {
+        marks?.detach();
+      } catch {
+        // The series is already gone.
+      }
+    };
+  }, [bars, style, studies, outputs, paneOf, intraday, dl, dZones, dViews]);
 
   // Where each pane starts, so pane legends sit at the top-left of their pane.
   useEffect(() => {
@@ -482,6 +565,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
         symbol={symbol}
         kind={kind}
         interval={interval}
+        delivery={kind === "EQ" ? <DeliveryButton prefs={dPrefs} onChange={changeDPrefs} available={dAvailable} /> : undefined}
         onInterval={pickInterval}
         style={style}
         onStyle={setStyle}
@@ -529,6 +613,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
             bar={legend}
             intraday={intraday}
             loading={isFetching}
+            extra={dl && hoverIdx >= 0 ? deliveryLine(dl[hoverIdx], !!dZones?.[hoverIdx]) : dOn && deliveryQ.isFetching ? <p className="text-amber-300/70">Loading delivery…</p> : null}
             rows={studies.filter((x) => !paneOf.get(x.uid)).map((x) => legendRow(x))}
           />
           {studies.map((x) => {
@@ -586,8 +671,21 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
         )}
       </div>
 
+      {/* Trade bar: price and paper Buy / Sell (moved down from the header) */}
+      {kind === "EQ" && !compact && (
+        <div className="flex items-center gap-3 border-t border-zinc-800 bg-zinc-950 px-3 py-2">
+          <div className="flex min-w-0 flex-col leading-tight">
+            {ltp ? <LivePrice value={ltp} className="text-[15px] font-semibold" /> : <span className="text-sm text-zinc-500">{symbol}</span>}
+            {pct && <Change change={change} pct={pct} />}
+          </div>
+          <span className="hidden rounded-full border border-zinc-800 px-2 py-0.5 text-[11px] text-zinc-500 sm:inline">Paper</span>
+          <TradeButtons symbol={symbol} name={name} size="lg" className="ml-auto w-full max-w-[15rem] sm:w-60" />
+        </div>
+      )}
+
       {/* Bottom bar */}
       <div className="flex h-9 items-center gap-2 border-t border-zinc-800 px-3 text-xs text-zinc-400">
+        {kind === "EQ" && compact && <TradeButtons symbol={symbol} name={name} size="sm" />}
         <span className="hidden sm:inline">{spec.label} candles · {spec.history} of history</span>
         <span className="ml-auto tabular-nums" aria-label="Time in IST">
           {clock} IST
@@ -604,5 +702,20 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
         </button>
       </div>
     </div>
+  );
+}
+
+function deliveryLine(d: { qty: number; pct: number; x: number | null } | null, zone: boolean) {
+  if (!d) return <p className="text-zinc-500">📦 No delivery figure for this day</p>;
+  const tone =
+    d.x == null ? "bg-zinc-800 text-zinc-300" : d.x >= 2 ? "bg-amber-400/20 text-amber-300" : d.x >= 1.2 ? "bg-emerald-500/15 text-emerald-300" : "bg-zinc-800 text-zinc-300";
+  return (
+    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-amber-300">
+      <span>
+        📦 Delivered {compact.format(d.qty)} · {d.pct.toFixed(0)}%
+      </span>
+      {d.x != null && <span className={`rounded-full px-1.5 font-semibold ${tone}`}>{d.x.toFixed(1)}x avg</span>}
+      {zone && <span className="rounded-full bg-amber-400/15 px-1.5 text-amber-300">Accumulation</span>}
+    </p>
   );
 }

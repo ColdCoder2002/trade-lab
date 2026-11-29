@@ -1,4 +1,5 @@
-"""Market data API: search, instruments, indices, candles (all timeframes), quotes, overview."""
+"""Market data API: search, instruments, indices, candles (all timeframes), delivery, quotes,
+overview."""
 
 import logging
 from datetime import date, datetime
@@ -20,6 +21,7 @@ from backend.integrations.angel import (
 )
 from backend.services import (
     candles,
+    delivery,
     holidays,
     index_history,
     instruments,
@@ -310,6 +312,23 @@ def fetch_quotes(client: AngelClient, insts: list[Instrument]) -> list[QuoteOut]
 
 def _now_str() -> str:
     return datetime.now(IST).isoformat(timespec="seconds")
+
+
+class DeliveryOut(BaseModel):
+    """NSE delivery figures, oldest first: day, delivered shares, delivered % of traded."""
+
+    days: list[date]
+    qty: list[int]
+    pct: list[float]
+
+
+@router.get("/delivery", response_model=DeliveryOut)
+def delivery_series(symbol: str, found: Found, db: Db) -> DeliveryOut:
+    """A stock's daily delivery figures (empty for indices and stocks without NSE data)."""
+    pts = delivery.load(db, instrument(db, symbol).token)
+    return DeliveryOut(
+        days=[x.day for x in pts], qty=[x.qty for x in pts], pct=[x.pct_bp / 100 for x in pts]
+    )
 
 
 @router.get("/quotes", response_model=QuotesOut)

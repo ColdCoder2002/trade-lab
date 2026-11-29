@@ -7,13 +7,13 @@ import { DrawingSheetButton, Icon, type RailProps } from "@/components/chart/dra
 import { INTERVALS } from "@/components/chart/intervals";
 import type { PriceStyle } from "@/components/chart/series";
 import type { Interval, Kind } from "@/lib/api";
-import { TradeButtons } from "@/components/paper/ticket-provider";
 import { tradingViewSymbol } from "@/lib/tv";
 
 type Props = {
   symbol: string;
   kind: Kind;
   interval: Interval;
+  delivery?: React.ReactNode; // the yellow "D" (stocks), right after the timeframes
   onInterval: (i: Interval) => void;
   style: PriceStyle;
   onStyle: (s: PriceStyle) => void;
@@ -30,8 +30,9 @@ type Props = {
   onClose: () => void;
 };
 
-/** Chart header: symbol search, candle size, chart type, indicators, undo/redo. */
-export function ChartHeader({ symbol, kind, interval, onInterval, style, onStyle, compact, first, onSymbolSearch, onIndicators, onUndo, onRedo, canUndo, canRedo, railProps, onPanel, onClose }: Props) {
+/** Chart header: symbol search, candle size, delivery, chart type, indicators, undo/redo.
+ * Buy / Sell live in the trade bar under the chart. */
+export function ChartHeader({ symbol, kind, interval, delivery, onInterval, style, onStyle, compact, first, onSymbolSearch, onIndicators, onUndo, onRedo, canUndo, canRedo, railProps, onPanel, onClose }: Props) {
   const cellId = useId();
   const histButton = (label: string, d: string, onClick: () => void, disabled: boolean) => (
     <button
@@ -82,6 +83,7 @@ export function ChartHeader({ symbol, kind, interval, onInterval, style, onStyle
           </button>
         ))}
       </div>
+      {delivery}
       <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
       {(
         [
@@ -126,7 +128,6 @@ export function ChartHeader({ symbol, kind, interval, onInterval, style, onStyle
         </svg>
       </button>
     </div>
-    {kind === "EQ" && <TradeButtons symbol={symbol} size={compact ? "sm" : "md"} className="mx-1 shrink-0" />}
     {!compact && <a
       href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol(symbol, kind))}`}
       target="_blank"
