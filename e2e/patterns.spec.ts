@@ -26,10 +26,14 @@ test("pattern lab: type a stock, every candle pattern, trade taken or not, win r
   // a table on wider screens, one card per appearance on a phone (6 hammers either way)
   const items = wide ? table.getByRole("row").filter({ hasNot: page.getByRole("columnheader") }) : table.getByRole("list", { name: "Appearances" }).getByRole("listitem");
   await expect(items).toHaveCount(6);
-  await expect(items.nth(0)).toContainText("Not taken · no swing above");
+  await expect(items.nth(0)).toContainText("Not taken");
+  await expect(items.nth(0)).toContainText("no swing above");
   await items.nth(1).click();
   await expect(page.getByTestId("picked")).toContainText("SL ₹");
   await expect(page.getByTestId("picked")).toContainText("Target hit");
+  // the picked appearance's 7 confirmations sit under the chart too
+  await expect(page.getByTestId("picked-checks")).toContainText("Strong · 5/7");
+  await expect(page.getByTestId("picked-checks")).toContainText("Volume 2× avg");
 
   // each appearance shows its confirmations; a minimum recomputes the win rate
   await expect(items.nth(0)).toContainText("1/7");
@@ -134,7 +138,10 @@ test("pattern lab: a too-close target says why, columns split, phone shows cards
   await expect(table.getByRole("columnheader", { name: "Entry" })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "Target" })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "Pattern" })).toHaveCount(0); // one pattern focused
-  await expect(table.getByRole("table").getByText("Not taken · target too close (2.10% away, min 5%)")).toBeVisible();
+  await expect(table.getByRole("table").getByText("target too close (2.10% away, min 5%)")).toBeVisible();
+  // every column fits: the table does not scroll sideways on a laptop screen
+  const sideways = await table.locator("table").evaluate((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? 0));
+  expect(sideways).toBeLessThanOrEqual(1);
   await expect(page.getByText("Type a stock: see every candle pattern")).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });

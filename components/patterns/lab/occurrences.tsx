@@ -7,8 +7,9 @@ import { useState } from "react";
 
 import { ChecksChip } from "@/components/patterns/checks-chip";
 
+import { checkGroups, tone, word } from "@/lib/patterns/confirm";
 import { date, moveTone, notTakenReason, pct } from "@/lib/patterns/format";
-import type { Occurrence, PatternInfo, PatternResult, PatternTrade } from "@/lib/patterns/types";
+import type { CheckLimits, Occurrence, PatternInfo, PatternResult, PatternTrade } from "@/lib/patterns/types";
 import { OUTCOME_LABEL, SIDE_COLOR } from "@/lib/patterns/view";
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toFixed(2));
@@ -22,7 +23,7 @@ function Result({ t }: { t: PatternTrade | null }) {
   const cls = t.outcome === "target" ? "bg-emerald-500/15 text-emerald-300" : t.outcome === "stop" ? "bg-rose-500/15 text-rose-300" : "bg-sky-500/15 text-sky-300";
   return (
     <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${cls}`}>
-      {OUTCOME_LABEL[t.outcome]} {pct(t.ret)}
+      {t.outcome === "target" ? "Target" : t.outcome === "stop" ? "Stop-loss" : "Open"} {pct(t.ret)}
     </span>
   );
 }
@@ -35,7 +36,40 @@ function TradeCell({ o, min }: { o: Occurrence; min?: number }) {
   return o.trade ? <span className="text-emerald-300">Taken</span> : <span className="text-zinc-400">Not taken · {notTakenReason(o, min)}</span>;
 }
 
-export function PickedStrip({ o, info, min }: { o: Occurrence; info: Map<string, PatternInfo>; min?: number }) {
+/** Wide table: "Not taken" with its reason on a second line, so the column stays narrow. */
+function TradeCellWide({ o, min }: { o: Occurrence; min?: number }) {
+  if (o.trade) return <span className="whitespace-nowrap text-emerald-300">Taken</span>;
+  return (
+    <span className="block leading-tight text-zinc-400">
+      Not taken
+      <span className="block text-[11px] text-zinc-500">{notTakenReason(o, min)}</span>
+    </span>
+  );
+}
+
+const CHECK_TEXT: Record<string, string> = { hi: "text-emerald-400", mid: "text-amber-300", lo: "text-zinc-400" };
+const SHORT: Record<string, string> = { "Candle size": "Candle", "RSI (14)": "RSI", "Nifty 50": "Nifty" };
+
+/** The 7 confirmations in one wrapping line under the chart. */
+function CheckLine({ o, limits }: { o: Occurrence; limits?: CheckLimits }) {
+  const c = o.checks;
+  if (!c) return <span className="text-zinc-500">Confirmations: not measured</span>;
+  const rows = checkGroups(c, o.side, limits).flatMap((g) => g.rows);
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="picked-checks">
+      <span className={`font-semibold ${CHECK_TEXT[tone(c.n)]}`}>
+        {word(c.n)} · {c.n}/7
+      </span>
+      {rows.map((row) => (
+        <span key={row.name} className="whitespace-nowrap" title={`need ${row.need}`}>
+          <span className={row.ok === null ? "text-zinc-500" : row.ok ? "text-emerald-400" : "text-rose-400"}>{row.ok === null ? "–" : row.ok ? "✓" : "✗"}</span> <span className="text-zinc-400">{SHORT[row.name] ?? row.name}</span> <span className={row.ok === false ? "text-rose-300" : row.ok === null ? "text-zinc-500" : "text-zinc-200"}>{row.value}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function PickedStrip({ o, info, min, limits }: { o: Occurrence; info: Map<string, PatternInfo>; min?: number; limits?: CheckLimits }) {
   const t = o.trade;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-800/80 px-4 py-2.5 text-xs" data-testid="picked">
@@ -56,6 +90,9 @@ export function PickedStrip({ o, info, min }: { o: Occurrence; info: Map<string,
       ) : (
         <span className="text-zinc-400">Trade not taken: {notTakenReason(o, min)}</span>
       )}
+      <span className="basis-full border-t border-zinc-800/80 pt-2">
+        <CheckLine o={o} limits={limits} />
+      </span>
     </div>
   );
 }
@@ -77,16 +114,16 @@ export function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResu
         <table className="w-full text-sm">
           <thead className="text-[10px] uppercase tracking-wide text-zinc-500">
             <tr className="border-y border-zinc-800/80">
-              <th className="px-4 py-2 text-left font-medium">Formed</th>
+              <th className="px-3 py-2 text-left font-medium">Formed</th>
               {!focus && <th className="px-2 py-2 text-left font-medium">Pattern</th>}
               <th className="px-2 py-2 text-left font-medium">Checks</th>
-              <th className="px-2 py-2 text-right font-medium">Next 10 days</th>
+              <th className="whitespace-nowrap px-2 py-2 text-right font-medium">Next 10D</th>
               <th className="px-2 py-2 text-left font-medium">Trade</th>
               <th className="px-2 py-2 text-right font-medium">Entry</th>
               <th className="px-2 py-2 text-right font-medium">SL</th>
               <th className="px-2 py-2 text-right font-medium">Target</th>
               <th className="px-2 py-2 text-right font-medium">Exit</th>
-              <th className="px-4 py-2 text-right font-medium">Result</th>
+              <th className="px-3 py-2 text-right font-medium">Result</th>
             </tr>
           </thead>
           <tbody>
@@ -94,7 +131,7 @@ export function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResu
               const t = o.trade;
               return (
                 <tr key={`${o.pattern}-${o.end_t}`} onClick={() => onPick(o)} className={`cursor-pointer border-b border-zinc-900 ${picked === o ? "bg-amber-500/10" : "hover:bg-zinc-900/60"}`}>
-                  <td className="whitespace-nowrap px-4 py-2 tabular-nums text-zinc-300">{date(o.end_t)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums text-zinc-300">{date(o.end_t)}</td>
                   {!focus && (
                     <td className="whitespace-nowrap px-2 py-2">
                       <span className="flex items-center gap-1.5">
@@ -107,14 +144,27 @@ export function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResu
                     <Conf o={o} r={r} name={name(o)} />
                   </td>
                   <td className={`whitespace-nowrap px-2 py-2 text-right tabular-nums ${moveTone(o.side, o.after)}`}>{move(o)}</td>
-                  <td className="px-2 py-2 text-xs">
-                    <TradeCell o={o} min={min} />
+                  <td className="w-[130px] max-w-[140px] px-2 py-2 text-xs">
+                    <TradeCellWide o={o} min={min} />
                   </td>
                   <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-zinc-300">{money(t?.entry)}</td>
                   <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-zinc-400">{money(t?.stop)}</td>
                   <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-zinc-400">{money(t?.target)}</td>
-                  <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-zinc-400">{t ? (t.outcome === "open" ? "open" : `${money(t.exit)} · ${date(t.exit_t)}`) : "—"}</td>
-                  <td className="whitespace-nowrap px-4 py-2 text-right">
+                  <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-zinc-400">
+                    {t ? (
+                      t.outcome === "open" ? (
+                        "open"
+                      ) : (
+                        <span className="leading-tight">
+                          {money(t.exit)}
+                          <span className="block text-[10.5px] text-zinc-500">{date(t.exit_t)}</span>
+                        </span>
+                      )
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right">
                     <Result t={t} />
                   </td>
                 </tr>

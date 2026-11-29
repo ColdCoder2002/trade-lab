@@ -162,7 +162,7 @@ function PatternLab() {
             ) : (
               <Skeleton className="m-4 h-80" />
             )}
-            {picked && <PickedStrip o={picked} info={info} min={r?.min_target_pct} />}
+            {picked && <PickedStrip o={picked} info={info} min={r?.min_target_pct} limits={r?.limits} />}
           </section>
 
           <AnimatePresence mode="wait">
