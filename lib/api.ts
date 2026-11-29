@@ -19,6 +19,7 @@ import type {
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
 import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
+import type { JDay, PatternJournal } from "@/lib/journal/patterns";
 import type { LivePatterns, PatternInfo, PatternMark, PatternRun, PatternSetup, StockEdges } from "@/lib/patterns/types";
 import type { Movers, Universe } from "@/lib/movers";
 import type { AlertKind, Analysis, AutoSettings, MtfInfo, OrderChanges, TelegramLink, TelegramStatus, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
@@ -170,6 +171,8 @@ export const endpoints = {
   patterns: () => api<PatternInfo[]>("/api/patterns"),
   patternsLive: () => api<LivePatterns>("/api/patterns/live"),
   movers: (universe: Universe) => api<Movers>(`/api/market/movers?universe=${universe}`),
+  patternJournal: () => api<PatternJournal>("/api/journal/patterns"),
+  patternJournalDays: (id: number, code: string) => api<JDay[]>(`/api/journal/patterns/${id}/days?code=${q(code)}`),
   patternEdges: (symbol: string) => api<StockEdges>(`/api/patterns/edges?symbol=${q(symbol)}`),
   patternMarks: (symbol: string) => api<PatternMark[]>(`/api/patterns/marks?symbol=${q(symbol)}`),
   patternBacktest: (body: PatternSetup) => api<PatternRun>("/api/patterns/backtest", json("POST", body)),

@@ -18,6 +18,7 @@ from backend.api.routes import (
     market,
     multi,
     paper,
+    pattern_journal,
     patterns,
     recent,
     runs,
@@ -60,6 +61,7 @@ def create_app() -> FastAPI:
         paper,
         alerts,
         patterns,
+        pattern_journal,
     ):
         app.include_router(module.router)
 

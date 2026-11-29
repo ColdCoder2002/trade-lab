@@ -1655,6 +1655,74 @@ export async function mockApi(
         ],
       });
     }
+    if (path === "/api/journal/patterns") {
+      const tr = (code: string, status: string, x: Record<string, unknown> = {}) => ({
+        code,
+        status,
+        skip: null,
+        qty: 22,
+        entry_day: "2026-11-27",
+        entry: 4512,
+        stop: 4366,
+        cur_stop: 4366,
+        target: code.endsWith("1") ? 4804 : null,
+        exit_day: "2026-12-04",
+        exit: 4688,
+        last: 4688,
+        gross: 3.9,
+        cost: 0.38,
+        net: 3.52,
+        net_rs: 3492,
+        today_rs: status === "running" ? 1232 : null,
+        high: 4701,
+        low: 4528,
+        days: 6,
+        exit_by: "2026-12-17",
+        ...x,
+      });
+      const none = { qty: null, entry_day: null, entry: null, stop: null, cur_stop: null, target: null, exit_day: null, exit: null, last: null, gross: null, cost: null, net: null, net_rs: null, high: null, low: null, days: null, exit_by: null };
+      const sig = (id: number, symbol: string, name: string, pattern: string, pattern_name: string, formed: string, trades: Record<string, unknown>, x: Record<string, unknown> = {}) => ({
+        id,
+        symbol,
+        name,
+        pattern,
+        pattern_name,
+        formed,
+        rank: 1,
+        edge_avg: 4.98,
+        edge_trades: 11,
+        edge_win: 81.8,
+        checks: { n: 5, ok: [true, true, true, true, true, false, false] },
+        buy_above: 4512,
+        buy_until: "2026-11-30",
+        trades,
+        ...x,
+      });
+      return json(200, {
+        updated: "2026-12-04",
+        started: "2026-11-12",
+        approaches: [
+          { code: "A1", name: "Open + Target", how: "Buy at the next day's open. Sell at the target or the SL.", alerts: false },
+          { code: "A2", name: "Open + Trailing", how: "Buy at the next day's open. No target: the SL moves up behind the price.", alerts: false },
+          { code: "B1", name: "Breakout + Target", how: "Buy only when the price crosses the pattern's high (within 2 days). Sell at the target or the SL.", alerts: true },
+          { code: "B2", name: "Breakout + Trailing", how: "Buy only when the price crosses the pattern's high (within 2 days). No target: the SL moves up behind the price.", alerts: false },
+        ],
+        signals: [
+          sig(4, "SBIN", "State Bank of India", "hammer", "Hammer", "2026-12-03", { A1: tr("A1", "running", { entry: 806, exit: 806.1, last: 806.1, net: -0.4, net_rs: -50, days: 1 }), A2: tr("A2", "running", { days: 1 }), B1: tr("B1", "waiting", none), B2: tr("B2", "waiting", none) }, { buy_above: 812.4, buy_until: "2026-12-07" }),
+          sig(1, "HAL", "Hindustan Aeronautics", "inverted_hammer", "Inverted Hammer", "2026-11-26", { A1: tr("A1", "target", { entry: 4430, exit: 4558, net: 2.5, net_rs: 2440 }), A2: tr("A2", "running"), B1: tr("B1", "running"), B2: tr("B2", "running", { cur_stop: 4512 }) }),
+          sig(3, "ITC", "ITC Ltd.", "piercing_line", "Piercing Line", "2026-11-17", { A1: tr("A1", "stop", { entry: 421.3, exit: 400.7, net: -5.3, net_rs: -5300, exit_day: "2026-11-20" }), A2: tr("A2", "stop", { net: -5.3, net_rs: -5300, exit_day: "2026-11-20" }), B1: tr("B1", "stop", { entry: 421.3, exit: 400.7, net: -4.9, net_rs: -4950, exit_day: "2026-11-20", days: 3 }), B2: tr("B2", "stop", { net: -4.9, net_rs: -4950, exit_day: "2026-11-20" }) }),
+          sig(2, "LT", "Larsen & Toubro", "hammer", "Hammer", "2026-11-12", { A1: tr("A1", "target", { net: 8.1, net_rs: 8100, exit_day: "2026-11-21" }), A2: tr("A2", "trail", { net: 14.2, net_rs: 14200, exit_day: "2026-11-28" }), B1: tr("B1", "target", { entry: 3640, exit: 3982, net: 9.4, net_rs: 9180, exit_day: "2026-11-21", days: 7 }), B2: tr("B2", "trail", { net: 15, net_rs: 15000, exit_day: "2026-11-28" }) }),
+        ],
+      });
+    }
+    if (/^\/api\/journal\/patterns\/\d+\/days$/.test(path)) {
+      return json(200, [
+        { day: "2026-11-27", close: 4540, day_rs: 616, total_rs: 616, stop: 4366 },
+        { day: "2026-11-30", close: 4598, day_rs: 1276, total_rs: 1892, stop: 4366 },
+        { day: "2026-12-01", close: 4571, day_rs: -594, total_rs: 1298, stop: 4366 },
+        { day: "2026-12-02", close: 4655, day_rs: 1848, total_rs: 3146, stop: 4512 },
+      ]);
+    }
     if (path === "/api/journal") {
       if (req.method() === "POST") {
         const p = req.postDataJSON() as {

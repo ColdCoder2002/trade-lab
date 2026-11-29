@@ -11,6 +11,7 @@ import { Card, Page, RequireLogin, Spinner } from "@/components/auth/require-log
 import { Info } from "@/components/backtest/info";
 import { Sheet } from "@/components/backtest/sheet";
 import { SymbolField } from "@/components/backtest/setup-panel";
+import { CandleJournal } from "@/components/journal/candles/candle-journal";
 
 export function JournalView() {
   return (
@@ -20,7 +21,6 @@ export function JournalView() {
   );
 }
 
-type Source = "all" | "system" | "manual";
 type Side = "all" | "bull" | "bear";
 
 const tone = (v: number | null) => (v === null ? "text-zinc-500" : v > 0 ? "text-emerald-400" : v < 0 ? "text-red-400" : "text-zinc-300");
@@ -280,36 +280,119 @@ function ChangeLog() {
   );
 }
 
-function Journal() {
-  const q = useQuery({ queryKey: ["journal"], queryFn: endpoints.journal });
-  const [source, setSource] = useState<Source>("all");
-  const [side, setSide] = useState<Side>("all");
-  const [h, setH] = useState<Horizon>(20);
-  const [review, setReview] = useState<"quarter" | "month">("quarter");
-  const [adding, setAdding] = useState(false);
-  const [showAll, setShowAll] = useState(false);
-  const all = q.data ?? [];
-  const list = all.filter((e) => (source === "all" || e.source === source) && (side === "all" || e.side === side));
-  const s = stats(list, h);
-  const periods = groupBy(list, h, (e) => [review === "quarter" ? fyQuarter(e.day) : month(e)]).sort((a, b) => b.key.localeCompare(a.key));
-  const withResult = list.filter((e) => gain(e, h) !== null);
+type JTab = "candles" | "board" | "picks" | "notes";
+const TABS: [JTab, string, string][] = [
+  ["candles", "Candlestick", "#fbbf24"],
+  ["board", "Signal Board", "#60a5fa"],
+  ["picks", "My Picks", "#c4b5fd"],
+  ["notes", "Notes", "#5eead4"],
+];
+const TAB_KEY = "tab";
 
+function TabIcon({ tab, color }: { tab: JTab; color: string }) {
+  if (tab === "candles")
+    return (
+      <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+        <path d="M4 2v12M12 2v12" stroke={color} strokeWidth="1.5" />
+        <rect x="2.5" y="5" width="3" height="5" fill="#34d399" />
+        <rect x="10.5" y="4" width="3" height="6" fill="#fb7185" />
+      </svg>
+    );
+  if (tab === "board")
+    return (
+      <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+        <rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke={color} strokeWidth="1.5" />
+        <path d="M5 6h6M5 9h4" stroke={color} strokeWidth="1.5" />
+      </svg>
+    );
+  if (tab === "picks")
+    return (
+      <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+        <path d="M8 2l1.8 3.8 4.2.5-3.1 2.9.8 4.1L8 11.3 4.3 13.3l.8-4.1L2 6.3l4.2-.5z" fill="none" stroke={color} strokeWidth="1.4" />
+      </svg>
+    );
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true">
+      <path d="M3 2h7l3 3v9H3z" fill="none" stroke={color} strokeWidth="1.4" />
+      <path d="M5 8h6M5 11h4" stroke={color} strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function readTab(): JTab {
+  if (typeof window === "undefined") return "candles";
+  const t = new URL(window.location.href).searchParams.get(TAB_KEY);
+  return TABS.some(([k]) => k === t) ? (t as JTab) : "candles";
+}
+
+/** Journal: 4 sub-tabs. Candlestick (the pattern journal), Signal Board and My Picks (the
+ * tracked suggestions, simple first and the breakdowns under "More stats"), Notes (reviews and
+ * the change log). The open tab is kept in the URL. */
+function Journal() {
+  const [tab, setTabState] = useState<JTab>(readTab);
+  const setTab = (t: JTab) => {
+    setTabState(t);
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.set(TAB_KEY, t);
+      window.history.replaceState(null, "", u.toString());
+    } catch {
+      // URL not updated; nothing else depends on it
+    }
+  };
   return (
     <Page>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
-            Signal Journal <Info term="journal" label="Signal Journal" />
-          </h1>
-          <p className="text-sm text-zinc-500">Every evening&apos;s top board suggestions and your own picks, followed for 20 trading days. The real test of the system.</p>
-        </div>
-        <button type="button" onClick={() => setAdding(true)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium on-accent hover:bg-emerald-500">
-          + Add my pick
-        </button>
+      <h1 className="mb-3 text-2xl font-semibold">Journal</h1>
+      <div role="tablist" aria-label="Journal sections" className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-0.5">
+        {TABS.map(([k, label, color]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3.5 text-sm transition-colors ${tab === k ? "border-transparent font-semibold text-zinc-100 [background:linear-gradient(var(--color-zinc-900),var(--color-zinc-900))_padding-box,linear-gradient(135deg,#f59e0b,#ec4899,#8b5cf6)_border-box]" : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"}`}
+          >
+            <TabIcon tab={k} color={color} />
+            {label}
+          </button>
+        ))}
       </div>
+      {tab === "candles" && <CandleJournal />}
+      {tab === "board" && <Signals source="system" />}
+      {tab === "picks" && <Signals source="manual" />}
+      {tab === "notes" && <Notes />}
+    </Page>
+  );
+}
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Seg label="Source" value={source} onChange={setSource} options={[["all", "All"], ["system", "Board"], ["manual", "My picks"]]} />
+function Signals({ source }: { source: "system" | "manual" }) {
+  const q = useQuery({ queryKey: ["journal"], queryFn: endpoints.journal });
+  const [side, setSide] = useState<Side>("all");
+  const [h, setH] = useState<Horizon>(20);
+  const [adding, setAdding] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const all = (q.data ?? []).filter((e) => e.source === source);
+  const list = all.filter((e) => side === "all" || e.side === side);
+  const s = stats(list, h);
+  const withResult = list.filter((e) => gain(e, h) !== null);
+  const board = source === "system";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          {board ? "Signal Journal" : "My picks"} <Info term="journal" label="Signal Journal" />
+        </h2>
+        {!board && (
+          <button type="button" onClick={() => setAdding(true)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium on-accent hover:bg-emerald-500">
+            + Add my pick
+          </button>
+        )}
+      </div>
+      <p className="-mt-2 text-sm text-zinc-500">{board ? "Every evening's top board suggestions, followed for 20 trading days." : "Your own ideas, tracked the same way as the board's."}</p>
+
+      <div className="flex flex-wrap items-center gap-2">
         <Seg label="Side" value={side} onChange={setSide} options={[["all", "Buy + sell"], ["bull", "Buy"], ["bear", "Sell"]]} />
         <Seg label="Horizon" value={h} onChange={setH} options={[[5, "5 days"], [10, "10 days"], [20, "20 days"], ["exit", "Full trade"]]} />
         <EnoughBadge s={s} />
@@ -319,37 +402,19 @@ function Journal() {
       {q.error && <p className="text-sm text-red-400">{(q.error as Error).message}</p>}
       {q.data && !all.length && (
         <Card>
-          <p className="py-8 text-center text-sm text-zinc-500">The journal fills itself every evening after the Signal Board (top 20 buy and top 10 sell with score 40+). Add your own picks any time.</p>
+          <p className="py-8 text-center text-sm text-zinc-500">{board ? "The journal fills itself every evening after the Signal Board (top 20 buy and top 10 sell with score 40+)." : "No picks yet. Add your own idea and it is tracked like the board's."}</p>
         </Card>
       )}
 
       {all.length > 0 && (
-        <div className="space-y-4">
+        <>
           <Tiles s={s} h={h} />
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <GroupTable title="By score" groups={groupBy(list, h, (e) => [scoreBand(e)])} />
-            <GroupTable title="Board vs my picks" groups={groupBy(list, h, (e) => [e.source === "system" ? "Board" : "My picks"])} />
-            <GroupTable title="By size" groups={groupBy(list, h, (e) => [capLabel(e.cap)])} />
-            <GroupTable title="By market mood (its size index)" groups={groupBy(list, h, (e) => [`${capLabel(e.cap)}, ${moodLabel(e.mood).toLowerCase()}`])} />
-            <GroupTable title="By sector mood" groups={groupBy(list.filter((e) => e.sector), h, (e) => [`${e.sector} ${moodLabel(e.sector_mood).toLowerCase()}`])} />
-            <GroupTable title="By strategy" groups={groupBy(list.filter((e) => e.source === "system"), h, (e) => e.strategy_names)} limit={10} />
-          </div>
-
-          <Card>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Reviews</h3>
-              <Seg label="Review period" value={review} onChange={setReview} options={[["quarter", "Quarterly (FY)"], ["month", "Monthly"]]} />
-            </div>
-            <p className="mb-3 text-[11px] text-zinc-500">
-              Judge only periods with enough results ({ENOUGH}+). Make small changes per quarter and big ones only after two or more quarters; log them below.
-            </p>
-            <GroupTable title={review === "quarter" ? "Financial-year quarters" : "Months"} groups={periods} limit={24} badge />
-          </Card>
-
           <Card>
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Entries</h3>
-              <span className="text-[11px] text-zinc-500">{withResult.length} with a {hLabel(h)} result</span>
+              <span className="text-[11px] text-zinc-500">
+                {withResult.length} with a {hLabel(h)} result
+              </span>
             </div>
             <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2" aria-label="Journal entries">
               {(showAll ? list : list.slice(0, 30)).map((e) => (
@@ -362,19 +427,51 @@ function Journal() {
               </button>
             )}
           </Card>
-        </div>
+          <details className="group rounded-2xl border border-zinc-800/80 bg-zinc-950/60 p-4">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              More stats <span className="text-[11px] text-zinc-500 transition-transform group-open:rotate-180">▾</span>
+            </summary>
+            <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {board && <GroupTable title="By score" groups={groupBy(list, h, (e) => [scoreBand(e)])} />}
+              <GroupTable title="By size" groups={groupBy(list, h, (e) => [capLabel(e.cap)])} />
+              <GroupTable title="By market mood (its size index)" groups={groupBy(list, h, (e) => [`${capLabel(e.cap)}, ${moodLabel(e.mood).toLowerCase()}`])} />
+              <GroupTable title="By sector mood" groups={groupBy(list.filter((e) => e.sector), h, (e) => [`${e.sector} ${moodLabel(e.sector_mood).toLowerCase()}`])} />
+              {board && <GroupTable title="By strategy" groups={groupBy(list, h, (e) => e.strategy_names)} limit={10} />}
+            </div>
+          </details>
+        </>
       )}
-
-      <div className="mt-4">
-        <ChangeLog />
-      </div>
-      <p className="mt-4 text-xs text-zinc-500">
-        Rule v2 for every board row: entry at the next open; first stop 2 × ATR(14) away (3-12%); no fixed target: a trailing stop 3 × ATR (4-20%) behind the best close; out after 60 trading days at
-        the latest; a stop inside a candle counts before a target. 5 / 10 / 20-day moves are compared with the stock&apos;s size index (large: Nifty 100, mid: Nifty Midcap 100, small: Nifty 500 — no
-        small-cap index in the data). Charges are not taken off. Rows are never edited or deleted.
+      <p className="text-xs text-zinc-500">
+        Rule v2: entry at the next open; first stop 2 × ATR(14) away (3-12%); no fixed target: a trailing stop 3 × ATR (4-20%) behind the best close; out after 60 trading days at the latest; a stop
+        inside a candle counts before a target. 5 / 10 / 20-day moves are compared with the stock&apos;s size index. Charges are not taken off. Rows are never edited or deleted.
       </p>
-
       {adding && <PickSheet onClose={() => setAdding(false)} />}
-    </Page>
+    </div>
+  );
+}
+
+function Notes() {
+  const q = useQuery({ queryKey: ["journal"], queryFn: endpoints.journal });
+  const [review, setReview] = useState<"quarter" | "month">("quarter");
+  const [h, setH] = useState<Horizon>(20);
+  const list = q.data ?? [];
+  const periods = groupBy(list, h, (e) => [review === "quarter" ? fyQuarter(e.day) : month(e)]).sort((a, b) => b.key.localeCompare(a.key));
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Reviews (Signal Board + my picks)</h3>
+          <div className="flex flex-wrap gap-2">
+            <Seg label="Review period" value={review} onChange={setReview} options={[["quarter", "Quarterly (FY)"], ["month", "Monthly"]]} />
+            <Seg label="Horizon" value={h} onChange={setH} options={[[5, "5 days"], [20, "20 days"], ["exit", "Full trade"]]} />
+          </div>
+        </div>
+        <p className="mb-3 text-[11px] text-zinc-500">
+          Judge only periods with enough results ({ENOUGH}+). Make small changes per quarter and big ones only after two or more quarters; log them below.
+        </p>
+        <GroupTable title={review === "quarter" ? "Financial-year quarters" : "Months"} groups={periods} limit={24} badge />
+      </Card>
+      <ChangeLog />
+    </div>
   );
 }
