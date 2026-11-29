@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from backend.analytics.patterns.confirm import Values
 from backend.analytics.patterns.stats import Hit
 from backend.db.models import PatternHit
 from backend.services import pattern_scan, series
@@ -61,3 +62,17 @@ def test_one_row_per_pattern_when_it_hits_two_days_running(
         pattern_scan.save(db, DAYS[11], "2885", bars)
         db.commit()  # used to fail on the (day, token, pattern) key
         assert len(db.scalars(select(PatternHit)).all()) == 1
+
+
+def test_saved_hits_carry_checks_from_the_day_the_pattern_formed(
+    session_factory: sessionmaker[Session],
+) -> None:
+    broke = falling_then(HAMMER, (141.0, 145.0, 140.0, 144.0))
+    with session_factory() as db:
+        pattern_scan.save(db, DAYS[11], "2885", broke, market=[])
+        db.commit()
+        row = db.get(PatternHit, (DAYS[11], "2885", "hammer"))
+        assert row is not None and row.state == "triggered"
+        v = Values.loads(row.checks)
+        assert v is not None and v.close == HAMMER[3]  # the hammer's day, not the breakout's
+        assert v.market is None and v.delivery is None  # no Nifty / delivery data: no data

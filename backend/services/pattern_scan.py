@@ -12,15 +12,19 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from backend.analytics.patterns.confirm import Confirmer
 from backend.analytics.patterns.shapes import Bars
-from backend.analytics.patterns.stats import scan, state
+from backend.analytics.patterns.stats import Hit, scan, state
 from backend.db.models import CandleSeries, Instrument, PatternHit, Watchlist, WatchlistItem
 from backend.integrations.angel import QUOTE_BATCH, AngelClient
-from backend.services import candles, series
+from backend.services import candles, delivery, series
+from backend.services.indices import BY_SYMBOL
 
 LOOKBACK = 60  # candles: enough for the trend and averages the rules use
 TAIL = "1d_tail"  # candle_series interval for the last daily candles
 TAIL_BARS = 80
+CONFIRM_BARS = 300  # candles for the confirmations (200-day average, 60-day support)
+NIFTY = BY_SYMBOL["NIFTY50"].token
 
 
 def to_bars(bars: list[series.Bar]) -> Bars:
@@ -32,24 +36,67 @@ def to_bars(bars: list[series.Bar]) -> Bars:
     )
 
 
-def find(bars: list[series.Bar]) -> list[tuple[str, str, str]]:
-    """(pattern, side, state) on the last candle, one row per pattern."""
+def _found(bars: list[series.Bar]) -> list[tuple[Hit, str]]:
+    """(hit, state) on the last candle, one per pattern; hit indexes are in bars[-LOOKBACK:]."""
     b = to_bars(bars[-LOOKBACK:])
     last = len(b) - 1
-    out: dict[str, tuple[str, str, str]] = {}
+    out: dict[str, tuple[Hit, str]] = {}
     for h in scan(b, start=last - 1):
         if h.end == last:
-            out[h.pattern] = (h.pattern, h.side, "confirmed")  # today's hit wins over yesterday's
+            out[h.pattern] = (h, "confirmed")  # today's hit wins over yesterday's
         elif state(b, h) == "triggered":
-            out.setdefault(h.pattern, (h.pattern, h.side, "triggered"))
+            out.setdefault(h.pattern, (h, "triggered"))
     return list(out.values())
 
 
-def save(db: Session, day: date, token: str, bars: list[series.Bar]) -> int:
+def find(bars: list[series.Bar]) -> list[tuple[str, str, str]]:
+    """(pattern, side, state) on the last candle, one row per pattern."""
+    return [(h.pattern, h.side, st) for h, st in _found(bars)]
+
+
+def market_closes(db: Session) -> list[tuple[date, float]]:
+    """Nifty 50 daily closes, for the market confirmation."""
+    return [(series.ist(b.ts).date(), b.c / 100) for b in candles.load(db, NIFTY, "1d") or []]
+
+
+def confirmer(
+    db: Session, token: str, bars: list[series.Bar], market: list[tuple[date, float]]
+) -> Confirmer:
+    return Confirmer(
+        to_bars(bars),
+        [float(b.v) for b in bars],
+        [series.ist(b.ts).date() for b in bars],
+        [(p.day, p.qty, p.pct_bp) for p in delivery.load(db, token)],
+        market,
+    )
+
+
+def save(
+    db: Session,
+    day: date,
+    token: str,
+    bars: list[series.Bar],
+    market: list[tuple[date, float]] | None = None,
+) -> int:
     db.execute(delete(PatternHit).where(PatternHit.day == day, PatternHit.token == token))
     candles.save(db, token, TAIL, bars[-TAIL_BARS:])
-    found = find(bars)
-    db.add_all(PatternHit(day=day, token=token, pattern=p, side=s, state=st) for p, s, st in found)
+    found = _found(bars)
+    if not found:
+        return 0
+    window = bars[-CONFIRM_BARS:]
+    shift = len(window) - min(len(bars), LOOKBACK)  # hit index -> index in window
+    c = confirmer(db, token, window, market_closes(db) if market is None else market)
+    db.add_all(
+        PatternHit(
+            day=day,
+            token=token,
+            pattern=h.pattern,
+            side=h.side,
+            state=st,
+            checks=c.measure(Hit(h.pattern, h.start + shift, h.end + shift, h.side)).dumps(),
+        )
+        for h, st in found
+    )
     return len(found)
 
 

@@ -24,12 +24,22 @@ test("pattern lab: type a stock, every candle pattern, trade taken or not, win r
   const table = page.getByRole("region", { name: "Every appearance" });
   const wide = (page.viewportSize()?.width ?? 0) >= 640;
   // a table on wider screens, one card per appearance on a phone (6 hammers either way)
-  const items = wide ? table.getByRole("row").filter({ hasNot: page.getByRole("columnheader") }) : table.getByRole("list", { name: "Appearances" }).getByRole("button");
+  const items = wide ? table.getByRole("row").filter({ hasNot: page.getByRole("columnheader") }) : table.getByRole("list", { name: "Appearances" }).getByRole("listitem");
   await expect(items).toHaveCount(6);
   await expect(items.nth(0)).toContainText("Not taken · no swing above");
   await items.nth(1).click();
   await expect(page.getByTestId("picked")).toContainText("SL ₹");
   await expect(page.getByTestId("picked")).toContainText("Target hit");
+
+  // each appearance shows its confirmations; a minimum recomputes the win rate
+  await expect(items.nth(0)).toContainText("1/7");
+  await page.getByRole("group", { name: "Min confirmations" }).getByRole("button", { name: "4+" }).click();
+  await expect(items).toHaveCount(3);
+  await expect(card.getByText("2 win · 1 loss")).toBeVisible();
+  await expect(card.getByLabel("Win rate 67%")).toBeVisible();
+  await expect(page.getByTestId("rule")).toContainText("at least 4 of 7 confirmations");
+  await page.getByRole("group", { name: "Min confirmations" }).getByRole("button", { name: "Any" }).click();
+  await expect(items).toHaveCount(6);
 
   await page.getByRole("button", { name: "15Y" }).click();
   await expect.poll(() => calls.some((c) => c.url().endsWith("/api/patterns/backtest") && (c.postDataJSON() as { years: number }).years === 15)).toBe(true);

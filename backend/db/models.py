@@ -480,3 +480,5 @@ class PatternHit(Base):
     pattern: Mapped[str] = mapped_column(String(40), primary_key=True)
     side: Mapped[str] = mapped_column(String(8))
     state: Mapped[str] = mapped_column(String(10))  # confirmed | triggered
+    # confirmations measured on the day the pattern formed (JSON, see analytics/patterns/confirm)
+    checks: Mapped[str | None] = mapped_column(Text, nullable=True)

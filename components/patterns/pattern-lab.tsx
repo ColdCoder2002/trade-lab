@@ -19,11 +19,13 @@ import { Library } from "@/components/patterns/lab/library";
 import { Occurrences, PickedStrip } from "@/components/patterns/lab/occurrences";
 import { PatternChart } from "@/components/patterns/pattern-chart";
 import { endpoints } from "@/lib/api";
+import { confirmView } from "@/lib/patterns/confirm";
 import { date } from "@/lib/patterns/format";
 import type { Occurrence, PatternSetup } from "@/lib/patterns/types";
 import { RULE_TEXT, SIDE_COLOR } from "@/lib/patterns/view";
 
 const YEARS = [1, 3, 5, 10, 15];
+const MIN_CONF = [0, 3, 4, 5];
 
 export function PatternLabPage() {
   return (
@@ -42,6 +44,7 @@ function PatternLab() {
   const [setup, setSetup] = useState<PatternSetup>(() => ({ symbol: urlSymbol, patterns: [], years: 5 }));
   const [focus, setFocus] = useState<string | null>(urlPattern);
   const [picked, setPicked] = useState<Occurrence | null>(null);
+  const [minConf, setMinConf] = useState(0);
   // The page is kept alive between visits (cacheComponents), so a link to another stock or
   // pattern arrives as new URL params, not a fresh mount: follow them.
   const urlKey = `${urlSymbol}|${urlPattern ?? ""}`;
@@ -55,7 +58,8 @@ function PatternLab() {
   const cat = useQuery({ queryKey: ["patterns"], queryFn: endpoints.patterns, staleTime: Infinity });
   const run = useQuery({ queryKey: ["pattern-bt", setup], queryFn: () => endpoints.patternBacktest(setup), staleTime: 5 * 60_000, retry: false });
   const info = useMemo(() => new Map((cat.data ?? []).map((p) => [p.id, p])), [cat.data]);
-  const stats = useMemo(() => new Map((run.data?.stats ?? []).map((s) => [s.pattern, s])), [run.data]);
+  const r = useMemo(() => (run.data ? confirmView(run.data, minConf) : undefined), [run.data, minConf]);
+  const stats = useMemo(() => new Map((r?.stats ?? []).map((s) => [s.pattern, s])), [r]);
   const set = (p: Partial<PatternSetup>) => {
     setSetup((s) => ({ ...s, ...p }));
     setPicked(null);
@@ -72,7 +76,6 @@ function PatternLab() {
     }
   }, [setup.symbol, focus]);
 
-  const r = run.data;
   const focused = focus ? info.get(focus) : undefined;
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 sm:px-6">
@@ -89,12 +92,23 @@ function PatternLab() {
         <div className="flex flex-wrap items-end gap-3">
           <SymbolPicker value={setup.symbol} onPick={(symbol) => set({ symbol })} />
           <Seg label="History (1D candles)" value={setup.years} options={YEARS} onChange={(years) => set({ years })} fmt={(v) => `${v}Y`} />
+          <Seg
+            label="Min confirmations"
+            value={minConf}
+            options={MIN_CONF}
+            onChange={(v) => {
+              setMinConf(v);
+              setPicked(null);
+            }}
+            fmt={(v) => (v ? `${v}+` : "Any")}
+          />
         </div>
       </div>
 
       <p className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-950/60 px-4 py-2.5 text-xs leading-relaxed text-zinc-300" data-testid="rule">
         <span className="font-semibold text-amber-200">Rule: </span>
         {r?.rule ?? RULE_TEXT}
+        {minConf > 0 && <span className="text-sky-300"> Counting only appearances with at least {minConf} of 7 confirmations.</span>}
       </p>
 
       {r && r.today.length > 0 && (

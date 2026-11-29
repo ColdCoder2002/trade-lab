@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { NO_FILTER } from "@/lib/patterns/confirm";
 import { groupLive, readUniverse, rowStatus, stocksPerPattern } from "@/lib/patterns/group";
 import type { LiveRow } from "@/lib/patterns/types";
 
@@ -49,6 +50,15 @@ describe("grouped candlestick patterns", () => {
     expect(groupLive(ROWS, "forming", "all", "n500")).toEqual([]);
     expect(groupLive(ROWS, "all", "all", "n500", "inverted_hammer").map((x) => x.symbol)).toEqual(["AARTI", "AREM"]);
     expect(stocksPerPattern(groupLive(ROWS, "all", "all", "n500")).get("inverted_hammer")).toBe(2);
+  });
+
+  it("more confirmations sort higher among equals, and the confirmation filters apply per pattern", () => {
+    const checked = ROWS.map((r) => (r.symbol === "PERSISTENT" ? { ...r, checks: { n: 5, ok: [] } } : r.symbol === "AREM" && r.side === "bear" ? { ...r, checks: { n: 4, ok: [] } } : r));
+    expect(groupLive(checked, "all", "all", "n500").map((x) => x.symbol)).toEqual(["AAVAS", "ICICI", "PERSISTENT", "AARTI", "AREM", "HEG"]);
+    const four = groupLive(checked, "all", "all", "n500", null, { ...NO_FILTER, min: 4 });
+    expect(four.map((x) => x.symbol)).toEqual(["PERSISTENT", "AREM"]);
+    expect(four[1].rows.map((r) => r.pattern)).toEqual(["hanging_man"]);
+    expect(four[1].mixed).toBe(true); // the badge still reads the stock's other patterns
   });
 
   it("short status with its dates, and what it means", () => {

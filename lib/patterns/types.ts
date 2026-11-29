@@ -12,13 +12,31 @@ export type PatternInfo = {
   shape: number[][]; // [open, high, low, close] on a 0-100 scale
 };
 
+/** The 7 confirmations, measured at the close of the pattern's last candle. `ok` is pass /
+ * fail / no data (null) in the order volume, delivery, candle, trend, level, rsi, market. */
+export type Checks = {
+  n: number;
+  ok: (boolean | null)[];
+  volume?: number | null;
+  delivery?: number | null;
+  delivery_pct?: number | null;
+  candle?: number | null;
+  close?: number | null;
+  dma?: number | null;
+  level?: number | null;
+  level_away?: number | null;
+  rsi?: number | null;
+  market?: number | null;
+};
+export type CheckLimits = { volume_x: number; delivery_x: number; candle_x: number; level_pct: number; rsi_bull_max: number; rsi_bear_min: number; market_days: number };
+
 export type PatternSetup = { symbol: string; patterns: string[]; years: number };
 
 export type Outcome = "target" | "stop" | "open";
 export type SkipReason = "neutral" | "no_target" | "no_room" | "untriggered" | "too_wide" | "no_atr" | "too_close";
 
 export type PatternTrade = { entry_t: number; entry: number; exit_t: number; exit: number; ret: number; mfe: number; mae: number; outcome: Outcome; stop: number | null; target: number | null; bars: number; days: number };
-export type Occurrence = { pattern: string; side: PatternSide; start_t: number; end_t: number; after: number | null; trade: PatternTrade | null; skipped: SkipReason | null; target_gap?: number | null };
+export type Occurrence = { pattern: string; side: PatternSide; start_t: number; end_t: number; after: number | null; trade: PatternTrade | null; skipped: SkipReason | null; target_gap?: number | null; checks?: Checks | null };
 
 export type PatternStat = {
   pattern: string;
@@ -58,6 +76,7 @@ export type PatternResult = {
   today: PatternToday[];
   rule?: string;
   min_target_pct?: number;
+  limits?: CheckLimits;
 };
 
 export type ScreenerRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: string };
@@ -65,6 +84,6 @@ export type Screener = { day: string | null; rows: ScreenerRow[] };
 export type PatternMark = { t: number; pattern: string; name: string; side: PatternSide; after?: number | null; trade?: PatternTrade | null; skipped?: SkipReason | null; target_gap?: number | null };
 
 export type LiveState = "forming" | "formed" | "confirmed" | "triggered";
-export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string; formed?: string; cap?: "large" | "mid" | "small" | ""; watch?: boolean };
+export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string; formed?: string; cap?: "large" | "mid" | "small" | ""; watch?: boolean; checks?: Checks | null };
 export type MiniBar = { t: string; o: number; h: number; low: number; c: number };
-export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[]; watch_outside?: number; mini?: Record<string, MiniBar[]> };
+export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[]; watch_outside?: number; mini?: Record<string, MiniBar[]>; limits?: CheckLimits };

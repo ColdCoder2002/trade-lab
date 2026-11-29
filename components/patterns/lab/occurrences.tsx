@@ -5,6 +5,8 @@
 
 import { useState } from "react";
 
+import { ChecksChip } from "@/components/patterns/checks-chip";
+
 import { date, moveTone, notTakenReason, pct } from "@/lib/patterns/format";
 import type { Occurrence, PatternInfo, PatternResult, PatternTrade } from "@/lib/patterns/types";
 import { OUTCOME_LABEL, SIDE_COLOR } from "@/lib/patterns/view";
@@ -23,6 +25,10 @@ function Result({ t }: { t: PatternTrade | null }) {
       {OUTCOME_LABEL[t.outcome]} {pct(t.ret)}
     </span>
   );
+}
+
+function Conf({ o, r, name }: { o: Occurrence; r: PatternResult; name: string }) {
+  return <ChecksChip checks={o.checks} side={o.side} name={name} formed={date(o.end_t)} limits={r.limits} />;
 }
 
 function TradeCell({ o, min }: { o: Occurrence; min?: number }) {
@@ -73,6 +79,7 @@ export function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResu
             <tr className="border-y border-zinc-800/80">
               <th className="px-4 py-2 text-left font-medium">Formed</th>
               {!focus && <th className="px-2 py-2 text-left font-medium">Pattern</th>}
+              <th className="px-2 py-2 text-left font-medium">Checks</th>
               <th className="px-2 py-2 text-right font-medium">Next 10 days</th>
               <th className="px-2 py-2 text-left font-medium">Trade</th>
               <th className="px-2 py-2 text-right font-medium">Entry</th>
@@ -96,6 +103,9 @@ export function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResu
                       </span>
                     </td>
                   )}
+                  <td className="px-2 py-2">
+                    <Conf o={o} r={r} name={name(o)} />
+                  </td>
                   <td className={`whitespace-nowrap px-2 py-2 text-right tabular-nums ${moveTone(o.side, o.after)}`}>{move(o)}</td>
                   <td className="px-2 py-2 text-xs">
                     <TradeCell o={o} min={min} />
@@ -119,9 +129,23 @@ export function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResu
           const t = o.trade;
           return (
             <li key={`${o.pattern}-${o.end_t}`}>
-              <button type="button" onClick={() => onPick(o)} className={`w-full space-y-1.5 px-4 py-3 text-left ${picked === o ? "bg-amber-500/10" : ""}`}>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => onPick(o)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onPick(o);
+                  }
+                }}
+                className={`w-full cursor-pointer space-y-1.5 px-4 py-3 text-left ${picked === o ? "bg-amber-500/10" : ""}`}
+              >
                 <span className="flex items-baseline justify-between gap-3">
-                  <span className="whitespace-nowrap text-sm font-medium text-zinc-200">{date(o.end_t)}</span>
+                  <span className="flex items-center gap-2 whitespace-nowrap text-sm font-medium text-zinc-200">
+                    {date(o.end_t)}
+                    <Conf o={o} r={r} name={name(o)} />
+                  </span>
                   <span className={`whitespace-nowrap text-sm tabular-nums ${moveTone(o.side, o.after)}`}>{move(o)}</span>
                 </span>
                 {!focus && (
@@ -145,7 +169,7 @@ export function Occurrences({ r, info, focus, picked, onPick }: { r: PatternResu
                     <TradeCell o={o} min={min} />
                   </span>
                 )}
-              </button>
+              </div>
             </li>
           );
         })}

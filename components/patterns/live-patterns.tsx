@@ -9,18 +9,20 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Page, RequireLogin } from "@/components/auth/require-login";
 import { Skeleton } from "@/components/common/price";
+import { ChecksChip } from "@/components/patterns/checks-chip";
 import { MiniCandles } from "@/components/patterns/mini-candles";
 import { PatternGlyph } from "@/components/patterns/pattern-glyph";
 import { StatusTip } from "@/components/patterns/status-tip";
 import { useLiveWindow } from "@/hooks/live";
 import { endpoints } from "@/lib/api";
+import { activeFilters, NO_FILTER, type ConfirmFilter } from "@/lib/patterns/confirm";
 import { groupLive, readUniverse, rowStatus, STATUS_KEY, stocksPerPattern, UNIVERSE_KEY, UNIVERSES, type Side, type StatusKind, type StockGroup, type Universe } from "@/lib/patterns/group";
 import { miniPlan } from "@/lib/patterns/mini";
-import type { MiniBar, PatternInfo } from "@/lib/patterns/types";
+import type { CheckLimits, MiniBar, PatternInfo } from "@/lib/patterns/types";
 import { SIDE_COLOR, SIDE_LABEL, type StateFilter } from "@/lib/patterns/view";
 
 const STATE_VALUES: StateFilter[] = ["all", "forming", "confirmed"];
@@ -109,14 +111,93 @@ const SIDES: [Side, string][] = [
   ["bear", "Bearish"],
 ];
 
-function Filters({ state, side, universe, setState, setSide, setUniverse }: { state: StateFilter; side: Side; universe: Universe; setState: (v: StateFilter) => void; setSide: (v: Side) => void; setUniverse: (v: Universe) => void }) {
+const MINS: [string, string][] = [
+  ["0", "Any"],
+  ["3", "3+"],
+  ["4", "4+"],
+  ["5", "5+"],
+];
+const VOLUMES: [string, string][] = [
+  ["0", "Any"],
+  ["1.5", "1.5×"],
+  ["2", "2×"],
+  ["3", "3×"],
+];
+const DELIVERIES: [string, string][] = [
+  ["0", "Any"],
+  ["1.5", "1.5× usual"],
+  ["2", "2× usual"],
+];
+
+function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return (
-    <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <Chips label="Pattern state" value={state} options={STATES} onChange={setState} />
-      <span aria-hidden className="h-5 w-px shrink-0 bg-zinc-800" />
-      <Chips label="Pattern side" value={side} options={SIDES} onChange={setSide} />
-      <span aria-hidden className="h-5 w-px shrink-0 bg-zinc-800" />
-      <UniversePick value={universe} onChange={setUniverse} />
+    <button type="button" aria-pressed={on} onClick={() => onChange(!on)} className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs transition ${on ? "border-sky-500 bg-sky-500/15 text-sky-200" : "border-dashed border-zinc-700 text-zinc-400 hover:border-zinc-500"}`}>
+      {children}
+    </button>
+  );
+}
+
+/** The confirmation filters, opened from "⚙ Filters". */
+function ConfirmPanel({ cf, setCf }: { cf: ConfirmFilter; setCf: (f: ConfirmFilter) => void }) {
+  const row = "flex flex-wrap items-center gap-x-3 gap-y-1.5";
+  const label = "w-32 text-[11px] text-zinc-500";
+  return (
+    <div className="grid gap-2 rounded-2xl border border-zinc-800 bg-zinc-950/80 px-3 py-2.5" aria-label="Confirmation filters">
+      <div className={row}>
+        <span className={label}>Min confirmations</span>
+        <Chips label="Min confirmations" value={String(cf.min)} options={MINS} onChange={(v) => setCf({ ...cf, min: Number(v) })} />
+      </div>
+      <div className={row}>
+        <span className={label}>Volume ≥</span>
+        <Chips label="Volume at least" value={String(cf.volume)} options={VOLUMES} onChange={(v) => setCf({ ...cf, volume: Number(v) })} />
+      </div>
+      <div className={row}>
+        <span className={label}>Delivery ≥</span>
+        <Chips label="Delivery at least" value={String(cf.delivery)} options={DELIVERIES} onChange={(v) => setCf({ ...cf, delivery: Number(v) })} />
+      </div>
+      <div className={row}>
+        <span className={label}>Only</span>
+        <div className="flex flex-wrap gap-1.5">
+          <Toggle on={cf.trend} onChange={(trend) => setCf({ ...cf, trend })}>
+            With trend
+          </Toggle>
+          <Toggle on={cf.level} onChange={(level) => setCf({ ...cf, level })}>
+            At support / resistance
+          </Toggle>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-800 pt-2 text-[11px] text-zinc-500">
+        <button type="button" onClick={() => setCf(NO_FILTER)} className="font-medium text-sky-300 hover:underline">
+          Clear filters
+        </button>
+        <span>A stock shows when any of its patterns passes. Forming patterns are checked after the close.</span>
+      </div>
+    </div>
+  );
+}
+
+function Filters({ state, side, universe, cf, setState, setSide, setUniverse, setCf }: { state: StateFilter; side: Side; universe: Universe; cf: ConfirmFilter; setState: (v: StateFilter) => void; setSide: (v: Side) => void; setUniverse: (v: Universe) => void; setCf: (f: ConfirmFilter) => void }) {
+  const [open, setOpen] = useState(false);
+  const n = activeFilters(cf);
+  return (
+    <div className="space-y-2">
+      <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <Chips label="Pattern state" value={state} options={STATES} onChange={setState} />
+        <span aria-hidden className="h-5 w-px shrink-0 bg-zinc-800" />
+        <Chips label="Pattern side" value={side} options={SIDES} onChange={setSide} />
+        <span aria-hidden className="h-5 w-px shrink-0 bg-zinc-800" />
+        <UniversePick value={universe} onChange={setUniverse} />
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition ${open ? "border-sky-500 text-sky-200" : "border-zinc-700 text-zinc-300 hover:border-zinc-500"}`}
+        >
+          ⚙ Filters
+          {n > 0 && <span className="rounded-full bg-sky-600 px-1.5 text-[10px] font-semibold text-white">{n}</span>}
+        </button>
+      </div>
+      {open && <ConfirmPanel cf={cf} setCf={setCf} />}
     </div>
   );
 }
@@ -157,7 +238,7 @@ function StatusKey({ forming }: { forming: boolean }) {
   );
 }
 
-function StockCard({ g, info, bars }: { g: StockGroup; info: Map<string, PatternInfo>; bars: MiniBar[] }) {
+function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string, PatternInfo>; bars: MiniBar[]; limits?: CheckLimits }) {
   const plan = miniPlan(bars, g.rows, (p) => info.get(p)?.bars ?? 1);
   return (
     <li className="relative rounded-2xl border border-zinc-800 bg-gradient-to-b from-zinc-900/70 to-zinc-950/80 transition-colors hover:border-sky-900">
@@ -176,7 +257,7 @@ function StockCard({ g, info, bars }: { g: StockGroup; info: Map<string, Pattern
             {g.rows.map((r) => {
               const st = rowStatus(r);
               return (
-                <div key={`${r.pattern}-${r.day}`} className="grid min-h-[26px] grid-cols-[7px_minmax(0,1fr)_auto] items-center gap-2">
+                <div key={`${r.pattern}-${r.day}`} className="grid min-h-[26px] grid-cols-[7px_minmax(0,1fr)_auto_auto] items-center gap-2">
                   <span className="h-[7px] w-[7px] rounded-full" style={{ background: SIDE_COLOR[r.side] }} aria-label={SIDE_LABEL[r.side]} />
                   <Link href={lab(g.symbol, r.pattern)} aria-label={`${g.symbol} ${r.pattern_name} in the Pattern Lab`} className="pointer-events-auto relative truncate text-[13px] hover:text-sky-300 hover:underline">
                     {r.pattern_name}
@@ -192,6 +273,15 @@ function StockCard({ g, info, bars }: { g: StockGroup; info: Map<string, Pattern
                       </>
                     }
                     className={`text-[11.5px] ${STATUS_STYLE[st.kind]}`}
+                  />
+                  <ChecksChip
+                    checks={r.checks}
+                    side={r.side}
+                    name={r.pattern_name}
+                    formed={day(r.formed ?? r.day)}
+                    brokeOut={r.state === "triggered" ? day(r.day) : undefined}
+                    live={r.state === "forming" || r.state === "formed"}
+                    limits={limits}
                   />
                 </div>
               );
@@ -218,7 +308,8 @@ export function LivePatternsCard() {
   const [state, setState] = useState<StateFilter>("all");
   const [side, setSide] = useState<Side>("all");
   const [universe, setUniverse] = useState<Universe>(storedUniverse);
-  const groups = groupLive(rows.data?.rows ?? [], state, side, universe);
+  const [cf, setCf] = useState<ConfirmFilter>(NO_FILTER);
+  const groups = groupLive(rows.data?.rows ?? [], state, side, universe, null, cf);
   const forming = !!rows.data?.rows.some((r) => r.state === "forming");
   const mini = rows.data?.mini ?? {};
   return (
@@ -235,6 +326,8 @@ export function LivePatternsCard() {
           state={state}
           side={side}
           universe={universe}
+          cf={cf}
+          setCf={setCf}
           setState={setState}
           setSide={setSide}
           setUniverse={(u) => {
@@ -250,7 +343,7 @@ export function LivePatternsCard() {
         {!rows.isLoading && !rows.error && groups.length === 0 && <p className="rounded-2xl border border-zinc-800 p-6 text-center text-sm text-zinc-500">No patterns here right now.</p>}
         <ul className="grid gap-2.5 md:grid-cols-2" aria-label="Stocks">
           {groups.slice(0, 6).map((g) => (
-            <StockCard key={g.symbol} g={g} info={info} bars={mini[g.symbol] ?? []} />
+            <StockCard key={g.symbol} g={g} info={info} bars={mini[g.symbol] ?? []} limits={rows.data?.limits} />
           ))}
         </ul>
         <Link href={patternsHref(state, side, universe)} className="block rounded-2xl border border-zinc-800 px-4 py-2.5 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
@@ -282,6 +375,7 @@ function LivePatterns() {
   const [side, setSide] = useState<Side>(urlSide);
   const [universe, setUniverse] = useState<Universe>(() => urlUniverse ?? storedUniverse());
   const [pattern, setPattern] = useState<string | null>(null);
+  const [cf, setCf] = useState<ConfirmFilter>(NO_FILTER);
   // kept alive between visits (cacheComponents): a new "See all" link brings new filters
   const urlKey = `${urlState}|${urlSide}|${urlList ?? ""}`;
   const [seenUrl, setSeenUrl] = useState(urlKey);
@@ -302,8 +396,8 @@ function LivePatterns() {
   }, [state, side, universe]);
 
   const all = useMemo(() => rows.data?.rows ?? [], [rows.data]);
-  const groups = groupLive(all, state, side, universe, pattern);
-  const counts = useMemo(() => stocksPerPattern(groupLive(all, state, side, universe)), [all, state, side, universe]);
+  const groups = groupLive(all, state, side, universe, pattern, cf);
+  const counts = useMemo(() => stocksPerPattern(groupLive(all, state, side, universe, null, cf)), [all, state, side, universe, cf]);
   const patterns = (cat.data ?? []).filter((p) => side === "all" || p.side === side).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   const picked = pattern ? info.get(pattern) : undefined;
   const forming = all.some((r) => r.state === "forming");
@@ -326,6 +420,8 @@ function LivePatterns() {
           state={state}
           side={side}
           universe={universe}
+          cf={cf}
+          setCf={setCf}
           setState={setState}
           setSide={setSide}
           setUniverse={(u) => {
@@ -354,7 +450,7 @@ function LivePatterns() {
           {!rows.isLoading && !rows.error && groups.length === 0 && <p className="p-8 text-center text-sm text-zinc-500">No stock has this right now.</p>}
           <ul className="grid max-h-[75vh] gap-2.5 overflow-y-auto p-3 xl:grid-cols-2" aria-label="Stocks">
             {groups.map((g) => (
-              <StockCard key={g.symbol} g={g} info={info} bars={mini[g.symbol] ?? []} />
+              <StockCard key={g.symbol} g={g} info={info} bars={mini[g.symbol] ?? []} limits={rows.data?.limits} />
             ))}
           </ul>
         </section>

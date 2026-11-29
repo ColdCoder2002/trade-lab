@@ -10,6 +10,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from backend.analytics.patterns import confirm_rules
+from backend.analytics.patterns.confirm import Values, count, passed
 from backend.analytics.patterns.library import BY_ID, PATTERNS
 from backend.analytics.patterns.rules import AFTER, MIN_TARGET_PCT, RULE, RULE_TEXT
 from backend.analytics.patterns.shapes import Bars
@@ -57,6 +59,40 @@ def catalog(_: Found) -> list[PatternOut]:
     ]
 
 
+class ChecksOut(BaseModel):
+    """The 7 confirmations: pass / fail / no data (None) in the order volume, delivery,
+    candle, trend, level, rsi, market, plus the measured values."""
+
+    n: int
+    ok: list[bool | None]
+    volume: float | None = None
+    delivery: float | None = None
+    delivery_pct: float | None = None
+    candle: float | None = None
+    close: float | None = None
+    dma: float | None = None
+    level: float | None = None
+    level_away: float | None = None
+    rsi: float | None = None
+    market: float | None = None
+
+
+class LimitsOut(BaseModel):
+    volume_x: float = confirm_rules.VOLUME_X
+    delivery_x: float = confirm_rules.DELIVERY_X
+    candle_x: float = confirm_rules.CANDLE_X
+    level_pct: float = confirm_rules.LEVEL_PCT
+    rsi_bull_max: float = confirm_rules.RSI_BULL_MAX
+    rsi_bear_min: float = confirm_rules.RSI_BEAR_MIN
+    market_days: int = confirm_rules.MARKET_N
+
+
+def _checks(v: Values | None, side: str) -> ChecksOut | None:
+    if v is None:
+        return None
+    return ChecksOut(n=count(v, side), ok=passed(v, side), **v.__dict__)
+
+
 class BacktestIn(BaseModel):
     symbol: str = Field(min_length=1, max_length=40)
     patterns: list[str] = Field(default_factory=list, max_length=80)  # empty = all
@@ -95,6 +131,7 @@ class OccurrenceOut(BaseModel):
     trade: TradeOut | None
     skipped: str | None  # why no trade: neutral / no_target / no_room / too_close
     target_gap: float | None = None  # too_close: how far (%) the target was
+    checks: ChecksOut | None = None
 
 
 class StatOut(BaseModel):
@@ -140,6 +177,7 @@ class BacktestOut(BaseModel):
     today: list[TodayOut]  # patterns completed on the last two candles
     rule: str = RULE_TEXT
     min_target_pct: float = MIN_TARGET_PCT
+    limits: LimitsOut = LimitsOut()
 
 
 def _bars(bars: list[series.Bar]) -> Bars:
@@ -185,6 +223,8 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
     res = backtest(b, RULE, chosen, start=first)
     ts = [x.ts for x in raw]
     moves = {(h.pattern, h.end): after(b, h, AFTER) for h in res.hits}
+    shown = res.hits[-MAX_OCCURRENCES:]
+    conf = pattern_scan.confirmer(db, inst.token, raw, pattern_scan.market_closes(db))
     occ = [
         OccurrenceOut(
             pattern=h.pattern,
@@ -195,8 +235,9 @@ def pattern_backtest(body: BacktestIn, found: Found, db: Db, angel: Angel) -> Ba
             trade=_trade_out(t, ts) if (t := res.trades.get((h.pattern, h.end))) else None,
             skipped=res.skips.get((h.pattern, h.end)),
             target_gap=res.gaps.get((h.pattern, h.end)),
+            checks=_checks(conf.measure(h), h.side),
         )
-        for h in res.hits[-MAX_OCCURRENCES:]
+        for h in shown
     ]
     out_stats = []
     for pat in chosen:
@@ -380,6 +421,7 @@ class LiveRowOut(BaseModel):
     formed: date  # the day the pattern completed (triggered: the trading day before)
     cap: str  # large (Nifty 100) / mid (Midcap 150) / small (Smallcap 250) / "" (other)
     watch: bool  # in one of this user's watchlists
+    checks: ChecksOut | None = None  # measured after the close; none while forming
 
 
 class MiniBarOut(BaseModel):
@@ -396,6 +438,7 @@ class LiveOut(BaseModel):
     rows: list[LiveRowOut]
     watch_outside: int = 0  # this user's watchlist stocks the scan does not cover
     mini: dict[str, list[MiniBarOut]] = {}  # symbol -> last daily candles, for the row's chart
+    limits: LimitsOut = LimitsOut()
 
 
 MINI_BARS = 6
@@ -520,6 +563,7 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
             formed=holidays.previous_trading_day(h.day) if h.state == "triggered" else h.day,
             cap=caps.get(inst.token, ""),
             watch=inst.token in watched,
+            checks=_checks(Values.loads(h.checks), h.side),
         )
         for h, inst in hits
     ]

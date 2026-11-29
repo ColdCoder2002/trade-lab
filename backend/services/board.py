@@ -200,6 +200,7 @@ def board_batch(
         )
     done_n = 0
     last = cursor
+    market = pattern_scan.market_closes(db)
     for token in todo:
         if done_n and clock() - start > budget_s:
             break
@@ -210,7 +211,7 @@ def board_batch(
         if not bars or len(bars) < backtests.MIN_BARS or series.ist(bars[-1].ts).date() != day:
             continue  # too short, or not updated to the board day
         db.add_all(_rows(day, token, bars, scan_bars(bars, load_proven(db, token))))
-        pattern_scan.save(db, day, token, bars)
+        pattern_scan.save(db, day, token, bars, market)
         meta.stocks += 1
     remaining = len(todo) - done_n
     meta.done = remaining == 0

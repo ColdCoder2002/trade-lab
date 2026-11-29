@@ -1142,6 +1142,7 @@ export async function mockApi(
             formed: "2026-11-26",
             cap: "large",
             watch: false,
+            checks: { n: 2, ok: [false, null, true, true, false, false, false], volume: 0.9, candle: 1.2, close: 790, dma: 820, level: 812, level_away: 1.4, rsi: 52, market: -2.1 },
           },
           {
             symbol: "AAVAS",
@@ -1155,6 +1156,7 @@ export async function mockApi(
             formed: "2026-11-26",
             cap: "mid",
             watch: false,
+            checks: { n: 3, ok: [true, false, true, true, false, false, false], volume: 1.8, delivery: 0.9, delivery_pct: 31, candle: 1.4, close: 1684, dma: 1550, level: 1540, level_away: 4.5, rsi: 47, market: -2.1 },
           },
           {
             symbol: "AAVAS",
@@ -1168,9 +1170,11 @@ export async function mockApi(
             formed: "2026-11-25",
             cap: "mid",
             watch: false,
+            checks: { n: 5, ok: [true, true, true, true, true, false, false], volume: 2.4, delivery: 1.9, delivery_pct: 58, candle: 1.6, close: 1618, dma: 1550, level: 1600, level_away: 0.6, rsi: 44, market: -2.1 },
           },
         ],
         watch_outside: 2,
+        limits: { volume_x: 1.5, delivery_x: 1.5, candle_x: 1, level_pct: 3, rsi_bull_max: 40, rsi_bear_min: 60, market_days: 20 },
         mini: {
           AAVAS: [
             { t: "2026-11-21", o: 1700, h: 1712, low: 1660, c: 1668 },
@@ -1311,16 +1315,17 @@ export async function mockApi(
                 days: 7,
               },
       });
+      const ck = (n: number) => ({ checks: { n, ok: Array.from({ length: 7 }, (_, k) => k < n), volume: 1.5 + n / 10, delivery: 1.5, delivery_pct: 50, candle: 1.2, close: 100, dma: 90, level: 98, level_away: 2, rsi: 35, market: 1.2 } });
       const occurrences = [
-        occ(40, "hammer", "bull", 3.2),
-        { ...occ(60, "hammer", "bull", null), skipped: "too_close", target_gap: 2.1 },
-        occ(80, "hammer", "bull", -1.1),
-        occ(120, "bullish_engulfing", "bull", 4.4),
-        occ(150, "hammer", "bull", 2.5),
-        occ(170, "evening_star", "bear", 1.8),
+        { ...occ(40, "hammer", "bull", 3.2), ...ck(5) },
+        { ...occ(60, "hammer", "bull", null), skipped: "too_close", target_gap: 2.1, ...ck(2) },
+        { ...occ(80, "hammer", "bull", -1.1), ...ck(4) },
+        { ...occ(120, "bullish_engulfing", "bull", 4.4), ...ck(3) },
+        { ...occ(150, "hammer", "bull", 2.5), ...ck(3) },
+        { ...occ(170, "evening_star", "bear", 1.8), ...ck(6) },
         occ(200, "doji", "neutral", null),
-        occ(230, "hammer", "bull", 1.9),
-        occ(240, "hammer", "bull", null),
+        { ...occ(230, "hammer", "bull", 1.9), ...ck(5) },
+        { ...occ(240, "hammer", "bull", null), ...ck(1) },
       ];
       const asked = (route.request().postDataJSON() ?? {}) as { symbol?: string };
       const sym = (asked.symbol ?? "RELIANCE").toUpperCase();
@@ -1365,6 +1370,7 @@ export async function mockApi(
         years: 5,
         rule: "Buy at the next day's open (sell short after a bearish pattern). Stop-loss 8% away. Target = the last swing high (low for bearish) of the 20 candles before the pattern; no trade when it is less than 5% away. The trade runs until the stop or the target is hit.",
         min_target_pct: 5,
+        limits: { volume_x: 1.5, delivery_x: 1.5, candle_x: 1, level_pct: 3, rsi_bull_max: 40, rsi_bear_min: 60, market_days: 20 },
         candles: cs,
         occurrences,
         stats: [

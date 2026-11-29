@@ -57,6 +57,10 @@ def test_catalog_and_backtest(client: TestClient, session_factory: sessionmaker[
     assert first["stop"] == round(first["entry"] * 0.92, 2) and first["target"] > first["entry"]
     assert first["outcome"] in ("target", "stop", "open")
     assert all(o["after"] is not None for o in res["occurrences"][:-1])
+    # every appearance carries its confirmations (no delivery or Nifty data here: no data)
+    late = res["occurrences"][-1]["checks"]
+    assert len(late["ok"]) == 7 and late["dma"] is not None and late["delivery"] is None
+    assert late["ok"][1] is None and late["ok"][6] is None and res["limits"]["level_pct"] == 3.0
     assert client.post("/api/patterns/backtest", json=body | {"years": 20}).status_code == 422
 
 
@@ -211,6 +215,7 @@ def test_nightly_save_keeps_a_candle_tail() -> None:
 def test_live_rows_carry_cap_watchlist_and_formed_day(
     client: TestClient, session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from backend.analytics.patterns.confirm import Values
     from backend.api.routes import patterns as route
     from backend.db.models import PatternHit
     from backend.services import instruments
@@ -235,6 +240,7 @@ def test_live_rows_carry_cap_watchlist_and_formed_day(
                     pattern="hammer",
                     side="bull",
                     state="triggered",
+                    checks=Values(volume=2.0, rsi=35.0, close=10.0, dma=11.0).dumps(),
                 ),
                 PatternHit(
                     day=date(2026, 11, 27),
@@ -263,3 +269,7 @@ def test_live_rows_carry_cap_watchlist_and_formed_day(
         "2026-11-27",
     )
     assert body["watch_outside"] == 1  # BBTC is watched but not scanned
+    ck = rows["RELIANCE"]["checks"]  # read back with today's limits: below its 200 DMA
+    assert (ck["n"], ck["volume"]) == (2, 2.0)
+    assert ck["ok"] == [True, None, None, False, None, True, None]
+    assert rows["TCS"]["checks"] is None and body["limits"]["volume_x"] == 1.5

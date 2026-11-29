@@ -12,7 +12,7 @@ export function Seg<T extends string | number>({ label, value, options, onChange
   return (
     <div className="min-w-0">
       <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">{label}</p>
-      <div className="flex gap-1 rounded-xl bg-zinc-950/60 p-1 ring-1 ring-zinc-800">
+      <div role="group" aria-label={label} className="flex gap-1 rounded-xl bg-zinc-950/60 p-1 ring-1 ring-zinc-800">
         {options.map((o) => (
           <button
             key={String(o)}

@@ -105,6 +105,29 @@ test("markets home: heatmap on top, movers by market cap, candle patterns, tools
   await expect(page.getByRole("tooltip")).toContainText("On 26 Nov the price closed above the pattern's high");
   await pats.getByRole("button", { name: "Confirmed: what it means" }).click();
   await expect(page.getByRole("tooltip")).toContainText("the pattern is complete");
+  // N/7 after each pattern: click for the 7 checks, checked on the day the pattern formed
+  await stock("AAVAS").getByRole("button", { name: "Strong: 5 of 7 confirmations for Bullish Engulfing" }).click();
+  const checks = page.getByRole("dialog", { name: "Bullish Engulfing: confirmations" });
+  await expect(checks).toContainText("Checked at the 25 Nov close");
+  await expect(checks).toContainText("2.4× avg");
+  await expect(checks).toContainText("₹1600.00 · 0.6% away");
+  await expect(checks).toContainText("High volume and delivery, uptrend, at support; but not oversold, market falling.");
+  await expect(checks).toContainText("↗ Broke out 26 Nov");
+  await page.keyboard.press("Escape");
+  await expect(checks).toHaveCount(0);
+  // forming patterns are checked after the close
+  await expect(stock("TCS")).toContainText("–/7");
+  // confirmation filters: a stock shows when any of its patterns passes
+  await pats.getByRole("button", { name: "⚙ Filters" }).click();
+  await pats.getByRole("group", { name: "Min confirmations" }).getByRole("button", { name: "4+" }).click();
+  await expect(pats.getByRole("button", { name: /⚙ Filters/ })).toContainText("1");
+  await expect(stock("AAVAS")).toContainText("Bullish Engulfing");
+  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
+  await expect(stock("TCS")).toHaveCount(0);
+  await expect(stock("SBIN")).toHaveCount(0);
+  await pats.getByRole("button", { name: "Clear filters" }).click();
+  await expect(stock("TCS")).toHaveCount(1);
+  await pats.getByRole("button", { name: "⚙ Filters" }).click();
   await pats
     .getByRole("group", { name: "Pattern side" })
     .getByRole("button", { name: "Bearish" })
