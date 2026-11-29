@@ -382,11 +382,42 @@ class LiveRowOut(BaseModel):
     watch: bool  # in one of this user's watchlists
 
 
+class MiniBarOut(BaseModel):
+    t: date
+    o: float
+    h: float
+    low: float
+    c: float
+
+
 class LiveOut(BaseModel):
     market_open: bool
     days: list[date]  # scanned sessions, newest first (today first when it was checked live)
     rows: list[LiveRowOut]
     watch_outside: int = 0  # this user's watchlist stocks the scan does not cover
+    mini: dict[str, list[MiniBarOut]] = {}  # symbol -> last daily candles, for the row's chart
+
+
+MINI_BARS = 6
+
+
+def _mini(db: Db, tokens: dict[str, str]) -> dict[str, list[MiniBarOut]]:
+    """The last few stored daily candles of each listed stock (the nightly scan's tail)."""
+    tail = pattern_scan.tails(db, list(set(tokens.values())))
+    out: dict[str, list[MiniBarOut]] = {}
+    for symbol, token in tokens.items():
+        bars = tail.get(token, [])[-MINI_BARS:]
+        out[symbol] = [
+            MiniBarOut(
+                t=datetime.fromtimestamp(b.ts, IST).date(),
+                o=b.o / 100,
+                h=b.h / 100,
+                low=b.low / 100,
+                c=b.c / 100,
+            )
+            for b in bars
+        ]
+    return out
 
 
 CAP_INDICES = {
@@ -439,6 +470,7 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
     trading = holidays.is_trading_day(today) and minute >= series.SESSION_START_MIN
     market_open = trading and minute < SESSION_END_MIN
     rows: list[LiveRowOut] = []
+    tokens: dict[str, str] = {}
     caps = _caps(db)
     watched = _watched(db, user.id)
     if trading and (not days or days[0] < today):
@@ -471,7 +503,10 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
             for i, p, side in sorted(found_now, key=lambda x: (x[0].symbol, x[1]))
             if p in BY_ID
         ]
+        tokens |= {i.symbol: i.token for i, p, _ in found_now if p in BY_ID}
         days = [today, *days[:2]]
+    hits = [(h, inst) for h, inst in pattern_scan.for_days(db, days) if h.pattern in BY_ID]
+    tokens |= {inst.symbol: inst.token for _, inst in hits}
     rows += [
         LiveRowOut(
             symbol=inst.symbol,
@@ -486,12 +521,15 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
             cap=caps.get(inst.token, ""),
             watch=inst.token in watched,
         )
-        for h, inst in pattern_scan.for_days(db, days)
-        if h.pattern in BY_ID
+        for h, inst in hits
     ]
     scanned = set(
         db.scalars(select(IndexMember.token).where(IndexMember.index_symbol == "NIFTY500"))
     )
     return LiveOut(
-        market_open=market_open, days=days, rows=rows, watch_outside=len(watched - scanned)
+        market_open=market_open,
+        days=days,
+        rows=rows,
+        watch_outside=len(watched - scanned),
+        mini=_mini(db, tokens),
     )

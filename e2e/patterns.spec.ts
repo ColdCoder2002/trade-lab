@@ -48,7 +48,7 @@ test("patterns page: which stock has which pattern, filter by pattern; board bad
   const items = stocks.getByRole("list", { name: "Stocks" }).getByRole("listitem");
   await expect(items).toHaveCount(4); // AAVAS has two patterns, one row
   await expect(items.first()).toContainText("AAVAS");
-  await expect(items.first()).toContainText("Confirmed · broke out");
+  await expect(items.first()).toContainText("↗");
   await page.getByRole("group", { name: "Pattern state" }).getByRole("button", { name: "Forming" }).click();
   await expect(items).toHaveCount(2);
   await page.getByRole("group", { name: "Pattern state" }).getByRole("button", { name: "All" }).click();

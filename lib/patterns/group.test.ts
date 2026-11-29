@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dateLine, groupLive, readUniverse, stateBadge, stocksPerPattern } from "@/lib/patterns/group";
+import { groupLive, readUniverse, rowStatus, stocksPerPattern } from "@/lib/patterns/group";
 import type { LiveRow } from "@/lib/patterns/types";
 
 const row = (symbol: string, pattern: string, side: LiveRow["side"], state: LiveRow["state"], day: string, extra: Partial<LiveRow> = {}): LiveRow => ({
@@ -35,6 +35,9 @@ describe("grouped candlestick patterns", () => {
     expect(g.map((x) => x.symbol)).toEqual(["AAVAS", "ICICI", "AARTI", "PERSISTENT", "AREM", "HEG"]);
     expect(g[0].rows.map((r) => r.pattern)).toEqual(["bullish_engulfing", "three_outside_up"]);
     expect(g.find((x) => x.symbol === "AREM")?.mixed).toBe(true);
+    expect(g[0].lean).toEqual({ side: "bull", n: 2 });
+    expect(g.find((x) => x.symbol === "AREM")?.lean).toEqual({ side: "mixed", n: 2 });
+    expect(g.find((x) => x.symbol === "HEG")?.lean).toEqual({ side: "neutral", n: 1 });
   });
 
   it("filters by side, stock list and pattern, keeping the mixed badge", () => {
@@ -48,12 +51,14 @@ describe("grouped candlestick patterns", () => {
     expect(stocksPerPattern(groupLive(ROWS, "all", "all", "n500")).get("inverted_hammer")).toBe(2);
   });
 
-  it("labels the state and the dates", () => {
-    expect(stateBadge(ROWS[1])).toBe("Confirmed · broke out");
-    expect(dateLine(ROWS[1])).toBe("Formed 26 Nov · broke out 27 Nov");
-    expect(stateBadge(ROWS[0])).toBe("Confirmed");
-    expect(dateLine(ROWS[0])).toBe("27 Nov");
-    expect(stateBadge(row("X", "hammer", "bull", "forming", "2026-11-27"))).toBe("Forming · live candle");
+  it("short status with its dates, and what it means", () => {
+    const broke = rowStatus(ROWS[1]);
+    expect([broke.kind, broke.text]).toEqual(["broke", "↗ 26 → 27 Nov"]);
+    expect(broke.tip).toContain("closed above the pattern's high");
+    expect(rowStatus(ROWS[7]).tip).toContain("below the pattern's low");
+    expect(rowStatus(row("X", "hammer", "bull", "triggered", "2026-12-01", { formed: "2026-11-28" })).text).toBe("↗ 28 Nov → 1 Dec");
+    expect(rowStatus(ROWS[0])).toMatchObject({ kind: "confirmed", text: "✓ 27 Nov" });
+    expect(rowStatus(row("X", "hammer", "bull", "forming", "2026-11-27"))).toMatchObject({ kind: "forming", text: "◔ 27 Nov · live" });
     expect(readUniverse("small")).toBe("small");
     expect(readUniverse("junk")).toBe("n500");
   });

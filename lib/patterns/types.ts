@@ -66,4 +66,5 @@ export type PatternMark = { t: number; pattern: string; name: string; side: Patt
 
 export type LiveState = "forming" | "formed" | "confirmed" | "triggered";
 export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string; formed?: string; cap?: "large" | "mid" | "small" | ""; watch?: boolean };
-export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[]; watch_outside?: number };
+export type MiniBar = { t: string; o: number; h: number; low: number; c: number };
+export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[]; watch_outside?: number; mini?: Record<string, MiniBar[]> };

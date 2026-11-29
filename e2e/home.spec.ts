@@ -94,15 +94,22 @@ test("markets home: heatmap on top, movers by market cap, candle patterns, tools
 
   const pats = page.getByRole("region", { name: "Candlestick patterns" });
   const stock = (s: string) => pats.getByRole("listitem").filter({ hasText: s });
-  await expect(stock("TCS")).toContainText("Forming · live candle");
-  // one row per stock, broke out first
+  await expect(stock("TCS")).toContainText("◔ 27 Nov · live");
+  // one card per stock, broke out first, with its small chart
   await expect(pats.getByRole("list", { name: "Stocks" }).getByRole("listitem").first()).toContainText("AAVAS");
-  await expect(stock("AAVAS")).toContainText("Formed 25 Nov · broke out 26 Nov");
+  await expect(stock("AAVAS")).toContainText("↗ 25 → 26 Nov");
+  await expect(stock("AAVAS")).toContainText("Bullish ×2");
+  await expect(stock("AAVAS").locator("svg rect")).not.toHaveCount(0);
+  // hover (or tap) explains the status
+  await stock("AAVAS").getByRole("button", { name: "↗ 25 → 26 Nov: what it means" }).click();
+  await expect(page.getByRole("tooltip")).toContainText("On 26 Nov the price closed above the pattern's high");
+  await pats.getByRole("button", { name: "Confirmed: what it means" }).click();
+  await expect(page.getByRole("tooltip")).toContainText("the pattern is complete");
   await pats
     .getByRole("group", { name: "Pattern side" })
     .getByRole("button", { name: "Bearish" })
     .click();
-  await expect(stock("SBIN")).toContainText("Confirmed");
+  await expect(stock("SBIN")).toContainText("✓");
   await expect(stock("TCS")).toHaveCount(0);
   // the count and the link follow the filters (1 bearish of 3)
   const seeAll = pats.getByRole("link", { name: /See all candlestick patterns/ });

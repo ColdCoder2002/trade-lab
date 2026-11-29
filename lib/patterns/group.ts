@@ -1,7 +1,7 @@
 /** The candlestick patterns list: one entry per stock with its patterns of the last sessions,
  * filtered by state, side, stock list and pattern, sorted so the most useful come first. */
 
-import type { LiveRow } from "@/lib/patterns/types";
+import type { LiveRow, PatternSide } from "@/lib/patterns/types";
 import type { StateFilter } from "@/lib/patterns/view";
 
 export type Side = "all" | "bull" | "bear";
@@ -27,20 +27,40 @@ export type StockGroup = {
   rows: LiveRow[]; // the patterns that pass the filters, broke out first, newest first
   mixed: boolean; // bullish and bearish patterns on the same stock
   brokeOut: boolean;
+  lean: { side: PatternSide | "mixed"; n: number }; // the corner badge: "Bullish ×3", "Mixed"
 };
 
 const day = (d: string) => new Date(`${d}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
-export function stateBadge(r: LiveRow): string {
-  if (r.state === "forming") return "Forming · live candle";
-  return r.state === "triggered" ? "Confirmed · broke out" : "Confirmed";
+export type StatusKind = "forming" | "confirmed" | "broke";
+
+/** The short status next to a pattern: an icon and its dates; `tip` explains it (hover / tap). */
+export function rowStatus(r: LiveRow): { kind: StatusKind; text: string; tip: string } {
+  const up = r.side !== "bear";
+  if (r.state === "forming")
+    return { kind: "forming", text: `◔ ${day(r.day)} · live`, tip: `Today's candle is still open, so this uses the live price. The pattern can change or disappear until the 3:30 PM close.` };
+  if (r.state === "triggered") {
+    const f = day(r.formed ?? r.day);
+    const b = day(r.day);
+    const from = f.split(" ")[1] === b.split(" ")[1] ? f.split(" ")[0] : f;
+    return {
+      kind: "broke",
+      text: `↗ ${from} → ${b}`,
+      tip: `Formed on ${f}. On ${b} the price closed ${up ? "above the pattern's high" : "below the pattern's low"}, so the expected ${up ? "rise" : "fall"} has started. Stronger than Confirmed, but the entry may be a little late.`,
+    };
+  }
+  return {
+    kind: "confirmed",
+    text: `✓ ${day(r.day)}`,
+    tip: `The pattern's last candle closed on ${day(r.day)}, so the pattern is complete. The price has not ${up ? "gone above its high" : "gone below its low"} yet; wait for that before entering.`,
+  };
 }
 
-export function dateLine(r: LiveRow): string {
-  if (r.state === "forming") return `${day(r.day)} · can change until the 3:30 PM close`;
-  if (r.state === "triggered") return `Formed ${day(r.formed ?? r.day)} · broke out ${day(r.day)}`;
-  return day(r.day);
-}
+export const STATUS_KEY: [StatusKind, string, string][] = [
+  ["confirmed", "✓ Confirmed", "The pattern's last candle has closed, so the pattern is complete. The price has not yet moved past its high (low for a bearish pattern), so wait for that before entering. Shown as ✓ and the date it formed."],
+  ["broke", "↗ Broke out", "After the pattern formed, the price closed above its high (below its low for a bearish pattern), so the expected move has started. Stronger than Confirmed, but the entry may be a little late. Shown as ↗ formed date → broke-out date."],
+  ["forming", "◔ Forming", "Found on today's open candle using the live price. It can change or disappear until the 3:30 PM close."],
+];
 
 function inUniverse(r: LiveRow, u: Universe): boolean {
   if (u === "n500") return true;
@@ -78,13 +98,14 @@ export function groupLive(rows: LiveRow[], state: StateFilter, side: Side, unive
       rows: kept,
       mixed,
       brokeOut,
+      lean: mixed ? { side: "mixed", n: kept.length } : { side: kept.some((r) => r.side === "bull") ? "bull" : kept.some((r) => r.side === "bear") ? "bear" : "neutral", n: kept.length },
       tier: mixed || onlyNeutral ? 2 : brokeOut ? 0 : 1,
       strength: Math.max(bull, bear),
       newest: kept.reduce((m, r) => (r.day > m ? r.day : m), ""),
     });
   }
   groups.sort((a, b) => a.tier - b.tier || b.strength - a.strength || b.newest.localeCompare(a.newest) || a.symbol.localeCompare(b.symbol));
-  return groups.map(({ symbol, name, rows: r, mixed, brokeOut }) => ({ symbol, name, rows: r, mixed, brokeOut }));
+  return groups.map(({ symbol, name, rows: r, mixed, brokeOut, lean }) => ({ symbol, name, rows: r, mixed, brokeOut, lean }));
 }
 
 /** How many stocks show each pattern under the current filters (for the pattern list). */

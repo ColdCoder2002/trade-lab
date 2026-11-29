@@ -175,6 +175,9 @@ def test_live_patterns_forming_then_formed_then_nightly(
     assert {r["day"] for r in forming} == {"2026-11-27"}
     old = [r for r in body["rows"] if r["day"] == "2026-11-26"]
     assert old == [old[0]] and old[0]["symbol"] == "TCS" and old[0]["state"] == "confirmed"
+    mini = body["mini"]["RELIANCE"]  # the row's small chart: the last stored daily candles
+    assert len(mini) == route.MINI_BARS and mini[-1]["c"] == p
+    assert mini[-1]["t"] < "2026-11-27" and body["mini"]["TCS"] == []
 
     at(16, 0)  # closed, nightly not run yet: today's candle is done
     body = client.get("/api/patterns/live").json()

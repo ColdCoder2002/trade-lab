@@ -1171,6 +1171,14 @@ export async function mockApi(
           },
         ],
         watch_outside: 2,
+        mini: {
+          AAVAS: [
+            { t: "2026-11-21", o: 1700, h: 1712, low: 1660, c: 1668 },
+            { t: "2026-11-24", o: 1668, h: 1675, low: 1630, c: 1636 },
+            { t: "2026-11-25", o: 1636, h: 1640, low: 1610, c: 1618 },
+            { t: "2026-11-26", o: 1612, h: 1690, low: 1608, c: 1684 },
+          ],
+        },
       });
     }
     if (path === "/api/market/movers") {
