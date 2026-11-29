@@ -162,6 +162,9 @@ function ConfirmPanel({ cf, setCf }: { cf: ConfirmFilter; setCf: (f: ConfirmFilt
       <div className={row}>
         <span className={label}>Only</span>
         <div className="flex flex-wrap gap-1.5">
+          <Toggle on={cf.top} onChange={(top) => setCf({ ...cf, top })}>
+            ★ Top patterns
+          </Toggle>
           <Toggle on={cf.trend} onChange={(trend) => setCf({ ...cf, trend })}>
             With trend
           </Toggle>
@@ -174,7 +177,7 @@ function ConfirmPanel({ cf, setCf }: { cf: ConfirmFilter; setCf: (f: ConfirmFilt
         <button type="button" onClick={() => setCf(NO_FILTER)} className="font-medium text-sky-300 hover:underline">
           Clear filters
         </button>
-        <span>A stock shows when any of its patterns passes. Forming patterns are checked after the close.</span>
+        <span>A stock shows when any of its patterns passes. Forming patterns are checked after the close. ★ Top: the patterns that made money on that stock over its whole history (weekly check).</span>
       </div>
     </div>
   );

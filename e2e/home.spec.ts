@@ -127,6 +127,13 @@ test("markets home: heatmap on top, movers by market cap, candle patterns, tools
   await expect(stock("SBIN")).toHaveCount(0);
   await pats.getByRole("button", { name: "Clear filters" }).click();
   await expect(stock("TCS")).toHaveCount(1);
+  // ★ Top patterns only: the stock's own top pattern (AAVAS Bullish Engulfing)
+  await pats.getByRole("button", { name: "★ Top patterns" }).click();
+  await expect(stock("AAVAS")).toContainText("Bullish Engulfing");
+  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
+  await expect(stock("TCS")).toHaveCount(0);
+  await pats.getByRole("button", { name: "Clear filters" }).click();
+  await expect(stock("TCS")).toHaveCount(1);
   await pats.getByRole("button", { name: "⚙ Filters" }).click();
   await pats
     .getByRole("group", { name: "Pattern side" })

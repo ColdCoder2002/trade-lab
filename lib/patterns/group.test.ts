@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NO_FILTER } from "@/lib/patterns/confirm";
+import { activeFilters, NO_FILTER } from "@/lib/patterns/confirm";
 import { groupLive, readUniverse, rowStatus, stocksPerPattern } from "@/lib/patterns/group";
 import type { LiveRow } from "@/lib/patterns/types";
 
@@ -31,6 +31,13 @@ describe("top patterns first", () => {
     const g = groupLive(rows, "all", "all", "n500", null, NO_FILTER);
     expect(g.map((x) => x.symbol)).toEqual(["TOPHIGH", "TOPLOW", "BROKE"]);
     expect(g[0].rows.map((r) => r.pattern)).toEqual(["hammer", "doji_star"]); // its top pattern first
+    // the ★ filter keeps only top patterns, and counts as an active filter
+    const only = groupLive(rows, "all", "all", "n500", null, { ...NO_FILTER, top: true });
+    expect(only.map((x) => [x.symbol, x.rows.map((r) => r.pattern)])).toEqual([
+      ["TOPHIGH", ["hammer"]],
+      ["TOPLOW", ["hammer"]],
+    ]);
+    expect(activeFilters({ ...NO_FILTER, top: true })).toBe(1);
   });
 });
 

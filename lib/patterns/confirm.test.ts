@@ -41,7 +41,7 @@ describe("list filters", () => {
     expect(passesConfirm(BELT, { ...NO_FILTER, min: 5 })).toBe(false);
     expect(passesConfirm(BELT, { ...NO_FILTER, volume: 3 })).toBe(false);
     expect(passesConfirm(BELT, { ...NO_FILTER, level: true })).toBe(false);
-    expect(activeFilters({ min: 4, volume: 0, delivery: 2, trend: true, level: false })).toBe(3);
+    expect(activeFilters({ min: 4, volume: 0, delivery: 2, trend: true, level: false, top: false })).toBe(3);
   });
 });
 

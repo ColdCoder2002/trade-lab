@@ -76,14 +76,18 @@ export function verdict(c: Checks, side: PatternSide): string {
 
 // --- list filters ---
 
-export type ConfirmFilter = { min: number; volume: number; delivery: number; trend: boolean; level: boolean };
-export const NO_FILTER: ConfirmFilter = { min: 0, volume: 0, delivery: 0, trend: false, level: false };
+/** `top`: only the stock's own top patterns (★, from the weekly job); checked on the row, not
+ * on its confirmations. */
+export type ConfirmFilter = { min: number; volume: number; delivery: number; trend: boolean; level: boolean; top: boolean };
+export const NO_FILTER: ConfirmFilter = { min: 0, volume: 0, delivery: 0, trend: false, level: false, top: false };
 
-export const activeFilters = (f: ConfirmFilter) => (f.min ? 1 : 0) + (f.volume ? 1 : 0) + (f.delivery ? 1 : 0) + (f.trend ? 1 : 0) + (f.level ? 1 : 0);
+const checkFilters = (f: ConfirmFilter) => (f.min ? 1 : 0) + (f.volume ? 1 : 0) + (f.delivery ? 1 : 0) + (f.trend ? 1 : 0) + (f.level ? 1 : 0);
+export const activeFilters = (f: ConfirmFilter) => checkFilters(f) + (f.top ? 1 : 0);
 
-/** A pattern passes when it meets every filter that is on (no checks yet = fails any filter). */
+/** A pattern passes when its confirmations meet every check filter that is on (no checks yet =
+ * fails any of them). The ★ filter is applied by the caller, which has the row. */
 export function passesConfirm(c: Checks | null | undefined, f: ConfirmFilter): boolean {
-  if (!activeFilters(f)) return true;
+  if (!checkFilters(f)) return true;
   if (!c) return false;
   if (c.n < f.min) return false;
   if (f.volume && (c.volume ?? 0) < f.volume) return false;

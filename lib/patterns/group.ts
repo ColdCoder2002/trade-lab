@@ -71,7 +71,7 @@ function inUniverse(r: LiveRow, u: Universe): boolean {
 
 function passes(r: LiveRow, state: StateFilter, side: Side, pattern: string | null, cf: ConfirmFilter): boolean {
   const st = state === "all" || (state === "forming" ? r.state === "forming" : r.state !== "forming");
-  return st && (side === "all" || r.side === side) && (!pattern || r.pattern === pattern) && passesConfirm(r.checks, cf);
+  return st && (side === "all" || r.side === side) && (!pattern || r.pattern === pattern) && (!cf.top || !!r.edge?.rank) && passesConfirm(r.checks, cf);
 }
 
 const rank = (r: LiveRow) => (r.edge ? 0 : 2) + (r.state === "triggered" ? 0 : 1);
