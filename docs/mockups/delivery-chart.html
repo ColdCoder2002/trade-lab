@@ -10,7 +10,8 @@
 *::-webkit-scrollbar{display:none}
 html.shell #app{display:none}
 html:not(.shell) #shell{display:none}
-body{margin:0;background:#09090b;color:#fafafa;font:15px/1.5 Inter,system-ui,sans-serif}
+html,body{height:100%}
+body{margin:0;background:#09090b;color:#fafafa;font:14px/1.45 Inter,system-ui,sans-serif}
 
 /* ---------- mockup shell: web / phone / both ---------- */
 #shell{min-height:100vh;padding:16px;display:flex;flex-direction:column;gap:14px;background:radial-gradient(1200px 500px at 20% -10%,#1e1b4b 0%,transparent 60%),#09090b}
@@ -19,7 +20,7 @@ body{margin:0;background:#09090b;color:#fafafa;font:15px/1.5 Inter,system-ui,san
 .seg button{background:none;border:0;color:#a1a1aa;font:600 14px Inter,system-ui,sans-serif;padding:8px 18px;border-radius:999px;cursor:pointer;min-height:40px;transition:background .2s,color .2s}
 .seg button[aria-pressed=true]{background:#fafafa;color:#09090b}
 .stage{display:flex;gap:28px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
-.webf{flex:1 1 640px;max-width:1100px;height:calc(100vh - 90px);min-height:640px;border:1px solid #3f3f46;border-radius:14px;overflow:hidden;background:#09090b;display:flex;flex-direction:column}
+.webf{flex:1 1 700px;max-width:1200px;height:calc(100vh - 90px);min-height:640px;border:1px solid #3f3f46;border-radius:14px;overflow:hidden;background:#09090b;display:flex;flex-direction:column}
 .webf .chrome{height:34px;background:#18181b;border-bottom:1px solid #27272a;display:flex;align-items:center;gap:6px;padding:0 12px}
 .webf .chrome i{width:10px;height:10px;border-radius:50%;background:#3f3f46}
 .webf .chrome span{margin-left:10px;font-size:12px;color:#a1a1aa;background:#09090b;border-radius:6px;padding:2px 12px}
@@ -27,52 +28,87 @@ body{margin:0;background:#09090b;color:#fafafa;font:15px/1.5 Inter,system-ui,san
 .phonef::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:110px;height:26px;border-radius:14px;background:#000;z-index:2}
 iframe{border:0;width:100%;flex:1;height:100%;display:block;background:#09090b}
 .cap{font-size:12px;color:#a1a1aa;text-align:center;margin-top:8px}
+.note{font-size:13px;color:#a1a1aa;max-width:1200px;margin:0 auto}
+.note b{color:#fde68a}
 [hidden]{display:none!important}
 
-/* ---------- app ---------- */
-main{max-width:1060px;margin:0 auto;padding:16px 16px 40px;display:flex;flex-direction:column;gap:14px}
-@media (max-width:480px){main{padding:40px 10px 32px;gap:12px}}
-.muted{color:#a1a1aa}.small{font-size:13px}.tiny{font-size:12px}
-.up{color:#22c55e}.down{color:#ef4444}
+/* ---------- app: the pro chart terminal ---------- */
+#app{height:100%;display:flex;flex-direction:column}
+@media (max-width:480px){#app{padding-top:34px}}
+.muted{color:#a1a1aa}.z5{color:#71717a}
+.up{color:#34d399}.down{color:#f87171}
+
+/* header (same as today, minus Buy / Sell) */
+header{height:48px;flex:none;display:flex;align-items:center;border-bottom:1px solid #27272a}
+.hs{display:flex;align-items:center;gap:4px;overflow-x:auto;padding:0 8px;flex:1;min-width:0}
+.hb{flex:none;display:flex;align-items:center;gap:6px;background:none;border:0;color:#d4d4d8;font:inherit;font-size:13px;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+.hb:hover{background:#27272a;color:#fff}
+.hb.sym{font-weight:600;font-size:14px;color:#fafafa}
+.sep{flex:none;width:1px;height:20px;background:#27272a;margin:0 4px}
+.iv{flex:none;display:flex}
+.iv span{font-size:12px;font-weight:500;color:#71717a;padding:5px 9px;border-radius:6px;cursor:pointer}
+.iv span.on{background:#27272a;color:#fff}
+.ic{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:6px;color:#71717a}
+.ic.on{background:#27272a;color:#fff}
+.ic svg{width:16px;height:16px}
+.tv{flex:none;margin:0 8px;font-size:12px;color:#d4d4d8;border:1px solid #27272a;border-radius:8px;padding:4px 10px}
+@media (max-width:480px){.tv,.wide{display:none}}
+
+/* the new Delivery button */
+.dlv{position:relative;flex:none;display:inline-flex;align-items:stretch;border-radius:8px;border:1px solid #3f3f46;overflow:hidden;transition:all .25s}
+.dlv button{background:none;border:0;color:#d4d4d8;font:inherit;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;padding:4px 10px;min-height:32px}
+.dlv .car{padding:4px 7px;border-left:1px solid #3f3f46;color:#a1a1aa}
+.dlv.on{border-color:transparent;background:linear-gradient(#1c1408,#1c1408) padding-box,linear-gradient(135deg,#f59e0b,#ec4899) border-box;border:1px solid transparent}
+.dlv.on button{color:#fde68a}
+.dlv.on .car{border-left-color:#78350f}
+.dot{width:7px;height:7px;border-radius:50%;background:#52525b;transition:all .25s}
+.dlv.on .dot{background:#f59e0b;box-shadow:0 0 8px #f59e0b}
+.new{font-size:10px;font-weight:700;color:#09090b;background:#fbbf24;border-radius:999px;padding:0 6px;margin-left:2px}
+.menu{position:fixed;z-index:50;width:280px;background:#0c0c0f;border:1px solid #27272a;border-radius:14px;padding:6px;box-shadow:0 20px 50px rgba(0,0,0,.6);animation:pop .18s ease both}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.menu p{margin:4px 8px 6px;font-size:12px;color:#71717a}
+.menu button{width:100%;text-align:left;display:flex;gap:10px;align-items:flex-start;background:none;border:0;color:#d4d4d8;font:inherit;padding:8px;border-radius:10px;cursor:pointer}
+.menu button:hover{background:#18181b}
+.menu button[aria-checked=true]{background:#18181b;color:#fff}
+.menu .k{flex:none;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#09090b}
+.menu small{display:block;color:#a1a1aa;font-size:12px;line-height:1.3}
+.menu .tick{margin-left:auto;color:#fbbf24;visibility:hidden}
+.menu button[aria-checked=true] .tick{visibility:visible}
+
+/* body: drawing rail | chart | right strip */
+.body{flex:1;min-height:0;display:flex}
+.rail{flex:none;width:44px;border-right:1px solid #27272a;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0}
+.strip{flex:none;width:56px;border-left:1px solid #27272a;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0}
+@media (max-width:480px){.rail,.strip{display:none}}
+.rail i,.strip i{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:#71717a;font-style:normal;font-size:14px}
+.rail i:first-child{background:#27272a;color:#fff}
+.chart{position:relative;flex:1;min-width:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.legend{position:absolute;left:12px;top:8px;z-index:2;pointer-events:none;font-size:12px;font-variant-numeric:tabular-nums}
+.legend p{margin:0 0 2px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
+.legend .dl{color:#fbbf24;animation:pop .25s ease both}
+.legend .chip{border-radius:999px;padding:0 7px;font-weight:600}
+
+/* bottom trade bar (moved down from the header) */
+.trade{flex:none;display:flex;align-items:center;gap:10px;border-top:1px solid #27272a;background:#0c0c0f;padding:8px 12px}
+.trade .px{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+.trade .px b{font-size:15px;font-variant-numeric:tabular-nums}
+.trade .px span{font-size:12px}
+.trade .bs{margin-left:auto;display:flex;gap:8px}
+.trade button{border:0;border-radius:10px;font:600 14px Inter,system-ui,sans-serif;color:#fff;padding:9px 26px;cursor:pointer;transition:transform .15s,filter .15s}
+.trade button:active{transform:scale(.97)}
+.buy{background:#059669}.buy:hover{filter:brightness(1.12)}
+.sell{background:#dc2626}.sell:hover{filter:brightness(1.12)}
+.paper{font-size:11px;color:#71717a;border:1px solid #27272a;border-radius:999px;padding:1px 8px}
+@media (max-width:480px){
+  .trade{padding:10px 12px 14px}
+  .trade .bs{flex:1;max-width:230px}
+  .trade button{flex:1;padding:12px 0;font-size:15px}
+  .paper{display:none}
+}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .rise{animation:rise .45s ease both}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-
-/* option picker */
-.opts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-@media (max-width:720px){.opts{grid-template-columns:repeat(2,1fr)}}
-.opts button{text-align:left;background:#18181b;border:1px solid #27272a;color:#d4d4d8;border-radius:14px;padding:10px 12px;font:inherit;cursor:pointer;min-height:64px;transition:all .2s;display:flex;gap:10px;align-items:flex-start}
-.opts button:hover{border-color:#3f3f46;color:#fafafa}
-.opts button[aria-pressed=true]{color:#fafafa;background:linear-gradient(#18181b,#18181b) padding-box,linear-gradient(135deg,#f59e0b,#ec4899,#8b5cf6) border-box;border:1px solid transparent}
-.opts .k{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:13px;color:#09090b}
-.opts b{display:block;font-size:14px}
-.opts span.d{font-size:12px;color:#a1a1aa;line-height:1.35}
-
-/* chart card */
-.card{background:#0c0c0f;border:1px solid #27272a;border-radius:16px;overflow:hidden}
-.head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f23;flex-wrap:wrap}
-.sym{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.sym b{font-size:17px}
-.tf{display:inline-flex;gap:2px;background:#18181b;border-radius:10px;padding:3px}
-.tf span{font-size:12px;padding:4px 9px;border-radius:7px;color:#a1a1aa}
-.tf span.on{background:#27272a;color:#fafafa}
-.ind{display:inline-flex;align-items:center;gap:6px;font-size:12px;border:1px solid #3f3f46;border-radius:999px;padding:4px 10px;color:#d4d4d8}
-.ind.on{border-color:#a16207;color:#fde68a;background:rgba(245,158,11,.1)}
-.legend{padding:8px 14px 0;display:flex;gap:14px;flex-wrap:wrap;font-size:12px;font-variant-numeric:tabular-nums;min-height:26px}
-.legend .dl{color:#fbbf24}
-.legend .chip{border-radius:999px;padding:1px 8px;font-weight:600}
-canvas{display:block;width:100%;height:460px;touch-action:pan-y}
-@media (max-width:480px){canvas{height:400px}}
-
-/* explain */
-.how{background:#111114;border:1px solid #27272a;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-.how h3{margin:0;font-size:15px}
-.how ul{margin:0;padding-left:18px;color:#d4d4d8;font-size:14px}
-.how li{margin:3px 0}
-.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
-.pc{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px}
-.pc div{background:#0c0c0f;border:1px solid #1f1f23;border-radius:10px;padding:8px 10px}
-@media (max-width:480px){.pc{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -80,13 +116,14 @@ canvas{display:block;width:100%;height:460px;touch-action:pan-y}
 <!-- ===== mockup shell ===== -->
 <div id="shell">
 <div class="bar">
-<div><b>Pro chart · Delivery</b> <span class="muted small">mockup, 4 options (made-up data)</span></div>
+<div><b>Pro chart · Delivery</b> <span class="muted" style="font-size:13px">mockup (made-up data)</span></div>
 <div class="seg" role="group" aria-label="Preview">
 <button type="button" data-v="web" aria-pressed="false">Web</button>
 <button type="button" data-v="phone" aria-pressed="false">Phone</button>
 <button type="button" data-v="both" aria-pressed="true">Both</button>
 </div>
 </div>
+<p class="note">Tap <b>📦 Delivery</b> in the header to turn it on / off. The small <b>▾</b> next to it picks how it is drawn (4 styles). Buy / Sell moved to a bar under the chart.</p>
 <div class="stage">
 <div class="webf" id="webf"><div class="chrome"><i></i><i></i><i></i><span>trade-lab / chart / RELIANCE</span></div><iframe title="Web view" id="fw"></iframe></div>
 <div id="phw"><div class="phonef"><iframe title="Phone view" id="fp"></iframe></div><div class="cap">Phone · 390 px</div></div>
@@ -95,23 +132,44 @@ canvas{display:block;width:100%;height:460px;touch-action:pan-y}
 
 <!-- ===== app ===== -->
 <div id="app">
-<main>
-<div class="opts rise" id="opts" role="group" aria-label="Delivery view option"></div>
-
-<div class="card rise" style="animation-delay:.08s">
-  <div class="head">
-    <div class="sym"><b>RELIANCE</b><span class="muted small">NSE · Reliance Industries Ltd.</span></div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <span class="tf"><span>1W</span><span class="on">1D</span><span>1h</span><span>15m</span></span>
-      <span class="ind on">📦 Delivery</span>
+<header class="rise">
+  <div class="hs">
+    <button class="hb sym" type="button"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#a1a1aa" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>RELIANCE</button>
+    <span class="sep"></span>
+    <div class="dlv" id="dlv">
+      <button type="button" id="dlvBtn" aria-pressed="false" title="Show delivery data on the chart"><span class="dot"></span>📦 Delivery<span class="new">NEW</span></button>
+      <button type="button" class="car" id="dlvCar" aria-haspopup="menu" aria-label="Delivery style">▾</button>
     </div>
+    <span class="sep"></span>
+    <div class="iv"><span>15m</span><span>1h</span><span class="wide">2h</span><span class="wide">4h</span><span class="on">1D</span><span>1W</span><span>1M</span></div>
+    <span class="sep"></span>
+    <span class="ic on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 4v16M6 8h4v8H6zM16 4v16M14 6h4v6h-4z"/></svg></span>
+    <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/></svg></span>
+    <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8v13H3z"/></svg></span>
+    <span class="sep"></span>
+    <button class="hb" type="button"><span style="font-family:serif;font-style:italic">ƒx</span> Indicators</button>
+    <span class="sep"></span>
+    <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 17L5 12l5-5M5 12h12a5 5 0 0 1 0 10h-3"/></svg></span>
+    <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 17l5-5-5-5M23 12H11a5 5 0 0 0 0 10h3"/></svg></span>
   </div>
-  <div class="legend" id="legend"></div>
-  <canvas id="cv" aria-label="Chart with delivery data"></canvas>
+  <span class="tv">TradingView ↗</span>
+</header>
+
+<div class="body">
+  <div class="rail" aria-hidden="true"><i>✛</i><i>╱</i><i>═</i><i>⌇</i><i>▭</i><i>T</i><i>☺</i><i>📏</i></div>
+  <div class="chart">
+    <div class="legend" id="legend"></div>
+    <canvas id="cv" aria-label="RELIANCE daily chart"></canvas>
+  </div>
+  <div class="strip" aria-hidden="true"><i>☰</i><i>⧉</i><i style="margin-top:auto">▦</i></div>
 </div>
 
-<div class="how rise" style="animation-delay:.16s" id="how"></div>
-</main>
+<div class="trade rise" style="animation-delay:.1s">
+  <div class="px"><b>₹1,635.20</b><span class="up">▲ +6.85 (+0.42%)</span></div>
+  <span class="paper">Paper</span>
+  <div class="bs"><button class="buy" type="button">Buy</button><button class="sell" type="button">Sell</button></div>
+</div>
+<div id="menuHost"></div>
 </div>
 
 <script>
@@ -130,7 +188,7 @@ if (document.documentElement.classList.contains("shell")) {
 const $ = (id) => document.getElementById(id);
 const UP = "#22c55e", DOWN = "#ef4444", AMB = "#f59e0b", GRID = "#1c1c21", TXT = "#71717a";
 
-// made-up daily data: 90 days, quiet base, accumulation (days 52-64), breakout, pullback, one distribution day
+// made-up daily data: quiet base, a block-deal day, accumulation, breakout, pullback, a distribution day
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const N = 90, D = [];
 let p = 1420;
@@ -144,7 +202,7 @@ for (let i = 0; i < N; i++) {
   if (i === 80) { drift = 14; vol = 1.6; pct = 63; }
   if (i > 80) { drift = 3; pct = 48 + rnd() * 10; }
   if (i === 86) { drift = -30; vol = 2.4; pct = 66; }
-  if (i === 22) { vol = 3.2; pct = 82; drift = 2; } // a block deal day: one spike, price flat
+  if (i === 22) { vol = 3.2; pct = 82; drift = 2; }
   const o = p, c = Math.max(900, o + drift + (rnd() - 0.5) * 22);
   const h = Math.max(o, c) + rnd() * 12, l = Math.min(o, c) - rnd() * 12;
   const v = Math.round((900000 + rnd() * 500000) * vol);
@@ -157,68 +215,48 @@ for (let i = 0; i < N; i++) {
   D[i].pavg = s.length ? s.reduce((a, x) => a + x.pct, 0) / s.length : D[i].pct;
   D[i].x = D[i].dq / D[i].avg;
 }
-const day0 = new Date(2026, 7, 3);
-const days = []; for (let d = new Date(day0); days.length < N; d.setDate(d.getDate() + 1)) if (d.getDay() % 6) days.push(new Date(d));
+const days = []; for (let d = new Date(2026, 7, 3); days.length < N; d.setDate(d.getDate() + 1)) if (d.getDay() % 6) days.push(new Date(d));
 const fmtD = (d) => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const lakh = (n) => (n / 1e5).toFixed(1) + "L";
 
-const OPTS = {
-  A: { c: "#22d3ee", t: "Delivered volume", d: "Volume bar split: solid = delivered, faded = intraday" },
-  B: { c: "#a78bfa", t: "Delivery pane", d: "Own pane: delivery % line + 20-day average" },
-  C: { c: "#f59e0b", t: "Spike marks", d: "Marks on candles when delivery > 2x average" },
-  D: { c: "#f472b6", t: "Heat strip", d: "Colour strip under candles, brighter = more delivery" },
+const STYLES = {
+  A: { c: "#22d3ee", t: "Delivered volume", d: "Solid part of each volume bar = delivered, faded = intraday" },
+  B: { c: "#a78bfa", t: "Delivery pane", d: "Own pane: delivery % line and its 20-day average" },
+  C: { c: "#f59e0b", t: "Spike marks", d: "◆ on candles where delivery > 2x its average" },
+  D: { c: "#f472b6", t: "Heat strip", d: "Colour strip under candles: green / red = high delivery" },
 };
-const HOW = {
-  A: ["Delivered volume (A)", [
-    '<span class="sw" style="background:#22c55e"></span>Solid part of each volume bar = shares actually delivered; <span class="sw" style="background:rgba(34,197,94,.25)"></span>faded part = intraday trades.',
-    "Tall bar with a big solid part = real buying or selling. Tall bar that is mostly faded = intraday noise.",
-    "No new pane, so it fits phones best."],
-    ["Simplest; uses the volume pane you already see", "Hard to read the exact delivery % without the hover"]],
-  B: ["Delivery pane (B)", [
-    '<span class="sw" style="background:#fbbf24"></span>Delivery % each day; <span class="sw" style="background:#71717a"></span>dashed = its 20-day average.',
-    "Green fill = delivery above its own average (strong hands). Red fill = below.",
-    "Like the RSI pane: can be added or removed from Indicators."],
-    ["Exact numbers, trend of delivery easy to see", "Takes chart height; one more pane on phones"]],
-  C: ["Spike marks (C)", [
-    '<span class="sw" style="background:#f59e0b"></span>◆ above a candle: delivered shares more than 2x their 20-day average (number = how many times).',
-    "Shaded zone: price flat or up while delivery keeps rising for 5+ days (accumulation).",
-    "Red ◆ on a falling day = heavy delivery on selling (distribution): be careful."],
-    ["Only shows the days that matter, chart stays clean", "Normal days show nothing; one-day block deals also mark"]],
-  D: ["Heat strip (D)", [
-    "Thin strip under the candles; each cell is one day.",
-    '<span class="sw" style="background:#3f3f46"></span>grey = usual delivery, <span class="sw" style="background:#16a34a"></span>green = high on an up day, <span class="sw" style="background:#dc2626"></span>red = high on a down day.',
-    "A run of green cells = steady accumulation at a glance."],
-    ["Very compact, colourful, reads like a heatmap", "Colour only: exact % needs the hover"]],
-};
-
-let opt = "A", hover = -1, anim = 0;
+let on = false, style = "A", hover = -1, anim = 1;
 const cv = $("cv"), ctx = cv.getContext("2d");
 
-function renderOpts() {
-  const box = $("opts"); box.innerHTML = "";
-  for (const k of Object.keys(OPTS)) {
-    const b = document.createElement("button"); b.type = "button";
-    b.setAttribute("aria-pressed", String(k === opt));
-    b.innerHTML = '<span class="k" style="background:' + OPTS[k].c + '">' + k + '</span><span><b>' + OPTS[k].t + '</b><span class="d">' + OPTS[k].d + '</span></span>';
-    b.onclick = () => { opt = k; renderOpts(); renderHow(); start(); };
-    box.appendChild(b);
-  }
+// ---- Delivery button + style menu ----
+function setOn(v) {
+  on = v; $("dlv").classList.toggle("on", on); $("dlvBtn").setAttribute("aria-pressed", String(on));
+  legend(hover); grow();
 }
-function renderHow() {
-  const [t, li, [pro, con]] = HOW[opt];
-  $("how").innerHTML = '<h3>How to read · ' + t + '</h3><ul>' + li.map((x) => "<li>" + x + "</li>").join("") +
-    '</ul><div class="pc"><div><span class="up">＋</span> ' + pro + '</div><div><span class="down">－</span> ' + con + '</div></div>';
-  const h = $("how"); h.classList.remove("rise"); void h.offsetWidth; h.classList.add("rise");
-}
+$("dlvBtn").onclick = () => setOn(!on);
+$("dlvCar").onclick = (e) => {
+  e.stopPropagation();
+  const host = $("menuHost"); if (host.firstChild) { host.innerHTML = ""; return; }
+  const r = $("dlv").getBoundingClientRect(), m = document.createElement("div");
+  m.className = "menu"; m.setAttribute("role", "menu");
+  m.style.top = r.bottom + 6 + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - 288)) + "px";
+  m.innerHTML = "<p>Show delivery as</p>" + Object.entries(STYLES).map(([k, s]) =>
+    '<button type="button" role="menuitemradio" data-k="' + k + '" aria-checked="' + (k === style) + '"><span class="k" style="background:' + s.c + '">' + k + '</span><span>' + s.t + '<small>' + s.d + '</small></span><span class="tick">✓</span></button>').join("");
+  m.onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; style = b.dataset.k; host.innerHTML = ""; setOn(true); };
+  host.appendChild(m);
+};
+document.addEventListener("click", (e) => { if (!e.target.closest(".menu")) $("menuHost").innerHTML = ""; });
+
 function legend(i) {
-  const d = D[i < 0 ? N - 1 : i], col = d.c >= d.o ? "up" : "down";
-  const x = d.x, hi = x >= 2 ? "background:rgba(245,158,11,.18);color:#fbbf24" : x >= 1.2 ? "background:rgba(34,197,94,.14);color:#4ade80" : "background:#27272a;color:#d4d4d8";
-  $("legend").innerHTML =
-    '<span class="muted">' + fmtD(days[i < 0 ? N - 1 : i]) + '</span>' +
-    '<span>O <b class="' + col + '">' + d.o.toFixed(1) + '</b> H <b class="' + col + '">' + d.h.toFixed(1) + '</b> L <b class="' + col + '">' + d.l.toFixed(1) + '</b> C <b class="' + col + '">' + d.c.toFixed(1) + '</b></span>' +
-    '<span class="muted">Vol ' + lakh(d.v) + '</span>' +
-    '<span class="dl">📦 Delivered ' + lakh(d.dq) + ' · ' + d.pct.toFixed(0) + '%</span>' +
-    '<span class="chip" style="' + hi + '">' + x.toFixed(1) + 'x avg</span>';
+  const k = i < 0 ? N - 1 : i, d = D[k], col = d.c >= d.o ? "up" : "down";
+  let html = '<p><span style="font-size:13px;color:#d4d4d8">Reliance Industries</span><span class="z5">· 1D · NSE</span></p>' +
+    '<p><span class="z5">' + fmtD(days[k]) + '</span><span><span class="z5">O</span> <span class="' + col + '">' + d.o.toFixed(1) + '</span> <span class="z5">H</span> <span class="' + col + '">' + d.h.toFixed(1) +
+    '</span> <span class="z5">L</span> <span class="' + col + '">' + d.l.toFixed(1) + '</span> <span class="z5">C</span> <span class="' + col + '">' + d.c.toFixed(1) + '</span></span><span><span class="z5">Vol</span> ' + lakh(d.v) + '</span></p>';
+  if (on) {
+    const hi = d.x >= 2 ? "background:rgba(245,158,11,.18);color:#fbbf24" : d.x >= 1.2 ? "background:rgba(34,197,94,.14);color:#4ade80" : "background:#27272a;color:#d4d4d8";
+    html += '<p class="dl">📦 Delivered ' + lakh(d.dq) + ' · ' + d.pct.toFixed(0) + '% <span class="chip" style="' + hi + '">' + d.x.toFixed(1) + 'x avg</span></p>';
+  }
+  $("legend").innerHTML = html;
 }
 
 function draw() {
@@ -226,106 +264,89 @@ function draw() {
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   const axis = W < 480 ? 46 : 58, cw = W - axis - 8, step = cw / N, bw = Math.max(2, step * 0.62);
-  const paneB = opt === "B", strip = opt === "D";
-  const priceB = H * (paneB ? 0.56 : 0.70), volT = priceB + (strip ? 26 : 10), volB = H * (paneB ? 0.72 : 0.94);
-  const pT = paneB ? H * 0.76 : 0, pB = H - 22;
-  const t = Math.min(1, anim); // grow-in
-  const shown = Math.ceil(N * t);
-  const lo = Math.min(...D.map((d) => d.l)) - 10, hi = Math.max(...D.map((d) => d.h)) + 25;
-  const y = (v) => 10 + (hi - v) / (hi - lo) * (priceB - 20);
+  const t = Math.min(1, anim), a = on ? t : 0; // delivery fades / grows in
+  const paneB = on && style === "B", strip = on && style === "D";
+  const top = 62, priceB = H * (paneB ? 0.58 : 0.72), volT = priceB + (strip ? 26 : 10), volB = H * (paneB ? 0.74 : 0.95);
+  const pT = H * 0.78, pB = H - 22;
+  const lo = Math.min(...D.map((d) => d.l)) - 10, hi = Math.max(...D.map((d) => d.h)) + 18;
+  const y = (v) => top + (hi - v) / (hi - lo) * (priceB - top - 8);
   const X = (i) => 4 + i * step + step / 2;
   const vmax = Math.max(...D.map((d) => d.v));
 
-  // grid + price axis
   ctx.font = "11px Inter,system-ui,sans-serif"; ctx.fillStyle = TXT; ctx.strokeStyle = GRID; ctx.lineWidth = 1;
   for (let k = 0; k <= 4; k++) {
     const v = lo + (hi - lo) * k / 4, yy = y(v);
-    ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(cw + 4, yy); ctx.stroke();
-    ctx.fillText(v.toFixed(0), cw + 10, yy + 4);
+    ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(cw + 4, yy); ctx.stroke(); ctx.fillText(v.toFixed(0), cw + 10, yy + 4);
   }
   for (let i = 0; i < N; i += 15) ctx.fillText(fmtD(days[i]), X(i) - 14, H - 6);
 
   // C: accumulation zone
-  if (opt === "C" && shown > 52) {
-    const a = X(52) - step / 2, b = X(Math.min(64, shown - 1)) + step / 2;
-    const g = ctx.createLinearGradient(0, 0, 0, priceB); g.addColorStop(0, "rgba(245,158,11,.16)"); g.addColorStop(1, "rgba(245,158,11,.02)");
-    ctx.fillStyle = g; ctx.fillRect(a, 10, b - a, priceB - 10);
-    ctx.fillStyle = "#fbbf24"; ctx.font = "600 11px Inter,system-ui,sans-serif";
-    ctx.fillText("Accumulation", a + 4, 24); ctx.fillStyle = "#a1a1aa"; ctx.font = "11px Inter,system-ui,sans-serif"; ctx.fillText("delivery rising", a + 4, 38);
+  if (on && style === "C") {
+    const x0 = X(52) - step / 2, x1 = X(64) + step / 2;
+    const g = ctx.createLinearGradient(0, top, 0, priceB); g.addColorStop(0, "rgba(245,158,11," + .16 * a + ")"); g.addColorStop(1, "rgba(245,158,11,0)");
+    ctx.fillStyle = g; ctx.fillRect(x0, top, x1 - x0, priceB - top);
+    ctx.globalAlpha = a; ctx.fillStyle = "#fbbf24"; ctx.font = "600 11px Inter,system-ui,sans-serif"; ctx.fillText("Accumulation", x0 + 4, top + 14);
+    ctx.fillStyle = "#a1a1aa"; ctx.font = "11px Inter,system-ui,sans-serif"; ctx.fillText("delivery rising", x0 + 4, top + 28); ctx.globalAlpha = 1;
   }
-
   // candles
-  for (let i = 0; i < shown; i++) {
+  for (let i = 0; i < N; i++) {
     const d = D[i], c = d.c >= d.o ? UP : DOWN, x = X(i);
     ctx.strokeStyle = c; ctx.fillStyle = c;
     ctx.beginPath(); ctx.moveTo(x, y(d.h)); ctx.lineTo(x, y(d.l)); ctx.stroke();
-    const top = y(Math.max(d.o, d.c)), h = Math.max(1, Math.abs(y(d.o) - y(d.c)));
-    ctx.fillRect(x - bw / 2, top, bw, h);
+    ctx.fillRect(x - bw / 2, y(Math.max(d.o, d.c)), bw, Math.max(1, Math.abs(y(d.o) - y(d.c))));
   }
-
   // C: spike marks
-  if (opt === "C") for (let i = 0; i < shown; i++) {
+  if (on && style === "C") for (let i = 0; i < N; i++) {
     const d = D[i]; if (d.x < 2) continue;
-    const x = X(i), yy = y(d.h) - 12, dn = d.c < d.o, s = W < 480 ? 5 : 6;
-    ctx.fillStyle = dn ? "#ef4444" : AMB; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
+    const x = X(i), yy = y(d.h) - 12 - (1 - a) * 10, s = W < 480 ? 5 : 6;
+    ctx.globalAlpha = a; ctx.fillStyle = d.c < d.o ? "#ef4444" : AMB; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
     ctx.beginPath(); ctx.moveTo(x, yy - s); ctx.lineTo(x + s, yy); ctx.lineTo(x, yy + s); ctx.lineTo(x - s, yy); ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0; ctx.font = "600 10px Inter,system-ui,sans-serif"; ctx.fillText(d.x.toFixed(1) + "x", x - 9, yy - 9);
+    ctx.shadowBlur = 0; ctx.font = "600 10px Inter,system-ui,sans-serif"; ctx.fillText(d.x.toFixed(1) + "x", x - 9, yy - 9); ctx.globalAlpha = 1;
   }
-
   // D: heat strip
-  if (strip) for (let i = 0; i < shown; i++) {
-    const d = D[i], r = d.x, up = d.c >= d.o;
-    let col = "#27272a";
-    if (r >= 1.2) { const a = Math.min(1, 0.35 + (r - 1.2) * 0.45); col = up ? "rgba(34,197,94," + a + ")" : "rgba(239,68,68," + a + ")"; }
+  if (strip) for (let i = 0; i < Math.ceil(N * a); i++) {
+    const d = D[i], up = d.c >= d.o; let col = "#27272a";
+    if (d.x >= 1.2) { const al = Math.min(1, 0.35 + (d.x - 1.2) * 0.45); col = up ? "rgba(34,197,94," + al + ")" : "rgba(239,68,68," + al + ")"; }
     ctx.fillStyle = col; ctx.fillRect(X(i) - step / 2 + 0.5, priceB + 6, step - 1, 12);
   }
-
-  // volume (A: split into delivered + intraday)
-  for (let i = 0; i < shown; i++) {
+  // volume (A: delivered part solid)
+  for (let i = 0; i < N; i++) {
     const d = D[i], x = X(i), up = d.c >= d.o, full = (volB - volT) * d.v / vmax;
-    if (opt === "A") {
-      const del = full * d.pct / 100;
+    if (on && style === "A") {
+      const del = full * d.pct / 100 * a;
       ctx.fillStyle = up ? "rgba(34,197,94,.22)" : "rgba(239,68,68,.22)"; ctx.fillRect(x - bw / 2, volB - full, bw, full - del);
       ctx.fillStyle = up ? "rgba(34,197,94,.9)" : "rgba(239,68,68,.9)"; ctx.fillRect(x - bw / 2, volB - del, bw, del);
-    } else {
-      ctx.fillStyle = up ? "rgba(34,197,94,.35)" : "rgba(239,68,68,.35)"; ctx.fillRect(x - bw / 2, volB - full, bw, full);
-    }
+    } else { ctx.fillStyle = up ? "rgba(34,197,94,.35)" : "rgba(239,68,68,.35)"; ctx.fillRect(x - bw / 2, volB - full, bw, full); }
   }
   ctx.fillStyle = TXT; ctx.font = "11px Inter,system-ui,sans-serif";
-  ctx.fillText(opt === "A" ? "Volume · solid = delivered" : "Volume", 6, volT + 10);
-  if (strip) ctx.fillText("Delivery", 6, priceB + 30 > volT ? priceB + 4 : priceB + 30);
-
+  ctx.fillText(on && style === "A" ? "Volume · solid = delivered" : "Volume", 6, volT + 10);
+  if (strip) { ctx.fillStyle = "#f472b6"; ctx.fillText("Delivery", 6, priceB + 2); }
   // B: delivery pane
   if (paneB) {
-    ctx.strokeStyle = GRID; ctx.beginPath(); ctx.moveTo(0, pT - 4); ctx.lineTo(cw + 4, pT - 4); ctx.stroke();
-    const py = (v) => pT + (100 - v) / 100 * (pB - pT);
+    const py = (v) => pT + (100 - v) / 100 * (pB - pT), n = Math.ceil(N * a);
+    ctx.strokeStyle = "#27272a"; ctx.beginPath(); ctx.moveTo(0, pT - 6); ctx.lineTo(cw + 4, pT - 6); ctx.stroke();
     for (const v of [25, 50, 75]) { ctx.fillStyle = TXT; ctx.fillText(v + "%", cw + 10, py(v) + 4); ctx.strokeStyle = GRID; ctx.beginPath(); ctx.moveTo(0, py(v)); ctx.lineTo(cw + 4, py(v)); ctx.stroke(); }
-    for (let i = 1; i < shown; i++) { // fill between pct and its average
-      const a = D[i - 1], b = D[i];
-      ctx.fillStyle = b.pct >= b.pavg ? "rgba(34,197,94,.25)" : "rgba(239,68,68,.2)";
-      ctx.beginPath(); ctx.moveTo(X(i - 1), py(a.pct)); ctx.lineTo(X(i), py(b.pct)); ctx.lineTo(X(i), py(b.pavg)); ctx.lineTo(X(i - 1), py(a.pavg)); ctx.closePath(); ctx.fill();
+    for (let i = 1; i < n; i++) {
+      const p0 = D[i - 1], p1 = D[i];
+      ctx.fillStyle = p1.pct >= p1.pavg ? "rgba(34,197,94,.25)" : "rgba(239,68,68,.2)";
+      ctx.beginPath(); ctx.moveTo(X(i - 1), py(p0.pct)); ctx.lineTo(X(i), py(p1.pct)); ctx.lineTo(X(i), py(p1.pavg)); ctx.lineTo(X(i - 1), py(p0.pavg)); ctx.closePath(); ctx.fill();
     }
     ctx.setLineDash([4, 4]); ctx.strokeStyle = "#71717a"; ctx.lineWidth = 1.2; ctx.beginPath();
-    for (let i = 0; i < shown; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(i), py(D[i].pavg)); ctx.stroke(); ctx.setLineDash([]);
+    for (let i = 0; i < n; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(i), py(D[i].pavg)); ctx.stroke(); ctx.setLineDash([]);
     ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.8; ctx.beginPath();
-    for (let i = 0; i < shown; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(i), py(D[i].pct)); ctx.stroke(); ctx.lineWidth = 1;
-    ctx.fillStyle = "#fbbf24"; ctx.fillText("Delivery %", 6, pT + 10); ctx.fillStyle = "#71717a"; ctx.fillText("- - 20-day avg", 74, pT + 10);
+    for (let i = 0; i < n; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(i), py(D[i].pct)); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.fillStyle = "#fbbf24"; ctx.fillText("Delivery %", 6, pT + 8); ctx.fillStyle = "#71717a"; ctx.fillText("- - 20-day avg", 74, pT + 8);
   }
-
-  // last price tag
-  const last = D[N - 1]; if (t >= 1) {
-    const yy = y(last.c); ctx.fillStyle = last.c >= last.o ? UP : DOWN; ctx.fillRect(cw + 6, yy - 9, axis - 4, 18);
-    ctx.fillStyle = "#09090b"; ctx.font = "600 11px Inter,system-ui,sans-serif"; ctx.fillText(last.c.toFixed(1), cw + 9, yy + 4);
-  }
-  // crosshair
+  // last price tag + crosshair
+  const last = D[N - 1], yy = y(last.c);
+  ctx.fillStyle = last.c >= last.o ? UP : DOWN; ctx.fillRect(cw + 6, yy - 9, axis - 4, 18);
+  ctx.fillStyle = "#09090b"; ctx.font = "600 11px Inter,system-ui,sans-serif"; ctx.fillText(last.c.toFixed(1), cw + 9, yy + 4);
   if (hover >= 0) {
     ctx.strokeStyle = "rgba(161,161,170,.45)"; ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.moveTo(X(hover), 6); ctx.lineTo(X(hover), H - 20); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(X(hover), top - 4); ctx.lineTo(X(hover), H - 20); ctx.stroke(); ctx.setLineDash([]);
   }
-  return { step };
 }
-
-function start() { anim = 0; const t0 = performance.now(); const tick = (now) => { anim = (now - t0) / 700; draw(); if (anim < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+function grow() { anim = 0; const t0 = performance.now(); const tick = (now) => { anim = (now - t0) / 500; draw(); if (anim < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
 function pick(e) {
   const r = cv.getBoundingClientRect(), axis = r.width < 480 ? 46 : 58, step = (r.width - axis - 8) / N;
   const i = Math.floor((e.clientX - r.left - 4) / step);
@@ -334,7 +355,8 @@ function pick(e) {
 cv.addEventListener("pointermove", pick); cv.addEventListener("pointerdown", pick);
 cv.addEventListener("pointerleave", () => { hover = -1; legend(-1); draw(); });
 window.addEventListener("resize", draw);
-renderOpts(); renderHow(); legend(-1); start();
+legend(-1); draw();
+setTimeout(() => setOn(true), 700); // shows the toggle once on load
 }
 </script>
 </body>
