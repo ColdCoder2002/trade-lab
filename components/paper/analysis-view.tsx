@@ -73,14 +73,21 @@ function AnalysisView() {
         </Card>
       )}
       {a?.as_of && (
-        <div className="mt-5 grid gap-4 lg:grid-cols-2 lg:gap-5">
+        <div className="mt-5 flex flex-col gap-4 lg:gap-5">
           <ValueCard a={a} amt={amt} hidden={hidden} onHide={() => setHidden(!hidden)} />
-          <SplitCard a={a} />
-          <Performers a={a} amt={amt} hidden={hidden} />
-          <Split title="Market cap" groups={a.market_cap} amt={amt} hidden={hidden} kind="bar" />
-          <Split title="Sector allocation" groups={a.sectors} amt={amt} hidden={hidden} kind="donut" />
-          <XirrCard a={a} />
-          <HarvestCard a={a} amt={amt} />
+          {/* two independent columns on desktop, so a short card never leaves a gap beside a tall one */}
+          <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+            <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
+              <SplitCard a={a} />
+              <Split title="Market cap" groups={a.market_cap} amt={amt} hidden={hidden} kind="bar" />
+              <HarvestCard a={a} amt={amt} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
+              <Performers a={a} amt={amt} hidden={hidden} />
+              <Split title="Sector allocation" groups={a.sectors} amt={amt} hidden={hidden} kind="donut" />
+              <XirrCard a={a} />
+            </div>
+          </div>
         </div>
       )}
       </div>
@@ -339,7 +346,7 @@ function Donut({ values, colors, half, active, setActive, label, className }: { 
 function HarvestCard({ a, amt }: { a: Analysis; amt: (v: string, s?: boolean) => string }) {
   const ticket = useTicket();
   return (
-    <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-[10px] border border-ink-line bg-ink-surface p-5 lg:col-span-2" aria-label="Tax loss harvesting">
+    <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-[10px] border border-ink-line bg-ink-surface p-5" aria-label="Tax loss harvesting">
       <h2 className="text-lg font-semibold">Tax loss harvesting</h2>
       <p className="mt-0.5 font-num text-xs text-ink-muted">FY {a.fy}</p>
       <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
