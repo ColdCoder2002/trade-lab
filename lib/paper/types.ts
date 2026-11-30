@@ -27,6 +27,8 @@ export type Funds = {
   interest: string;
   mtf_leverage: string;
   mtf_rate: string;
+  invested: string; // delivery shares at cost + own money in MTF
+  current: string; // what that is worth now (MTF after interest)
 };
 
 /** Can this stock be bought with MTF, and at what leverage (100 / NSE margin %, at most 4x). */

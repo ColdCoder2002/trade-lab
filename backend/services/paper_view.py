@@ -42,6 +42,8 @@ class FundsOut(BaseModel):
     interest: str = "0.00"  # MTF interest so far (sold + accrued)
     mtf_leverage: str = "4"
     mtf_rate: str = "0.041"  # % a day
+    invested: str = "0.00"  # delivery shares at cost + own money in MTF
+    current: str = "0.00"  # what that is worth now (MTF after interest)
 
 
 class PositionOut(BaseModel):
@@ -271,6 +273,7 @@ def snapshot(
     holdings: list[HoldingOut] = []
     mtf: list[MtfOut] = []
     unreal = day = ZERO
+    held = ZERO  # unrealised P&L of delivery and MTF shares
     tokens = {tok for tok, _ in book.positions}
     names = (
         dict(
@@ -291,6 +294,7 @@ def snapshot(
                 m.name = names.get(tok, "")
                 mtf.append(m)
                 unreal += Decimal(m.pnl) + Decimal(m.interest)
+                held += Decimal(m.pnl)
                 day += Decimal(m.day_change)
             continue
         today_lots = p.lots if prod == "MIS" else p.lots_where(today, held_before=False)
@@ -299,6 +303,8 @@ def snapshot(
             row.name = names.get(tok, "")
             positions.append(row)
             unreal += Decimal(row.unrealized)
+            if prod == "CNC":
+                held += Decimal(row.unrealized)
             day += Decimal(row.pnl)
         old = p.lots_where(today, held_before=True) if prod == "CNC" else []
         if old:
@@ -306,9 +312,11 @@ def snapshot(
             h.name = names.get(tok, "")
             holdings.append(h)
             unreal += Decimal(h.pnl)
+            held += Decimal(h.pnl)
             day += Decimal(h.day_change)
     charges_today = sum((p.charges_today for p in book.positions.values()), ZERO)
     total = book.realized + unreal - book.charges - book.interest
+    invested = paise(book.delivery_cost + book.mtf_margin)
     funds = FundsOut(
         opening=f"{acc.opening:.2f}",
         cash=str(paise(book.cash)),
@@ -330,6 +338,8 @@ def snapshot(
         interest=str(book.interest),
         mtf_leverage=str(book.mtf.leverage),
         mtf_rate=str(book.mtf.daily_rate * 100),
+        invested=str(invested),
+        current=str(paise(invested + held)),
     )
     shown = db.scalars(
         select(PaperOrder)

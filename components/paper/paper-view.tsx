@@ -16,7 +16,8 @@ import { AlertsCard } from "@/components/paper/alerts-card";
 import { AutoView } from "@/components/paper/auto-view";
 import { Holdings } from "@/components/paper/holdings";
 import { MtfView } from "@/components/paper/mtf-view";
-import { MASK, useHideAmounts } from "@/components/paper/use-hide";
+import { SectionTabs, SegmentSwitch, SummaryBand } from "@/components/paper/paper-top";
+import { useHideAmounts } from "@/components/paper/use-hide";
 import { useTicket } from "@/components/paper/ticket-provider";
 import { useToast } from "@/components/paper/toasts";
 import { usePaper, useRefreshPaper } from "@/components/paper/use-paper";
@@ -56,98 +57,50 @@ function PaperView() {
 
   return (
     <Page>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold sm:text-2xl">Paper trading</h1>
-          <p className="text-sm text-zinc-500">Virtual money, real NSE prices. No real orders are ever sent.</p>
+      <div className="ink-page font-plex text-ink-text">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[11px] tracking-[0.06em] text-ink-muted">PAPER ACCOUNT · virtual money, real NSE prices</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">Paper trading</h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {data && <MarketNote snap={data} fetching={snap.isFetching} />}
+            <SegmentSwitch value={segment} onChange={setSegment} options={SEGMENTS.map((g) => ({ ...g, n: g.id === "mtf" ? data?.mtf?.length || undefined : undefined }))} />
+          </div>
         </div>
-        {data && <MarketNote snap={data} fetching={snap.isFetching} />}
-      </div>
 
-      <div className="mt-5 flex gap-2" role="tablist" aria-label="Segment">
-        {SEGMENTS.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            role="tab"
-            aria-selected={segment === g.id}
-            onClick={() => setSegment(g.id)}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] transition-colors ${segment === g.id ? "bg-zinc-800 text-zinc-100" : "text-zinc-500 hover:text-zinc-300"}`}
-          >
-            {g.label}
-          </button>
-        ))}
-      </div>
-
-      {segment === "fno" ? (
-        <FnoSoon />
-      ) : segment === "mtf" ? (
-        data ? (
-          <>
-            <WalletStrip snap={data} hidden={hidden} />
-            <MtfView snap={data} hidden={hidden} />
-          </>
+        {segment === "fno" ? (
+          <FnoSoon />
         ) : (
-          <Skeleton className="mt-6 h-48" />
-        )
-      ) : (
-        <>
-          {snap.error && !data && <p className="mt-10 text-center text-sm text-red-400">{(snap.error as Error).message}</p>}
-          {!data && !snap.error && <Skeleton className="mt-6 h-48" />}
-          {data && (
-            <>
-              <WalletStrip snap={data} hidden={hidden} />
-              <div className="mt-4 flex gap-1 overflow-x-auto border-b border-zinc-800">
-                {tabs.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTab(t.id)}
-                    aria-pressed={tab === t.id}
-                    className={`relative shrink-0 px-3 py-2.5 text-[15px] font-medium ${tab === t.id ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"}`}
-                  >
-                    {t.label}
-                    {t.n ? <span className="ml-1.5 rounded-full bg-zinc-800 px-1.5 text-[11px] text-zinc-300">{t.n}</span> : null}
-                    {tab === t.id && <motion.span layoutId="paper-tab" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-zinc-100" />}
-                  </button>
-                ))}
+          <>
+            {snap.error && !data && <p className="mt-10 text-center text-sm text-ink-down">{(snap.error as Error).message}</p>}
+            {!data && !snap.error && <Skeleton className="mt-6 h-48" />}
+            {data && (
+              <div className="mt-5 space-y-5">
+                <SummaryBand f={data.funds} hidden={hidden} marketOpen={data.market_open} />
+                {segment === "mtf" ? (
+                  <MtfView snap={data} hidden={hidden} />
+                ) : (
+                  <div>
+                    <SectionTabs value={tab} onChange={setTab} tabs={tabs} />
+                    <AnimatePresence mode="wait">
+                      <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="mt-4">
+                        {tab === "holdings" && <Holdings rows={data.holdings} hidden={hidden} onHide={() => setHidden(!hidden)} empty={<Empty text="No delivery holdings yet. Delivery (CNC) buys show here from the next day." />} />}
+                        {tab === "positions" && <Positions rows={data.positions} />}
+                        {tab === "orders" && <Orders rows={data.orders} />}
+                        {tab === "trades" && <Trades today={data.trades} />}
+                        {tab === "funds" && <Funds snap={data} />}
+                        {tab === "auto" && <AutoView />}
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                )}
               </div>
-
-              <AnimatePresence mode="wait">
-                <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="mt-4">
-                  {tab === "holdings" && <Holdings rows={data.holdings} hidden={hidden} onHide={() => setHidden(!hidden)} empty={<Empty text="No delivery holdings yet. Delivery (CNC) buys show here from the next day." />} />}
-                  {tab === "positions" && <Positions rows={data.positions} />}
-                  {tab === "orders" && <Orders rows={data.orders} />}
-                  {tab === "trades" && <Trades today={data.trades} />}
-                  {tab === "funds" && <Funds snap={data} />}
-                  {tab === "auto" && <AutoView />}
-                </motion.div>
-              </AnimatePresence>
-            </>
-          )}
-        </>
-      )}
+            )}
+          </>
+        )}
+      </div>
     </Page>
-  );
-}
-
-function WalletStrip({ snap, hidden }: { snap: Snapshot; hidden: boolean }) {
-  const f = snap.funds;
-  const items: [string, string, boolean][] = [
-    ["Account value", f.equity, false],
-    ["Available", f.available, false],
-    ["Total P&L", f.total_pnl, true],
-    ["Today", f.day_pnl, true],
-  ];
-  return (
-    <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 rounded-2xl border border-zinc-800/80 bg-zinc-950/60 px-4 py-3 sm:grid-cols-4">
-      {items.map(([label, v, signed]) => (
-        <div key={label}>
-          <p className="text-[11px] text-zinc-500">{label}</p>
-          <p className={`text-sm font-semibold tabular-nums ${signed && !hidden ? changeClass(v) : ""}`}>{hidden ? MASK : rupees(v, signed)}</p>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -165,9 +118,9 @@ function FnoSoon() {
 
 function MarketNote({ snap, fetching }: { snap: Snapshot; fetching: boolean }) {
   return (
-    <span className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs ${snap.market_open ? "border-emerald-500/40 text-emerald-300" : "border-zinc-700 text-zinc-400"}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${snap.market_open ? "bg-emerald-400" : "bg-zinc-500"} ${fetching ? "animate-pulse" : ""}`} />
-      {snap.market_open ? "Live: fills checked every 3s" : "Market closed: new orders run at the next open"}
+    <span className={`flex min-h-8 items-center gap-2 rounded-md border px-2.5 text-xs ${snap.market_open ? "border-ink-up/40 text-ink-up" : "border-ink-line text-ink-muted"}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${snap.market_open ? "bg-ink-up" : "bg-ink-faint"} ${fetching ? "animate-pulse" : ""}`} />
+      {snap.market_open ? "Live: fills checked every 3s" : "Closed: orders run at the next open"}
     </span>
   );
 }

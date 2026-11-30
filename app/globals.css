@@ -12,6 +12,63 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-plex: var(--font-plex-sans), system-ui, sans-serif;
+  --font-num: var(--font-plex-mono), ui-monospace, monospace;
+  --color-ink-bg: var(--ink-bg);
+  --color-ink-surface: var(--ink-surface);
+  --color-ink-raised: var(--ink-raised);
+  --color-ink-line: var(--ink-line);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-text: var(--ink-text);
+  --color-ink-dim: var(--ink-dim);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-ink-bar: var(--ink-bar);
+  --color-ink-up: var(--ink-up);
+  --color-ink-down: var(--ink-down);
+  --color-ink-warn: var(--ink-warn);
+  --color-ink-on: var(--ink-on);
+}
+
+/* "Ink" palette from the bull-and-bear logo: near-black and bone white, green / red only
+   on money, amber for interest. Pages that use it add .ink-page. */
+:root {
+  --ink-bg: #0c0c0b;
+  --ink-surface: #121211;
+  --ink-raised: #171715;
+  --ink-line: #262622;
+  --ink-soft: #1f1f1c;
+  --ink-text: #f2f0ea;
+  --ink-dim: #c9c6bd;
+  --ink-muted: #8f8c83;
+  --ink-faint: #75726a;
+  --ink-bar: #4a4842;
+  --ink-up: #3ccb7f;
+  --ink-down: #f0614f;
+  --ink-warn: #e8b04b;
+  --ink-on: #0c0c0b;
+}
+:root[data-theme="light"] {
+  --ink-bg: #f7f5ef;
+  --ink-surface: #ffffff;
+  --ink-raised: #f1efe8;
+  --ink-line: #e2dfd6;
+  --ink-soft: #ece9e1;
+  --ink-text: #141412;
+  --ink-dim: #3d3b36;
+  --ink-muted: #625f57;
+  --ink-faint: #75726a;
+  --ink-bar: #c9c5ba;
+  --ink-up: #12804a;
+  --ink-down: #c8392a;
+  --ink-warn: #9a6208;
+  --ink-on: #f7f5ef;
+}
+body:has(.ink-page) {
+  background: var(--ink-bg);
+}
+body:has(.ink-page) .aurora {
+  display: none;
 }
 
 body {

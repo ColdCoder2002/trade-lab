@@ -596,6 +596,8 @@ export async function mockApi(
     interest: (mtfQty * 0.31).toFixed(2),
     mtf_leverage: "4",
     mtf_rate: "0.041",
+    invested: (4500 + mtfQty * 255).toFixed(2),
+    current: (4935 + mtfQty * 255).toFixed(2),
   });
   const calls: Request[] = [];
   await page.route("**/api/**", async (route) => {

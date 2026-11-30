@@ -17,18 +17,11 @@ import { useMarketClock } from "@/hooks/use-market-clock";
 export function Logo() {
   return (
     <Link href="/" className="group flex items-center gap-2 font-semibold tracking-tight">
-      <motion.span
-        whileHover="hover"
-        whileTap={{ scale: 0.92 }}
-        className="drop-shadow-[0_0_12px_rgba(52,211,153,0.25)]"
-      >
+      <motion.span whileTap={{ scale: 0.92 }}>
         <LogoMark />
       </motion.span>
-      <span className="whitespace-nowrap text-lg">
-        Trade
-        <span className="bg-gradient-to-r from-emerald-400 to-red-400 bg-clip-text text-transparent">
-          -Lab
-        </span>
+      <span className="whitespace-nowrap font-plex text-lg font-bold tracking-tight">
+        Trade<span className="text-zinc-500">Lab</span>
       </span>
     </Link>
   );

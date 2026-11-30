@@ -25,7 +25,12 @@ test("paper trading: ticket from the stock page, positions, orders, exit and res
 
   await page.goto("/paper");
   await expect(page.getByRole("heading", { name: "Paper trading" })).toBeVisible();
-  await expect(page.getByText("Account value")).toBeVisible();
+  // summary band: invested and current value, never the account total (that is in Funds)
+  const summary = page.getByRole("region", { name: "Paper summary" });
+  await expect(summary).toContainText("Invested₹4,500.00");
+  await expect(summary).toContainText("Current value₹4,935.00");
+  await expect(summary).toContainText("+9.67% on invested");
+  await expect(page.getByText("Account value")).toHaveCount(0);
   await expect(page.getByText("RELIANCE").first()).toBeVisible();
   await page.getByRole("button", { name: /Holdings/ }).click();
   await expect(page.getByText("5 shares · avg 900.00")).toBeVisible();

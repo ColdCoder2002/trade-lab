@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PaperOrder } from "@/lib/paper/types";
-import { groupOrders, levText, orderLabel, sumPnl } from "@/lib/paper/view";
+import { changePct, groupOrders, levText, minus, orderLabel, share, sumPnl } from "@/lib/paper/view";
 
 function o(id: number, patch: Partial<PaperOrder> = {}): PaperOrder {
   return {
@@ -52,5 +52,21 @@ describe("leverage text", () => {
     expect(levText("4.00")).toBe("4x");
     expect(levText("2.86")).toBe("2.86x");
     expect(levText("3.50")).toBe("3.5x");
+  });
+});
+
+describe("summary maths", () => {
+  it("subtracts to the paisa", () => {
+    expect(minus("174812.08", "13873.50")).toBe("160938.58");
+    expect(minus("0.10", "0.30")).toBe("-0.20");
+  });
+  it("gives a share of the whole", () => {
+    expect(share("160938.58", "174812.08")).toBe("92.1");
+    expect(share("5", "0")).toBe("0.0");
+  });
+  it("gives a signed % change", () => {
+    expect(changePct("180593.54", "174812.08")).toBe("+3.31");
+    expect(changePct("24628.50", "24683.40")).toBe("-0.22");
+    expect(changePct("1", "0")).toBe("+0.00");
   });
 });

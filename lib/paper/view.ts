@@ -52,3 +52,22 @@ export function sumPnl(values: string[]): string {
 export function levText(v: string | number): string {
   return `${Number(v).toFixed(2).replace(/\.?0+$/, "")}x`;
 }
+
+/** a - b for decimal strings, to the paisa. */
+export function minus(a: string, b: string): string {
+  return ((Math.round(Number(a) * 100) - Math.round(Number(b) * 100)) / 100).toFixed(2);
+}
+
+/** part as a % of whole, one decimal ("16.6"); "0.0" when whole is zero. */
+export function share(part: string, whole: string): string {
+  const w = Number(whole);
+  return w ? ((Number(part) / w) * 100).toFixed(1) : "0.0";
+}
+
+/** % change from base to now, two decimals, signed ("+3.31", "-0.22"). */
+export function changePct(now: string, base: string): string {
+  const b = Number(base);
+  if (!b) return "+0.00";
+  const v = ((Number(now) - b) / b) * 100;
+  return `${v < 0 ? "-" : "+"}${Math.abs(v).toFixed(2)}`;
+}

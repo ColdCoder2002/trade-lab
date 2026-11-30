@@ -82,6 +82,8 @@ def test_hand_checked_delivery_round_trip(db: Session) -> None:
     buy = paper_orders.place(db, 1, rel(db), req(), prices, at(10, 0))
     assert buy.status == "FILLED" and buy.fill_price == D(100)
     prices.set("2885", 110, bid=110, ask=110.05)
+    held = funds(db, 1, prices, at(9, 50, NEXT))
+    assert (held.invested, held.current) == ("10000.00", "11000.00")
     sell = paper_orders.place(db, 1, rel(db), req(side="sell"), prices, at(10, 0, NEXT))
     assert sell.fill_price == D(110)
     charges = [f.charges for f in db.scalars(select(PaperFill).order_by(PaperFill.id))]
@@ -236,6 +238,8 @@ def test_mtf_holding_shows_own_money_funding_and_interest(db: Session) -> None:
     assert (m.qty, m.own, m.funded, m.interest, m.days) == (100, "2500.00", "7500.00", "30.75", 10)
     assert (m.value, m.pnl, m.pnl_pct, m.day_change) == ("11000.00", "969.25", "38.77", "200.00")
     assert snap.positions == [] and snap.holdings == []
+    # invested = own money in MTF; current = that plus the P&L after interest
+    assert (snap.funds.invested, snap.funds.current) == ("2500.00", "3469.25")
 
 
 def test_mtf_only_for_listed_stocks_with_their_own_leverage(db: Session) -> None:
