@@ -2,7 +2,7 @@
 after-market reconciliation job."""
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -280,6 +280,47 @@ class MtfInfoOut(BaseModel):
     leverage: str | None  # this stock's MTF leverage, e.g. "2.86"
     margin: str | None  # NSE margin % (VaR + ELM)
     day: str | None  # date of the NSE file
+
+
+class ChargesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product: Literal["CNC", "MIS", "MTF"]
+    side: Literal["buy", "sell"]
+    qty: Annotated[int, Field(gt=0, le=1_000_000)]
+    price: Price
+    day: date | None = None  # rates in force that day; today when left out
+
+
+class ChargesOut(BaseModel):
+    brokerage: str
+    stt: str
+    exchange: str
+    sebi: str
+    stamp: str
+    dp: str
+    gst: str
+    total: str
+
+
+@router.post("/api/paper/charges", response_model=ChargesOut)
+def charges(body: ChargesIn, found: Found, db: Db) -> ChargesOut:
+    """Every charge on one trade under the user's broker plan: a past fill or a sale now."""
+    acc = paper.account(db, found[0].id)
+    day = body.day or clock.ist_day(paper.now_ts())
+    ch = paper.paper_charges(
+        paper.profile(db, acc), body.product, body.side, body.qty, body.price, day
+    )
+    return ChargesOut(
+        brokerage=f"{ch.brokerage:.2f}",
+        stt=f"{ch.stt:.2f}",
+        exchange=f"{ch.exchange:.2f}",
+        sebi=f"{ch.sebi:.2f}",
+        stamp=f"{ch.stamp:.2f}",
+        dp=f"{ch.dp:.2f}",
+        gst=f"{ch.gst:.2f}",
+        total=f"{ch.total:.2f}",
+    )
 
 
 @router.get("/api/paper/mtf/{symbol}", response_model=MtfInfoOut)

@@ -65,6 +65,9 @@ export type Quote = Instrument & {
 };
 export type QuotesResponse = { quotes: Quote[]; time_ist: string };
 
+/** Every charge on one paper trade, as decimal strings. */
+export type ChargeParts = { brokerage: string; stt: string; exchange: string; sebi: string; stamp: string; dp: string; gst: string; total: string };
+
 export type Interval = "5m" | "15m" | "1h" | "2h" | "4h" | "1d" | "1w" | "1mo";
 export type Range = "1d" | "1w" | "1m" | "3m" | "6m" | "1y" | "3y" | "5y" | "all";
 export type ApiCandle = { t: number; o: string; h: string; l: string; c: string; v: number };
@@ -169,6 +172,7 @@ export const endpoints = {
   paperExit: (symbol: string, product: Product) => api<PaperOrder>("/api/paper/exit", json("POST", { symbol, product })),
   paperReset: () => api<{ opening: string; resets: number }>("/api/paper/reset", { method: "POST" }),
   paperAnalysis: () => api<Analysis>("/api/paper/analysis"),
+  paperCharges: (body: { product: Product; side: "buy" | "sell"; qty: number; price: string; day?: string }) => api<ChargeParts>("/api/paper/charges", json("POST", body)),
   patterns: () => api<PatternInfo[]>("/api/patterns"),
   patternsLive: () => api<LivePatterns>("/api/patterns/live"),
   movers: (universe: Universe) => api<Movers>(`/api/market/movers?universe=${universe}`),

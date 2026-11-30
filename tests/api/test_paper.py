@@ -106,3 +106,18 @@ def test_reconcile_job(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> N
         "/api/cron/paper-reconcile", headers={"Authorization": f"Bearer {SECRET}"}
     ).json()
     assert ran == {"users": 1, "synced": 1, "skipped": 0, "fills": 0, "failed": 0}
+
+
+def test_charges_breakdown_matches_the_fill(client: TestClient) -> None:
+    """Same sale as the hand-checked round trip: 100 x 110 delivery sell costs 47.98."""
+    body = {"product": "CNC", "side": "sell", "qty": 100, "price": "110", "day": "2026-01-06"}
+    assert client.post("/api/paper/charges", json=body).status_code == 401
+    client.post("/api/auth/login", json=OWNER)
+    out = client.post("/api/paper/charges", json=body).json()
+    assert out["total"] == "47.98" and out["dp"] == "20.00" and out["stamp"] == "0.00"
+    parts = ("brokerage", "stt", "exchange", "sebi", "stamp", "dp", "gst")
+    assert sum(float(out[k]) for k in parts) == pytest.approx(47.98)
+    buy = client.post("/api/paper/charges", json=body | {"side": "buy", "price": "100"}).json()
+    assert buy["total"] == "24.17" and buy["dp"] == "0.00"
+    bad = client.post("/api/paper/charges", json=body | {"qty": 0})
+    assert bad.status_code == 422

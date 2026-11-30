@@ -6,8 +6,13 @@ test("portfolio analysis: value vs invested, XIRR vs Nifty, allocations, tax los
   await mockApi(page, { user: OWNER });
   await page.goto("/paper");
   await page.getByRole("link", { name: "Portfolio analysis" }).click();
-  await expect(page.getByRole("heading", { name: "Portfolio analysis" })).toBeVisible();
-  await expect(page.getByText("as of the previous trading day (26 Nov 2026)")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Holdings analysis" })).toBeVisible();
+  await expect(page.getByText("as of 26 Nov 2026")).toBeVisible();
+  // one donut, split by stock, sector or market cap
+  const split = page.getByRole("region", { name: "Holdings split" });
+  await split.getByRole("button", { name: "Market cap" }).click();
+  await expect(split.getByText("Large cap")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Returns by stock" }).getByText("Best performer")).toBeVisible();
   await expect(page.getByLabel("Current value", { exact: true })).toHaveText("₹60,765.20");
   await expect(page.getByText("-₹13,978.05 (-18.70%)")).toBeVisible();
   await expect(page.getByText("NIFTY 50 has outperformed your portfolio by 8.33%")).toBeVisible();
@@ -33,7 +38,7 @@ test("portfolio analysis: value vs invested, XIRR vs Nifty, allocations, tax los
   await sectors.getByRole("button", { name: /Defence/ }).click();
   await expect(sectors.getByRole("link", { name: /Hindustan Aeronautics/ })).toHaveAttribute("href", "/stock/HAL");
   await expect(sectors.getByRole("img").locator("path")).toHaveCount(5);
-  await expect(page.getByRole("region", { name: "Asset allocation" }).getByText("Cash", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Asset allocation" })).toHaveCount(0);
 
   const tax = page.getByRole("region", { name: "Tax loss harvesting" });
   await expect(tax.getByText("₹2,496.00")).toBeVisible();

@@ -14,7 +14,7 @@ const tone = (v: string) => (Number(v) < 0 ? "text-ink-down" : Number(v) > 0 ? "
 
 /** Desktop: four tiles in a row and the holdings / MTF split. Phone: one card, current value
  * big, the other three small under it. */
-export function SummaryBand({ f, hidden }: { f: Funds; hidden: boolean }) {
+export function SummaryBand({ f, hidden, phone = true }: { f: Funds; hidden: boolean; phone?: boolean }) {
   const held = minus(f.invested, f.mtf_margin);
   const holdShare = share(held, f.invested);
   const mtfShare = share(f.mtf_margin, f.invested);
@@ -63,6 +63,7 @@ export function SummaryBand({ f, hidden }: { f: Funds; hidden: boolean }) {
         )}
       </section>
 
+      {phone && (
       <section aria-label="Paper summary" className="rounded-[10px] border border-ink-line bg-ink-surface p-3.5 md:hidden">
         <p className="text-xs text-ink-muted">Current value</p>
         <p className="flex items-baseline gap-2">
@@ -79,6 +80,7 @@ export function SummaryBand({ f, hidden }: { f: Funds; hidden: boolean }) {
           ))}
         </div>
       </section>
+      )}
     </>
   );
 }

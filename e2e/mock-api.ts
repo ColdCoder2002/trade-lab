@@ -1054,6 +1054,7 @@ export async function mockApi(
       return json(200, { opening: "1000000.00", resets: 1 });
     }
     if (path === "/api/paper/trades") return json(200, []);
+    if (path === "/api/paper/charges") return json(200, { brokerage: "14.84", stt: "14.84", exchange: "0.44", sebi: "0.01", stamp: "0.00", dp: "20.00", gst: "6.35", total: "56.48" });
     if (path === "/api/patterns") {
       return json(200, [
         {
