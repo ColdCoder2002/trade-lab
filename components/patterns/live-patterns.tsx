@@ -248,7 +248,7 @@ function StatusKey({ forming }: { forming: boolean }) {
 function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string, PatternInfo>; bars: MiniBar[]; limits?: CheckLimits }) {
   const plan = miniPlan(bars, g.rows, (p) => info.get(p)?.bars ?? 1);
   return (
-    <li className="relative rounded-2xl border border-zinc-800 bg-gradient-to-b from-zinc-900/70 to-zinc-950/80 transition-colors hover:border-sky-900">
+    <li className="relative min-w-0 rounded-2xl border border-zinc-800 bg-gradient-to-b from-zinc-900/70 to-zinc-950/80 transition-colors hover:border-sky-900">
       <Link href={lab(g.symbol)} aria-label={`${g.symbol}: all patterns in the Pattern Lab`} className="absolute inset-0 rounded-2xl" />
       <div className="pointer-events-none relative px-3 pb-2 pt-2.5">
         <div className="flex min-w-0 items-center gap-2 border-b border-zinc-800/80 pb-2">
@@ -256,7 +256,7 @@ function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string,
           <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{g.name}</span>
           <Lean lean={g.lean} />
         </div>
-        <div className="mt-1.5 grid grid-cols-[76px_minmax(0,1fr)] items-center gap-3">
+        <div className="mt-1.5 grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2.5 sm:grid-cols-[76px_minmax(0,1fr)] sm:gap-3">
           <span className="grid h-full min-h-14 place-items-center rounded-xl border border-zinc-800 bg-zinc-950/80 py-1">
             <MiniCandles plan={plan} />
           </span>
@@ -264,8 +264,10 @@ function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string,
             {g.rows.map((r) => {
               const st = rowStatus(r);
               return (
-                <div key={`${r.pattern}-${r.day}`} className="grid min-h-[26px] grid-cols-[7px_minmax(0,1fr)_auto_auto] items-center gap-2">
-                  <span className="h-[7px] w-[7px] rounded-full" style={{ background: SIDE_COLOR[r.side] }} aria-label={SIDE_LABEL[r.side]} />
+                <div key={`${r.pattern}-${r.day}`} className="grid min-h-[26px] grid-cols-[7px_minmax(0,1fr)_auto] items-center gap-x-2 py-0.5 sm:grid-cols-[7px_minmax(0,1fr)_auto_auto] sm:py-0">
+                  <span className="mt-[7px] h-[7px] w-[7px] self-start rounded-full sm:mt-0 sm:self-center" style={{ background: SIDE_COLOR[r.side] }} aria-label={SIDE_LABEL[r.side]} />
+                  {/* phone: date under the name; wider screens: name, date and score on one line */}
+                  <div className="min-w-0 sm:contents">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <Link href={lab(g.symbol, r.pattern)} aria-label={`${g.symbol} ${r.pattern_name} in the Pattern Lab`} className="pointer-events-auto relative truncate text-[13px] hover:text-sky-300 hover:underline">
                       {r.pattern_name}
@@ -290,8 +292,9 @@ function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string,
                         {st.text.slice(1)}
                       </>
                     }
-                    className={`text-[11.5px] ${STATUS_STYLE[st.kind]}`}
+                    className={`block text-left text-[11px] leading-4 sm:text-[11.5px] ${STATUS_STYLE[st.kind]}`}
                   />
+                  </div>
                   <ChecksChip
                     checks={r.checks}
                     side={r.side}
@@ -359,7 +362,7 @@ export function LivePatternsCard() {
         {rows.isLoading && <Skeleton className="h-40" />}
         {rows.error && <p className="text-sm text-amber-300">{(rows.error as Error).message}</p>}
         {!rows.isLoading && !rows.error && groups.length === 0 && <p className="rounded-2xl border border-zinc-800 p-6 text-center text-sm text-zinc-500">No patterns here right now.</p>}
-        <ul className="grid gap-2.5 md:grid-cols-2" aria-label="Stocks">
+        <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2" aria-label="Stocks">
           {groups.slice(0, 6).map((g) => (
             <StockCard key={g.symbol} g={g} info={info} bars={mini[g.symbol] ?? []} limits={rows.data?.limits} />
           ))}
