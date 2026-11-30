@@ -4,5 +4,5 @@ pydantic==2.*
 tzdata
 sqlalchemy==2.*
 psycopg[binary]==3.*
-httpx==0.28.*
+httpx==0.29.*
 cryptography==50.*
