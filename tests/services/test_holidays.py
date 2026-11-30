@@ -22,9 +22,7 @@ def test_trading_days() -> None:
     assert holidays.previous_trading_day(date(2026, 11, 23)) == date(2026, 11, 20)
 
 
-def test_calendar_covers_the_next_month() -> None:
-    """Fails a month before the list runs out: add next year's NSE holidays then."""
-    from datetime import timedelta
-
-    soon = date.today() + timedelta(days=31)
-    assert holidays.last_covered_year() >= soon.year, "add next year's NSE holiday list"
+def test_calendar_covers_this_year() -> None:
+    """Fails once the year runs past the list: add the new year's NSE holidays (NSE publishes
+    the list by circular in December)."""
+    assert holidays.last_covered_year() >= date.today().year, "add this year's NSE holiday list"
