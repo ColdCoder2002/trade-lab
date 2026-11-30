@@ -1,8 +1,8 @@
 "use client";
 
-/** Candlestick patterns across the Nifty 500, one card per stock: its last candles with the
- * pattern's candles shaded, and one line per pattern with ✓ / ↗ / ◔ and dates (hover or tap to
- * explain). `LivePatternsCard` is the home preview; `LivePatternsPage` lists the stocks on the
+/** Candlestick patterns across the Nifty 500, one card per stock: its best pattern with the
+ * last candles (pattern shaded), ✓ / ↗ / ◔ and dates (hover or tap to explain), and the other
+ * patterns in a dropdown. `LivePatternsCard` is the home preview; `LivePatternsPage` lists the stocks on the
  * left and every pattern on the right to filter by. A card opens the stock in the Pattern Lab;
  * a pattern name opens it with that pattern. */
 
@@ -19,10 +19,10 @@ import { PatternGlyph } from "@/components/patterns/pattern-glyph";
 import { StatusTip } from "@/components/patterns/status-tip";
 import { useLiveWindow } from "@/hooks/live";
 import { endpoints } from "@/lib/api";
-import { activeFilters, NO_FILTER, type ConfirmFilter } from "@/lib/patterns/confirm";
-import { groupLive, readUniverse, rowStatus, STATUS_KEY, stocksPerPattern, UNIVERSE_KEY, UNIVERSES, type Side, type StatusKind, type StockGroup, type Universe } from "@/lib/patterns/group";
+import { activeFilters, NO_FILTER, tone, type ConfirmFilter, type Tone } from "@/lib/patterns/confirm";
+import { groupLive, readUniverse, rowStatus, splitBest, STATUS_KEY, stocksPerPattern, UNIVERSE_KEY, UNIVERSES, type Side, type StatusKind, type StockGroup, type Universe } from "@/lib/patterns/group";
 import { miniPlan } from "@/lib/patterns/mini";
-import type { CheckLimits, MiniBar, PatternInfo } from "@/lib/patterns/types";
+import type { CheckLimits, LiveRow, MiniBar, PatternInfo } from "@/lib/patterns/types";
 import { SIDE_COLOR, SIDE_LABEL, type StateFilter } from "@/lib/patterns/view";
 
 const STATE_VALUES: StateFilter[] = ["all", "forming", "confirmed"];
@@ -245,70 +245,146 @@ function StatusKey({ forming }: { forming: boolean }) {
   );
 }
 
-function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string, PatternInfo>; bars: MiniBar[]; limits?: CheckLimits }) {
-  const plan = miniPlan(bars, g.rows, (p) => info.get(p)?.bars ?? 1);
+const WORD: Record<StatusKind, string> = { confirmed: "Confirmed", broke: "Broke out", forming: "Forming" };
+const BAR: Record<Tone, string> = { hi: "bg-emerald-400", mid: "bg-amber-400", lo: "bg-zinc-500" };
+
+/** ✓ / ↗ / ◔ with a word and the dates; tap or hover explains it. */
+function Status({ r, className = "" }: { r: LiveRow; className?: string }) {
+  const st = rowStatus(r);
   return (
-    <li className="relative min-w-0 rounded-2xl border border-zinc-800 bg-gradient-to-b from-zinc-900/70 to-zinc-950/80 transition-colors hover:border-sky-900">
+    <StatusTip
+      aria={`${st.text}: what it means`}
+      title={<span className={ICON_STYLE[st.kind]}>{STATUS_KEY.find(([k]) => k === st.kind)?.[1]}</span>}
+      tip={st.tip}
+      label={
+        <>
+          <span className={ICON_STYLE[st.kind]}>{st.text.slice(0, 1)}</span> {WORD[st.kind]} · {st.text.slice(2)}
+        </>
+      }
+      className={`block text-left ${STATUS_STYLE[st.kind]} ${className}`}
+    />
+  );
+}
+
+function Star({ r, symbol }: { r: LiveRow; symbol: string }) {
+  if (!r.edge?.rank) return null;
+  return (
+    <StatusTip
+      aria={`${symbol}'s top pattern #${r.edge.rank}: its record`}
+      title={<span className="text-amber-300">★ Top #{r.edge.rank} for {symbol}</span>}
+      tip={`On ${symbol} this pattern made ${r.edge.avg > 0 ? "+" : ""}${r.edge.avg.toFixed(2)}% per trade after charges over ${r.edge.trades} trades (${r.edge.win_rate.toFixed(0)}% won), with the B1 rule: buy above the pattern's high, SL under its low, target 2R.`}
+      label={<>★{r.edge.rank}</>}
+      className="shrink-0 rounded-full bg-amber-400/15 px-1.5 text-[10.5px] font-semibold text-amber-300"
+    />
+  );
+}
+
+/** How many of the 7 checks passed, as 7 small bars. */
+function Bars({ n, tall }: { n: number; tall?: boolean }) {
+  const on = BAR[tone(n)];
+  return (
+    <span aria-hidden className="flex shrink-0 gap-0.5">
+      {Array.from({ length: 7 }, (_, i) => (
+        <i key={i} className={`rounded-[1px] ${tall ? "h-2.5 w-1" : "h-[5px] w-2"} ${i < n ? on : "bg-zinc-700"}`} />
+      ))}
+    </span>
+  );
+}
+
+function Chip({ r, limits }: { r: LiveRow; limits?: CheckLimits }) {
+  return (
+    <ChecksChip
+      checks={r.checks}
+      side={r.side}
+      name={r.pattern_name}
+      formed={day(r.formed ?? r.day)}
+      brokeOut={r.state === "triggered" ? day(r.day) : undefined}
+      live={r.state === "forming" || r.state === "formed"}
+      limits={limits}
+    />
+  );
+}
+
+function PatternLink({ symbol, r, className }: { symbol: string; r: LiveRow; className: string }) {
+  return (
+    <Link href={lab(symbol, r.pattern)} aria-label={`${symbol} ${r.pattern_name} in the Pattern Lab`} className={`pointer-events-auto relative truncate hover:text-sky-300 hover:underline ${className}`}>
+      {r.pattern_name}
+    </Link>
+  );
+}
+
+/** One stock: its best pattern in a box with the chart, the others in a dropdown so every card
+ * has the same shape. */
+function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string, PatternInfo>; bars: MiniBar[]; limits?: CheckLimits }) {
+  const [open, setOpen] = useState(false);
+  const { best, rest } = splitBest(g.rows);
+  const plan = miniPlan(bars, [best], (p) => info.get(p)?.bars ?? 1);
+  const broke = best.state === "triggered";
+  const top = Math.max(-1, ...rest.map((r) => r.checks?.n ?? -1));
+  return (
+    <li className="relative min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900/40 p-3 transition-colors hover:border-sky-900">
       <Link href={lab(g.symbol)} aria-label={`${g.symbol}: all patterns in the Pattern Lab`} className="absolute inset-0 rounded-2xl" />
-      <div className="pointer-events-none relative px-3 pb-2 pt-2.5">
-        <div className="flex min-w-0 items-center gap-2 border-b border-zinc-800/80 pb-2">
-          <span className="text-sm font-bold">{g.symbol}</span>
+      <div className="pointer-events-none relative">
+        <div className="flex min-w-0 items-center gap-2 px-0.5 pb-2.5">
+          <span className="text-[15px] font-bold">{g.symbol}</span>
           <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{g.name}</span>
           <Lean lean={g.lean} />
         </div>
-        <div className="mt-1.5 grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2.5 sm:grid-cols-[76px_minmax(0,1fr)] sm:gap-3">
-          <span className="grid h-full min-h-14 place-items-center rounded-xl border border-zinc-800 bg-zinc-950/80 py-1">
+        <div className={`flex items-center gap-3 rounded-xl border p-2.5 ${broke ? "border-amber-400/35 bg-amber-400/[0.06]" : "border-zinc-800 bg-zinc-900/60"}`}>
+          <span className="shrink-0 rounded-lg bg-zinc-950 p-1">
             <MiniCandles plan={plan} />
           </span>
-          <div className="min-w-0">
-            {g.rows.map((r) => {
-              const st = rowStatus(r);
-              return (
-                <div key={`${r.pattern}-${r.day}`} className="grid min-h-[26px] grid-cols-[7px_minmax(0,1fr)_auto] items-center gap-x-2 py-0.5 sm:grid-cols-[7px_minmax(0,1fr)_auto_auto] sm:py-0">
-                  <span className="mt-[7px] h-[7px] w-[7px] self-start rounded-full sm:mt-0 sm:self-center" style={{ background: SIDE_COLOR[r.side] }} aria-label={SIDE_LABEL[r.side]} />
-                  {/* phone: date under the name; wider screens: name, date and score on one line */}
-                  <div className="min-w-0 sm:contents">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Link href={lab(g.symbol, r.pattern)} aria-label={`${g.symbol} ${r.pattern_name} in the Pattern Lab`} className="pointer-events-auto relative truncate text-[13px] hover:text-sky-300 hover:underline">
-                      {r.pattern_name}
-                    </Link>
-                    {r.edge?.rank && (
-                      <StatusTip
-                        aria={`${g.symbol}'s top pattern #${r.edge.rank}: its record`}
-                        title={<span className="text-amber-300">★ Top #{r.edge.rank} for {g.symbol}</span>}
-                        tip={`On ${g.symbol} this pattern made ${r.edge.avg > 0 ? "+" : ""}${r.edge.avg.toFixed(2)}% per trade after charges over ${r.edge.trades} trades (${r.edge.win_rate.toFixed(0)}% won), with the B1 rule: buy above the pattern's high, SL under its low, target 2R.`}
-                        label={<>★{r.edge.rank}</>}
-                        className="shrink-0 rounded-full bg-amber-400/15 px-1.5 text-[10.5px] font-semibold text-amber-300"
-                      />
-                    )}
-                  </span>
-                  <StatusTip
-                    aria={`${st.text}: what it means`}
-                    title={<span className={ICON_STYLE[st.kind]}>{STATUS_KEY.find(([k]) => k === st.kind)?.[1]}</span>}
-                    tip={st.tip}
-                    label={
-                      <>
-                        <span className={ICON_STYLE[st.kind]}>{st.text.slice(0, 1)}</span>
-                        {st.text.slice(1)}
-                      </>
-                    }
-                    className={`block text-left text-[11px] leading-4 sm:text-[11.5px] ${STATUS_STYLE[st.kind]}`}
-                  />
-                  </div>
-                  <ChecksChip
-                    checks={r.checks}
-                    side={r.side}
-                    name={r.pattern_name}
-                    formed={day(r.formed ?? r.day)}
-                    brokeOut={r.state === "triggered" ? day(r.day) : undefined}
-                    live={r.state === "forming" || r.state === "formed"}
-                    limits={limits}
-                  />
-                </div>
-              );
-            })}
+          <div className="grid min-w-0 flex-1 gap-1">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <PatternLink symbol={g.symbol} r={best} className="text-[15px] font-semibold" />
+              <Star r={best} symbol={g.symbol} />
+            </span>
+            <Status r={best} className="text-xs" />
+            <span className="flex items-center gap-1.5 text-[11.5px] text-zinc-500">
+              Checks <Bars n={best.checks?.n ?? 0} />
+              <Chip r={best} limits={limits} />
+            </span>
           </div>
         </div>
+        {rest.length > 0 && (
+          <>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className="pointer-events-auto relative mt-2.5 flex min-h-11 w-full items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 text-[13px] font-medium text-zinc-300 transition hover:border-zinc-600"
+            >
+              <span aria-hidden className="flex gap-[3px]">
+                {rest.slice(0, 5).map((r) => (
+                  <i key={`${r.pattern}-${r.day}`} className="h-[7px] w-[7px] rounded-full" style={{ background: SIDE_COLOR[r.side] }} />
+                ))}
+              </span>
+              <span className="flex-1 text-left">{open ? "Hide patterns" : `${rest.length} more pattern${rest.length === 1 ? "" : "s"}`}</span>
+              {top >= 0 && <span className="text-[11.5px] text-zinc-500">Best {top}/7</span>}
+              <svg aria-hidden viewBox="0 0 12 8" className={`h-2 w-3 text-zinc-400 transition-transform ${open ? "rotate-180" : ""}`}>
+                <path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            {open && (
+              <div className="mt-1 px-0.5">
+                {rest.map((r) => (
+                  <div key={`${r.pattern}-${r.day}`} className="flex min-h-[46px] items-center gap-2.5 border-b border-zinc-800/70 last:border-0">
+                    <span className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: SIDE_COLOR[r.side] }} aria-label={SIDE_LABEL[r.side]} />
+                    <div className="min-w-0 flex-1">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <PatternLink symbol={g.symbol} r={r} className="text-[13.5px] font-medium" />
+                        <Star r={r} symbol={g.symbol} />
+                      </span>
+                      <Status r={r} className="text-[11.5px]" />
+                    </div>
+                    <Bars n={r.checks?.n ?? 0} tall />
+                    <Chip r={r} limits={limits} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </li>
   );

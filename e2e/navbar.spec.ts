@@ -58,4 +58,8 @@ test("mobile bottom tabs navigate", async ({ page, isMobile }) => {
   await tabs.getByRole("link", { name: "Watchlist" }).click();
   await expect(page).toHaveURL(/\/watchlist$/);
   await expect(tabs.getByRole("link", { name: "Watchlist" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link")).toHaveText(["Markets", "Backtest", "Watchlist", "Paper"]);
+  await expect(tabs.getByRole("button", { name: "Search" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Backtest" }).click();
+  await expect(page).toHaveURL(/\/backtest$/);
 });

@@ -94,11 +94,20 @@ test("markets home: heatmap on top, movers by market cap, candle patterns, tools
 
   const pats = page.getByRole("region", { name: "Candlestick patterns" });
   const stock = (s: string) => pats.getByRole("listitem").filter({ hasText: s });
-  await expect(stock("TCS")).toContainText("◔ 27 Nov · live");
+  await expect(stock("TCS")).toContainText("◔ Forming · 27 Nov · live");
   // one card per stock, broke out first, with its small chart
   await expect(pats.getByRole("list", { name: "Stocks" }).getByRole("listitem").first()).toContainText("AAVAS");
-  await expect(stock("AAVAS")).toContainText("↗ 25 → 26 Nov");
+  await expect(stock("AAVAS")).toContainText("↗ Broke out · 25 → 26 Nov");
   await expect(stock("AAVAS")).toContainText("Bullish ×2");
+  // best pattern on top, the other one in a dropdown
+  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
+  const more = stock("AAVAS").getByRole("button", { name: /1 more pattern/ });
+  await expect(more).toContainText("Best 3/7");
+  await more.click();
+  await expect(stock("AAVAS")).toContainText("Three Outside Up");
+  await expect(stock("AAVAS")).toContainText("✓ Confirmed · 26 Nov");
+  await stock("AAVAS").getByRole("button", { name: "Hide patterns" }).click();
+  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
   await expect(stock("AAVAS").locator("svg rect")).not.toHaveCount(0);
   // hover (or tap) explains the status
   await stock("AAVAS").getByRole("button", { name: "↗ 25 → 26 Nov: what it means" }).click();

@@ -116,6 +116,15 @@ export function groupLive(rows: LiveRow[], state: StateFilter, side: Side, unive
   return groups.map(({ symbol, name, rows: r, mixed, brokeOut, lean }) => ({ symbol, name, rows: r, mixed, brokeOut, lean }));
 }
 
+/** A card's lead pattern and the rest: the stock's own top pattern (★, best rank) first, then
+ * broke out, then the most confirmations. The rest go by confirmations, most first. */
+export function splitBest(rows: LiveRow[]): { best: LiveRow; rest: LiveRow[] } {
+  const n = (r: LiveRow) => r.checks?.n ?? -1;
+  const lead = (a: LiveRow, b: LiveRow) => (a.edge?.rank ?? 99) - (b.edge?.rank ?? 99) || (a.state === "triggered" ? 0 : 1) - (b.state === "triggered" ? 0 : 1) || n(b) - n(a);
+  const best = rows.reduce((m, r) => (lead(r, m) < 0 ? r : m));
+  return { best, rest: rows.filter((r) => r !== best).sort((a, b) => n(b) - n(a)) };
+}
+
 /** How many stocks show each pattern under the current filters (for the pattern list). */
 export function stocksPerPattern(groups: StockGroup[]): Map<string, number> {
   const c = new Map<string, number>();

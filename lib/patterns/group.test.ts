@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { activeFilters, NO_FILTER } from "@/lib/patterns/confirm";
-import { groupLive, readUniverse, rowStatus, stocksPerPattern } from "@/lib/patterns/group";
+import { groupLive, readUniverse, rowStatus, splitBest, stocksPerPattern } from "@/lib/patterns/group";
 import type { LiveRow } from "@/lib/patterns/types";
 
 const row = (symbol: string, pattern: string, side: LiveRow["side"], state: LiveRow["state"], day: string, extra: Partial<LiveRow> = {}): LiveRow => ({
@@ -93,5 +93,30 @@ describe("grouped candlestick patterns", () => {
     expect(rowStatus(row("X", "hammer", "bull", "forming", "2026-11-27"))).toMatchObject({ kind: "forming", text: "◔ 27 Nov · live" });
     expect(readUniverse("small")).toBe("small");
     expect(readUniverse("junk")).toBe("n500");
+  });
+});
+
+describe("splitBest", () => {
+  const checks = (n: number) => ({ n, ok: [] });
+  const edge = (rank: number) => ({ pattern: "x", name: "x", rank, qualified: true, trades: 10, wins: 7, win_rate: 70, avg: 2, avg_win: 5, avg_loss: -3, profit_factor: 3, recent_trades: 3, recent_avg: 1, beats: 2, fails: [] });
+
+  it("leads with the stock's own top pattern, best rank first", () => {
+    const rows = [row("A", "doji", "neutral", "triggered", "2026-11-27", { checks: checks(6) }), row("A", "hammer", "bull", "confirmed", "2026-11-26", { checks: checks(2), edge: edge(2) }), row("A", "harami", "bull", "confirmed", "2026-11-26", { edge: edge(1) })];
+    const { best, rest } = splitBest(rows);
+    expect(best.pattern).toBe("harami");
+    expect(rest.map((r) => r.pattern)).toEqual(["doji", "hammer"]);
+  });
+
+  it("then a broke-out pattern, then the most confirmations", () => {
+    const a = row("A", "doji", "neutral", "confirmed", "2026-11-27", { checks: checks(6) });
+    const b = row("A", "hammer", "bull", "triggered", "2026-11-26", { checks: checks(1) });
+    expect(splitBest([a, b]).best.pattern).toBe("hammer");
+    const c = row("A", "star", "bull", "confirmed", "2026-11-27", { checks: checks(3) });
+    expect(splitBest([c, a]).best.pattern).toBe("doji");
+  });
+
+  it("puts unchecked patterns last in the rest", () => {
+    const { rest } = splitBest([row("A", "a", "bull", "triggered", "2026-11-27"), row("A", "b", "bull", "forming", "2026-11-27"), row("A", "c", "bull", "confirmed", "2026-11-26", { checks: checks(4) })]);
+    expect(rest.map((r) => r.pattern)).toEqual(["c", "b"]);
   });
 });
