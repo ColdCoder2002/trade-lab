@@ -139,7 +139,7 @@ test("patterns page keeps the home filters; the Lab follows the stock picked eac
   await expect(page).toHaveURL(/\/patterns$/); // the filter lives in the URL, so Back keeps it
 
   // open one stock, come back, open another: the Lab must show the second one
-  await stocks.getByRole("link", { name: "SBIN: all patterns in the Pattern Lab" }).click();
+  await stocks.getByRole("link", { name: "SBIN: all patterns in the Pattern Lab" }).click({ position: { x: 12, y: 12 } }); // the card's corner, off the pattern links
   await expect(page.getByText("SBIN · State Bank of India")).toBeVisible();
   await page.goBack();
   await stocks.getByRole("link", { name: "TCS Hammer in the Pattern Lab" }).click();
