@@ -313,16 +313,38 @@ const RANGES: { id: string; interval: Interval; range: Range }[] = [
   { id: "1Y", interval: "1d", range: "1y" },
 ];
 
-function StockSheet({ h, hidden, total }: { h: Holding; hidden: boolean; total: string }) {
-  const ticket = useTicket();
+/** Price chart with 1D / 1W / 1M / 1Y and the user's average price as a dashed line, then a
+ * link to the full chart. Used in the holding and MTF detail sheets. */
+export function PriceChart({ symbol, avg, up }: { symbol: string; avg: string; up: boolean }) {
   const [range, setRange] = useState("1M");
   const r = RANGES.find((x) => x.id === range) ?? RANGES[2];
-  const q = useQuery({ queryKey: ["candles", h.symbol, r.interval, r.range], queryFn: () => endpoints.candles(h.symbol, r.interval, r.range), staleTime: 5 * 60_000 });
+  const q = useQuery({ queryKey: ["candles", symbol, r.interval, r.range], queryFn: () => endpoints.candles(symbol, r.interval, r.range), staleTime: 5 * 60_000 });
   const closes = (q.data?.candles ?? []).map((c) => Number(c.c));
   const W = 320;
   const H = 110;
-  const { points, baseY } = sparkPath(closes, Number(h.avg), W, H);
-  const up = Number(h.pnl) >= 0;
+  const { points, baseY } = sparkPath(closes, Number(avg), W, H);
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="mt-3.5 mb-2 block h-[110px] w-full" role="img" aria-label={`${symbol} price, ${range}`}>
+        {baseY !== null && <line x1="0" x2={W} y1={baseY} y2={baseY} stroke="var(--ink-faint)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
+        {points && <polyline points={points} fill="none" stroke={up ? "var(--ink-up)" : "var(--ink-down)"} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />}
+      </svg>
+      <div className="flex items-center justify-between">
+        <div role="group" aria-label="Chart range" className="flex gap-1">
+          {RANGES.map((x) => (
+            <button key={x.id} type="button" aria-pressed={range === x.id} onClick={() => setRange(x.id)} className={chip(range === x.id)}>
+              {x.id}
+            </button>
+          ))}
+        </div>
+        <span className="text-[11px] text-ink-faint">- - your avg</span>
+      </div>
+    </div>
+  );
+}
+
+function StockSheet({ h, hidden, total }: { h: Holding; hidden: boolean; total: string }) {
+  const ticket = useTicket();
   const d = dayPct(h);
   const amt = (v: string) => (hidden ? MASK : money(v));
   return (
@@ -337,20 +359,7 @@ function StockSheet({ h, hidden, total }: { h: Holding; hidden: boolean; total: 
           <p className={`font-num text-xs ${tone(d)}`}>{pctText(d)} today</p>
         </div>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="mt-3.5 mb-2 block h-[110px] w-full" aria-hidden>
-        {baseY !== null && <line x1="0" x2={W} y1={baseY} y2={baseY} stroke="var(--ink-faint)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />}
-        {points && <polyline points={points} fill="none" stroke={up ? "var(--ink-up)" : "var(--ink-down)"} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />}
-      </svg>
-      <div className="flex items-center justify-between">
-        <div role="group" aria-label="Chart range" className="flex gap-1">
-          {RANGES.map((x) => (
-            <button key={x.id} type="button" aria-pressed={range === x.id} onClick={() => setRange(x.id)} className={chip(range === x.id)}>
-              {x.id}
-            </button>
-          ))}
-        </div>
-        <span className="text-[11px] text-ink-faint">- - your avg</span>
-      </div>
+      <PriceChart symbol={h.symbol} avg={h.avg} up={Number(h.pnl) >= 0} />
       <p className="mt-4 mb-2 text-xs text-ink-muted">Your investment</p>
       <dl className="grid grid-cols-3 gap-x-2.5 gap-y-3 rounded-lg border border-ink-line p-3">
         <Stat k="Shares" v={String(h.qty)} />

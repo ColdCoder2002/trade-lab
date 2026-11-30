@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { useDesktop } from "@/hooks/use-desktop";
 import { btn, btnSolid, card, pctText, Sheet, tone } from "@/components/paper/ink";
+import { PriceChart } from "@/components/paper/holdings";
 import { EmptyState } from "@/components/paper/sections";
 import { useTicket } from "@/components/paper/ticket-provider";
 import { MASK } from "@/components/paper/use-hide";
@@ -101,6 +102,7 @@ export function MtfView({ snap, hidden }: { snap: Snapshot; hidden: boolean }) {
                 </div>
                 <p className={`font-num text-lg font-semibold ${tone(s.pnl)}`}>{amt(s.pnl, true)}</p>
               </div>
+              <PriceChart symbol={s.symbol} avg={s.avg} up={Number(s.pnl) >= 0} />
               <div className="mt-4">
                 <Split own={s.own} funded={s.funded} tall />
               </div>
@@ -120,6 +122,9 @@ export function MtfView({ snap, hidden }: { snap: Snapshot; hidden: boolean }) {
                   Buy more
                 </button>
               </div>
+              <Link href={`/stock/${s.symbol}`} className="mt-3 block text-center text-[13px] text-ink-dim">
+                Open full chart ›
+              </Link>
             </div>
           )}
         </Sheet>

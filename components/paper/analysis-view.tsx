@@ -107,29 +107,29 @@ function ValueCard({ a, amt, hidden, onHide }: { a: Analysis; amt: (v: string, s
   const hp = hover !== null && pts[hover] ? pts[hover] : null;
   return (
     <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-[10px] border border-ink-line bg-ink-surface p-5 lg:col-span-2" aria-label="Current vs invested">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+      <div className="grid grid-cols-2 items-start gap-3">
+        <div className="min-w-0">
           <p className="flex items-center gap-2 text-sm text-ink-muted">
             Current <span className="h-2.5 w-2.5 rounded-sm" style={{ background: series[0] }} />
           </p>
-          <p className="mt-1 text-2xl font-semibold font-num tabular-nums sm:text-3xl" aria-label="Current value">
+          <p className="mt-1 truncate font-num text-lg font-semibold tabular-nums sm:text-2xl md:text-3xl" aria-label="Current value">
             {amt(hp ? hp.value : a.value)}
           </p>
           {!hp && (
-            <p className={`mt-1 text-sm font-num tabular-nums ${hidden ? "text-ink-muted" : tone(a.pnl)}`}>
+            <p className={`mt-1 font-num text-xs tabular-nums sm:text-sm ${hidden ? "text-ink-muted" : tone(a.pnl)}`}>
               {amt(a.pnl, true)} ({pctText(a.pnl_pct)})
             </p>
           )}
           {hp && <p className="mt-1 text-sm text-ink-muted">{hp.label}</p>}
         </div>
-        <div className="text-right">
+        <div className="min-w-0 text-right">
           <p className="flex items-center justify-end gap-2 text-sm text-ink-muted">
             <span className="h-2.5 w-2.5 rounded-sm bg-ink-muted" /> Invested
             <button type="button" onClick={onHide} aria-label={hidden ? "Show amounts" : "Hide amounts"} aria-pressed={hidden} className="-my-2 -mr-2 ml-1 grid h-9 w-9 place-items-center rounded-full text-ink-dim hover:bg-ink-raised">
               <EyeIcon off={hidden} />
             </button>
           </p>
-          <p className="mt-1 text-2xl font-semibold font-num tabular-nums sm:text-3xl">{amt(hp ? hp.invested : a.invested)}</p>
+          <p className="mt-1 truncate font-num text-lg font-semibold tabular-nums sm:text-2xl md:text-3xl">{amt(hp ? hp.invested : a.invested)}</p>
         </div>
       </div>
 

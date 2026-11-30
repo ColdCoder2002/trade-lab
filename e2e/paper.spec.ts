@@ -98,6 +98,12 @@ test("MTF: buy with 4x funding, see own money, funding and interest", async ({ p
   await expect(page.getByText(/^Funded/).first()).toBeVisible();
   if ((page.viewportSize()?.width ?? 1280) < 768) {
     await page.getByRole("button", { name: /^RELIANCE/ }).click();
+    // the same price chart as a holding, with a link to the full chart
+    const sheet = page.getByRole("dialog", { name: "MTF position" });
+    await expect(sheet.getByRole("img", { name: "RELIANCE price, 1M" })).toBeVisible();
+    await sheet.getByRole("button", { name: "1W" }).click();
+    await expect(sheet.getByRole("img", { name: "RELIANCE price, 1W" })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: /Open full chart/ })).toHaveAttribute("href", "/stock/RELIANCE");
   } else {
     await page.getByRole("region", { name: "MTF positions" }).getByText("RELIANCE").hover();
   }
