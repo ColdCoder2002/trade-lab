@@ -58,12 +58,9 @@ function PaperView() {
   return (
     <Page>
       <div className="ink-page font-plex text-ink-text">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-[11px] tracking-[0.06em] text-ink-muted">PAPER ACCOUNT · virtual money, real NSE prices</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">Paper trading</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold tracking-tight md:text-[28px]">Paper trading</h1>
+          <div className="flex items-center gap-2">
             {data && <MarketNote snap={data} fetching={snap.isFetching} />}
             <SegmentSwitch value={segment} onChange={setSegment} options={SEGMENTS.map((g) => ({ ...g, n: g.id === "mtf" ? data?.mtf?.length || undefined : undefined }))} />
           </div>
@@ -77,7 +74,7 @@ function PaperView() {
             {!data && !snap.error && <Skeleton className="mt-6 h-48" />}
             {data && (
               <div className="mt-5 space-y-5">
-                <SummaryBand f={data.funds} hidden={hidden} marketOpen={data.market_open} />
+                <SummaryBand f={data.funds} hidden={hidden} />
                 {segment === "mtf" ? (
                   <MtfView snap={data} hidden={hidden} />
                 ) : (
@@ -118,9 +115,9 @@ function FnoSoon() {
 
 function MarketNote({ snap, fetching }: { snap: Snapshot; fetching: boolean }) {
   return (
-    <span className={`flex min-h-8 items-center gap-2 rounded-md border px-2.5 text-xs ${snap.market_open ? "border-ink-up/40 text-ink-up" : "border-ink-line text-ink-muted"}`}>
+    <span title={snap.market_open ? "Fills checked every 3s" : "Orders run at the next open"} className={`hidden min-h-8 items-center gap-2 rounded-md border px-2.5 text-xs md:flex ${snap.market_open ? "border-ink-up/40 text-ink-up" : "border-ink-line text-ink-muted"}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${snap.market_open ? "bg-ink-up" : "bg-ink-faint"} ${fetching ? "animate-pulse" : ""}`} />
-      {snap.market_open ? "Live: fills checked every 3s" : "Closed: orders run at the next open"}
+      {snap.market_open ? "Live" : "Closed"}
     </span>
   );
 }

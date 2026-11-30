@@ -1,7 +1,7 @@
 "use client";
 
-/** Top of the Paper page in the ink look: the summary band (no account total: that lives in
- * Funds), the Equity / MTF / F&O switch and the section tabs. */
+/** Top of the Paper page in the ink look: the summary (no account total: that lives in Funds),
+ * the Equity / MTF / F&O switch and the section tabs. */
 
 import { motion } from "motion/react";
 
@@ -12,49 +12,74 @@ import { MASK } from "@/components/paper/use-hide";
 
 const tone = (v: string) => (Number(v) < 0 ? "text-ink-down" : Number(v) > 0 ? "text-ink-up" : "text-ink-text");
 
-export function SummaryBand({ f, hidden, marketOpen }: { f: Funds; hidden: boolean; marketOpen: boolean }) {
+/** Desktop: four tiles in a row and the holdings / MTF split. Phone: one card, current value
+ * big, the other three small under it. */
+export function SummaryBand({ f, hidden }: { f: Funds; hidden: boolean }) {
   const held = minus(f.invested, f.mtf_margin);
   const holdShare = share(held, f.invested);
   const mtfShare = share(f.mtf_margin, f.invested);
+  const hasMtf = Number(f.mtf_margin) > 0;
   const amt = (v: string, signed = false) => (hidden ? MASK : rupees(v, signed));
-  const tiles: { label: string; value: string; cls: string; sub: string; subCls: string }[] = [
-    { label: "Invested", value: amt(f.invested), cls: "", sub: hidden ? "" : `holdings ${rupees(held)} + MTF ${rupees(f.mtf_margin)}`, subCls: "text-ink-faint" },
-    { label: "Current value", value: amt(f.current), cls: "", sub: `${changePct(f.current, f.invested)}% on invested`, subCls: tone(minus(f.current, f.invested)) },
-    { label: "Total P&L", value: amt(f.total_pnl, true), cls: hidden ? "" : tone(f.total_pnl), sub: hidden ? "after charges" : `after ${rupees(f.charges)} charges`, subCls: "text-ink-faint" },
-    { label: "Today", value: amt(f.day_pnl, true), cls: hidden ? "" : tone(f.day_pnl), sub: marketOpen ? "live" : "last close", subCls: "text-ink-faint" },
+  const gain = minus(f.current, f.invested);
+  const pct = `${changePct(f.current, f.invested)}%`;
+  const split = Number(f.invested) > 0 && (
+    <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-sm" aria-hidden>
+      <i style={{ width: `${holdShare}%` }} className="bg-ink-text" />
+      {hasMtf && <i style={{ width: `${mtfShare}%` }} className="bg-ink-warn" />}
+    </div>
+  );
+  const tiles: { label: string; value: string; cls: string; sub?: string; subCls?: string }[] = [
+    { label: "Invested", value: amt(f.invested), cls: "" },
+    { label: "Current value", value: amt(f.current), cls: "", sub: pct, subCls: tone(gain) },
+    { label: "Total P&L", value: amt(f.total_pnl, true), cls: hidden ? "" : tone(f.total_pnl) },
+    { label: "Today", value: amt(f.day_pnl, true), cls: hidden ? "" : tone(f.day_pnl) },
   ];
   return (
-    <section aria-label="Paper summary" className="overflow-hidden rounded-[10px] border border-ink-line bg-ink-surface">
-      <div className="grid grid-cols-2 lg:grid-cols-4">
-        {tiles.map((t, i) => (
-          <div key={t.label} className={`min-w-0 border-ink-line px-4 py-3.5 sm:px-5 sm:py-4 ${i % 2 === 0 ? "border-r" : ""} ${i < 2 ? "border-b lg:border-b-0" : ""} ${i === 1 ? "lg:border-r" : ""}`}>
-            <p className="text-xs text-ink-muted">{t.label}</p>
-            <p className={`mt-1 truncate font-num text-lg font-semibold tabular-nums tracking-tight sm:text-2xl ${t.cls}`}>{t.value}</p>
-            {t.sub && <p className={`mt-0.5 truncate font-num text-[11.5px] tabular-nums ${t.subCls}`}>{t.sub}</p>}
-          </div>
-        ))}
-      </div>
-      {Number(f.invested) > 0 && (
-        <div className="border-t border-ink-line px-4 py-3 sm:px-5">
-          <div className="flex h-2 gap-0.5 overflow-hidden rounded-sm" aria-hidden>
-            <i style={{ width: `${holdShare}%` }} className="bg-ink-text" />
-            {Number(f.mtf_margin) > 0 && <i style={{ width: `${mtfShare}%` }} className="bg-ink-warn" />}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-muted">
-            <span>
-              <i className="mr-1.5 inline-block h-2 w-2 bg-ink-text" />
-              Holdings <span className="font-num text-ink-text">{holdShare}% of invested</span>
-            </span>
-            {Number(f.mtf_margin) > 0 && (
-              <span>
-                <i className="mr-1.5 inline-block h-2 w-2 bg-ink-warn" />
-                MTF, your money <span className="font-num text-ink-text">{mtfShare}%</span>
-              </span>
-            )}
-          </div>
+    <>
+      <section aria-label="Paper summary" className="hidden overflow-hidden rounded-[10px] border border-ink-line bg-ink-surface md:block">
+        <div className="grid grid-cols-4">
+          {tiles.map((t, i) => (
+            <div key={t.label} className={`min-w-0 px-5 py-4 ${i < 3 ? "border-r border-ink-line" : ""}`}>
+              <p className="text-xs text-ink-muted">{t.label}</p>
+              <p className={`mt-1 truncate font-num text-2xl font-semibold tabular-nums tracking-tight ${t.cls}`}>
+                {t.value}
+                {t.sub && <span className={`ml-2 text-xs font-medium ${t.subCls}`}>{t.sub}</span>}
+              </p>
+            </div>
+          ))}
         </div>
-      )}
-    </section>
+        {split && (
+          <div className="flex items-center gap-4 border-t border-ink-line px-5 py-3">
+            <div className="flex-1">{split}</div>
+            <span className="font-num text-xs text-ink-muted">
+              Holdings <span className="text-ink-text">{holdShare}%</span>
+              {hasMtf && (
+                <>
+                  {" · "}MTF <span className="text-ink-warn">{mtfShare}%</span>
+                </>
+              )}
+            </span>
+          </div>
+        )}
+      </section>
+
+      <section aria-label="Paper summary" className="rounded-[10px] border border-ink-line bg-ink-surface p-3.5 md:hidden">
+        <p className="text-xs text-ink-muted">Current value</p>
+        <p className="flex items-baseline gap-2">
+          <span className="truncate font-num text-[26px] font-semibold tabular-nums tracking-tight">{amt(f.current)}</span>
+          <span className={`font-num text-xs ${tone(gain)}`}>{pct}</span>
+        </p>
+        {split && <div className="mt-2.5">{split}</div>}
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {[tiles[0], tiles[2], tiles[3]].map((t) => (
+            <div key={t.label} className="min-w-0">
+              <p className="text-[11px] text-ink-muted">{t.label}</p>
+              <p className={`truncate font-num text-[13px] tabular-nums ${t.cls}`}>{t.value}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
   );
 }
 

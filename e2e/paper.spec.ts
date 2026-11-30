@@ -28,8 +28,8 @@ test("paper trading: ticket from the stock page, positions, orders, exit and res
   // summary band: invested and current value, never the account total (that is in Funds)
   const summary = page.getByRole("region", { name: "Paper summary" });
   await expect(summary).toContainText("Invested₹4,500.00");
-  await expect(summary).toContainText("Current value₹4,935.00");
-  await expect(summary).toContainText("+9.67% on invested");
+  await expect(summary).toContainText("Current value");
+  await expect(summary).toContainText("₹4,935.00+9.67%");
   await expect(page.getByText("Account value")).toHaveCount(0);
   await expect(page.getByText("RELIANCE").first()).toBeVisible();
   await page.getByRole("button", { name: /Holdings/ }).click();
