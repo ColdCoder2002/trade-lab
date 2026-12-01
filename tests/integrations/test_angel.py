@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -141,3 +143,20 @@ def test_other_403_is_not_retried() -> None:
     with pytest.raises(AngelError):
         _client(httpx.MockTransport(handler)).profile()
     assert len(calls) == 1
+
+
+def test_open_interest_parses_rows() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == angel.OI
+        body = json.loads(req.content)
+        assert body["exchange"] == "NFO" and body["interval"] == "FIVE_MINUTE"
+        data = [
+            {"time": "2026-12-01T09:15:00+05:30", "oi": 1200},
+            {"time": "2026-12-01T09:20:00+05:30", "oi": None},
+        ]
+        return httpx.Response(200, json={"status": True, "data": data})
+
+    got = _client(httpx.MockTransport(handler)).open_interest(
+        "NFO", "1", "FIVE_MINUTE", "2026-12-01 00:00", "2026-12-01 23:59"
+    )
+    assert got == [("2026-12-01T09:15:00+05:30", 1200), ("2026-12-01T09:20:00+05:30", 0)]

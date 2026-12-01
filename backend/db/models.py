@@ -566,3 +566,40 @@ class PatternHit(Base):
     state: Mapped[str] = mapped_column(String(10))  # confirmed | triggered
     # confirmations measured on the day the pattern formed (JSON, see analytics/patterns/confirm)
     checks: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class FnoContract(Base):
+    """An F&O contract from Angel's scrip master (refreshed daily). Expired contracts are kept
+    only while we hold recorded candles for them."""
+
+    __tablename__ = "fno_contracts"
+
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    exchange: Mapped[str] = mapped_column(String(8))
+    underlying: Mapped[str] = mapped_column(String(20), index=True)
+    symbol: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(3))  # FUT | CE | PE
+    expiry: Mapped[date] = mapped_column(Date, index=True)
+    strike: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    lot_size: Mapped[int] = mapped_column(Integer)
+    tick: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FnoSeries(Base):
+    """One compressed candle series (+ optional open interest) per F&O instrument and interval.
+    Same codec as candle_series; kept apart so the equity cache guard never touches it."""
+
+    __tablename__ = "fno_series"
+
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    interval: Mapped[str] = mapped_column(String(8), primary_key=True)
+    exchange: Mapped[str] = mapped_column(String(8))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    oi: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    count: Mapped[int] = mapped_column(Integer)
+    first_ts: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    last_ts: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # last day fully asked from Angel (also when Angel had no candles), so a backfill resumes
+    filled_to: Mapped[date] = mapped_column(Date)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -36,12 +36,14 @@ TOUCH_EVERY = timedelta(hours=1)
 BUDGET_MB: dict[str, int] = {
     "preload_candles": 90,  # 51 MB; grows with every day of candles and new index members
     "cached_candles": 80,  # = CACHE_CAP, ~730 searched stocks before the oldest are evicted
-    "backtests": 30,  # 1 MB; unsaved runs expire after 30 days
+    "backtests": 15,  # 1 MB; unsaved runs expire after 30 days
     "paper_trading": 15,  # 0.2 MB
     "patterns": 20,  # 2 MB; board + pattern hits kept 90 days, journal grows slowly
     "app": 15,  # 1.6 MB
     "delivery": 60,  # 13 MB of data (~32 MB on disk after rewrites), +~5 MB a year, BSE later
-    "overhead": 90,  # 23 MB; indexes, catalog, free space inside tables
+    # Nifty index 5m + 1m since 2021, VIX, near futures, options ATM +/- 10 (added 2026-12-02)
+    "fno_data": 25,
+    "overhead": 80,  # 23 MB; indexes, catalog, free space inside tables
 }
 
 
@@ -159,6 +161,7 @@ APP_TABLES = (
 )
 RUN_TABLES = ("backtest_runs",)
 DELIVERY_TABLES = ("delivery_series",)
+FNO_TABLES = ("fno_series", "fno_contracts")
 PAPER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_auto")
 BOARD_TABLES = (
     "board_rows",
@@ -192,7 +195,8 @@ def report(db: Session) -> Report:
     patterns = _table_bytes(db, BOARD_TABLES)
     paper = _table_bytes(db, PAPER_TABLES)
     deliv = _table_bytes(db, DELIVERY_TABLES)
-    known = pre + sum(cache.values()) + app + backtests + patterns + paper + deliv
+    fno = _table_bytes(db, FNO_TABLES)
+    known = pre + sum(cache.values()) + app + backtests + patterns + paper + deliv + fno
     used_by = {
         "preload_candles": pre,
         "cached_candles": sum(cache.values()),
@@ -201,6 +205,7 @@ def report(db: Session) -> Report:
         "patterns": patterns,
         "app": app,
         "delivery": deliv,
+        "fno_data": fno,
         "overhead": max(used - known, 0),
     }
     return Report(

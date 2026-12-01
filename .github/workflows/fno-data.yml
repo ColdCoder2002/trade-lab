@@ -1,0 +1,29 @@
+name: F&O data
+
+on:
+  schedule:
+    # 16:10 IST Mon-Fri, after the close: contracts, then Nifty / VIX / futures / options
+    # candles + OI (expired contracts vanish from Angel, so options are recorded the same day)
+    - cron: "40 10 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fno-data
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Contracts, then candles in batches until done
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: python scripts/sync_fno.py

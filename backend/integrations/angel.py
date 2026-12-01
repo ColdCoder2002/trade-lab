@@ -13,9 +13,10 @@ LOGIN = "/rest/auth/angelbroking/user/v1/loginByPassword"
 PROFILE = "/rest/secure/angelbroking/user/v1/getProfile"
 CANDLES = "/rest/secure/angelbroking/historical/v1/getCandleData"
 QUOTE = "/rest/secure/angelbroking/market/v1/quote"
+OI = "/rest/secure/angelbroking/historical/v1/getOIData"
 
 # Paper trading only: anything not listed here is refused.
-ALLOWED_PATHS = frozenset({LOGIN, PROFILE, CANDLES, QUOTE})
+ALLOWED_PATHS = frozenset({LOGIN, PROFILE, CANDLES, QUOTE, OI})
 
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
 QUOTE_BATCH = 50
@@ -156,6 +157,20 @@ class AngelClient:
         }
         data = self._request("POST", CANDLES, json=body).get("data")
         return list(data or [])
+
+    def open_interest(
+        self, exchange: str, token: str, interval: str, start: str, end: str
+    ) -> list[tuple[str, int]]:
+        """F&O open interest per candle as (timestamp, oi); same arguments as candles()."""
+        body = {
+            "exchange": exchange,
+            "symboltoken": token,
+            "interval": interval,
+            "fromdate": start,
+            "todate": end,
+        }
+        data = self._request("POST", OI, json=body).get("data") or []
+        return [(str(r["time"]), int(r.get("oi") or 0)) for r in data if r.get("time")]
 
     def quote_ohlc(self, exchange: str, token: str) -> dict[str, Any]:
         """One instrument in OHLC mode: ltp, open, high, low, close (= previous close)."""

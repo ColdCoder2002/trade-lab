@@ -51,6 +51,8 @@ class FakeAngel:
     candles: list[list[object]] = field(default_factory=list)
     by_series: dict[tuple[str, str], list[list[object]]] = field(default_factory=dict)
     quotes: dict[str, dict[str, object]] = field(default_factory=dict)
+    # getOIData rows [timestamp, oi] per (token, angel_interval)
+    oi: dict[tuple[str, str], list[tuple[str, int]]] = field(default_factory=dict)
     reject_candles: bool = False
     quote: dict[str, object] = field(
         default_factory=lambda: {
@@ -113,6 +115,13 @@ class FakeAngel:
             source = self.by_series.get((body["symboltoken"], body["interval"]), self.candles)
             rows = [r for r in source if start <= str(r[0])[:16] <= end]
             return httpx.Response(200, json={"status": True, "data": rows})
+        if req.url.path == angel.OI:
+            body = json.loads(req.content)
+            start = body["fromdate"].replace(" ", "T")
+            end = body["todate"].replace(" ", "T")
+            pts = self.oi.get((body["symboltoken"], body["interval"]), [])
+            oi_rows = [{"time": t, "oi": v} for t, v in pts if start <= t[:16] <= end]
+            return httpx.Response(200, json={"status": True, "data": oi_rows})
         if req.url.path == angel.QUOTE:
             assert req.headers["Authorization"].startswith("Bearer ")
             body = json.loads(req.content)

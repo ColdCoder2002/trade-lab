@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { endpoints } from "@/lib/api";
@@ -13,6 +14,7 @@ const AREA_LABEL: Record<string, string> = {
   patterns: "Patterns / screener",
   app: "Users, watchlists, drawings, audit",
   delivery: "Delivery data (NSE, 5 years)",
+  fno_data: "F&O data (Nifty, VIX, futures, options)",
   overhead: "Postgres overhead",
 };
 
@@ -68,7 +70,12 @@ function Status() {
           </ul>
         </Card>
         <Card>
-          <h2 className="mb-3 font-semibold">Reference data</h2>
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 className="font-semibold">Reference data</h2>
+            <Link href="/fno/data" className="text-sm text-sky-400 hover:underline">
+              F&amp;O data →
+            </Link>
+          </div>
           <table className="w-full text-sm">
             <tbody>
               {data.datasets.map((d) => (

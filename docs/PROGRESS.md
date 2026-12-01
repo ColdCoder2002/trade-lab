@@ -12,7 +12,7 @@
 | Friend onboarding (per-user SmartAPI keys) | ✅ Done (2026-11-28) |
 | 4.5 Candlestick trading system + Journal | ✅ Done (2026-12-01) |
 | UI redesign: Paper section | ✅ Done (2026-12-01); rest of the web after Phase 5 |
-| 5.1 Nifty F&O calls + paper | 📝 Planned (2026-12-02), next: step 1 |
+| 5.1 Nifty F&O calls + paper | 🟡 Step 1 built (2026-12-02), waiting for migration 0023 |
 | 5.2 F&O improvements (BTST / positional first) | — |
 | X TradeLab SaaS (new system) | — (earliest July 2027, after 7+ months live) |
 
@@ -189,6 +189,7 @@ Indicators (34, hand-checked) and the pro chart indicator dialog; strategies as 
 - GitHub Actions: `CRON_SECRET`
 - Local `.env` (gitignored): `DATABASE_URL_UNPOOLED` for running migrations
 
+- Phase 5.1 step 1 (2026-12-02): F&O data. `backend/fno/` (config, contracts, OI codec, store, daily job), routes `/api/cron/fno/contracts`, `/api/cron/fno/sync`, `/api/fno/data-health`, workflow `fno-data.yml`, script `scripts/sync_fno.py`, migration `0023` (`fno_contracts`, `fno_series`), Angel `getOIData` added to the allowlist (market data only), page `/fno/data`. Tests: pytest 630, vitest 310, Playwright F&O data spec.
 ## Environment (owner PC)
 - Node 22.19, Python 3.12.10 (`.venv`), Git 2.51, GitHub CLI (`ColdCoder2002`), Vercel CLI (`coldcoder2002`)
 - Run Vitest from `D:\Trade-Lab` (uppercase drive); lowercase `d:` breaks Vite module loading on Windows.

@@ -14,6 +14,7 @@ from backend.api.routes import (
     board,
     cron,
     drawings,
+    fno,
     journal,
     market,
     multi,
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
         alerts,
         patterns,
         pattern_journal,
+        fno,
     ):
         app.include_router(module.router)
 

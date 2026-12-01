@@ -805,6 +805,29 @@ export async function mockApi(
     }
     if (path === "/api/strategies/defaults") return json(200, STRATEGIES);
     if (path === "/api/strategies/indicators") return json(200, INDICATORS);
+    if (path === "/api/fno/data-health") {
+      return json(200, {
+        last_session: "2026-12-01",
+        total_kb: 3480.5,
+        series: [
+          { name: "Nifty 50", interval: "5m", first: "2021-01-01", last: "2026-12-01", candles: 110250, kb: 900, stale: false },
+          { name: "India VIX", interval: "1d", first: "2021-01-01", last: "2026-11-28", candles: 1470, kb: 20, stale: true },
+        ],
+        options: { contracts: 84, days: 3, first: "2026-11-27", last: "2026-12-01", kb: 210.4, stale: false },
+        contracts: [
+          {
+            underlying: "Nifty 50",
+            count: 2410,
+            lot_size: 65,
+            strike_step: "50.00",
+            futures: ["2026-12-29", "2027-01-26"],
+            option_expiries: ["2026-12-08", "2026-12-15"],
+            updated: "2026-12-01",
+            stale: false,
+          },
+        ],
+      });
+    }
     if (path === "/api/system/status") {
       return json(200, {
         db_mb: 61.2,

@@ -1,5 +1,6 @@
 /** Typed client for our /api. All prices arrive as exact decimal strings. */
 import type { DeliveryData } from "@/lib/delivery";
+import type { FnoDataHealth } from "@/lib/fno/data";
 import type {
   BacktestOptions,
   BacktestRequest,
@@ -146,6 +147,7 @@ export const endpoints = {
   addRecent: (symbol: string) => api<string[]>("/api/recent", json("POST", { symbol })),
   strategies: () => api<Strategy[]>("/api/strategies/defaults"),
   system: () => api<SystemStatus>("/api/system/status"),
+  fnoDataHealth: () => api<FnoDataHealth>("/api/fno/data-health"),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
   indicators: () => api<IndicatorSpec[]>("/api/strategies/indicators"),
   runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),
