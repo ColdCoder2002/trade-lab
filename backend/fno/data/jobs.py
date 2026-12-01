@@ -159,6 +159,15 @@ def _day(ts: int | None) -> date | None:
     return series.ist(ts).date() if ts is not None else None
 
 
+def futures_name(c: FnoContract) -> str:
+    label = (
+        config.BY_KEY[c.underlying].label.removesuffix(" 50")
+        if c.underlying in config.BY_KEY
+        else c.underlying
+    )
+    return f"{label} futures {c.expiry:%b %Y}"
+
+
 def trading_days(first: date, last: date) -> int:
     n, d = 0, first
     while d <= last:
@@ -183,7 +192,7 @@ def health(db: Session, today: date, last_closed: date) -> Health:
             opt_rows.append(r)
             continue
         running = c is None or c.expiry >= last_closed
-        name = names.get(r.token) or (f"{c.symbol} (futures)" if c else r.token)
+        name = names.get(r.token) or (futures_name(c) if c else r.token)
         out.append(
             SeriesHealth(
                 name=name,

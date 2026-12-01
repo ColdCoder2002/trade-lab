@@ -50,7 +50,7 @@ export function size(kb: number): string {
   return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`;
 }
 
-const INTERVAL_LABEL: Record<string, string> = { "1m": "1 minute", "5m": "5 minute", "1d": "Daily" };
+const INTERVAL_LABEL: Record<string, string> = { "1m": "1 min", "5m": "5 min", "1d": "Daily" };
 
 export function intervalLabel(i: string): string {
   return INTERVAL_LABEL[i] ?? i;

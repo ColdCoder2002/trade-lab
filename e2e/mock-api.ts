@@ -812,6 +812,7 @@ export async function mockApi(
         series: [
           { name: "Nifty 50", interval: "5m", first: "2021-01-01", last: "2026-12-01", candles: 110250, kb: 900, stale: false },
           { name: "India VIX", interval: "1d", first: "2021-01-01", last: "2026-11-28", candles: 1470, kb: 20, stale: true },
+          { name: "Nifty futures Dec 2026", interval: "1m", first: "2026-08-24", last: "2026-12-01", candles: 25705, kb: 209, stale: false },
         ],
         options: { contracts: 84, days: 3, first: "2026-11-27", last: "2026-12-01", kb: 210.4, stale: false },
         contracts: [

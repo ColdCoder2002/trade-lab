@@ -12,7 +12,7 @@ describe("fno data helpers", () => {
     expect(size(2048)).toBe("2.0 MB");
   });
   it("labels intervals and strike steps", () => {
-    expect(intervalLabel("5m")).toBe("5 minute");
+    expect(intervalLabel("5m")).toBe("5 min");
     expect(intervalLabel("15m")).toBe("15m");
     expect(strikeStep("50.00")).toBe("50");
     expect(strikeStep(null)).toBe("—");

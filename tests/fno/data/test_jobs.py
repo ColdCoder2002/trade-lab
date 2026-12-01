@@ -161,7 +161,7 @@ def test_health_reports_series_options_and_chain(
         h = jobs.health(db, TODAY, LAST)
     nifty5 = next(s for s in h.series if s.name == "Nifty 50" and s.interval == "5m")
     assert nifty5.last == LAST and not nifty5.stale and nifty5.candles == 3
-    assert h.series[0].name == "India VIX" or h.series[0].name == "Nifty 50"
+    assert {"Nifty futures Nov 2026", "Nifty futures Dec 2026"} <= {s.name for s in h.series}
     assert h.options.contracts == 84
     (c,) = h.contracts
     assert c.lot_size == 65 and c.strike_step == 50 and c.futures[0] == date(2026, 11, 25)

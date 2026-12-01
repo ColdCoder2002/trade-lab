@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { endpoints } from "@/lib/api";
@@ -16,9 +17,23 @@ export function FnoDataHealthView() {
 
 function Stale({ stale }: { stale: boolean }) {
   return stale ? (
-    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-400">behind</span>
+    <span className="whitespace-nowrap rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-400">behind</span>
   ) : (
-    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs text-emerald-400">up to date</span>
+    <span className="whitespace-nowrap rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs text-emerald-400">up to date</span>
+  );
+}
+
+function Days({ days }: { days: string[] }) {
+  if (!days.length) return <>—</>;
+  return (
+    <>
+      {days.map((d, i) => (
+        <Fragment key={d}>
+          {i > 0 && ", "}
+          <span className="whitespace-nowrap">{day(d)}</span>
+        </Fragment>
+      ))}
+    </>
   );
 }
 
@@ -33,7 +48,7 @@ function Health() {
       <p className="mb-5 text-sm text-zinc-500">
         Last session {day(data.last_session)} · {size(data.total_kb)} stored
       </p>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         {data.contracts.map((c) => (
           <Card key={c.underlying}>
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -48,9 +63,13 @@ function Health() {
               <dt className="text-zinc-500">Live contracts</dt>
               <dd className="text-right tabular-nums">{c.count}</dd>
               <dt className="text-zinc-500">Futures expiries</dt>
-              <dd className="text-right">{c.futures.map(day).join(", ") || "—"}</dd>
+              <dd className="text-right">
+                <Days days={c.futures} />
+              </dd>
               <dt className="text-zinc-500">Next option expiries</dt>
-              <dd className="text-right">{c.option_expiries.map(day).join(", ") || "—"}</dd>
+              <dd className="text-right">
+                <Days days={c.option_expiries} />
+              </dd>
               <dt className="text-zinc-500">Scrip master</dt>
               <dd className="text-right">{day(c.updated)}</dd>
             </dl>
@@ -58,7 +77,7 @@ function Health() {
         ))}
         <Card>
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-semibold">Options recorded (ATM ±10, CE + PE)</h2>
+            <h2 className="font-semibold">Options recorded · ATM ±10</h2>
             <Stale stale={o.stale} />
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm" data-testid="fno-options">
@@ -68,7 +87,7 @@ function Health() {
             <dd className="text-right tabular-nums">{o.contracts}</dd>
             <dt className="text-zinc-500">From – to</dt>
             <dd className="text-right">
-              {day(o.first)} – {day(o.last)}
+              <span className="whitespace-nowrap">{day(o.first)}</span> – <span className="whitespace-nowrap">{day(o.last)}</span>
             </dd>
             <dt className="text-zinc-500">Size</dt>
             <dd className="text-right tabular-nums">{size(o.kb)}</dd>
@@ -77,10 +96,27 @@ function Health() {
         <Card className="lg:col-span-2">
           <h2 className="mb-3 font-semibold">Candles</h2>
           {data.series.length === 0 ? (
-            <p className="text-sm text-zinc-500">Nothing recorded yet. The F&amp;O data job runs after the close.</p>
+            <p className="text-sm text-zinc-500">Nothing recorded yet.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <>
+              <ul className="divide-y divide-zinc-800/60 md:hidden" data-testid="fno-series-phone">
+                {data.series.map((s) => (
+                  <li key={`${s.name}-${s.interval}`} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-zinc-200">
+                        {s.name} <span className="text-zinc-500">· {intervalLabel(s.interval)}</span>
+                      </p>
+                      <p className="truncate text-xs tabular-nums text-zinc-500">
+                        {day(s.first)} – {day(s.last)} · {s.candles.toLocaleString("en-IN")} · {size(s.kb)}
+                      </p>
+                    </div>
+                    <span className="shrink-0">
+                      <Stale stale={s.stale} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <table className="hidden w-full text-sm md:table">
                 <thead className="text-left text-xs text-zinc-500">
                   <tr>
                     <th className="pb-2 font-normal">Series</th>
@@ -95,20 +131,20 @@ function Health() {
                 <tbody>
                   {data.series.map((s) => (
                     <tr key={`${s.name}-${s.interval}`} className="border-t border-zinc-800/60">
-                      <td className="py-2 pr-3 text-zinc-300">{s.name}</td>
-                      <td className="py-2 pr-3 text-zinc-400">{intervalLabel(s.interval)}</td>
+                      <td className="whitespace-nowrap py-2 pr-3 text-zinc-300">{s.name}</td>
+                      <td className="whitespace-nowrap py-2 pr-3 text-zinc-400">{intervalLabel(s.interval)}</td>
                       <td className="whitespace-nowrap py-2 pr-3 text-zinc-400">{day(s.first)}</td>
                       <td className="whitespace-nowrap py-2 pr-3 text-zinc-400">{day(s.last)}</td>
                       <td className="py-2 pr-3 text-right tabular-nums">{s.candles.toLocaleString("en-IN")}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-zinc-400">{size(s.kb)}</td>
-                      <td className="py-2 text-right">
+                      <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums text-zinc-400">{size(s.kb)}</td>
+                      <td className="whitespace-nowrap py-2 text-right">
                         <Stale stale={s.stale} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </>
           )}
         </Card>
       </div>
