@@ -14,6 +14,7 @@
 | UI redesign: Paper section | ✅ Done (2026-12-01); rest of the web after Phase 5 |
 | 5.1 Nifty F&O calls + paper | 📝 Planned (2026-12-02), next: step 1 |
 | 5.2 F&O improvements (BTST / positional first) | — |
+| X TradeLab SaaS (new system) | — (earliest July 2027, after 7+ months live) |
 
 ## Live
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)

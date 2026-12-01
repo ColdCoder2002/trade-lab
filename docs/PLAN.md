@@ -298,6 +298,14 @@ Build order (owner 2026-12-02): a thin but complete loop first (data → a few s
 - Owner auto-login for the live calls (needs MPIN + TOTP secret in secrets and 2FA on GitHub + Vercel first)
 - Improvements found from the Calls Journal after live use
 
+## Phase X: TradeLab SaaS (new production system; owner 2026-12-02)
+- **When:** only after this system has run live and been tested for **at least 7 months** (earliest July 2027), and once a market data vendor is chosen. Not before.
+- **What:** a new, clean, production-standard replica of TradeLab built for scale (target ~100,000 users), not a retrofit of this app. This app stays as the owner's private lab.
+- **Reused as-is:** the pure, tested logic (indicators, backtest engine, patterns, strategy rules, paper matching, charges / tax tables, F&O levels / setups / Greeks). Rule until then: new logic, F&O included, stays pure (no DB or Angel inside it) so it can be copied.
+- **Rebuilt:** data layer on one licensed vendor feed (fanned out to users), own tick server, job workers + queue, scalable DB (separate store for candles), own signup / plans / billing, rate limits per plan.
+- **Check first:** vendor + exchange data licence for redistribution; SEBI Research Analyst registration before giving calls to paying users; paid hosting (Vercel Hobby is non-commercial).
+- Decided 2026-12-02: no MarketDataProvider seam in this app (the SaaS designs its own data layer); Phase 5.1 starts directly at step 1.
+
 ## Phase 6: Backlog (user's future ideas; don't build early)
 - Candlestick alerts + returns, advanced version (owner 2026-11-29, parked from Phase 4.5): (1) alert tiers: besides ★ Top patterns, also alert patterns with 8+ trades or 10+ appearances on that stock; options discussed: "Watch" tier only when profit per trade > 0 with the failed check named in the message (suggested), or every such pattern with its record, or Top only; (2) a more advanced return system on top of the Phase 4.5 rules (A1 / A2 / B1 / B2, charges, edge job), to be discussed then.
 - Pattern scan, same pattern two days running (owner 2026-11-29): today the nightly scan keeps one row per stock / pattern / day and "confirmed" (completed today) wins over "triggered" (yesterday's hit broken today), so the triggered event is dropped. Improve: keep both events (e.g. key with state, or a separate triggered row), show both on the home card / `/patterns`, and decide how a repeat counts in alerts and the score.
