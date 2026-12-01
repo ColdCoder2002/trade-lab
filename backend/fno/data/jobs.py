@@ -1,5 +1,6 @@
 """Daily F&O data job: what to record and running it within a time budget."""
 
+import logging
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -15,8 +16,10 @@ from backend.fno.data.store import Target
 from backend.integrations.angel import AngelClient, AngelError, RateLimitedError, RejectedError
 from backend.services import holidays, series
 
+log = logging.getLogger("trade_lab.fno")
 
-def base_targets(db: Session, today: date) -> list[Target]:
+
+def base_targets(db: Session, today: date, last_closed: date) -> list[Target]:
     """Index + VIX history, and the near futures (their history exists only while live)."""
     out: list[Target] = []
     for u in config.UNDERLYINGS:
@@ -41,9 +44,10 @@ def spot(db: Session, index_token: str) -> Decimal | None:
     return Decimal(bars[-1].c) / 100 if bars else None
 
 
-def option_targets(db: Session, today: date) -> list[Target]:
-    """ATM +/- 10 strikes (CE + PE) of the nearest expiry around today's close, plus every
-    unexpired strike already being recorded (so a strike never loses days when Nifty moves)."""
+def option_targets(db: Session, today: date, last_closed: date) -> list[Target]:
+    """ATM +/- 10 strikes (CE + PE) of the nearest expiry around the last close, plus every
+    unexpired strike already being recorded (so a strike never loses days when Nifty moves).
+    New strikes start from the last finished session (a day without candles is an error)."""
     out: dict[str, Target] = {}
     recorded = store.recorded_tokens(db, "5m")
     for u in config.UNDERLYINGS:
@@ -52,10 +56,10 @@ def option_targets(db: Session, today: date) -> list[Target]:
         if price is not None:
             for ex in cx.option_expiries_to_record(live, today):
                 for c in cx.options_around(live, ex, price, config.OPTION_STRIKES_EACH_SIDE):
-                    out[c.token] = Target(c.token, "NFO", "5m", today, with_oi=True)
+                    out[c.token] = Target(c.token, "NFO", "5m", last_closed, with_oi=True)
         for c in live:
             if c.kind != "FUT" and c.token in recorded and c.token not in out:
-                out[c.token] = Target(c.token, "NFO", "5m", today, with_oi=True)
+                out[c.token] = Target(c.token, "NFO", "5m", last_closed, with_oi=True)
     return list(out.values())
 
 
@@ -78,7 +82,7 @@ def run(
     """Bring every target up to date; call again until `done` (each call resumes)."""
     out = RunResult()
     for group in (base_targets, option_targets):
-        for t in group(db, today):
+        for t in group(db, today, last_closed):
             row = db.get(FnoSeries, (t.token, t.interval))
             if store.is_current(row, last_closed):
                 out.current += 1
@@ -97,10 +101,12 @@ def run(
                 db.rollback()
                 if str(exc) in SESSION_CODES:
                     return RunResult(status="skipped", reason="angel_session_expired")
-                out.failed.append(f"{t.token}/{t.interval}")
-            except AngelError:
+                out.failed.append(f"{t.token}/{t.interval} {exc}")
+                log.warning("fno_sync_rejected", extra={"token": t.token, "angel_code": str(exc)})
+            except AngelError as exc:
                 db.rollback()
-                out.failed.append(f"{t.token}/{t.interval}")
+                out.failed.append(f"{t.token}/{t.interval} {exc}")
+                log.warning("fno_sync_failed", extra={"token": t.token, "error": str(exc)})
     out.done = True
     return out
 

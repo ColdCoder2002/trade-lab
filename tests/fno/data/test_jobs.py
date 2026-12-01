@@ -140,14 +140,14 @@ def test_option_strikes_keep_recording_when_nifty_moves(
     fake_angel.by_series[(NIFTY, "FIVE_MINUTE")] = five_min_rows(LAST, 26000)
     with session_factory() as db:
         seed_contracts(db)
-        before = {t.token for t in jobs.option_targets(db, NEXT - timedelta(days=1))}
+        before = {t.token for t in jobs.option_targets(db, NEXT - timedelta(days=1), LAST)}
         jobs.run(db, angel(fake_angel), NEXT - timedelta(days=1), LAST, far())
         # Nifty jumps 1,000 points: new ATM strikes are added, the old ones continue
         fake_angel.by_series[(NIFTY, "FIVE_MINUTE")] = five_min_rows(
             NEXT - timedelta(days=1), 27000
         )
         store.sync(db, angel(fake_angel), Target(NIFTY, "NSE", "5m", LAST), NEXT, far())
-        after = {t.token for t in jobs.option_targets(db, NEXT - timedelta(days=1))}
+        after = {t.token for t in jobs.option_targets(db, NEXT - timedelta(days=1), LAST)}
         assert before < after
 
 
@@ -166,3 +166,25 @@ def test_health_reports_series_options_and_chain(
     (c,) = h.contracts
     assert c.lot_size == 65 and c.strike_step == 50 and c.futures[0] == date(2026, 11, 25)
     assert c.option_expiries == [TODAY, NEXT]
+
+
+def test_new_option_strikes_start_at_the_last_session(
+    session_factory: sessionmaker[Session], fake_angel: FakeAngel
+) -> None:
+    """Run after midnight: today has no candles yet, so options start from the last close."""
+    fake_angel.by_series[(NIFTY, "FIVE_MINUTE")] = five_min_rows(LAST, 26000)
+    with session_factory() as db:
+        seed_contracts(db)
+        store.sync(db, angel(fake_angel), Target(NIFTY, "NSE", "5m", LAST), LAST, far())
+        targets = jobs.option_targets(db, TODAY, LAST)
+    assert targets and all(t.start == LAST for t in targets)
+
+
+def test_expired_session_stops_the_run(
+    session_factory: sessionmaker[Session], fake_angel: FakeAngel
+) -> None:
+    fake_angel.reject_candles = True  # AG8001 = session expired: stops the run
+    with session_factory() as db:
+        seed_contracts(db)
+        res = jobs.run(db, angel(fake_angel), TODAY, LAST, far())
+    assert res.status == "skipped" and res.reason == "angel_session_expired"

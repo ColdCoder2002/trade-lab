@@ -35,6 +35,9 @@ FIELDS = (
 )
 
 
+STUCK_BATCHES = 3  # batches in a row without a synced series: stop instead of looping
+
+
 def load_master(path: str | None) -> list[dict[str, Any]]:
     if path:
         return list(json.loads(Path(path).read_text(encoding="utf-8")))
@@ -91,11 +94,12 @@ def main() -> None:
         return
     if not rows:
         raise SystemExit("no F&O contracts in the scrip master")
-    print(post(args.api, "/api/cron/fno/contracts", {"rows": rows}, timeout=120))
+    print(post(args.api, "/api/cron/fno/contracts", {"rows": rows}, timeout=120), flush=True)
 
+    stuck = 0
     for i in range(1, 121):
         res = post(args.api, "/api/cron/fno/sync", {"budget_s": 45})
-        print(f"batch {i}: {res}")
+        print(f"batch {i}: {res}", flush=True)
         if res["status"] == "skipped":
             print(f"::warning::skipped: {res['reason']}")
             return
@@ -103,6 +107,9 @@ def main() -> None:
             if res["failed"]:
                 print(f"::warning::failed: {', '.join(res['failed'])}")
             return
+        stuck = 0 if res["synced"] else stuck + 1
+        if stuck >= STUCK_BATCHES:
+            raise SystemExit(f"no progress in {stuck} batches; failed: {res['failed']}")
         if res["reason"] == "angel_busy":
             time.sleep(30)
     raise SystemExit("did not finish")
