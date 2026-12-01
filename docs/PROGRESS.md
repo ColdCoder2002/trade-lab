@@ -12,7 +12,8 @@
 | Friend onboarding (per-user SmartAPI keys) | ✅ Done (2026-11-28) |
 | 4.5 Candlestick trading system + Journal | ✅ Done (2026-12-01) |
 | UI redesign: Paper section | ✅ Done (2026-12-01); rest of the web after Phase 5 |
-| 5 F&O | — |
+| 5.1 Nifty F&O calls + paper | 📝 Planned (2026-12-02), next: step 1 |
+| 5.2 F&O improvements (BTST / positional first) | — |
 
 ## Live
 - App: https://trade-lab-nse.vercel.app (API docs: /api/docs, health: /api/health)

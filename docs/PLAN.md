@@ -246,11 +246,57 @@ After Phase 4.5 (owner 2026-12-01): Phase 5 next. Signal Board / Journal deeper 
 - [x] Paper section in the ink look (logo, desktop + phone layouts), done 2026-12-01
 - [ ] Whole web in the same look, **after Phase 5** (owner 2026-12-01). Step order: (1) shell + Home, (2) stock page + chart chrome, (3) Sectors / Movers / Patterns / Index, (4) Watchlist, (5) Signals + Journal, (6) Backtest pages, (7) System + Login; mockups first, 4-5 variants where unsure
 
-## Phase 5: F&O + Index paper trading
-- [ ] Index live data; option chain (LTP, OI where available), expiries, lot sizes
-- [ ] Futures/options paper orders, approximate margin, expiry settlement
-- [ ] Greeks/IV, payoff diagram, multi-leg builder
-- **Done when:** multi-leg F&O paper trades work end to end, including expiry.
+## Phase 5.1: Nifty 50 F&O, price-action calls + paper trading (agreed 2026-12-02)
+Phase 5 is split (owner 2026-12-02): 5.1 = everything below; 5.2 = complex patterns and later improvements.
+Decisions (owner, 2026-12-02):
+- Scope: **Nifty 50 only** for now; Bank Nifty / Fin Nifty / major stock F&O later (Phase 5.2). Code is multi-underlying from day one (underlyings come from config).
+- Nifty index + Nifty futures **5-minute candles** (history + daily update); futures give the volume (the index has none). Stocks stay on 15m.
+- **Price-action calls** on 5m candles: levels (previous day high / low, opening range 09:15-09:30, swing highs / lows, round 100s) and setups (breakout + retest, rejection wick at a level, fake breakout, trend pullback, opening range breakout). Every setup is backtested on Nifty 5m history (index points; no options history exists) and goes live only if it passes and the owner approves. Safety: no call in the first 5 minutes or after 14:30, max 3 calls a day, ATM strike.
+- Calls as **options (CE and PE)**: entry, SL, target (index levels converted to premium via delta, then tracked on the real premium); Telegram call, target hit, SL hit; to the owner **and the friend**.
+- Live calls with the app closed: **Cloudflare Workers cron** (free) calls a Vercel cron endpoint every minute 09:15-15:30 on trading days (secret in a header, never in the URL); the endpoint reads the latest 1m / 5m candles with the owner's session, checks setups and open calls, sends Telegram. Calls arrive ~5-30 s after the 5m candle closes.
+- Session: **owner logs in daily** (no auto-login for now); Telegram reminder at 08:45 if not logged in.
+- App open: Nifty page + option chain with tick-by-tick prices over Angel WebSocket V2 from the browser.
+- Code fully separate from equity: `backend/fno/` (data, levels, setups, backtest, calls, options, paper), `web/app/fno/`, `tests/fno/`, DB tables prefixed `fno_`. Shared only: `backend/core` pieces (login, Angel client, Telegram, holidays, candle store). Existing equity code is not moved.
+- **Separate F&O paper wallet Rs 5,00,000**; reset only when no position is open and the cash cannot buy even 1 lot (enforced on the server, for everyone including the owner).
+- **Separate F&O paper engine** (`backend/fno/paper/`); the equity engine is not touched.
+- Lot size, expiries and strikes always come from the daily scrip master (Nifty lot is 65 today), never hard-coded.
+- **Buying and selling have separate logic.** Each 5m candle: (1) day type, trending or range (opening range width, direction, VIX); (2) level; (3) setup; (4) trending → buy CE / PE, range → hedged sell (credit spread, iron condor on range days); (5) strike, entry, SL, target, safety checks. Candlestick patterns only as confirmation at a level. Exits: buying target 1.5-2R, SL to entry after 1R, time stop 3 candles, SL on the index level; selling target 50-70% premium decay, SL premium 2x or level break; everything closed by 15:15. **Never naked selling.** Build order: buying first, then hedged selling.
+- Price-action details (owner left them to Claude, 2026-12-02): call = level + candle + trend together, never a candle alone; candle types and "at a level" are numeric rules whose thresholds come from the backtest; entry on the breakout and after a retest both backtested, the better one goes live; counter-trend setups are not sent (shown in a "Skipped" list with the reason); target = 2R or the next level, whichever comes first; option SL / target from index levels via delta, the index level is the real trigger; event days (budget, RBI policy, election results; owner-edited list) → no calls; every setup is shown in plain English with its backtest before the owner approves it, then a few weeks paper-only with a Calls Journal; a setup that does badly live is switched off.
+- Market context (no paid news): event calendar (RBI policy, budget, election results, US Fed / CPI, expiry day; yearly reference data) → no calls around / on those; India VIX "fear meter" (sudden VIX jump → calls paused 30 min, Telegram notice); big gap open (150+ points) → first 15-30 min watch only. FII / DII cash and NSE participant-wise F&O OI (free daily files) → next day's bias filter, kept only if the backtest shows it helps, otherwise info only.
+- Greeks (computed live by us from the live premium, Nifty, time to expiry; IV from the bid / ask mid; Angel's option Greeks as a cross-check): strike by delta (buying ~0.5, selling ~0.2), IV level picks buying vs selling, theta rule (no buying calls after 13:00 on expiry day), highest call / put OI strikes added as live resistance / support levels, PCR, net delta of multi-leg positions.
+- Liquidity (two meanings, both used): (1) tradability: only strikes with a tight bid-ask spread and enough OI / volume are used for calls; paper fills walk the market depth when the quantity is bigger than the best level; (2) price-action liquidity: stop-loss pools above equal / swing highs and below equal / swing lows; "liquidity sweep" setup (wick through the pool, close back inside) and fair value gaps as setups, backtested like the rest.
+- Swing-based chart patterns in 5.1: double top / bottom, triangle / squeeze, flag, trendline break; each drawn on the chart and backtested.
+- **Capital first** (owner 2026-12-02: "protect capital like big traders"): 1% of the F&O wallet at risk per call (lots = 1% / risk per lot, rounded down; 0 lots → no call); daily loss limit 2% and 3 SLs in a row → no more calls / paper trades that day; weekly limit 4% and monthly limit 8% → calls stop (monthly: review); risk halves to 0.5% while the wallet is 5%+ below its peak; 15-min cooldown after an SL; never averaging a losing position; total open risk max 2%.
+- More context concepts (owner 2026-12-02, each affects calls only if the backtest shows it helps, else info only): VWAP from Nifty futures volume, CPR + pivot levels (narrow CPR hints a trending day), multi-timeframe trend (15m / 1h agree with the 5m setup), ATR-based minimum SL, market breadth (Nifty 50 advancers / decliners, heavyweights), and R-multiple / expectancy as the main scoreboard in the Calls Journal. FII data only from the previous day (no look-ahead; tested).
+- Also in 5.1 (owner 2026-12-02): rules built on 2021-24 and tested on 2025-26, no tuning on the test years; every backtest result after charges and slippage; separate expiry-day rules and results; call validity 10 min (entry not reached → "Expired"), no opposite call while one is open, SL to entry at 1R (partial booking vs trailing decided by the backtest); Replay of any past day candle by candle with the calls the system would have made; Telegram `/pause` and `/resume`; a setup whose last 20 calls are net negative switches itself off (Telegram notice, owner can switch it back on); tracking failure (session lost, Angel down) → immediate Telegram with the open call's SL; the bot stays private (SEBI: no public calls).
+- **Live watcher for 2-5 s calls** (owner 2026-12-02): a Cloudflare Durable Object holds the Angel WebSocket during market hours (owner's feed token in memory only, data-only), builds 1m / 5m candles from ticks and posts each closed candle and level crossings to a Vercel endpoint, where the one Python rule set decides and sends Telegram (call ~2-3 s after the candle closes; level-break entries and SL / target alerts on the tick). The 1-minute Cloudflare cron stays as a backup (calls 5-30 s late if the watcher is down; watcher down > 1 min → Telegram notice). Free-tier limits checked at setup; tick-based rules are backtested on 1m candles (close, not exact).
+- **Strategy library** (owner 2026-12-02): ~40 known rule-based strategies (intraday buying and selling in 5.1; BTST / positional in 5.2), each with a report card (train 2021-24 vs test 2025-26, win rate, average R, max drawdown, after charges, best time, expiry day) and a leaderboard. Telegram only for strategies that pass both periods and the owner approves; the rest stay in an in-app "Watch" list. Several strategies agreeing → one call marked "N strategies agree".
+- Trust rule: a strategy is "proven" only after at least 50 live paper calls or 6 weeks, with expectancy near its backtest.
+- Each user's lots come from 1% of their own F&O wallet (same call, different lots).
+- Telegram: calls and SL / target hits with sound; small updates (SL moved, status) silent.
+- Backtest of both uses premiums estimated by Black-Scholes from Nifty + India VIX history, labelled "estimated".
+- Data accuracy: all prices from Angel (no invented data); calls carry a max entry price; paper fills at the real ask / bid at fill time, SL / target filled at the level (or the gap price) from 1m high / low even if the alert is late; stale or missing data (> 1 min) → no call, Telegram notice; every price shows its time, red warning on screen when older than 5 s; F&O charges from dated tables (owner confirms Angel's rates).
+
+Steps (owner "done" after each, deploy after each):
+Build order (owner 2026-12-02): a thin but complete loop first (data → a few strategies → live call → paper trade), then the rest step by step.
+- [ ] 1. Nifty data: 5m + 1m candles (index + futures, history + daily), India VIX, Nifty F&O contracts (lots, expiries, strikes) from the scrip master, daily refresh; **start recording our own options data** (ATM ±10 strikes CE + PE, 5m candles + OI, ~10-15 MB a year) so real premiums can later check the estimated backtest; data health page
+- [ ] 2. Live Nifty page + option chain (WebSocket ticks, OI, IV, Greeks, PCR); mockups first
+- [ ] 3. Levels + context (PDH / PDL, opening range, CPR + pivots, VWAP, swings, round numbers, OI levels, day type) on the chart + pricing math (Black-Scholes, IV solver, Greeks, payoff; pure, tested)
+- [ ] 4. Backtest engine (train / test years, charges + slippage, estimated premiums, R-multiples) + first 5 strategies + report cards + Replay of any past day
+- [ ] 5. Live calls: Cloudflare watcher + 1-minute backup cron + Telegram calls / SL / target, call validity, `/pause` `/resume`, failure notices; **shadow mode** first (2 weeks, owner only, "TEST" label), then the friend
+- [ ] 6. F&O paper engine (own wallet, lots, NRML / MIS, approximate margin, fills from depth, 1m reconciliation) + one-tap paper trade from a call + capital rules + Calls Journal
+- [ ] 7. More strategies (~40 intraday) + leaderboard + "Watch" list + hedged selling + multi-leg builder + payoff + expiry settlement (cash at intrinsic)
+- [ ] 8. Context filters from the backtest (FII, breadth, multi-timeframe, VWAP), auto-disable, tests, docs, commit
+- **Done when:** Nifty calls arrive live with entry / SL / target, and single and multi-leg Nifty F&O paper trades work end to end, including expiry.
+
+## Phase 5.2: F&O improvements (after 5.1 has run live for a while)
+- **First: BTST + positional calls** (owner 2026-12-02): BTST call 15:05-15:15 (strong close, PDH close, VWAP / breadth agree, no event next day), next-day morning plan (gap up book, flat-open time exit, gap down exit); positional 2-10 days from daily / 1h setups, evening call, entry next morning, closing-basis SL, daily status message; next-week expiry, ITM options or debit spreads; lots sized for a 1.5% adverse gap at 1% risk; own risk bucket, total open risk with intraday max 2%; backtest on 15+ years of daily data
+- Volume profile / POC levels, Bank Nifty confirmation, order flow (bid / ask pressure)
+- Complex chart patterns: head & shoulders (and inverse), wedges, cup & handle; order blocks; only after the simple setups have live proof
+- More underlyings: Bank Nifty, Fin Nifty, then major stock F&O (config only)
+- News headlines (free RSS) shown in the app, for reading only, not as a signal
+- Owner auto-login for the live calls (needs MPIN + TOTP secret in secrets and 2FA on GitHub + Vercel first)
+- Improvements found from the Calls Journal after live use
 
 ## Phase 6: Backlog (user's future ideas; don't build early)
 - Candlestick alerts + returns, advanced version (owner 2026-11-29, parked from Phase 4.5): (1) alert tiers: besides ★ Top patterns, also alert patterns with 8+ trades or 10+ appearances on that stock; options discussed: "Watch" tier only when profit per trade > 0 with the failed check named in the message (suggested), or every such pattern with its record, or Top only; (2) a more advanced return system on top of the Phase 4.5 rules (A1 / A2 / B1 / B2, charges, edge job), to be discussed then.
@@ -278,6 +324,7 @@ After Phase 4.5 (owner 2026-12-01): Phase 5 next. Signal Board / Journal deeper 
 - Watchlist upgrades (owner request 2026-11-24): a lot of work planned on watchlists; owner will list the details.
 - Paper fill slippage (owner 2026-11-27): optional small slippage (e.g. 0.05%) on paper fills so results are more realistic; off by default, shown in the trade details.
 - Telegram bot stays silent to strangers (owner 2026-11-28): reply only to linked chats and valid `/start CODE` messages; unknown chats get no answer.
+- Move existing equity code into its own `backend/equity/` folder (idea 2026-12-02); not during Phase 5, maybe with the UI redesign.
 - _(add ideas here)_
 
 ## Known limits
