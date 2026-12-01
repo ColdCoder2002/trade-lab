@@ -213,7 +213,7 @@ Mockup (owner approved): row as today (glyph, symbol, pattern, side badge, "Conf
 - Done already: nightly crash fix, 100 MB free reserve, company names in search, delivery data for every NSE stock (5 years + daily job).
 - Later: Telegram alerts in the new format (with the Telegram update after Signal Board / Journal).
 
-## Phase 4.5: Candlestick trading system + Journal (agreed 2026-11-29)
+## Phase 4.5: Candlestick trading system + Journal (agreed 2026-11-29) ✅ done 2026-12-01
 Goal (owner): fair, realistic entry / SL / target so past results are not flattered; find the bullish patterns that really made money on each stock; show and alert them when they form; forward-test 4 ways of trading them for 6 months. Mockup (owner approved): `docs/mockups/journal-candlestick.html` (Web / Phone / Both switch).
 
 Trade rules (one settings file, same for every stock and pattern, fixed before testing):
@@ -240,7 +240,11 @@ Steps (owner "done" after each):
 
 Winner rule (fixed now): after 180 days and ≥ 40 closed trades in every approach, the highest profit per trade after charges wins; within 0.3% the higher profit factor wins. The winner stays, the other three are removed and Telegram moves to it.
 
-After Phase 4.5: Signal Board / Journal deeper review, then the rest of the pending list.
+After Phase 4.5 (owner 2026-12-01): Phase 5 next. Signal Board / Journal deeper review stays on the pending list.
+
+## UI redesign (owner 2026-12-01)
+- [x] Paper section in the ink look (logo, desktop + phone layouts), done 2026-12-01
+- [ ] Whole web in the same look, **after Phase 5** (owner 2026-12-01). Step order: (1) shell + Home, (2) stock page + chart chrome, (3) Sectors / Movers / Patterns / Index, (4) Watchlist, (5) Signals + Journal, (6) Backtest pages, (7) System + Login; mockups first, 4-5 variants where unsure
 
 ## Phase 5: F&O + Index paper trading
 - [ ] Index live data; option chain (LTP, OI where available), expiries, lot sizes
