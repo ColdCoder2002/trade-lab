@@ -53,6 +53,7 @@ export function fnoLive(url: URL) {
     resistance: "26100.00",
     straddle: "203.40",
     atm_iv: 11.52,
+    timing: { db_ms: 4, angel_ms: 180, calc_ms: 12 },
     depth: depthToken
       ? {
           token: depthToken,

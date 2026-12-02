@@ -89,7 +89,7 @@ function Strip({ snap }: { snap: LiveSnapshot }) {
         <span className="ml-1.5 text-[11px] font-semibold uppercase tracking-[.06em] text-f-z">Resistance</span>
         <span className={`${NUM} font-semibold text-f-ce`}>{f0(snap.resistance)}</span>
       </Item>
-      <span className={`${NUM} ml-auto text-xs text-f-z`} title="Time of these prices (IST)">
+      <span className={`${NUM} ml-auto text-xs text-f-z`} title={`Time of these prices (IST) · DB ${snap.timing.db_ms} ms · Angel ${snap.timing.angel_ms} ms · maths ${snap.timing.calc_ms} ms`}>
         {snap.time_ist}
       </span>
     </div>

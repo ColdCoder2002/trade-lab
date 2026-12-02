@@ -122,6 +122,7 @@ class LiveOut(BaseModel):
     straddle: Decimal | None
     atm_iv: float | None
     depth: DepthOut | None
+    timing: dict[str, int]  # where the time went (db, Angel, maths)
 
 
 @router.get("/api/fno/live", response_model=LiveOut)
@@ -180,6 +181,7 @@ def live(
         straddle=s.straddle,
         atm_iv=s.atm_iv,
         depth=depth_out,
+        timing=snap.timing,
     )
 
 

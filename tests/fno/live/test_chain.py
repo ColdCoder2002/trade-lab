@@ -49,7 +49,8 @@ def test_expiries_weekly_and_monthly() -> None:
         master_row("900", "FUT", date(2026, 12, 29)),
     ]
     cs = cx.from_master(rows, {"NIFTY"})
-    ex = chain.expiry_list(cs, date(2026, 12, 2))
+    days = cx.expiries([c for c in cs if c.kind != "FUT"], None, date(2026, 12, 2))
+    ex = chain.expiry_list(days, date(2026, 12, 2))
     assert [(e.day.day, e.days, e.monthly) for e in ex] == [
         (8, 6, False),
         (15, 13, False),

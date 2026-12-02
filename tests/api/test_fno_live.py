@@ -85,6 +85,7 @@ def test_live_snapshot_in_one_quote_call(ready: TestClient, fake_angel: FakeAnge
     strikes = [r["strike"] for r in body["rows"]]
     assert len(strikes) == 21 and strikes[0] == "25400.00" and strikes[-1] == "26400.00"
     assert body["atm"] == "25900.00" and body["depth"] is None
+    assert set(body["timing"]) == {"db_ms", "angel_ms", "calc_ms"}
     assert body["rows"][0]["ce"]["oi"] == 0
 
 
@@ -164,3 +165,13 @@ def test_chart_index_and_option(ready: TestClient, fake_angel: FakeAngel) -> Non
 
     assert ready.get("/api/fno/chart", params={"contract": "77"}).status_code == 404
     assert ready.get("/api/fno/chart", params={"contract": "1; drop"}).status_code == 422
+
+
+def test_live_reads_contracts_once(ready: TestClient, fake_angel: FakeAngel) -> None:
+    from backend.fno.data import store
+
+    ready.post("/api/auth/login", json=OWNER)
+    ready.get(LIVE)
+    keys = set(store._CACHE)
+    ready.get(LIVE)
+    assert set(store._CACHE) == keys and len(keys) == 2  # expiries + one chain, reused

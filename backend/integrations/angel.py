@@ -55,6 +55,17 @@ class LoginTokens:
     feed: str
 
 
+_SHARED: httpx.Client | None = None
+
+
+def _shared_http() -> httpx.Client:
+    """One pooled connection for the whole process: no new TLS handshake per request."""
+    global _SHARED
+    if _SHARED is None:
+        _SHARED = httpx.Client(base_url=BASE_URL, timeout=10)
+    return _SHARED
+
+
 class AngelClient:
     def __init__(
         self,
@@ -68,7 +79,7 @@ class AngelClient:
     ) -> None:
         self._api_key = api_key
         self._jwt = jwt
-        self._http = http or httpx.Client(base_url=BASE_URL, timeout=10)
+        self._http = http or _shared_http()
         self._sleep = sleep
         self._retries = retries
         self._min_interval = min_interval

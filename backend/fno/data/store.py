@@ -1,6 +1,7 @@
 """F&O tables: contracts and recorded series (candles + open interest)."""
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -71,6 +72,7 @@ def replace_contracts(db: Session, items: list[Contract], today: date) -> tuple[
         delete(FnoContract).where(FnoContract.expiry < today, FnoContract.token.not_in(recorded))
     )
     db.commit()
+    clear_cache()
     return len(rows), int(getattr(res, "rowcount", 0) or 0)
 
 
@@ -93,6 +95,53 @@ def contracts(db: Session, underlying: str, from_expiry: date | None = None) -> 
     if from_expiry is not None:
         q = q.where(FnoContract.expiry >= from_expiry)
     return [_contract(r) for r in db.scalars(q)]
+
+
+_CACHE: dict[tuple[object, ...], tuple[float, object]] = {}
+CACHE_S = 300  # contracts change once a day (scrip master after the close)
+
+
+def _cached[T](key: tuple[object, ...], load: Callable[[], T]) -> T:
+    hit = _CACHE.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_S:
+        return hit[1]  # type: ignore[return-value]
+    value = load()
+    _CACHE[key] = (time.monotonic(), value)
+    return value
+
+
+def clear_cache() -> None:
+    _CACHE.clear()
+
+
+def option_expiries(db: Session, underlying: str, today: date) -> list[date]:
+    def load() -> list[date]:
+        q = (
+            select(FnoContract.expiry)
+            .where(
+                FnoContract.underlying == underlying,
+                FnoContract.kind != "FUT",
+                FnoContract.expiry >= today,
+            )
+            .distinct()
+        )
+        return sorted(db.scalars(q))
+
+    return _cached(("exp", underlying, today), load)
+
+
+def chain_contracts(db: Session, underlying: str, expiry: date, today: date) -> list[Contract]:
+    """The options of one expiry plus the live futures."""
+
+    def load() -> list[Contract]:
+        q = select(FnoContract).where(
+            FnoContract.underlying == underlying,
+            FnoContract.expiry >= today,
+            (FnoContract.expiry == expiry) | (FnoContract.kind == "FUT"),
+        )
+        return [_contract(r) for r in db.scalars(q)]
+
+    return _cached(("chain", underlying, expiry, today), load)
 
 
 # ---------- series ----------

@@ -45,6 +45,7 @@ export type LiveSnapshot = {
   straddle: string | null;
   atm_iv: number | null;
   depth: { token: string; buy: DepthLevel[]; sell: DepthLevel[] } | null;
+  timing: { db_ms: number; angel_ms: number; calc_ms: number };
 };
 
 export type PrevOi = { available: boolean; oi: Record<string, number> };

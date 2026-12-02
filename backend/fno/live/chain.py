@@ -5,7 +5,6 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from backend.fno.data import contracts as cx
 from backend.fno.data.contracts import Contract
 from backend.fno.pricing import bs
 
@@ -78,8 +77,7 @@ class Expiry:
     monthly: bool  # the last expiry of its month
 
 
-def expiry_list(contracts: list[Contract], today: date) -> list[Expiry]:
-    days = cx.expiries([c for c in contracts if c.kind != "FUT"], None, today)
+def expiry_list(days: list[date], today: date) -> list[Expiry]:
     last_of_month: dict[tuple[int, int], date] = {}
     for d in days:
         last_of_month[(d.year, d.month)] = d

@@ -1,6 +1,7 @@
 """One live snapshot of the Nifty page: index, futures, VIX and the option chain, read with
 a single Angel quote call (the caller's own session)."""
 
+import time
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -46,6 +47,7 @@ class Snapshot:
     summary: Summary
     depth_token: str | None
     depth: tuple[tuple[Level, ...], tuple[Level, ...]] | None
+    timing: dict[str, int]
 
 
 def _center(db: Session, u: Underlying, strikes: list[Decimal]) -> Decimal:
@@ -65,15 +67,16 @@ def build(
     around: Decimal | None = None,
     depth_token: str | None = None,
 ) -> Snapshot:
+    t0 = time.perf_counter()
     today = now.date()
-    contracts = store.contracts(db, u.key, from_expiry=today)
-    exps = chain.expiry_list(contracts, today)
+    exps = chain.expiry_list(store.option_expiries(db, u.key, today), today)
     if not exps:
         raise NoContractsError
     if expiry is None:
         expiry = exps[0].day
     elif expiry not in {e.day for e in exps}:
         raise UnknownExpiryError
+    contracts = store.chain_contracts(db, u.key, expiry, today)
     listed = [c for c in contracts if c.kind != "FUT" and c.expiry == expiry and c.strike]
     strikes = sorted({c.strike for c in listed if c.strike is not None})
     center = around if around and around > 0 else _center(db, u, strikes)
@@ -83,7 +86,10 @@ def build(
     nse = [u.index_token, config.VIX_TOKEN]
     nfo = ([fut.token] if fut else []) + [c.token for c in options]
     quotes: dict[tuple[str, str], Quote] = {}
-    for raw in client.quotes_full_multi({"NSE": nse, "NFO": nfo}):
+    t1 = time.perf_counter()
+    fetched = client.quotes_full_multi({"NSE": nse, "NFO": nfo})
+    t2 = time.perf_counter()
+    for raw in fetched:
         q = chain.parse_quote(raw)
         quotes[(str(raw.get("exchange", "")), q.token)] = q
     spot = quotes.get(("NSE", u.index_token))
@@ -107,6 +113,11 @@ def build(
         summary=chain.summarize(rs, spot.ltp),
         depth_token=depth_token if focus else None,
         depth=(focus.buy, focus.sell) if focus else None,
+        timing={
+            "db_ms": round((t1 - t0) * 1000),
+            "angel_ms": round((t2 - t1) * 1000),
+            "calc_ms": round((time.perf_counter() - t2) * 1000),
+        },
     )
 
 
