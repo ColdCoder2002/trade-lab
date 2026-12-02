@@ -128,11 +128,11 @@ class FakeAngel:
             assert body["mode"] in ("OHLC", "FULL")
             if self.reject_candles:
                 return httpx.Response(200, json={"status": False, "errorcode": "AG8001"})
-            ((exchange, tokens),) = body["exchangeTokens"].items()
-            assert len(tokens) <= 50
+            pairs = [(ex, t) for ex, ts in body["exchangeTokens"].items() for t in ts]
+            assert len(pairs) <= 50
             fetched = [
-                {"exchange": exchange, "symbolToken": t, **self.quotes.get(t, self.quote)}
-                for t in tokens
+                {"exchange": ex, "symbolToken": t, **self.quotes.get(t, self.quote)}
+                for ex, t in pairs
             ]
             qdata = {"fetched": fetched, "unfetched": []}
             return httpx.Response(200, json={"status": True, "data": qdata})

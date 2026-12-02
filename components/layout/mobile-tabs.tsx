@@ -28,7 +28,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const { state } = useSession();
   const { open } = useSearch();
-  if (state.kind !== "user") return null;
+  if (state.kind !== "user" || pathname.startsWith("/fno")) return null;
   const tab = (t: (typeof TABS)[number]) => {
     const active = isActive(pathname, t.href);
     return (

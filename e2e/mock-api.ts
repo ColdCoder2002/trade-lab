@@ -1,4 +1,5 @@
 import type { Page, Request } from "@playwright/test";
+import { fnoChart, fnoLive, fnoPrevOi } from "./fno-mock";
 
 export type Me = { client_code: string; name: string };
 
@@ -805,6 +806,9 @@ export async function mockApi(
     }
     if (path === "/api/strategies/defaults") return json(200, STRATEGIES);
     if (path === "/api/strategies/indicators") return json(200, INDICATORS);
+    if (path === "/api/fno/live") return json(200, fnoLive(url));
+    if (path === "/api/fno/oi-prev") return json(200, fnoPrevOi());
+    if (path === "/api/fno/chart") return json(200, fnoChart(url));
     if (path === "/api/fno/data-health") {
       return json(200, {
         last_session: "2026-12-01",

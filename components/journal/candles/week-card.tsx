@@ -1,7 +1,7 @@
 "use client";
 
 /** "This week" on Journal → Candlestick: the same numbers as the Sunday Telegram report, for the
- * chosen approach, with the previous / next week (mockup docs/mockups/telegram-weekly.html). */
+ * chosen approach, with the previous / next week. */
 
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";

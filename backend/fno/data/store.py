@@ -120,7 +120,7 @@ def is_current(row: FnoSeries | None, last_closed: date) -> bool:
     return updated >= closed_at(last_closed)
 
 
-def _oi_points(raw: list[tuple[str, int]]) -> list[points.Point]:
+def oi_points(raw: list[tuple[str, int]]) -> list[points.Point]:
     return [(int(datetime.fromisoformat(t).timestamp()), oi) for t, oi in raw]
 
 
@@ -153,7 +153,7 @@ def sync(db: Session, client: AngelClient, t: Target, today: date, deadline: flo
             raw = t.exchange, t.token, spec.angel, *span
             bars = series.merge(bars, [series.parse_angel_row(r) for r in client.candles(*raw)])
             if t.with_oi:
-                oi = points.merge(oi, _oi_points(client.open_interest(*raw)))
+                oi = points.merge(oi, oi_points(client.open_interest(*raw)))
             filled = b
     finally:
         if filled is not None:

@@ -141,6 +141,8 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  if (pathname.startsWith("/fno")) return null; // F&O has its own top bar
+
   return (
     <>
     <motion.header

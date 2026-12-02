@@ -23,3 +23,6 @@ VIX_FROM = date(2021, 1, 1)
 FUTURES_RECORDED = 2  # near and next month
 FUTURES_BACK_DAYS = 100  # Angel serves a live contract's history only (none after expiry)
 OPTION_STRIKES_EACH_SIDE = 10  # ATM +/- 10 strikes, CE + PE
+
+LIVE_STRIKES_EACH_SIDE = 10  # live chain: ATM +/- 10 strikes (one Angel quote call)
+RISK_FREE_RATE = 0.065  # yearly, for IV and Greeks (approx. 91-day T-bill)

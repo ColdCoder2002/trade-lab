@@ -197,6 +197,14 @@ class AngelClient:
         data = self._request("POST", QUOTE, json=body).get("data") or {}
         return [dict(x) for x in data.get("fetched") or []]
 
+    def quotes_full_multi(self, tokens: dict[str, list[str]]) -> list[dict[str, Any]]:
+        """FULL quotes across exchanges in one call ({"NSE": [...], "NFO": [...]}), 50 in all."""
+        if sum(len(v) for v in tokens.values()) > QUOTE_BATCH:
+            raise ValueError("too many tokens for one quote call")
+        body = {"mode": "FULL", "exchangeTokens": {k: v for k, v in tokens.items() if v}}
+        data = self._request("POST", QUOTE, json=body).get("data") or {}
+        return [dict(x) for x in data.get("fetched") or []]
+
     def profile(self) -> Profile:
         data = self._request("GET", PROFILE).get("data") or {}
         code = str(data.get("clientcode", "")).strip()

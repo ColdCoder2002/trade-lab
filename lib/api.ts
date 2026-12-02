@@ -1,6 +1,7 @@
 /** Typed client for our /api. All prices arrive as exact decimal strings. */
 import type { DeliveryData } from "@/lib/delivery";
 import type { FnoDataHealth } from "@/lib/fno/data";
+import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
 import type {
   BacktestOptions,
   BacktestRequest,
@@ -148,6 +149,15 @@ export const endpoints = {
   strategies: () => api<Strategy[]>("/api/strategies/defaults"),
   system: () => api<SystemStatus>("/api/system/status"),
   fnoDataHealth: () => api<FnoDataHealth>("/api/fno/data-health"),
+  fnoLive: (p: { expiry?: string; around?: number; depth?: string }) => {
+    const qs = new URLSearchParams();
+    if (p.expiry) qs.set("expiry", p.expiry);
+    if (p.around) qs.set("around", String(p.around));
+    if (p.depth) qs.set("depth", p.depth);
+    return api<LiveSnapshot>(`/api/fno/live?${qs}`);
+  },
+  fnoPrevOi: (expiry: string) => api<PrevOi>(`/api/fno/oi-prev?expiry=${expiry}`),
+  fnoChart: (contract: string) => api<FnoChart>(`/api/fno/chart?contract=${q(contract)}`),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
   indicators: () => api<IndicatorSpec[]>("/api/strategies/indicators"),
   runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),

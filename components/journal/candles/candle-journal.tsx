@@ -2,7 +2,7 @@
 
 /** Journal → Candlestick: every ★ top pattern traded on paper 4 ways (A1 / A2 / B1 / B2), shown
  * one approach at a time like a broker's holdings: summary, running / waiting / closed trades,
- * and the 6-month test of which approach wins (approved mockup: docs/mockups/journal-candlestick.html). */
+ * and the 6-month test of which approach wins. */
 
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";

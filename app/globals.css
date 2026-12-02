@@ -14,6 +14,23 @@
   --font-mono: var(--font-geist-mono);
   --font-plex: var(--font-plex-sans), system-ui, sans-serif;
   --font-num: var(--font-plex-mono), ui-monospace, monospace;
+  --font-fsans: var(--font-fno-sans), system-ui, sans-serif;
+  --font-fmono: var(--font-fno-mono), ui-monospace, monospace;
+  /* F&O segment: ink navy, amber brand, calls orange, puts teal */
+  --color-f-bg: #05080f;
+  --color-f-bar: #070c16;
+  --color-f-pn: #0a101c;
+  --color-f-pn2: #0f1726;
+  --color-f-ln: #1a2438;
+  --color-f-ln2: #24304a;
+  --color-f-tx: #e6edf7;
+  --color-f-mu: #8a97ad;
+  --color-f-z: #5b6880;
+  --color-f-am: #f5b301;
+  --color-f-ce: #ff7a59;
+  --color-f-pe: #19c3a0;
+  --color-f-up: #22c55e;
+  --color-f-dn: #ef4444;
   --color-ink-bg: var(--ink-bg);
   --color-ink-surface: var(--ink-surface);
   --color-ink-raised: var(--ink-raised);
@@ -212,5 +229,35 @@ body {
   scrollbar-width: none;
 }
 .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* F&O pages have their own shell: hide the equity footer and background */
+body:has(.fno-root) footer,
+body:has(.fno-root) .aurora {
+  display: none;
+}
+.fno-root {
+  scrollbar-width: thin;
+  scrollbar-color: #24304a transparent;
+}
+.fno-flash-up {
+  animation: fno-up 0.45s;
+}
+.fno-flash-dn {
+  animation: fno-dn 0.45s;
+}
+@keyframes fno-up {
+  from { background: rgba(34, 197, 94, 0.18); }
+  to { background: transparent; }
+}
+@keyframes fno-dn {
+  from { background: rgba(239, 68, 68, 0.18); }
+  to { background: transparent; }
+}
+.fno-noscroll {
+  scrollbar-width: none;
+}
+.fno-noscroll::-webkit-scrollbar {
   display: none;
 }

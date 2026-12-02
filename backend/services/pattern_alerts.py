@@ -1,5 +1,4 @@
-"""Telegram alerts for ★ top pattern signals (nightly, after the Pattern Journal; mockup
-docs/mockups/telegram-alert.html), with the B1 rule:
+"""Telegram alerts for ★ top pattern signals (nightly, after the Pattern Journal), with the B1 rule:
 
 - a new signal: one message with the stock's record, buy-above / SL / target, the checks, and
   buttons Chart · Why? · Journal;
