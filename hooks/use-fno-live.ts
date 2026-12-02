@@ -7,6 +7,8 @@ import { endpoints } from "@/lib/api";
 import { centre, toBars, withLive, type Bar } from "@/lib/fno/live";
 import { useLiveWindow } from "@/hooks/live";
 
+const LIVE_TIMEOUT_MS = 4000;
+
 /** The live snapshot, polled every second while the market is open and the tab is visible
  * (every minute otherwise). The strike window follows the ATM strike. */
 export function useFnoLive(expiry: string | undefined, depth: string | undefined) {
@@ -14,10 +16,12 @@ export function useFnoLive(expiry: string | undefined, depth: string | undefined
   const [around, setAround] = useState<number | undefined>(undefined);
   const q = useQuery({
     queryKey: ["fno-live", expiry ?? "", around ?? 0, depth ?? ""],
-    queryFn: () => endpoints.fnoLive({ expiry, around, depth }),
+    // a stuck request is dropped after 4 s and asked again, so one slow call never freezes the page
+    queryFn: ({ signal }) => endpoints.fnoLive({ expiry, around, depth }, AbortSignal.any([signal, AbortSignal.timeout(LIVE_TIMEOUT_MS)])),
     refetchInterval: live ? 1000 : 60_000,
     placeholderData: keepPreviousData,
-    retry: 1,
+    retry: 2,
+    retryDelay: 250,
   });
   const data = q.data;
   if (data) {

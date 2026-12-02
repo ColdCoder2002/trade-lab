@@ -1,5 +1,7 @@
 """Live Nifty page: snapshot (polled every second), previous-session OI and 5m charts."""
 
+import logging
+import time
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
@@ -17,6 +19,7 @@ from backend.fno.live.chain import Level, Quote, Side, pct
 from backend.fno.live.snapshot import NoContractsError, UnknownExpiryError
 
 IST = ZoneInfo("Asia/Kolkata")
+log = logging.getLogger("trade_lab.fno")
 
 router = APIRouter()
 
@@ -139,6 +142,7 @@ def live(
     user, session = found
     u = _underlying(underlying)
     now = _now()
+    started = time.perf_counter()
     try:
         with angel_errors(user, "fno_live"):
             snap = snapshot.build(db, angel_client(angel, session), u, now, expiry, around, depth)
@@ -147,6 +151,14 @@ def live(
     except UnknownExpiryError as exc:
         raise ApiError(400, "unknown_expiry", "That expiry is not listed.") from exc
     s = snap.summary
+    log.info(
+        "fno_live",
+        extra={
+            "user_id": user.id,
+            "total_ms": round((time.perf_counter() - started) * 1000),
+            **snap.timing,
+        },
+    )
     depth_out = None
     if snap.depth and snap.depth_token:
         buy, sell = snap.depth

@@ -149,12 +149,12 @@ export const endpoints = {
   strategies: () => api<Strategy[]>("/api/strategies/defaults"),
   system: () => api<SystemStatus>("/api/system/status"),
   fnoDataHealth: () => api<FnoDataHealth>("/api/fno/data-health"),
-  fnoLive: (p: { expiry?: string; around?: number; depth?: string }) => {
+  fnoLive: (p: { expiry?: string; around?: number; depth?: string }, signal?: AbortSignal) => {
     const qs = new URLSearchParams();
     if (p.expiry) qs.set("expiry", p.expiry);
     if (p.around) qs.set("around", String(p.around));
     if (p.depth) qs.set("depth", p.depth);
-    return api<LiveSnapshot>(`/api/fno/live?${qs}`);
+    return api<LiveSnapshot>(`/api/fno/live?${qs}`, { signal });
   },
   fnoPrevOi: (expiry: string) => api<PrevOi>(`/api/fno/oi-prev?expiry=${expiry}`),
   fnoChart: (contract: string) => api<FnoChart>(`/api/fno/chart?contract=${q(contract)}`),
