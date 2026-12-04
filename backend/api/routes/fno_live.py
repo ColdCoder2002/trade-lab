@@ -145,7 +145,9 @@ def live(
     started = time.perf_counter()
     try:
         with angel_errors(user, "fno_live"):
-            snap = snapshot.build(db, angel_client(angel, session), u, now, expiry, around, depth)
+            client = angel_client(angel, session)
+            client.fail_fast()
+            snap = snapshot.build(db, client, u, now, expiry, around, depth)
     except NoContractsError as exc:
         raise ApiError(503, "fno_not_ready", "F&O contracts are not loaded yet.") from exc
     except UnknownExpiryError as exc:

@@ -7,7 +7,7 @@ import { RequireLogin } from "@/components/auth/require-login";
 import { DesktopLive } from "@/components/fno/live/desktop";
 import { PhoneLive } from "@/components/fno/live/phone";
 import { useDesktop } from "@/hooks/use-desktop";
-import { useFnoLive, useNow, usePrevOi } from "@/hooks/use-fno-live";
+import { limited, useFnoLive, useNow, usePrevOi } from "@/hooks/use-fno-live";
 
 export function FnoLiveView() {
   return (
@@ -39,6 +39,7 @@ function Live() {
     now,
     live: q.live,
     failed: q.isError,
+    slowed: limited(q.error),
     onExpiry: setExpiry,
   };
   if (desktop) return <DesktopLive {...props} />;

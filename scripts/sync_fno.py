@@ -3,7 +3,7 @@ master), then record candles + OI in batches until the API says done.
 
 Usage:
   python scripts/sync_fno.py --dry-run [--master path.json]
-  CRON_SECRET=... python scripts/sync_fno.py [--api https://trade-lab-nse.vercel.app]
+  CRON_SECRET=... python scripts/sync_fno.py [--api URL] [--contracts-only]
 """
 
 import argparse
@@ -83,6 +83,7 @@ def main() -> None:
     p.add_argument("--master", help="local scrip master JSON (default: download)")
     p.add_argument("--api", default="https://trade-lab-nse.vercel.app")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--contracts-only", action="store_true", help="skip recording candles")
     args = p.parse_args()
 
     rows = pick(load_master(args.master))
@@ -95,6 +96,8 @@ def main() -> None:
     if not rows:
         raise SystemExit("no F&O contracts in the scrip master")
     print(post(args.api, "/api/cron/fno/contracts", {"rows": rows}, timeout=120), flush=True)
+    if args.contracts_only:
+        return
 
     stuck = 0
     for i in range(1, 121):

@@ -22,12 +22,12 @@ export function Signed({ value, children, className = "" }: { value: number | nu
 }
 
 /** Red bar when prices are older than 5 s during market hours. */
-export function StaleBar({ updatedAt, now, live, failed }: { updatedAt: number; now: number; live: boolean; failed: boolean }) {
+export function StaleBar({ updatedAt, now, live, failed, slowed = false }: { updatedAt: number; now: number; live: boolean; failed: boolean; slowed?: boolean }) {
   const age = updatedAt && now ? ageSeconds(updatedAt, now) : 0;
   if (!live || age <= STALE_AFTER_S) return null;
   return (
     <div role="alert" className="flex-none border-b border-red-700 bg-[#3b0a0a] px-3.5 py-1.5 text-[13px] font-semibold text-red-200">
-      ⚠ Prices {age} s old{failed ? " · Angel not responding, retrying" : " · reconnecting"}
+      ⚠ Prices {age} s old{slowed ? " · Angel rate limit, slowing down for a few seconds" : failed ? " · Angel not responding, retrying" : " · reconnecting"}
     </div>
   );
 }

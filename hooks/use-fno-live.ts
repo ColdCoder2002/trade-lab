@@ -3,11 +3,18 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
-import { endpoints } from "@/lib/api";
+import { ApiError, endpoints } from "@/lib/api";
 import { centre, toBars, withLive, type Bar } from "@/lib/fno/live";
 import { useLiveWindow } from "@/hooks/live";
 
 const LIVE_TIMEOUT_MS = 4000;
+const POLL_MS = 2000; // Angel allows ~5000 quote calls an hour per key
+const LIMIT_PAUSE_MS = 10_000;
+
+/** Angel said "too many requests". */
+export function limited(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 429;
+}
 
 /** The live snapshot, polled every second while the market is open and the tab is visible
  * (every minute otherwise). The strike window follows the ATM strike. */
@@ -18,9 +25,9 @@ export function useFnoLive(expiry: string | undefined, depth: string | undefined
     queryKey: ["fno-live", expiry ?? "", around ?? 0, depth ?? ""],
     // a stuck request is dropped after 4 s and asked again, so one slow call never freezes the page
     queryFn: ({ signal }) => endpoints.fnoLive({ expiry, around, depth }, AbortSignal.any([signal, AbortSignal.timeout(LIVE_TIMEOUT_MS)])),
-    refetchInterval: live ? 1000 : 60_000,
+    refetchInterval: (query) => (!live ? 60_000 : limited(query.state.error) ? LIMIT_PAUSE_MS : POLL_MS),
     placeholderData: keepPreviousData,
-    retry: 2,
+    retry: (count, error) => !limited(error) && count < 1,
     retryDelay: 250,
   });
   const data = q.data;
@@ -47,6 +54,7 @@ export function useFnoChart(contract: string | undefined, price: number | undefi
     queryFn: () => endpoints.fnoChart(contract ?? ""),
     enabled: !!contract,
     refetchInterval: live ? 5 * 60_000 : false,
+    retry: (count, error) => !limited(error) && count < 2,
     staleTime: 60_000,
   });
   const bars: Bar[] = useMemo(() => {

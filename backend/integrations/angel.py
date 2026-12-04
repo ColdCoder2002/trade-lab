@@ -86,6 +86,10 @@ class AngelClient:
         self._clock = clock
         self._last_call = -1e9
 
+    def fail_fast(self) -> None:
+        """One attempt only: for pages that poll anyway (a retry would only add load)."""
+        self._retries = 1
+
     def throttle(self, min_interval: float) -> None:
         """Keep at least this many seconds between calls (bulk jobs)."""
         self._min_interval = min_interval

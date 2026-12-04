@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F&amp;O · header + OI variants</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#05080f;--bar:#070c16;--pn:#0a101c;--pn2:#0f1726;--ln:#1a2438;--ln2:#24304a;--tx:#e6edf7;--mu:#8a97ad;--z:#5b6880;--am:#f5b301;--ce:#ff7a59;--pe:#19c3a0;--up:#22c55e;--dn:#ef4444;--mono:"JetBrains Mono",ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 Inter,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.dn{color:var(--dn)}.ce{color:var(--ce)}.pe{color:var(--pe)}.am{color:var(--am)}.mu{color:var(--mu)}.z{color:var(--z)}
+.lbl{font-size:10.5px;color:var(--z);text-transform:uppercase;letter-spacing:.07em;font-weight:700}
+/* picker */
+.pick{display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:#0b0f18;border-bottom:1px dashed #2a3550}
+.pick .g{display:flex;gap:6px;align-items:center}
+.pick b{font-size:12px;color:var(--mu);margin-right:4px}
+.pick button{padding:6px 12px;border-radius:999px;border:1px solid var(--ln2);font-size:12px;font-weight:700;color:var(--mu)}
+.pick button.on{background:var(--am);border-color:var(--am);color:#111}
+.pick .note{font-size:12px;color:var(--mu);margin-left:auto;max-width:520px}
+/* flash */
+.fu{animation:fu .5s}.fd{animation:fd .5s}
+@keyframes fu{0%{color:#7dffaf;text-shadow:0 0 12px rgba(34,197,94,.8)}100%{}}
+@keyframes fd{0%{color:#ff9a9a;text-shadow:0 0 12px rgba(239,68,68,.8)}100%{}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.55)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--up);display:inline-block;animation:pulse 1.6s infinite}
+nav.fn{display:flex;gap:2px}
+nav.fn a{padding:6px 12px;border-radius:7px;color:var(--mu);font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+nav.fn a.on{color:var(--am);background:rgba(245,179,1,.1)}
+nav.fn a.off{color:#3a465c}
+.logo{font-weight:800;letter-spacing:.02em}
+.seg{display:flex;border:1px solid var(--ln);border-radius:8px;overflow:hidden;font-size:12px;font-weight:700}
+.seg span{padding:5px 12px;color:var(--z)}.seg span.on{background:var(--am);color:#111}
+
+/* ===== header A: glass ticker cards ===== */
+.hA{background:radial-gradient(900px 200px at 10% -60%,rgba(245,179,1,.18),transparent 60%),var(--bar);border-bottom:1px solid var(--ln)}
+.hA .top{display:flex;align-items:center;gap:16px;padding:8px 14px}
+.hA .cards{display:flex;gap:10px;padding:4px 14px 12px;overflow-x:auto}
+.cardA{position:relative;min-width:150px;padding:9px 12px 8px;border-radius:12px;background:linear-gradient(160deg,rgba(255,255,255,.05),rgba(255,255,255,.01));border:1px solid var(--ln2);transition:border-color .4s,box-shadow .4s;overflow:hidden}
+.cardA.gu{border-color:rgba(34,197,94,.7);box-shadow:0 0 18px -6px rgba(34,197,94,.7)}
+.cardA.gd{border-color:rgba(239,68,68,.7);box-shadow:0 0 18px -6px rgba(239,68,68,.7)}
+.cardA .v{font-size:19px;font-weight:700;margin-top:2px}
+.cardA .c{font-size:12px}
+.cardA svg{position:absolute;right:0;bottom:0;opacity:.45;pointer-events:none}
+.cardA>div{position:relative;z-index:1}
+.cardA.big{min-width:230px;background:linear-gradient(160deg,rgba(245,179,1,.12),rgba(255,255,255,.01))}
+.cardA.big .v{font-size:26px}
+
+/* ===== header B: hero Nifty ===== */
+.hB{border-bottom:1px solid var(--ln);background:var(--bar)}
+.hB .row1{display:flex;align-items:center;gap:16px;padding:7px 14px;border-bottom:1px solid #0f1726}
+.hB .hero{display:grid;grid-template-columns:auto 1fr auto;gap:26px;align-items:center;padding:12px 18px}
+.hB .price{font-size:34px;font-weight:800;letter-spacing:-.01em;line-height:1}
+.hB .chg{font-size:14px;font-weight:600;margin-top:6px}
+.range{position:relative;height:8px;border-radius:999px;background:linear-gradient(90deg,rgba(239,68,68,.45),rgba(245,179,1,.35),rgba(34,197,94,.45));margin:8px 0 4px}
+.range i{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--am);transform:translate(-50%,-50%);transition:left .5s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 0 4px rgba(245,179,1,.18)}
+.range .pv{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--mu)}
+.hB .rlbl{display:flex;justify-content:space-between;font-size:11px}
+.hB .chips{display:grid;grid-template-columns:repeat(3,auto);gap:6px 18px}
+.hB .chips div{display:flex;gap:6px;align-items:baseline;justify-content:space-between}
+
+/* ===== header C: market mood ===== */
+.hC{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:22px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--ln);background:linear-gradient(90deg,#08101e,#070c16 40%,#0b0e14)}
+.hC .nifty .v{font-size:26px;font-weight:800}
+.gauge{display:flex;flex-direction:column;align-items:center}
+.gauge .t{font-size:11px;font-weight:700;margin-top:-4px}
+.srbar{min-width:260px}
+.srbar .bar{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,rgba(25,195,160,.55),rgba(25,195,160,.08) 35%,rgba(255,122,89,.08) 65%,rgba(255,122,89,.55))}
+.srbar .bar i{position:absolute;top:-5px;width:3px;height:20px;background:#fff;border-radius:2px;transition:left .5s;box-shadow:0 0 10px #fff}
+.srbar .ends{display:flex;justify-content:space-between;font-size:12px;margin-top:5px}
+
+/* ===== header D: tape ===== */
+.hD .row1{display:flex;align-items:center;gap:16px;padding:7px 14px;background:var(--bar);border-bottom:1px solid var(--ln)}
+.hD .tapew{display:flex;align-items:stretch;border-bottom:1px solid var(--ln);background:#060a13;overflow:hidden}
+.hD .lead{flex:none;display:flex;align-items:center;gap:12px;padding:8px 16px;background:linear-gradient(90deg,rgba(245,179,1,.16),transparent);border-right:1px solid var(--ln)}
+.hD .lead .v{font-size:22px;font-weight:800}
+.hD .tape{flex:1;overflow:hidden;position:relative;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.hD .track{display:flex;gap:34px;white-space:nowrap;padding:12px 0;animation:mq 28s linear infinite;width:max-content}
+.hD .track:hover{animation-play-state:paused}
+@keyframes mq{to{transform:translateX(-50%)}}
+.hD .ti{display:flex;gap:7px;align-items:baseline}
+
+/* ===== header E: command bar ===== */
+.hE{display:flex;align-items:center;gap:14px;height:56px;padding:0 14px;background:linear-gradient(180deg,#0b1222,#070c16);border-bottom:1px solid var(--ln);position:relative}
+.hE::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--am),transparent);opacity:.5}
+.pillN{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;border-radius:999px;background:var(--pn2);border:1px solid var(--ln2)}
+.pillN .ring{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;color:#111;background:conic-gradient(var(--up) var(--p,50%),#24304a 0)}
+.pillN .ring span{width:22px;height:22px;border-radius:50%;background:var(--pn2);display:grid;place-items:center;color:var(--tx);font-size:9px}
+.pillN .v{font-size:18px;font-weight:800}
+.minis{display:flex;gap:6px}
+.minis div{padding:5px 10px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid var(--ln);display:flex;gap:6px;align-items:baseline;font-size:12.5px}
+
+/* ===== body ===== */
+.body{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:10px;padding:10px;min-height:560px}
+.pn{background:var(--pn);border:1px solid var(--ln);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--ln)}
+.ph b{font-size:13px}
+canvas{display:block;width:100%;height:100%}
+.cw{position:relative;flex:1;min-height:0}
+.panel{flex:1;overflow:auto;padding:10px 12px;position:relative}
+
+/* OI A: butterfly */
+.bf{display:grid;grid-template-columns:1fr 70px 1fr;align-items:center;row-gap:3px}
+.bf .k{text-align:center;font-family:var(--mono);font-size:12px;font-weight:700;color:var(--mu)}
+.bf .k.atm{color:var(--tx);background:rgba(245,179,1,.12);border-radius:5px}
+.bf .s{position:relative;height:18px}
+.bf .s i{position:absolute;top:2px;bottom:2px;border-radius:4px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.bf .s u{position:absolute;top:0;bottom:0;border:1.5px dashed rgba(230,237,247,.35);border-radius:4px;transition:width .6s}
+.bf .L i,.bf .L u{right:0}.bf .R i,.bf .R u{left:0}
+.bf .L i{background:linear-gradient(270deg,var(--ce),rgba(255,122,89,.35))}
+.bf .R i{background:linear-gradient(90deg,var(--pe),rgba(25,195,160,.35))}
+.bf .s em{position:absolute;top:1px;font-style:normal;font-size:10.5px;font-family:var(--mono);color:#fff;text-shadow:0 1px 2px #000}
+.bf .L em{left:4px}.bf .R em{right:4px}
+.bf .max i{box-shadow:0 0 14px rgba(255,255,255,.35)}
+.spotln{grid-column:1/-1;height:0;border-top:1.5px solid #fff;position:relative;margin:4px 0}
+.spotln span{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);background:#fff;color:#05080f;font:700 11px var(--mono);padding:1px 9px;border-radius:999px}
+.legend{display:flex;gap:12px;font-size:11px;color:var(--mu);margin-bottom:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+
+/* OI E: strength */
+.sr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.src{border-radius:12px;padding:12px;border:1px solid var(--ln2);position:relative;overflow:hidden}
+.src.s{background:linear-gradient(160deg,rgba(25,195,160,.16),transparent)}
+.src.r{background:linear-gradient(160deg,rgba(255,122,89,.16),transparent)}
+.src .v{font-size:24px;font-weight:800;font-family:var(--mono)}
+.meter{height:7px;border-radius:4px;background:#1a2438;margin-top:8px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:4px;transition:width .6s}
+.shift{font-size:12px;margin-top:6px}
+.walls{display:flex;flex-direction:column;gap:6px}
+.wall{display:grid;grid-template-columns:92px 1fr 64px;gap:8px;align-items:center;font-size:12px}
+.wall .b{height:12px;border-radius:6px;background:#111a2b;position:relative;overflow:hidden}
+.wall .b i{position:absolute;top:0;bottom:0;border-radius:6px;transition:width .6s}
+</style>
+</head>
+<body>
+<div class="pick">
+  <div class="g"><b>Header</b><span id="pH"></span></div>
+  <div class="g"><b>OI</b><span id="pO"></span></div>
+  <div class="note" id="note"></div>
+</div>
+<div id="head"></div>
+<div class="body">
+  <div class="pn"><div class="ph"><b>NIFTY 50 · 5m</b><span class="z" style="font-size:12px" id="chartNote"></span></div><div class="cw"><canvas id="cv"></canvas></div></div>
+  <div class="pn"><div class="ph"><b id="oiTitle">OI</b><span class="z n" style="font-size:12px" id="clock"></span></div><div class="panel" id="oi"></div></div>
+</div>
+
+<script>
+// ---------- fake market ----------
+let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+let S = 25893.25; const PREV = 25780.4, LOW0 = 25748.1; let HI = 25921.6, LO = LOW0;
+let FUT = S + 86.4, VIX = 15.8; const VIXP = 15.42;
+const STRIKES = Array.from({ length: 17 }, (_, i) => 25500 + i * 50);
+const OI = {}; for (const k of STRIKES) {
+  const c = Math.round(65 * 52000 * Math.exp(-(((k - 26100) / 300) ** 2)) * (k % 100 ? 0.8 : 1.25) + 300000 * rnd());
+  const p = Math.round(65 * 48000 * Math.exp(-(((k - 25750) / 300) ** 2)) * (k % 100 ? 0.8 : 1.25) + 300000 * rnd());
+  OI[k] = { c, p, c0: Math.round(c * (0.7 + rnd() * 0.5)), p0: Math.round(p * (0.7 + rnd() * 0.5)) };
+}
+const HIST = { s: [], fut: [], vix: [], pcr: [], cOI: [], pOI: [] };
+let CND = []; { let p = 25812; for (let i = 0; i < 52; i++) { const o = p, c = p + (rnd() - 0.47) * 22; CND.push({ o, c, h: Math.max(o, c) + rnd() * 8, l: Math.min(o, c) - rnd() * 8 }); p = c; } const g = S - p; CND.forEach((c, i) => { const a = g * i / 51; c.o += a; c.c += a; c.h += a; c.l += a; }); CND[51].c = S; }
+let clock = 13 * 3600 + 20 * 60;
+const f2 = (n) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const f0 = (n) => Math.round(n).toLocaleString("en-IN");
+const L = (n) => n >= 1e7 ? (n / 1e7).toFixed(2) + "Cr" : (n / 1e5).toFixed(1) + "L";
+const sg = (n, f = f2) => (n >= 0 ? "+" : "−") + f(Math.abs(n));
+const pc = (n) => (n >= 0 ? "+" : "−") + Math.abs(n).toFixed(2) + "%";
+const hms = (s) => [s / 3600, (s / 60) % 60, s % 60].map((x) => String(Math.floor(x)).padStart(2, "0")).join(":");
+function calc() {
+  let tc = 0, tp = 0, mc = 0, mp = 0, mck = 0, mpk = 0;
+  for (const k of STRIKES) { const o = OI[k]; tc += o.c; tp += o.p; if (o.c > mc) { mc = o.c; mck = k; } if (o.p > mp) { mp = o.p; mpk = k; } }
+  let best = Infinity, pain = 0; for (const x of STRIKES) { let v = 0; for (const k of STRIKES) v += Math.max(x - k, 0) * OI[k].c + Math.max(k - x, 0) * OI[k].p; if (v < best) { best = v; pain = x; } }
+  return { pcr: tp / tc, tc, tp, mck, mpk, mc, mp, pain, atm: Math.round(S / 50) * 50, straddle: 203.4 + (S - 25893) * 0.04 };
+}
+let D = calc();
+function step() {
+  clock++;
+  const old = S; S += (rnd() - 0.49) * 7; FUT = S + 86.4 + (rnd() - 0.5); VIX += (rnd() - 0.5) * 0.03;
+  HI = Math.max(HI, S); LO = Math.min(LO, S);
+  const last = CND[CND.length - 1]; last.c = S; last.h = Math.max(last.h, S); last.l = Math.min(last.l, S);
+  for (const k of STRIKES) { const o = OI[k]; if (rnd() < 0.25) o.c += Math.round((rnd() - 0.42) * 90000); if (rnd() < 0.25) o.p += Math.round((rnd() - 0.42) * 90000); }
+  D = calc();
+  for (const [k, v] of [["s", S], ["fut", FUT], ["vix", VIX], ["pcr", D.pcr], ["cOI", D.tc], ["pOI", D.tp]]) { HIST[k].push(v); if (HIST[k].length > 90) HIST[k].shift(); }
+  return S - old;
+}
+for (let i = 0; i < 60; i++) step();
+
+// ---------- tiny helpers ----------
+function spark(arr, w = 90, h = 28, col) {
+  if (arr.length < 2) return "";
+  const lo = Math.min(...arr), hi = Math.max(...arr), r = hi - lo || 1;
+  const pts = arr.map((v, i) => `${(i / (arr.length - 1) * w).toFixed(1)},${(h - (v - lo) / r * (h - 4) - 2).toFixed(1)}`).join(" ");
+  const c = col || (arr[arr.length - 1] >= arr[0] ? "#22c55e" : "#ef4444");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g${c.slice(1)}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><polygon points="0,${h} ${pts} ${w},${h}" fill="url(#g${c.slice(1)})"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6"/></svg>`;
+}
+const prevVal = {};
+function flash(id, v) { const el = document.getElementById(id); if (!el) return; const p = prevVal[id]; if (p !== undefined && p !== v) { el.classList.remove("fu", "fd"); void el.offsetWidth; el.classList.add(v > p ? "fu" : "fd"); } prevVal[id] = v; }
+const navHtml = () => `<span class="logo">Trade<span class="am">Lab</span></span><div class="seg"><span>Equity</span><span class="on">F&amp;O</span></div><nav class="fn">${["Live", "Calls", "Paper", "Journal", "Data"].map((x) => `<a class="${x === "Live" ? "on" : x === "Data" ? "" : "off"}">${x}</a>`).join("")}</nav>`;
+const chg = () => S - PREV, chgP = () => (S - PREV) / PREV * 100;
+
+// ---------- HEADERS ----------
+const H = {};
+H.A = { name: "Glass cards", note: "Har value ek glass card mein, peeche live sparkline. Price badalte hi card ka border green / red chamakta hai.",
+  html: () => `<div class="hA"><div class="top">${navHtml()}<span style="margin-left:auto" class="mu"><span class="dot"></span> <span class="n" id="clk"></span></span></div><div class="cards">
+    <div class="cardA big" id="cN"><div class="lbl">Nifty 50</div><div class="v n" id="vN"></div><div class="c n" id="cNc"></div><span id="spN"></span></div>
+    <div class="cardA" id="cF"><div class="lbl">Futures</div><div class="v n" id="vF"></div><div class="c n z" id="cFb"></div><span id="spF"></span></div>
+    <div class="cardA" id="cV"><div class="lbl">India VIX</div><div class="v n" id="vV"></div><div class="c n" id="cVc"></div><span id="spV"></span></div>
+    <div class="cardA" id="cP"><div class="lbl">PCR</div><div class="v n" id="vP"></div><div class="c" id="cPt"></div><span id="spP"></span></div>
+    <div class="cardA"><div class="lbl">Max pain</div><div class="v n" id="vM"></div><div class="c z">expiry magnet</div></div>
+    <div class="cardA"><div class="lbl">Support · Resistance</div><div class="v n"><span class="pe" id="vS"></span> <span class="z">·</span> <span class="ce" id="vR"></span></div><div class="c z">most put · call OI</div></div>
+  </div></div>`,
+  paint(dir) {
+    set("clk", hms(clock)); set("vN", f2(S)); flash("vN", S); setC("cNc", `${sg(chg())} (${pc(chgP())})`, chg());
+    set("vF", f2(FUT)); flash("vF", FUT); set("cFb", "basis " + sg(FUT - S)); set("vV", VIX.toFixed(2)); flash("vV", VIX); setC("cVc", pc((VIX - VIXP) / VIXP * 100), -(VIX - VIXP));
+    set("vP", D.pcr.toFixed(2)); set("cPt", D.pcr > 1 ? '<span class="up">Bullish tilt</span>' : D.pcr < 0.8 ? '<span class="dn">Bearish tilt</span>' : '<span class="am">Neutral</span>', true);
+    set("vM", f0(D.pain)); set("vS", f0(D.mpk)); set("vR", f0(D.mck));
+    set("spN", spark(HIST.s, 110, 34), true); set("spF", spark(HIST.fut), true); set("spV", spark(HIST.vix, 90, 28, "#f5b301"), true); set("spP", spark(HIST.pcr, 90, 28, "#19c3a0"), true);
+    for (const [id, d] of [["cN", dir], ["cF", dir]]) { const el = document.getElementById(id); el.classList.remove("gu", "gd"); void el.offsetWidth; if (d) el.classList.add(d > 0 ? "gu" : "gd"); setTimeout(() => el.classList.remove("gu", "gd"), 450); }
+  } };
+H.B = { name: "Hero Nifty", note: "Nifty bada, saath mein aaj ka Low → High range bar (gola live chalta hai, dandi = kal ka close). Baaki values right mein compact.",
+  html: () => `<div class="hB"><div class="row1">${navHtml()}<span style="margin-left:auto" class="mu"><span class="dot"></span> <span class="n" id="clk"></span></span></div>
+    <div class="hero"><div><div class="lbl">Nifty 50 · live</div><div class="price n" id="vN"></div><div class="chg n" id="cNc"></div></div>
+    <div><div class="rlbl"><span class="mu">Day low <b class="n" id="lo"></b></span><span class="mu">Day high <b class="n" id="hi"></b></span></div><div class="range"><span class="pv" id="pv"></span><i id="ri"></i></div><div id="spN" style="margin-top:6px"></div></div>
+    <div class="chips"><div><span class="lbl">Fut</span><b class="n" id="vF"></b></div><div><span class="lbl">VIX</span><b class="n" id="vV"></b></div><div><span class="lbl">PCR</span><b class="n" id="vP"></b></div>
+      <div><span class="lbl">Max pain</span><b class="n" id="vM"></b></div><div><span class="lbl">Support</span><b class="n pe" id="vS"></b></div><div><span class="lbl">Resist.</span><b class="n ce" id="vR"></b></div></div></div></div>`,
+  paint() {
+    set("clk", hms(clock)); set("vN", f2(S)); flash("vN", S); setC("cNc", `${sg(chg())} (${pc(chgP())})`, chg());
+    const lo = Math.min(LO, PREV), hi = HI, pos = (x) => ((x - lo) / (hi - lo) * 100).toFixed(2) + "%";
+    set("lo", f2(LO)); set("hi", f2(HI)); document.getElementById("ri").style.left = pos(S); document.getElementById("pv").style.left = pos(PREV);
+    set("spN", spark(HIST.s, 420, 30), true);
+    set("vF", f2(FUT)); set("vV", VIX.toFixed(2)); set("vP", D.pcr.toFixed(2)); set("vM", f0(D.pain)); set("vS", f0(D.mpk)); set("vR", f0(D.mck));
+  } };
+H.C = { name: "Market mood", note: "Mood meters: PCR ki sui (Bearish ↔ Bullish), VIX ka darr-meter, aur Support ↔ Resistance ke beech Nifty kahan khada hai.",
+  html: () => `<div style="display:flex;align-items:center;gap:16px;padding:7px 14px;background:var(--bar);border-bottom:1px solid #0f1726">${navHtml()}<span style="margin-left:auto" class="mu"><span class="dot"></span> <span class="n" id="clk"></span></span></div>
+    <div class="hC"><div class="nifty"><div class="lbl">Nifty 50</div><div class="v n" id="vN"></div><div class="n" id="cNc" style="font-size:13px;font-weight:600"></div></div>
+    <div class="srbar"><div class="lbl" style="margin-bottom:8px">Between support and resistance</div><div class="bar"><i id="sri"></i></div><div class="ends"><span class="pe n" id="vS"></span><span class="mu n" id="srt"></span><span class="ce n" id="vR"></span></div></div>
+    <div class="gauge"><svg width="120" height="68" id="gP"></svg><div class="t" id="gPt"></div></div>
+    <div class="gauge"><svg width="120" height="68" id="gV"></svg><div class="t" id="gVt"></div></div>
+    <div style="display:grid;gap:4px;font-size:12.5px"><div><span class="lbl">Fut</span> <b class="n" id="vF"></b></div><div><span class="lbl">Max pain</span> <b class="n" id="vM"></b></div><div><span class="lbl">Straddle</span> <b class="n" id="vT"></b></div></div></div>`,
+  paint() {
+    set("clk", hms(clock)); set("vN", f2(S)); flash("vN", S); setC("cNc", `${sg(chg())} (${pc(chgP())})`, chg());
+    const lo = D.mpk, hi = D.mck, p = Math.max(0, Math.min(1, (S - lo) / (hi - lo || 1)));
+    document.getElementById("sri").style.left = (p * 100).toFixed(1) + "%"; set("vS", f0(lo)); set("vR", f0(hi)); set("srt", `${f0(S - lo)} pts up · ${f0(hi - S)} pts to go`);
+    gauge("gP", Math.max(0, Math.min(1, (D.pcr - 0.6) / 0.8)), ["#ef4444", "#f5b301", "#22c55e"], "PCR " + D.pcr.toFixed(2));
+    set("gPt", `<span class="mu n">PCR ${D.pcr.toFixed(2)}</span> · ` + (D.pcr > 1 ? '<span class="up">Bullish</span>' : D.pcr < 0.8 ? '<span class="dn">Bearish</span>' : '<span class="am">Neutral</span>'), true);
+    gauge("gV", Math.max(0, Math.min(1, (VIX - 10) / 15)), ["#22c55e", "#f5b301", "#ef4444"], "VIX " + VIX.toFixed(2));
+    set("gVt", `<span class="mu n">VIX ${VIX.toFixed(2)}</span> · ` + (VIX < 14 ? '<span class="up">Calm</span>' : VIX < 18 ? '<span class="am">Normal</span>' : '<span class="dn">Fear</span>'), true);
+    set("vF", f2(FUT)); set("vM", f0(D.pain)); set("vT", f2(D.straddle));
+  } };
+H.D = { name: "Live tape", note: "Left mein bada Nifty, right mein saari values ek chalti patti (ticker tape) mein. Mouse rakho to ruk jaati hai.",
+  html: () => `<div class="hD"><div class="row1">${navHtml()}<span style="margin-left:auto" class="mu"><span class="dot"></span> <span class="n" id="clk"></span></span></div>
+    <div class="tapew"><div class="lead"><span class="lbl">Nifty</span><span class="v n" id="vN"></span><span class="n" id="cNc" style="font-weight:600"></span><span id="spN"></span></div><div class="tape"><div class="track" id="trk"></div></div></div></div>`,
+  paint() {
+    set("clk", hms(clock)); set("vN", f2(S)); flash("vN", S); setC("cNc", `${sg(chg())} (${pc(chgP())})`, chg()); set("spN", spark(HIST.s, 80, 26), true);
+    const it = [["Fut", f2(FUT), sg(FUT - S), 0], ["VIX", VIX.toFixed(2), pc((VIX - VIXP) / VIXP * 100), -(VIX - VIXP)], ["PCR", D.pcr.toFixed(2), D.pcr > 1 ? "bullish" : "bearish", D.pcr - 1], ["Max pain", f0(D.pain), "", 0], ["Straddle", f2(D.straddle), "", 0], ["Support", f0(D.mpk), L(D.mp), 1], ["Resistance", f0(D.mck), L(D.mc), -1], ["ATM", f0(D.atm), "", 0]];
+    const one = it.map(([l, v, c, s]) => `<span class="ti"><span class="lbl">${l}</span><b class="n">${v}</b><span class="n ${s > 0 ? "up" : s < 0 ? "dn" : "z"}" style="font-size:12px">${c}</span><span class="z">◆</span></span>`).join("");
+    const trk = document.getElementById("trk"); if (!trk.dataset.on) { trk.dataset.on = 1; } trk.innerHTML = one + one;
+  } };
+H.E = { name: "Command bar", note: "Ek hi patla bar: Nifty pill (ring = aaj ke range mein position), chhoti stat-tiles, neeche amber glow line. Sabse kam jagah leta hai.",
+  html: () => `<div class="hE"><span class="logo">Trade<span class="am">Lab</span></span><div class="seg"><span>Equity</span><span class="on">F&amp;O</span></div>
+    <div class="pillN"><div class="ring" id="ring"><span id="ringT"></span></div><div><div class="lbl" style="font-size:9.5px">Nifty 50</div><div class="v n" id="vN"></div></div><div class="n" id="cNc" style="font-weight:600;font-size:13px"></div></div>
+    <div class="minis"><div><span class="lbl">Fut</span><b class="n" id="vF"></b></div><div><span class="lbl">VIX</span><b class="n" id="vV"></b></div><div><span class="lbl">PCR</span><b class="n" id="vP"></b></div><div><span class="lbl">Pain</span><b class="n" id="vM"></b></div><div><span class="lbl">S/R</span><b class="n"><span class="pe" id="vS"></span>/<span class="ce" id="vR"></span></b></div></div>
+    <nav class="fn" style="margin-left:auto">${["Live", "Calls", "Paper", "Journal", "Data"].map((x) => `<a class="${x === "Live" ? "on" : x === "Data" ? "" : "off"}">${x}</a>`).join("")}</nav><span class="dot"></span></div>`,
+  paint() {
+    set("vN", f2(S)); flash("vN", S); setC("cNc", pc(chgP()), chg());
+    const p = Math.round((S - LO) / (HI - LO || 1) * 100); const r = document.getElementById("ring"); r.style.setProperty("--p", p + "%"); set("ringT", p);
+    set("vF", f2(FUT)); set("vV", VIX.toFixed(2)); set("vP", D.pcr.toFixed(2)); set("vM", f0(D.pain)); set("vS", f0(D.mpk)); set("vR", f0(D.mck));
+  } };
+function set(id, v, html) { const el = document.getElementById(id); if (!el) return; if (html) el.innerHTML = v; else el.textContent = v; }
+function setC(id, v, s) { const el = document.getElementById(id); if (!el) return; el.textContent = v; el.className = el.className.replace(/\b(up|dn)\b/g, "") + (s >= 0 ? " up" : " dn"); }
+function gauge(id, t, cols, label) {
+  const el = document.getElementById(id), cx = 60, cy = 60, r = 46, arc = (a0, a1) => `M${cx + r * Math.cos(a0)},${cy + r * Math.sin(a0)} A${r},${r} 0 0 1 ${cx + r * Math.cos(a1)},${cy + r * Math.sin(a1)}`;
+  const a = Math.PI + t * Math.PI, seg = (i) => arc(Math.PI + i * Math.PI / 3 + 0.04, Math.PI + (i + 1) * Math.PI / 3 - 0.04);
+  el.innerHTML = cols.map((c, i) => `<path d="${seg(i)}" stroke="${c}" stroke-width="8" fill="none" stroke-linecap="round" opacity=".85"/>`).join("") +
+    `<line x1="${cx}" y1="${cy}" x2="${cx + (r - 10) * Math.cos(a)}" y2="${cy + (r - 10) * Math.sin(a)}" stroke="#fff" stroke-width="2.5" stroke-linecap="round" style="transition:all .5s"/><circle cx="${cx}" cy="${cy}" r="4" fill="#fff"/>`;
+}
+
+// ---------- OI VIEWS ----------
+const O = {};
+O.A = { name: "Butterfly", note: "Har strike par Call OI left (orange) aur Put OI right (teal), live phailte-sikudte. Dotted outline = kal ka OI, to bar outline se bahar = OI badha. Sabse bada OI chamakta hai.",
+  html: () => `<div class="legend"><span><i style="background:var(--ce)"></i>Call OI</span><span><i style="background:var(--pe)"></i>Put OI</span><span><i style="border:1.5px dashed #aaa"></i>Yesterday</span></div><div class="bf" id="bf"></div>`,
+  paint() {
+    const max = Math.max(...STRIKES.flatMap((k) => [OI[k].c, OI[k].p, OI[k].c0, OI[k].p0]));
+    const at = STRIKES.findIndex((k) => k > S); let h = "";
+    STRIKES.slice().reverse().forEach((k) => {
+      if (k <= S && !h.includes("spotln") ) h += `<div class="spotln"><span>${f2(S)}</span></div>`;
+      const o = OI[k], w = (v) => (v / max * 100).toFixed(1) + "%";
+      h += `<div class="s L ${k === D.mck ? "max" : ""}"><u style="width:${w(o.c0)}"></u><i style="width:${w(o.c)}"></i><em>${L(o.c)}</em></div><div class="k ${k === D.atm ? "atm" : ""}">${f0(k)}</div><div class="s R ${k === D.mpk ? "max" : ""}"><u style="width:${w(o.p0)}"></u><i style="width:${w(o.p)}"></i><em>${L(o.p)}</em></div>`;
+    });
+    void at; morph("bf", h);
+  } };
+O.B = { name: "OI walls on chart", note: "Bade OI wale strikes chart par hi deewar (band) ban jaate hain: jitna OI, utni moti deewar. Orange = call wall (resistance), teal = put wall (support). OI badh raha ho to deewar pulse karti hai.",
+  html: () => `<div class="legend"><span><i style="background:rgba(255,122,89,.6)"></i>Call wall</span><span><i style="background:rgba(25,195,160,.6)"></i>Put wall</span></div><div class="walls" id="wl"></div>`,
+  paint() {
+    const top = STRIKES.flatMap((k) => [{ k, s: "c", v: OI[k].c, d: OI[k].c - OI[k].c0 }, { k, s: "p", v: OI[k].p, d: OI[k].p - OI[k].p0 }]).sort((a, b) => b.v - a.v).slice(0, 6);
+    const max = top[0].v;
+    morph("wl", top.map((t) => `<div class="wall"><b class="n ${t.s === "c" ? "ce" : "pe"}">${f0(t.k)} ${t.s === "c" ? "CE" : "PE"}</b><div class="b"><i style="width:${(t.v / max * 100).toFixed(1)}%;background:${t.s === "c" ? "linear-gradient(90deg,rgba(255,122,89,.3),#ff7a59)" : "linear-gradient(90deg,rgba(25,195,160,.3),#19c3a0)"}"></i></div><span class="n ${t.d >= 0 ? "up" : "dn"}">${sg(t.d / 1e5, (x) => x.toFixed(1))}L</span></div>`).join(""));
+  } };
+O.C = { name: "Change in OI bars", note: "Aaj kahan OI juda (upar) aur kahan nikla (neeche), har strike par call + put ki khadi bars. Spot ki safed line beech mein. Sabse zyada naya kaam kahan ho raha hai, ek nazar mein.",
+  html: () => `<div class="legend"><span><i style="background:var(--ce)"></i>Call ΔOI</span><span><i style="background:var(--pe)"></i>Put ΔOI</span><span class="z">bars down = unwinding</span></div><canvas id="cc" style="height:420px"></canvas>`,
+  paint() { const cv = document.getElementById("cc"); const x = ctx(cv); if (!x) return; const W = cv._w, Hh = cv._h, mid = Hh * 0.55;
+    const ds = STRIKES.map((k) => [OI[k].c - OI[k].c0, OI[k].p - OI[k].p0]), max = Math.max(...ds.flat().map(Math.abs)), bw = W / STRIKES.length;
+    x.strokeStyle = "#24304a"; x.beginPath(); x.moveTo(0, mid); x.lineTo(W, mid); x.stroke();
+    STRIKES.forEach((k, i) => { const [c, p] = ds[i], sc = (v) => v / max * (mid - 20);
+      x.fillStyle = c >= 0 ? "#ff7a59" : "rgba(255,122,89,.35)"; x.fillRect(i * bw + bw * 0.14, mid - Math.max(0, sc(c)), bw * 0.32, Math.abs(sc(c)));
+      x.fillStyle = p >= 0 ? "#19c3a0" : "rgba(25,195,160,.35)"; x.fillRect(i * bw + bw * 0.52, mid - Math.max(0, sc(p)), bw * 0.32, Math.abs(sc(p)));
+      if (i % 2 === 0) { x.save(); x.translate(i * bw + bw / 2, Hh - 4); x.rotate(-Math.PI / 2); x.fillStyle = k === D.atm ? "#e6edf7" : "#5b6880"; x.font = "10px JetBrains Mono"; x.fillText(f0(k), 0, 4); x.restore(); } });
+    const sx = (S - STRIKES[0]) / 50 * bw + bw / 2; x.strokeStyle = "#fff"; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(sx, 6); x.lineTo(sx, Hh - 40); x.stroke(); x.setLineDash([]);
+    x.fillStyle = "#fff"; x.fillRect(sx - 34, 2, 68, 16); x.fillStyle = "#05080f"; x.font = "700 10px JetBrains Mono"; x.textAlign = "center"; x.fillText(f2(S), sx, 14); x.textAlign = "left"; } };
+O.D = { name: "OI flow + PCR", note: "Din bhar ka total Call OI vs Put OI ki do lines aur PCR ka graph. Lines ka cross hona = mood palta. Live dot hamesha last value par.",
+  html: () => `<div class="legend"><span><i style="background:var(--ce)"></i>Total call OI</span><span><i style="background:var(--pe)"></i>Total put OI</span><span><i style="background:var(--am)"></i>PCR</span></div><canvas id="fl" style="height:250px"></canvas><canvas id="pl" style="height:150px;margin-top:10px"></canvas>`,
+  paint() { lines("fl", [[HIST.cOI, "#ff7a59"], [HIST.pOI, "#19c3a0"]], (v) => L(v)); lines("pl", [[HIST.pcr, "#f5b301"]], (v) => v.toFixed(2), 1); } };
+O.E = { name: "Support / resistance strength", note: "Do bade cards: Support aur Resistance, kitne mazboot hain (meter) aur aaj kis taraf khisak rahe hain. Neeche top OI strikes ki list.",
+  html: () => `<div class="sr"><div class="src s"><div class="lbl">Support · most put OI</div><div class="v pe" id="sv"></div><div class="meter"><i id="sm" style="background:var(--pe)"></i></div><div class="shift" id="ss"></div></div>
+    <div class="src r"><div class="lbl">Resistance · most call OI</div><div class="v ce" id="rv"></div><div class="meter"><i id="rm" style="background:var(--ce)"></i></div><div class="shift" id="rs"></div></div></div>
+    <div class="lbl" style="margin-bottom:6px">Distance from Nifty</div><div class="walls" id="dist"></div>`,
+  paint() { const tot = D.mp + D.mc; set("sv", f0(D.mpk)); set("rv", f0(D.mck));
+    document.getElementById("sm").style.width = (D.mp / tot * 100).toFixed(0) + "%"; document.getElementById("rm").style.width = (D.mc / tot * 100).toFixed(0) + "%";
+    set("ss", `<span class="mu">${L(D.mp)} OI ·</span> <span class="up">${f0(S - D.mpk)} pts below</span>`, true); set("rs", `<span class="mu">${L(D.mc)} OI ·</span> <span class="dn">${f0(D.mck - S)} pts above</span>`, true);
+    const rows = [[D.mck + 100, "c"], [D.mck, "c"], [D.atm, "a"], [D.mpk, "p"], [D.mpk - 100, "p"]];
+    morph("dist", rows.map(([k, s]) => { const v = s === "c" ? OI[k]?.c : s === "p" ? OI[k]?.p : 0; return `<div class="wall"><b class="n ${s === "c" ? "ce" : s === "p" ? "pe" : ""}">${f0(k)}</b><div class="b"><i style="width:${v ? (v / Math.max(D.mc, D.mp) * 100).toFixed(0) : 0}%;background:${s === "c" ? "#ff7a59" : "#19c3a0"}"></i></div><span class="n ${k > S ? "dn" : "up"}">${sg(k - S, f0)}</span></div>`; }).join("")); } };
+
+function morph(id, h) { const el = document.getElementById(id); if (!el) return; if (!el._n || el._n !== el.children.length || !el.dataset.k || el.dataset.k !== String(h.length > 0)) { el.innerHTML = h; el._n = el.children.length; el.dataset.k = "true"; return; }
+  const t = document.createElement("div"); t.innerHTML = h; const a = [...el.children], b = [...t.children];
+  if (a.length !== b.length) { el.innerHTML = h; el._n = el.children.length; return; }
+  a.forEach((n, i) => { const m = b[i]; if (n.className !== m.className) n.className = m.className; if (n.innerHTML === m.innerHTML) return;
+    const ni = n.querySelectorAll("i,u"), mi = m.querySelectorAll("i,u"); if (ni.length === mi.length && ni.length) { ni.forEach((e, j) => e.setAttribute("style", mi[j].getAttribute("style"))); n.querySelectorAll("em,span,b").forEach((e, j) => { const s = m.querySelectorAll("em,span,b")[j]; if (s && e.innerHTML !== s.innerHTML) e.innerHTML = s.innerHTML; }); } else n.innerHTML = m.innerHTML; }); }
+function ctx(cv) { const r = cv.getBoundingClientRect(); if (!r.width) return null; const d = devicePixelRatio || 1; cv.width = r.width * d; cv.height = r.height * d; const x = cv.getContext("2d"); x.scale(d, d); cv._w = r.width; cv._h = r.height; return x; }
+function lines(id, sets, fmt, one) { const cv = document.getElementById(id), x = ctx(cv); if (!x) return; const W = cv._w - 54, Hh = cv._h - 8;
+  const all = sets.flatMap((s) => s[0]), lo = Math.min(...all), hi = Math.max(...all), r = hi - lo || 1, y = (v) => 4 + (hi - v) / r * Hh;
+  x.strokeStyle = "#0f1726"; for (let i = 0; i <= 3; i++) { const v = lo + r * i / 3; x.beginPath(); x.moveTo(0, y(v)); x.lineTo(W, y(v)); x.stroke(); x.fillStyle = "#5b6880"; x.font = "10px JetBrains Mono"; x.fillText(fmt(v), W + 6, y(v) + 3); }
+  for (const [arr, c] of sets) { const px = (i) => i / (arr.length - 1) * W; const g = x.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, c + "55"); g.addColorStop(1, c + "00");
+    x.beginPath(); arr.forEach((v, i) => (i ? x.lineTo(px(i), y(v)) : x.moveTo(0, y(v)))); x.strokeStyle = c; x.lineWidth = 2; x.stroke(); if (one) { x.lineTo(W, Hh + 4); x.lineTo(0, Hh + 4); x.fillStyle = g; x.fill(); }
+    const ly = y(arr[arr.length - 1]); x.fillStyle = c; x.beginPath(); x.arc(W, ly, 4 + (clock % 2), 0, 7); x.fill(); x.lineWidth = 1; } }
+
+// ---------- chart (stub; shows OI walls for variant B) ----------
+function drawChart() { const cv = document.getElementById("cv"), x = ctx(cv); if (!x) return; const W = cv._w - 60, Hh = cv._h, n = CND.length;
+  let hi = Math.max(...CND.map((c) => c.h), S + 120), lo = Math.min(...CND.map((c) => c.l), S - 120); const y = (p) => 12 + (hi - p) / (hi - lo) * (Hh - 34), bw = W / n;
+  if (oi === "B") { const max = Math.max(...STRIKES.flatMap((k) => [OI[k].c, OI[k].p]));
+    for (const k of STRIKES) { if (k < lo || k > hi) continue; for (const [v, v0, col] of [[OI[k].c, OI[k].c0, "255,122,89"], [OI[k].p, OI[k].p0, "25,195,160"]]) { const t = v / max; if (t < 0.45) continue;
+      const th = 4 + t * 22, pul = v > v0 ? 0.08 * (1 + Math.sin(clock * 2)) : 0; const g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},${(0.22 + pul + t * 0.25).toFixed(2)})`);
+      x.fillStyle = g; x.fillRect(0, y(k) - th / 2, W, th); x.fillStyle = `rgb(${col})`; x.font = "700 10px JetBrains Mono"; x.textAlign = "right"; const call = col.startsWith("255"); x.fillText(`${call ? "CALL" : "PUT"} WALL ${f0(k)} · ${L(v)}`, W - 6, call ? y(k) - th / 2 - 3 : y(k) + th / 2 + 11); x.textAlign = "left"; } } }
+  for (let i = 0; i <= 4; i++) { const p = lo + (hi - lo) * i / 4; x.strokeStyle = "#0f1726"; x.beginPath(); x.moveTo(0, y(p)); x.lineTo(W, y(p)); x.stroke(); x.fillStyle = "#5b6880"; x.font = "10px JetBrains Mono"; x.fillText(f0(p), W + 6, y(p) + 3); }
+  CND.forEach((c, i) => { const col = c.c >= c.o ? "#22c55e" : "#ef4444"; x.strokeStyle = col; x.fillStyle = col; const cx = i * bw + bw / 2; x.beginPath(); x.moveTo(cx, y(c.h)); x.lineTo(cx, y(c.l)); x.stroke(); x.fillRect(cx - bw * 0.33, Math.min(y(c.o), y(c.c)), bw * 0.66, Math.max(1, Math.abs(y(c.o) - y(c.c)))); });
+  x.fillStyle = "#22c55e"; x.fillRect(W + 2, y(S) - 9, 58, 18); x.fillStyle = "#05080f"; x.font = "700 11px JetBrains Mono"; x.fillText(f0(S), W + 6, y(S) + 4); }
+
+// ---------- wiring ----------
+let hd = "A", oi = "A";
+function picker() {
+  document.getElementById("pH").innerHTML = Object.entries(H).map(([k, v]) => `<button class="${k === hd ? "on" : ""}" data-h="${k}">${k} · ${v.name}</button>`).join(" ");
+  document.getElementById("pO").innerHTML = Object.entries(O).map(([k, v]) => `<button class="${k === oi ? "on" : ""}" data-o="${k}">${k} · ${v.name}</button>`).join(" ");
+  document.getElementById("note").innerHTML = `<b style="color:var(--tx)">Header ${hd}:</b> ${H[hd].note}<br><b style="color:var(--tx)">OI ${oi}:</b> ${O[oi].note}`;
+}
+function render() { for (const k in prevVal) delete prevVal[k]; document.getElementById("head").innerHTML = H[hd].html(); document.getElementById("oi").innerHTML = O[oi].html(); document.getElementById("oiTitle").textContent = "OI · " + O[oi].name; document.getElementById("chartNote").textContent = oi === "B" ? "OI walls drawn on the chart" : ""; picker(); tick(0); }
+function tick(d) { H[hd].paint(d); O[oi].paint(); drawChart(); document.getElementById("clock").textContent = hms(clock); }
+document.querySelector(".pick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.h) hd = b.dataset.h; if (b.dataset.o) oi = b.dataset.o; render(); });
+addEventListener("resize", () => tick(0));
+render();
+setInterval(() => tick(step()), 800);
+</script>
+</body>
+</html>

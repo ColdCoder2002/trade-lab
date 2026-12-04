@@ -39,6 +39,7 @@ export type LiveProps = {
   now: number;
   live: boolean;
   failed: boolean;
+  slowed: boolean;
   onExpiry: (e: string) => void;
 };
 
@@ -240,7 +241,7 @@ function ChartPanel({
         </ToolButton>
       </div>
       <div className="relative min-h-0 flex-1 p-1.5">
-        {ch.error ? (
+        {ch.error && !ch.data ? (
           <p className="mt-16 text-center text-sm text-red-400">{(ch.error as Error).message}</p>
         ) : (
           <FnoChart
@@ -420,7 +421,7 @@ function SpotRow({ spot }: { spot: string }) {
   );
 }
 
-export function DesktopLive({ snap, prevOi, updatedAt, now, live, failed, onExpiry }: LiveProps) {
+export function DesktopLive({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpiry }: LiveProps) {
   const [tabs, setTabs] = useState<ChartTab[]>([{ kind: "index" }]);
   const [active, setActive] = useState(0);
   const [full, setFull] = useState(false);
@@ -430,7 +431,7 @@ export function DesktopLive({ snap, prevOi, updatedAt, now, live, failed, onExpi
   return (
     <div className={`flex h-[calc(100dvh-46px)] min-h-[600px] flex-col ${stale ? "[&_.font-fmono]:opacity-60" : ""}`}>
       <Strip snap={snap} />
-      <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} />
+      <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} slowed={slowed} />
       <div
         className="grid min-h-0 flex-1 p-2.5 transition-[grid-template-columns,gap] duration-300"
         style={{ gridTemplateColumns: full ? "minmax(0,1fr) 0px" : "minmax(0,1fr) 360px", gap: full ? 0 : 10 }}

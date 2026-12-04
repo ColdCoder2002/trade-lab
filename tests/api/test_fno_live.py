@@ -175,3 +175,11 @@ def test_live_reads_contracts_once(ready: TestClient, fake_angel: FakeAngel) -> 
     keys = set(store._CACHE)
     ready.get(LIVE)
     assert set(store._CACHE) == keys and len(keys) == 2  # expiries + one chain, reused
+
+
+def test_live_asks_angel_once_when_rate_limited(ready: TestClient, fake_angel: FakeAngel) -> None:
+    ready.post("/api/auth/login", json=OWNER)
+    fake_angel.busy = True
+    res = ready.get(LIVE)
+    assert res.status_code == 429 and res.json()["error"]["code"] == "angel_busy"
+    assert len(quote_calls(fake_angel)) == 1  # no retries that would add to the limit

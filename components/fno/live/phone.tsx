@@ -79,7 +79,7 @@ export function PhoneLive(props: LiveProps & { opt: string | null; openOpt: (tok
   return <PhoneChain {...props} />;
 }
 
-function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, onExpiry, openOpt }: LiveProps & { openOpt: (token: string) => void }) {
+function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpiry, openOpt }: LiveProps & { openOpt: (token: string) => void }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [shown, setShown] = useState<Record<string, boolean>>(() => Object.fromEntries(COLS.map((c) => [c.name, true])));
   const cols = COLS.filter((c) => shown[c.name]);
@@ -162,7 +162,7 @@ function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, onExpiry, open
           <circle cx="8" cy="18" r="2" fill="#05080f" />
         </IconButton>
       </div>
-      <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} />
+      <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} slowed={slowed} />
 
       <div className="flex min-h-0 flex-1 flex-col" data-testid="phone-chain">
         <div className="grid flex-none border-b border-f-ln" style={{ gridTemplateColumns: "minmax(0,1fr) 112px minmax(0,1fr)" }}>
@@ -333,6 +333,7 @@ function PhoneOption({
   now,
   live,
   failed,
+  slowed,
   token,
   openOpt,
   closeOpt,
@@ -385,7 +386,7 @@ function PhoneOption({
           })}
         </div>
       </div>
-      <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} />
+      <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} slowed={slowed} />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="flex items-baseline gap-2.5 px-3 pt-2.5">
           <Flash value={Number(q.ltp)} className="text-[28px] font-bold">
