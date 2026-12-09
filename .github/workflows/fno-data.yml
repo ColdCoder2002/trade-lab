@@ -2,9 +2,10 @@ name: F&O data
 
 on:
   schedule:
-    # 16:10 IST Mon-Fri, after the close: contracts, then Nifty / VIX / futures / options
-    # candles + OI (expired contracts vanish from Angel, so options are recorded the same day)
-    - cron: "40 10 * * 1-5"
+    # Contracts, then Nifty / VIX / futures / options candles + OI (expired contracts vanish
+    # from Angel, so options are recorded the same day). The Cloudflare alarm starts this at
+    # 16:10 IST; this schedule is the fallback and stands down when today's run already finished.
+    - cron: "40 11 * * 1-5" # 17:10 IST, Mon-Fri
   workflow_dispatch:
 
 permissions:
@@ -18,6 +19,9 @@ jobs:
   record:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      actions: write # the fallback check cancels its own run
+      contents: read
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
@@ -26,6 +30,19 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
     steps:
+      - name: Fallback stands down when today's run already finished
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          today=$(TZ=Asia/Kolkata date +%F)
+          n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow fno-data.yml --status success --limit 20 --json createdAt \
+            --jq "[.[] | select((.createdAt | fromdateiso8601 + 19800 | strftime(\"%Y-%m-%d\")) == \"$today\")] | length")
+          if [ "$n" -gt 0 ]; then
+            echo "Already done today; cancelling this fallback run."
+            gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
+            sleep 120
+          fi
       - uses: actions/checkout@v5
       - uses: ./.github/actions/local-api
       - name: Contracts, then candles in batches until done

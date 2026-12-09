@@ -1,9 +1,15 @@
-// Cloudflare Worker: starts the "Daily candles" workflow on time every weekday evening.
+// Cloudflare Worker: starts GitHub workflows on time every weekday.
 // GitHub's own schedules can start hours late; a workflow_dispatch starts at once.
-// The workflow itself stands down on NSE holidays.
+// The workflows themselves handle NSE holidays.
 
 export const REPO = "ColdCoder2002/trade-lab";
 export const WORKFLOW = "daily-candles.yml";
+
+// Cron (UTC, as in wrangler.toml) -> workflow it starts.
+export const SCHEDULE: Record<string, string> = {
+  "40 10 * * 1-5": "fno-data.yml", // 16:10 IST: options vanish from Angel after expiry
+  "30 13 * * 1-5": WORKFLOW, // 19:00 IST
+};
 
 export interface Env {
   GITHUB_TOKEN: string; // fine-grained, this repo only, Actions read + write
@@ -12,8 +18,12 @@ export interface Env {
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-export async function startDailyCandles(env: Env, fetchFn: Fetch = fetch): Promise<number> {
-  const workflow = env.WORKFLOW || WORKFLOW;
+export async function startWorkflow(
+  env: Env,
+  name: string = WORKFLOW,
+  fetchFn: Fetch = fetch,
+): Promise<number> {
+  const workflow = env.WORKFLOW || name;
   const url = `https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/dispatches`;
   const init: RequestInit = {
     method: "POST",
@@ -37,11 +47,13 @@ export async function startDailyCandles(env: Env, fetchFn: Fetch = fetch): Promi
 
 const worker = {
   async scheduled(
-    _event: unknown,
+    event: { cron: string },
     env: Env,
     ctx: { waitUntil(p: Promise<unknown>): void },
   ): Promise<void> {
-    ctx.waitUntil(startDailyCandles(env));
+    const name = SCHEDULE[event.cron];
+    if (!name) throw new Error(`No workflow for cron ${event.cron}`);
+    ctx.waitUntil(startWorkflow(env, name));
   },
 };
 

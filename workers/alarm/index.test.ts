@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { startDailyCandles } from "./index";
+import { readFileSync } from "node:fs";
+
+import worker, { SCHEDULE, startWorkflow } from "./index";
 
 const env = { GITHUB_TOKEN: "t" };
 
-describe("startDailyCandles", () => {
+describe("startWorkflow", () => {
   it("dispatches the Daily candles workflow on main", async () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-    await expect(startDailyCandles(env, fetchFn)).resolves.toBe(204);
+    await expect(startWorkflow(env, undefined, fetchFn)).resolves.toBe(204);
     const [url, init] = fetchFn.mock.calls[0];
     expect(url).toBe(
       "https://api.github.com/repos/ColdCoder2002/trade-lab/actions/workflows/daily-candles.yml/dispatches",
@@ -19,7 +21,7 @@ describe("startDailyCandles", () => {
 
   it("does not retry a rejected token", async () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
-    await expect(startDailyCandles(env, fetchFn)).rejects.toThrow("HTTP 401");
+    await expect(startWorkflow(env, undefined, fetchFn)).rejects.toThrow("HTTP 401");
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
@@ -29,10 +31,28 @@ describe("startDailyCandles", () => {
       .fn()
       .mockResolvedValueOnce(new Response(null, { status: 502 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    const run = startDailyCandles(env, fetchFn);
+    const run = startWorkflow(env, undefined, fetchFn);
     await vi.runAllTimersAsync();
     await expect(run).resolves.toBe(204);
     expect(fetchFn).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
+  });
+});
+
+describe("schedule", () => {
+  it("has a workflow for every cron in wrangler.toml", () => {
+    const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
+    const crons = JSON.parse(toml.match(/crons = (\[.*\])/)![1]) as string[];
+    expect(crons.sort()).toEqual(Object.keys(SCHEDULE).sort());
+  });
+
+  it("starts F&O data at 16:10 IST", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchFn);
+    let job: Promise<unknown> = Promise.resolve();
+    await worker.scheduled({ cron: "40 10 * * 1-5" }, env, { waitUntil: (p) => (job = p) });
+    await job;
+    expect(fetchFn.mock.calls[0][0]).toContain("/workflows/fno-data.yml/dispatches");
+    vi.unstubAllGlobals();
   });
 });
