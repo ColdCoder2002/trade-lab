@@ -6,28 +6,34 @@ on:
     types: [completed]
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   evening:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
     steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/local-api
       - name: Morning-board Telegram message (top 10 buys)
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           curl -fsS --retry 2 --retry-delay 20 --max-time 60 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" \
-            https://trade-lab-nse.vercel.app/api/cron/telegram-board || echo "::warning::Telegram board message failed"
+            "$API"/api/cron/telegram-board || echo "::warning::Telegram board message failed"
       - name: Strategy auto paper-trading (orders for the next open)
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           resp=$(curl -fsS --retry 2 --retry-delay 20 --max-time 90 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" \
-            https://trade-lab-nse.vercel.app/api/cron/paper-auto)
+            "$API"/api/cron/paper-auto)
           echo "$resp"
           if [ "$(echo "$resp" | jq -r .failed)" != "0" ]; then
             echo "::warning::Auto paper-trading failed for some users"

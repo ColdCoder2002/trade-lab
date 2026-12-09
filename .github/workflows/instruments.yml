@@ -12,11 +12,16 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/local-api
       - name: Refresh index lists (keeps the committed copy if NSE blocks us)
         run: |
           for f in data/indices/*.csv; do
@@ -34,6 +39,4 @@ jobs:
             && cp /tmp/EQUITY_L.csv data/equities/EQUITY_L.csv \
             || echo "kept committed EQUITY_L.csv"
       - name: Send instruments
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: python scripts/sync_instruments.py
+        run: python scripts/sync_instruments.py --api "$API"

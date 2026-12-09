@@ -5,7 +5,8 @@ on:
     - cron: "30 3 * * 0" # Sunday 09:00 IST
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: pattern-weekly
@@ -15,11 +16,18 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
     steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/local-api
       - name: The Pattern Journal's week on Telegram
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           curl -fsS --retry 2 --retry-delay 20 --max-time 90 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" \
-            https://trade-lab-nse.vercel.app/api/cron/pattern-weekly
+            "$API"/api/cron/pattern-weekly

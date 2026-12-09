@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"] # GitHub minutes are limited: no test run for doc edits
   pull_request:
+    paths-ignore: ["docs/**", "**/*.md"]
 
 permissions:
   contents: read
@@ -32,8 +34,9 @@ jobs:
         run: pipx run pip-audit -r requirements.txt
 
   web:
+    # Unit tests, the build and Playwright in one job: the app is installed and built only once.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -47,18 +50,6 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-
-  e2e:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
       - if: failure()
@@ -70,7 +61,7 @@ jobs:
 
   deploy:
     # Production deploys only from here, after both test jobs pass.
-    needs: [python, web, e2e]
+    needs: [python, web]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

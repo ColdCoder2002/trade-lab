@@ -1,14 +1,15 @@
 version: 2
 updates:
+  # Monthly: every update PR runs the full CI, and GitHub minutes are limited.
   - package-ecosystem: pip
     directory: /
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     open-pull-requests-limit: 5
     groups:
       python: { patterns: ["*"], update-types: [minor, patch] }
   - package-ecosystem: npm
     directory: /
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     open-pull-requests-limit: 5
     groups:
       npm: { patterns: ["*"], update-types: [minor, patch] }
@@ -18,4 +19,4 @@ updates:
         versions: [">=10"]
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }

@@ -5,7 +5,8 @@ name: Pattern journal (manual)
 on:
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: pattern-journal
@@ -15,25 +16,30 @@ jobs:
   journal:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
     steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/local-api
       - name: Pattern journal (top pattern signals, 4 paper trades each)
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           cursor=null
           for i in $(seq 1 30); do
             body=$(jq -nc --argjson c "$cursor" '{cursor: $c, budget_s: 40}')
             resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
               -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
-              -d "$body" https://trade-lab-nse.vercel.app/api/cron/pattern-journal)
+              -d "$body" "$API"/api/cron/pattern-journal)
             echo "batch $i: $resp"
             if [ "$(echo "$resp" | jq -r .done)" = "true" ]; then break; fi
             cursor=$(echo "$resp" | jq -c .next_cursor)
           done
       - name: Telegram pattern alerts
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           curl -fsS --retry 2 --retry-delay 20 --max-time 90 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" \
-            https://trade-lab-nse.vercel.app/api/cron/pattern-alerts
+            "$API"/api/cron/pattern-alerts

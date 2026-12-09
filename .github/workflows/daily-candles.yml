@@ -2,10 +2,9 @@ name: Daily candles
 
 on:
   schedule:
-    # Started on time by Vercel Cron (GET /api/cron/kickoff, ~19:30-20:30 IST, once NSE's
-    # delivery file is usually out); this GitHub schedule is only a fallback (GitHub can start it
-    # hours late) and stands down when today's run already finished.
-    - cron: "20 15 * * 1-5" # 20:50 IST, Mon-Fri
+    # GitHub can start a schedule hours late, so an outside alarm starts this on time; this
+    # schedule is the fallback and stands down when today's run already finished.
+    - cron: "45 13 * * 1-5" # 19:15 IST, Mon-Fri
   workflow_dispatch:
     inputs:
       force:
@@ -13,7 +12,8 @@ on:
         type: boolean
         default: false
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: daily-candles
@@ -23,6 +23,13 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 100
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
     permissions:
       actions: write # the fallback check cancels its own run
       contents: read
@@ -41,15 +48,11 @@ jobs:
             sleep 120
           fi
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/local-api
       - name: Delivery data first, so tonight's pattern checks have it (a late file never blocks)
         continue-on-error: true
         timeout-minutes: 10
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: python scripts/sync_delivery.py
+        run: python scripts/sync_delivery.py --api "$API"
       - name: Sync in batches until done
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
@@ -60,7 +63,7 @@ jobs:
             body=$(jq -nc --argjson c "$cursor" --argjson f "$FORCE" '{cursor: $c, force: $f, budget_s: 45}')
             resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
               -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
-              -d "$body" https://trade-lab-nse.vercel.app/api/cron/sync-batch)
+              -d "$body" "$API"/api/cron/sync-batch)
             echo "batch $i: $resp"
             status=$(echo "$resp" | jq -r .status)
             if [ "$status" = "skipped" ]; then echo "::warning::skipped: $(echo "$resp" | jq -r .reason)"; exit 0; fi
@@ -70,3 +73,6 @@ jobs:
             [ "$status" = "partial" ] && sleep 30
           done
           echo "::error::did not finish"; exit 1
+      - name: API log
+        if: failure()
+        run: cat "$API_LOG" || true

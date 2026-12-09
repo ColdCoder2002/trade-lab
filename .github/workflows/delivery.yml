@@ -23,11 +23,16 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/local-api
       - name: Send delivery figures
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
@@ -37,16 +42,14 @@ jobs:
           args=""
           if [ -n "$YEARS" ]; then args="--years $YEARS"; fi
           if [ -n "$START" ]; then args="--from $START"; fi
-          python scripts/sync_delivery.py $args
+          python scripts/sync_delivery.py --api "$API" $args
       - name: Pattern checks of the newest scan day, now with delivery
         if: inputs.years == '' && inputs.start == ''
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           cursor=null
           for i in $(seq 1 30); do
             body=$(jq -nc --argjson c "$cursor" '{cursor: $c, budget_s: 40}')
-            resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST               -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json"               -d "$body" https://trade-lab-nse.vercel.app/api/cron/pattern-recheck)
+            resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST               -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json"               -d "$body" "$API"/api/cron/pattern-recheck)
             echo "batch $i: $resp"
             if [ "$(echo "$resp" | jq -r .done)" = "true" ]; then exit 0; fi
             cursor=$(echo "$resp" | jq -c .next_cursor)

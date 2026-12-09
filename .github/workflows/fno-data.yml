@@ -18,12 +18,15 @@ jobs:
   record:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/local-api
       - name: Contracts, then candles in batches until done
-        env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: python scripts/sync_fno.py
+        run: python scripts/sync_fno.py --api "$API"
