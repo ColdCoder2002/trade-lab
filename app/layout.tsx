@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import "./globals.css";
 
+import { IdleBanner } from "@/components/layout/idle-banner";
 import { Navbar } from "@/components/layout/navbar";
 import { MobileTabBar } from "@/components/layout/mobile-tabs";
 import { THEME_SCRIPT } from "@/components/layout/theme";
@@ -73,6 +74,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={null}>
             <MobileTabBar />
           </Suspense>
+          <IdleBanner />
         </Providers>
       </body>
     </html>

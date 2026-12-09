@@ -16,8 +16,8 @@ export function limited(error: unknown): boolean {
   return error instanceof ApiError && error.status === 429;
 }
 
-/** The live snapshot, polled every second while the market is open and the tab is visible
- * (every minute otherwise). The strike window follows the ATM strike. */
+/** The live snapshot, polled while the market is open and the tab is visible and in use
+ * (fetched once otherwise). The strike window follows the ATM strike. */
 export function useFnoLive(expiry: string | undefined, depth: string | undefined) {
   const live = useLiveWindow();
   const [around, setAround] = useState<number | undefined>(undefined);
@@ -25,7 +25,7 @@ export function useFnoLive(expiry: string | undefined, depth: string | undefined
     queryKey: ["fno-live", expiry ?? "", around ?? 0, depth ?? ""],
     // a stuck request is dropped after 4 s and asked again, so one slow call never freezes the page
     queryFn: ({ signal }) => endpoints.fnoLive({ expiry, around, depth }, AbortSignal.any([signal, AbortSignal.timeout(LIVE_TIMEOUT_MS)])),
-    refetchInterval: (query) => (!live ? 60_000 : limited(query.state.error) ? LIMIT_PAUSE_MS : POLL_MS),
+    refetchInterval: (query) => (!live ? false : limited(query.state.error) ? LIMIT_PAUSE_MS : POLL_MS),
     placeholderData: keepPreviousData,
     retry: (count, error) => !limited(error) && count < 1,
     retryDelay: 250,

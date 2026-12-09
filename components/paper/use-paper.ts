@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { endpoints } from "@/lib/api";
 import { rupees } from "@/lib/format";
 import type { PaperFill, Snapshot } from "@/lib/paper/types";
-import { useLiveWindow } from "@/hooks/live";
+import { useActive, useLiveWindow } from "@/hooks/live";
 import { useToast } from "@/components/paper/toasts";
 
 export const PAPER_KEY = ["paper"] as const;
@@ -19,15 +19,16 @@ export function fillText(f: PaperFill): string {
 }
 
 /** The paper wallet. Each call applies new prices on the server (fills happen there), so it
- * polls every 3s while the market is open and the tab is visible, else every minute. */
+ * polls every 3s while the market is open and the tab is in use, else every minute (never when idle). */
 export function usePaper(enabled = true) {
   const live = useLiveWindow();
+  const active = useActive();
   const toast = useToast();
   const query = useQuery<Snapshot>({
     queryKey: PAPER_KEY,
     queryFn: endpoints.paperSync,
     enabled,
-    refetchInterval: live ? 3000 : 60_000,
+    refetchInterval: live ? 3000 : active ? 60_000 : false,
     staleTime: 0,
   });
   const fills = query.data?.new_fills;

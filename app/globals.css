@@ -261,3 +261,10 @@ body:has(.fno-root) .aurora {
 .fno-noscroll::-webkit-scrollbar {
   display: none;
 }
+.idle-in {
+  animation: idle-in 0.3s ease-out;
+}
+@keyframes idle-in {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}

@@ -1,25 +1,60 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { endpoints } from "@/lib/api";
+import { idleStore } from "@/lib/idle";
 import { isMarketOpen } from "@/lib/market";
 
-/** True while the market is open and this tab is visible (re-checked every 30s). */
-export function useLiveWindow(): boolean {
-  const [live, setLive] = useState(false);
+const noop = () => () => {};
+
+/** True after 2 min with no mouse, key or touch on this tab. */
+export function useIdle(): boolean {
+  return useSyncExternalStore(
+    (fn) => idleStore().subscribe(fn),
+    () => idleStore().idle(),
+    () => false,
+  );
+}
+
+function useVisible(): boolean {
+  return useSyncExternalStore(
+    typeof document === "undefined"
+      ? noop
+      : (fn) => {
+          document.addEventListener("visibilitychange", fn);
+          return () => document.removeEventListener("visibilitychange", fn);
+        },
+    () => document.visibilityState === "visible",
+    () => false,
+  );
+}
+
+/** Tab visible and someone is at it. */
+export function useActive(): boolean {
+  const visible = useVisible();
+  const idle = useIdle();
+  return visible && !idle;
+}
+
+/** True while the market is open (re-checked every 30s). */
+export function useMarketOpen(): boolean {
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    const check = () => setLive(isMarketOpen() && document.visibilityState === "visible");
+    const check = () => setOpen(isMarketOpen());
     check();
     const id = setInterval(check, 30_000);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", check);
-    };
+    return () => clearInterval(id);
   }, []);
-  return live;
+  return open;
+}
+
+/** True while the market is open, this tab is visible and not idle. */
+export function useLiveWindow(): boolean {
+  const open = useMarketOpen();
+  const active = useActive();
+  return open && active;
 }
 
 /** Quotes for up to 100 symbols; polls every `ms` while the market is open. */

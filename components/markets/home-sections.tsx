@@ -9,7 +9,7 @@ import { useState } from "react";
 
 import { changeClass, Skeleton } from "@/components/common/price";
 import { PAPER_KEY } from "@/components/paper/use-paper";
-import { useLiveWindow, useQuotes } from "@/hooks/live";
+import { useActive, useLiveWindow, useQuotes } from "@/hooks/live";
 import { endpoints, type Quote } from "@/lib/api";
 import { money, rupees } from "@/lib/format";
 import { pick, UNIVERSES, type Mover, type Universe } from "@/lib/movers";
@@ -155,7 +155,8 @@ export function Tools() {
 }
 
 export function Investments() {
-  const q = useQuery({ queryKey: PAPER_KEY, queryFn: endpoints.paperSync, refetchInterval: 60_000 });
+  const active = useActive();
+  const q = useQuery({ queryKey: PAPER_KEY, queryFn: endpoints.paperSync, refetchInterval: active ? 60_000 : false });
   const h = q.data?.holdings ?? [];
   const invested = h.reduce((a, x) => a + Number(x.invested), 0);
   const value = h.reduce((a, x) => a + Number(x.value ?? x.invested), 0);
