@@ -168,16 +168,17 @@ def test_health_reports_series_options_and_chain(
     assert c.option_expiries == [TODAY, NEXT]
 
 
-def test_new_option_strikes_start_at_the_last_session(
+def test_new_option_strikes_start_a_week_before_the_last_session(
     session_factory: sessionmaker[Session], fake_angel: FakeAngel
 ) -> None:
-    """Run after midnight: today has no candles yet, so options start from the last close."""
+    """Run after midnight: today has no candles yet, so options start from before the last
+    close; a week back fills the days of missed runs."""
     fake_angel.by_series[(NIFTY, "FIVE_MINUTE")] = five_min_rows(LAST, 26000)
     with session_factory() as db:
         seed_contracts(db)
         store.sync(db, angel(fake_angel), Target(NIFTY, "NSE", "5m", LAST), LAST, far())
         targets = jobs.option_targets(db, TODAY, LAST)
-    assert targets and all(t.start == LAST for t in targets)
+    assert targets and all(t.start == LAST - timedelta(days=7) for t in targets)
 
 
 def test_expired_session_stops_the_run(

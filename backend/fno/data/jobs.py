@@ -47,16 +47,19 @@ def spot(db: Session, index_token: str) -> Decimal | None:
 def option_targets(db: Session, today: date, last_closed: date) -> list[Target]:
     """ATM +/- 10 strikes (CE + PE) of the nearest expiry around the last close, plus every
     unexpired strike already being recorded (so a strike never loses days when Nifty moves).
-    New strikes start from the last finished session (a day without candles is an error)."""
+    A strike new to the window starts a week before the last finished session, so missed runs
+    are filled while the contract is live (never from today: a day without candles is an
+    error)."""
     out: dict[str, Target] = {}
     recorded = store.recorded_tokens(db, "5m")
+    back = store.days_before(last_closed, config.OPTION_BACK_DAYS)
     for u in config.UNDERLYINGS:
         live = store.contracts(db, u.key, today)
         price = spot(db, u.index_token)
         if price is not None:
             for ex in cx.option_expiries_to_record(live, today):
                 for c in cx.options_around(live, ex, price, config.OPTION_STRIKES_EACH_SIDE):
-                    out[c.token] = Target(c.token, "NFO", "5m", last_closed, with_oi=True)
+                    out[c.token] = Target(c.token, "NFO", "5m", back, with_oi=True)
         for c in live:
             if c.kind != "FUT" and c.token in recorded and c.token not in out:
                 out[c.token] = Target(c.token, "NFO", "5m", last_closed, with_oi=True)
