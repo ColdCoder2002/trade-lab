@@ -49,11 +49,18 @@ jobs:
           fi
       - uses: actions/checkout@v5
       - uses: ./.github/actions/local-api
+      - name: NSE holiday? Nothing to do
+        id: day
+        run: |
+          python -c "from datetime import datetime; from zoneinfo import ZoneInfo; from backend.services.holidays import is_trading_day; print('trading=' + str(is_trading_day(datetime.now(ZoneInfo('Asia/Kolkata')).date())).lower())" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
       - name: Delivery data first, so tonight's pattern checks have it (a late file never blocks)
+        if: steps.day.outputs.trading == 'true' || inputs.force
         continue-on-error: true
         timeout-minutes: 10
         run: python scripts/sync_delivery.py --api "$API"
       - name: Sync in batches until done
+        if: steps.day.outputs.trading == 'true' || inputs.force
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           FORCE: ${{ inputs.force || false }}
