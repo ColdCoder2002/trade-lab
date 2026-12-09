@@ -3,17 +3,16 @@
 /** All movers of a universe in one table: top gainers / losers, top by volume, 52-week high /
  * low, for large / mid / small caps, Nifty 100 or Nifty 500. Opened from the home card. */
 
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { Page, RequireLogin } from "@/components/auth/require-login";
 import { changeClass, Skeleton } from "@/components/common/price";
-import { useLiveWindow } from "@/hooks/live";
-import { endpoints } from "@/lib/api";
+import { useLiveMovers } from "@/hooks/use-live-movers";
 import { money } from "@/lib/format";
 import { isTab, isUniverse, pick, TABS, UNIVERSES, universeLabel, volume, type MoverTab, type Universe } from "@/lib/movers";
+import { MODE } from "@/lib/relay/packet";
 
 
 export function MoversView() {
@@ -43,9 +42,8 @@ function MoversPage() {
     url.searchParams.set("tab", tab);
     window.history.replaceState(null, "", url.toString());
   }, [universe, tab]);
-  const live = useLiveWindow();
-  const q = useQuery({ queryKey: ["movers", universe], queryFn: () => endpoints.movers(universe), refetchInterval: live ? 15_000 : false, staleTime: 30_000 });
-  const rows = pick(q.data?.rows ?? [], tab);
+  const q = useLiveMovers(universe, tab, MODE.quote); // quote packets carry volume
+  const rows = pick(q.rows, tab);
   const title = TABS.find((t) => t.id === tab)?.label ?? "";
 
   return (
@@ -117,7 +115,7 @@ function MoversPage() {
         )}
       </div>
       <p className="mt-3 text-xs text-zinc-500">
-        {universeLabel(universe)} · {rows.length} stocks{q.data ? ` · updated ${q.data.time_ist.slice(11, 16)} IST` : ""}. 52W high / low = within 1% of it.
+        {universeLabel(universe)} · {rows.length} stocks{q.streaming ? " · live" : q.data ? ` · updated ${q.data.time_ist.slice(11, 16)} IST` : ""}. 52W high / low = within 1% of it.
       </p>
     </Page>
   );

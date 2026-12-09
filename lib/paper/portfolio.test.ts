@@ -4,7 +4,7 @@ import { lastSession, nextMode, sortHoldings, sparkPath, summarize } from "@/lib
 import type { Holding } from "@/lib/paper/types";
 
 function h(symbol: string, patch: Partial<Holding> = {}): Holding {
-  return { symbol, name: symbol, qty: 1, avg: "100", ltp: "110", prev_close: "105", invested: "100.00", value: "110.00", pnl: "10.00", pnl_pct: "10.00", day_change: "5.00", ...patch };
+  return { symbol, token: symbol, name: symbol, qty: 1, avg: "100", ltp: "110", prev_close: "105", invested: "100.00", value: "110.00", pnl: "10.00", pnl_pct: "10.00", day_change: "5.00", ...patch };
 }
 
 describe("portfolio helpers", () => {

@@ -37,7 +37,15 @@ def local_env() -> dict[str, str]:
             + "\n"
         )
     pairs = (line.split("=", 1) for line in ENV.read_text().splitlines() if "=" in line)
-    return {k: v for k, v in pairs}
+    out = {k: v for k, v in pairs}
+    # the live relay (Cloudflare) key and address come from the project .env
+    dotenv = ROOT / ".env"
+    if dotenv.exists():
+        for line in dotenv.read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k.startswith("RELAY_") and v:
+                out[k] = v
+    return out
 
 
 def main() -> None:

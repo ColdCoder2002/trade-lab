@@ -89,3 +89,22 @@ def github_dispatch_token() -> str | None:
 
 def github_repo() -> str:
     return os.environ.get("GITHUB_REPO", "").strip() or "ColdCoder2002/trade-lab"
+
+
+def relay_key() -> bytes:
+    """AES-256-GCM key shared with the Cloudflare live relay (workers/live)."""
+    try:
+        key = base64.b64decode(_required("RELAY_KEY"), validate=True)
+    except ValueError as exc:
+        raise ConfigError("RELAY_KEY") from exc
+    if len(key) != 32:
+        raise ConfigError("RELAY_KEY")
+    return key
+
+
+def relay_url() -> str:
+    """The relay's WebSocket address, e.g. wss://trade-lab-live.<account>.workers.dev/ws."""
+    value = _required("RELAY_URL")
+    if not value.startswith("wss://") and not value.startswith("ws://localhost"):
+        raise ConfigError("RELAY_URL")
+    return value

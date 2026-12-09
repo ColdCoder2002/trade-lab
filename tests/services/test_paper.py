@@ -236,6 +236,7 @@ def test_mtf_holding_shows_own_money_funding_and_interest(db: Session) -> None:
     snap = paper_view.snapshot(db, 1, r.quotes, r.fills, later, at(10, 0, later), True)
     m = snap.mtf[0]
     assert (m.qty, m.own, m.funded, m.interest, m.days) == (100, "2500.00", "7500.00", "30.75", 10)
+    assert (m.symbol, m.token) == ("RELIANCE", "2885")  # the browser moves the row with live ticks
     assert (m.value, m.pnl, m.pnl_pct, m.day_change) == ("11000.00", "969.25", "38.77", "200.00")
     assert snap.positions == [] and snap.holdings == []
     # invested = own money in MTF; current = that plus the P&L after interest

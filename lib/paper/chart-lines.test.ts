@@ -30,11 +30,11 @@ function o(id: number, patch: Partial<PaperOrder> = {}): PaperOrder {
 }
 
 function pos(patch: Partial<Position> = {}): Position {
-  return { symbol: "ABC", product: "MIS", qty: 65, avg: "252.20", ltp: "251.00", realized: "0", unrealized: "-78.00", pnl: "-78.00", pnl_pct: null, ...patch };
+  return { symbol: "ABC", token: "1", product: "MIS", qty: 65, avg: "252.20", ltp: "251.00", realized: "0", unrealized: "-78.00", pnl: "-78.00", pnl_pct: null, ...patch };
 }
 
 function hold(patch: Partial<Holding> = {}): Holding {
-  return { symbol: "ABC", qty: 10, avg: "200.00", ltp: "251.00", prev_close: "250", invested: "2000", value: "2510", pnl: "510.00", pnl_pct: "25.5", day_change: "10", ...patch };
+  return { symbol: "ABC", token: "1", qty: 10, avg: "200.00", ltp: "251.00", prev_close: "250", invested: "2000", value: "2510", pnl: "510.00", pnl_pct: "25.5", day_change: "10", ...patch };
 }
 
 function snap(patch: Partial<Snapshot> = {}): Snapshot {

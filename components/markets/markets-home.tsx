@@ -3,12 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { motion, type Variants } from "motion/react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { endpoints, hrefFor, type Quote } from "@/lib/api";
 import { formatDuration, greeting } from "@/lib/market";
+import { MODE } from "@/lib/relay/packet";
 import { useMarketClock } from "@/hooks/use-market-clock";
-import { useLiveWindow } from "@/hooks/live";
+import { unlessStreaming, useLiveWindow, useTicked } from "@/hooks/live";
 import { Change, changeClass, LivePrice, Skeleton } from "@/components/common/price";
 import { Heatmap } from "@/components/markets/heatmap";
 import { Card } from "@/components/auth/require-login";
@@ -41,13 +42,20 @@ const rise: Variants = {
 export function MarketsHome({ name }: { name: string }) {
   const live = useLiveWindow();
   const clock = useMarketClock();
+  const streaming = useRef(false);
   const { data, error, isLoading } = useQuery({
     queryKey: ["overview"],
-    queryFn: endpoints.overview,
+    // with live ticks the tiles and colours move by themselves; tile sizes (index weights) refresh each minute
+    queryFn: (ctx) => unlessStreaming(streaming.current, ctx, endpoints.overview, 60_000),
     refetchInterval: live ? 5000 : false,
   });
+  const ticked = useTicked(data?.indices, live);
+  const heat = useTicked(data?.heatmap, live, MODE.ltp);
+  useEffect(() => {
+    streaming.current = ticked.streaming && heat.streaming;
+  }, [ticked.streaming, heat.streaming]);
 
-  const indices = useMemo(() => data?.indices ?? [], [data]);
+  const indices = useMemo(() => ticked.rows ?? [], [ticked.rows]);
   const headline = HEADLINE.map((s) => indices.find((i) => i.symbol === s)).filter((q): q is Quote => !!q);
   const sectors = indices
     .filter((i) => SECTORS.has(i.symbol))
@@ -102,7 +110,7 @@ export function MarketsHome({ name }: { name: string }) {
                 All stocks →
               </Link>
             </div>
-            {isLoading ? <Skeleton className="h-[420px]" /> : <Heatmap cells={data?.heatmap ?? []} />}
+            {isLoading ? <Skeleton className="h-[420px]" /> : <Heatmap cells={heat.rows ?? []} />}
             {data?.weights_as_of && (
               <p className="mt-2 text-[10px] text-zinc-600">
                 Tile size = free-float index weight (as of {data.weights_as_of}

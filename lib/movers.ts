@@ -1,7 +1,7 @@
 /** Market movers: universes, tabs and sorting for the home card and the "see all" page. Pure. */
 
 export type Universe = "large" | "mid" | "small" | "nifty100" | "nifty500";
-export type Mover = { symbol: string; name: string; industry: string; ltp: string; change: string; change_pct: string; volume: number; high52: string | null; low52: string | null };
+export type Mover = { symbol: string; name: string; industry: string; token: string; ltp: string; prev_close: string; change: string; change_pct: string; volume: number; high52: string | null; low52: string | null };
 export type Movers = { universe: Universe; rows: Mover[]; time_ist: string };
 export type MoverTab = "gainers" | "losers" | "volume" | "high52" | "low52";
 

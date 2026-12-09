@@ -48,6 +48,7 @@ class FundsOut(BaseModel):
 
 class PositionOut(BaseModel):
     symbol: str
+    token: str  # Angel token on NSE, for live prices in the browser
     name: str = ""
     product: str
     qty: int
@@ -61,6 +62,7 @@ class PositionOut(BaseModel):
 
 class HoldingOut(BaseModel):
     symbol: str
+    token: str  # Angel token on NSE, for live prices in the browser
     name: str = ""
     qty: int
     avg: str
@@ -111,6 +113,7 @@ class FillOut(BaseModel):
 
 class MtfOut(BaseModel):
     symbol: str
+    token: str  # Angel token on NSE, for live prices in the browser
     name: str = ""
     qty: int
     avg: str
@@ -195,6 +198,7 @@ def _position(p: ledger.Position, lots: list[ledger.Lot], q: LiveQuote | None) -
     pnl = p.realized_today + unreal
     return PositionOut(
         symbol=p.symbol,
+        token=p.token,
         product=p.product,
         qty=qty,
         avg=_s(avg),
@@ -214,6 +218,7 @@ def _holding(p: ledger.Position, lots: list[ledger.Lot], q: LiveQuote | None) ->
     day = paise((q.ltp - q.prev_close) * qty) if q else ZERO
     return HoldingOut(
         symbol=p.symbol,
+        token=p.token,
         qty=qty,
         avg=str(paise(cost / qty)),
         ltp=_s(q.ltp if q else None),
@@ -240,6 +245,7 @@ def _mtf(p: ledger.Position, book: ledger.Book, q: LiveQuote | None, today: date
             day += (q.ltp - base) * lot.qty
     return MtfOut(
         symbol=p.symbol,
+        token=p.token,
         qty=qty,
         avg=str(paise(cost / qty)),
         ltp=_s(q.ltp if q else None),

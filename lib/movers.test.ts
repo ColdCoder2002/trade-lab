@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { isTab, isUniverse, pick, universeLabel, volume, type Mover } from "@/lib/movers";
 
-const m = (symbol: string, change_pct: string, vol = 0, ltp = "100", high52: string | null = null, low52: string | null = null): Mover => ({ symbol, name: symbol, industry: "", ltp, change: "0", change_pct, volume: vol, high52, low52 });
+const m = (symbol: string, change_pct: string, vol = 0, ltp = "100", high52: string | null = null, low52: string | null = null): Mover => ({ symbol, name: symbol, industry: "", token: "", ltp, prev_close: "100", change: "0", change_pct, volume: vol, high52, low52 });
 
 describe("movers", () => {
   const rows = [m("A", "2.5", 10), m("B", "-1.2", 500), m("C", "0", 0), m("D", "4.1", 30, "199", "200", "120"), m("E", "-3", 5, "50.2", "90", "50")];

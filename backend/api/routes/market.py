@@ -261,6 +261,7 @@ class QuoteOut(BaseModel):
     symbol: str
     name: str
     kind: str
+    token: str  # Angel token on NSE, for live ticks from the relay
     ltp: str
     open: str
     high: str
@@ -299,6 +300,7 @@ def fetch_quotes(client: AngelClient, insts: list[Instrument]) -> list[QuoteOut]
                 symbol=inst.symbol,
                 name=inst.name,
                 kind=inst.kind,
+                token=inst.token,
                 ltp=str(ltp),
                 open=str(_dec(q.get("open"))),
                 high=str(_dec(q.get("high"))),
@@ -351,7 +353,9 @@ class HeatCell(BaseModel):
     symbol: str
     name: str
     industry: str
+    token: str  # Angel token on NSE, for live ticks
     ltp: str
+    prev_close: str
     change_pct: str
     weight: float  # % of the index
     approx: bool  # weight estimated (not published by NSE)
@@ -414,7 +418,9 @@ def heat_cells(
             symbol=w.symbol,
             name=info[w.symbol].name,
             industry=info[w.symbol].industry,
+            token=by_sym[w.symbol].token,
             ltp=by_sym[w.symbol].ltp,
+            prev_close=by_sym[w.symbol].prev_close,
             change_pct=by_sym[w.symbol].change_pct,
             weight=round(w.weight, 3),
             approx=w.approx,
@@ -462,7 +468,9 @@ class MoverOut(BaseModel):
     symbol: str
     name: str
     industry: str
+    token: str  # Angel token on NSE, for live ticks
     ltp: str
+    prev_close: str
     change: str
     change_pct: str
     volume: int
@@ -493,7 +501,9 @@ def market_movers(universe: movers.Universe, found: Found, db: Db, angel: Angel)
                 symbol=r.symbol,
                 name=r.name,
                 industry=r.industry,
+                token=r.token,
                 ltp=str(r.ltp),
+                prev_close=str(r.prev_close),
                 change=str(r.change),
                 change_pct=str(r.change_pct),
                 volume=r.volume,

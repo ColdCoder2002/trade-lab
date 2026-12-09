@@ -28,7 +28,9 @@ class Row:
     symbol: str
     name: str
     industry: str
+    token: str
     ltp: Decimal
+    prev_close: Decimal
     change: Decimal
     change_pct: Decimal
     volume: int
@@ -70,7 +72,9 @@ def quotes(client: AngelClient, insts: list[Instrument]) -> list[Row]:
                     symbol=inst.symbol,
                     name=inst.name,
                     industry=inst.industry,
+                    token=inst.token,
                     ltp=ltp,
+                    prev_close=prev,
                     change=change,
                     change_pct=pct,
                     volume=int(vol) if vol is not None else 0,

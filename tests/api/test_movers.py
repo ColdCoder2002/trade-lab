@@ -41,6 +41,8 @@ def test_large_caps_with_volume_and_52_week_range(
     )
     assert by["TCS"]["change_pct"] == "-5.00" and by["TCS"]["volume"] == 0
     assert by["TCS"]["high52"] is None
+    # for live ticks in the browser
+    assert (rel["token"], rel["prev_close"]) == ("2885", "100")
     modes = {c.content.decode().count('"FULL"') for c in fake_angel.calls if b"mode" in c.content}
     assert modes == {1}
 

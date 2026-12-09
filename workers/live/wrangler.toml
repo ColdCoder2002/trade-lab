@@ -1,0 +1,18 @@
+name = "trade-lab-live"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true # the browser connects to trade-lab-live.<account>.workers.dev/ws
+
+[vars]
+ALLOWED_ORIGINS = "https://trade-lab-nse.vercel.app,http://localhost:3000"
+
+# secret RELAY_KEY: `npx wrangler secret put RELAY_KEY` (same value as the API's RELAY_KEY)
+
+# v1 added a Durable Object relay; v2 removes it (the Worker now hands Angel's socket over)
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveRelay"]
+
+[[migrations]]
+tag = "v2"
+deleted_classes = ["LiveRelay"]

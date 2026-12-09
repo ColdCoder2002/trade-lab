@@ -24,6 +24,16 @@
 - Cron: `paper-reconcile.yml` Mon-Fri 15:50 IST (+ 18:00 fallback); `signal-board.yml` after "Daily candles" (fallback 21:45 IST Mon-Fri), then the journal step; `proven-stats.yml` Sunday 06:00 IST; `update-checklist.yml` 1st of every month 09:00 IST (opens a GitHub issue); `storage-guard.yml` daily 22:30 IST; `daily-candles.yml` started by Vercel Cron ~19:30-20:30 IST Mon-Fri, fallback 20:50 IST (NSE delivery file first, then batch sync until done, resumable; manual run with "force"); `instruments.yml` monthly (scrip master + index lists + NSE equity list for company names); `delivery.yml` Mon-Fri 22:00 IST (late catch-up of the NSE delivery file, last 7 days, then `/api/cron/pattern-recheck` re-measures the newest scan day's delivery check; manual run with years / start for a backfill); `mtf-margins.yml` Mon-Fri 08:00 IST
 - CI: `ci.yml` on every push/PR: python, web, e2e (Playwright) → deploy to Vercel production only if all pass
 
+## Live line (2026-12-09)
+Why: Vercel paused the app for CPU (browser polling was the big eater). Now live prices come straight from Angel.
+- Idle pause: no mouse / key / touch for 2 min (or a hidden tab) stops all live updates; pill "Live prices paused · tap to resume" (`lib/idle.ts`, `hooks/live.ts`). F&O no longer polls with the market closed.
+- `POST /api/live/ticket` (`backend/services/relay.py`): 60 s ticket with the caller's own Angel tokens, AES-256-GCM sealed with `RELAY_KEY` (only our API and the Worker hold it); the browser can't read it.
+- Cloudflare Worker `trade-lab-live` (`workers/live`, https://trade-lab-live.centauri1950goc.workers.dev): checks ticket + Origin, opens Angel SmartAPI WebSocket V2 with the tokens in headers and hands the socket to the browser. Ticks don't run Worker code, so they aren't billed (1 request per connection).
+- Browser (`lib/relay/client.ts`, `hooks/use-relay.ts`): one line per active tab, subscribes on Angel itself (smallest packet a page needs: LTP 51 B / quote 123 B / snap 379 B), ping every 10 s, reconnect with backoff (every 5 min after 5 failures), closes 5 s after the last user. Pages fall back to polling when the line is down or a page's stocks are quiet for 30 s.
+- Live by ticks: stock / watchlist / ticker / chart header prices, index tiles, home + index heatmaps (tile sizes each minute), top gainers / losers, movers (lists up to 100 all live; bigger lists the top 50 live, ranking every 15 s), paper positions / holdings / MTF value and P&L (paise maths; the server sync stays the record). Still polled: paper fills (3 s), stock chart candles (30 s), F&O page (next step).
+- Limits: Angel allows 3 lines per client code (a 4th visible tab polls); Cloudflare free 100k requests/day (~hundreds used). `workers/watcher/` keeps the Durable Object hub for Phase 5.1 step 5 (alerts with the app closed), not deployed.
+- Tests: pytest 663, vitest 362, Playwright relay / idle specs.
+
 ## Phase 0 delivered
 - Login: client code + MPIN + TOTP → Angel `loginByPassword`; allowlist checked before calling Angel; failed attempts rate-limited (5/client, 20/IP per 15 min, DB-backed); MPIN/TOTP never stored or logged; Angel tokens AES-256-GCM encrypted; session cookie httpOnly/Secure/SameSite=Lax, hashed in DB.
 - Angel client: own thin httpx client with an endpoint allowlist (login, profile, candles, quote); tests prove order/GTT/eDIS endpoints are unreachable.
@@ -179,15 +189,16 @@ Indicators (34, hand-checked) and the pro chart indicator dialog; strategies as 
 ## Decisions made in Phase 0
 - Angel publisher login (redirect) works only for old API keys → switched to MPIN + TOTP login (CLAUDE.md updated).
 - Nothing sensitive in any URL, ever (test guards API routes).
-- Live prices by polling, not browser WebSocket (WebSocket would need tokens in the URL). Tick-level relay is in the backlog.
+- Live prices by polling, not browser WebSocket (WebSocket would need tokens in the URL). Replaced 2026-12-09 by the Cloudflare live line (tokens in headers, see "Live line").
 - Owner-only at first; the friend joined on 2026-11-27 with their own SmartAPI key (see Friend onboarding).
 - Data design for ~2000 stocks (on-demand, compact storage, 1W/1M from daily) recorded in Phase 1.
 - UI polish waits until data, indicators and default backtests exist.
 
 ## Secrets (names only; values never in git or chat)
-- Vercel (Sensitive, Production + Preview): `DATABASE_URL` (+ Neon vars), `ANGEL_API_KEY` (old owner key, only a fallback now; can be removed), `ALLOWED_CLIENT_CODES` (first = owner, then the friend), `SESSION_ENC_KEY`, `CRON_SECRET`, `GITHUB_DISPATCH_TOKEN` (fine-grained, this repo, Actions read + write; starts the daily workflow)
+- Vercel (Sensitive, Production + Preview): `RELAY_KEY`, `RELAY_URL` (live line), `DATABASE_URL` (+ Neon vars), `ANGEL_API_KEY` (old owner key, only a fallback now; can be removed), `ALLOWED_CLIENT_CODES` (first = owner, then the friend), `SESSION_ENC_KEY`, `CRON_SECRET`, `GITHUB_DISPATCH_TOKEN` (fine-grained, this repo, Actions read + write; starts the daily workflow)
 - GitHub Actions: `CRON_SECRET`
-- Local `.env` (gitignored): `DATABASE_URL_UNPOOLED` for running migrations
+- Cloudflare Worker `trade-lab-live`: secret `RELAY_KEY` (same value as Vercel)
+- Local `.env` (gitignored): `DATABASE_URL_UNPOOLED` for running migrations, `RELAY_KEY`, `RELAY_URL` (read by `scripts/local_dev.py`)
 
 - Phase 5.1 step 1 (2026-12-02): F&O data. `backend/fno/` (config, contracts, OI codec, store, daily job), routes `/api/cron/fno/contracts`, `/api/cron/fno/sync`, `/api/fno/data-health`, workflow `fno-data.yml`, script `scripts/sync_fno.py`, migration `0023` (`fno_contracts`, `fno_series`), Angel `getOIData` added to the allowlist (market data only), page `/fno/data`. Tests: pytest 630, vitest 310, Playwright F&O data spec.
 - Phase 5.1 step 2 (2026-12-02): live Nifty page `/fno` with its own F&O look and top bar (Equity | F&O; Live · Data). Desktop: strip (Nifty, futures + basis, VIX, PCR, max pain, straddle, support / resistance), 5m chart with OI bars at each strike and chart tabs for opened CE / PE (OI / IV / Δ / Θ line under the candles), slim heat chain (OI, ΔOI, IV, Chg%), full-chart toggle. Phone: Groww-style chain (calls scroll left, puts right in step; columns on / off; expiry sheet; Nifty chart sheet) and an option page (CE / PE switch, chart, Greeks, depth). Buy / Sell shown disabled until the F&O paper engine (step 6). Code: `backend/fno/live/`, `backend/fno/pricing/`, `backend/api/routes/fno_live.py`, `components/fno/`, `lib/fno/live.ts`, `hooks/use-fno-live.ts`. Tests: pytest 656, vitest 323, Playwright 118.

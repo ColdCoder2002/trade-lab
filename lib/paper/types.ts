@@ -36,6 +36,8 @@ export type MtfInfo = { eligible: boolean; leverage: string | null; margin: stri
 
 export type MtfPosition = {
   symbol: string;
+  /** Angel token on NSE (for live prices) */
+  token: string;
   name?: string;
   qty: number;
   avg: string;
@@ -54,6 +56,8 @@ export type MtfPosition = {
 
 export type Position = {
   symbol: string;
+  /** Angel token on NSE (for live prices) */
+  token: string;
   name?: string;
   product: Product;
   qty: number;
@@ -67,6 +71,8 @@ export type Position = {
 
 export type Holding = {
   symbol: string;
+  /** Angel token on NSE (for live prices) */
+  token: string;
   name?: string;
   qty: number;
   avg: string;

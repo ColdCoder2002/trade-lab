@@ -73,6 +73,7 @@ def test_quotes_batch(logged_in: TestClient, fake_angel: FakeAngel) -> None:
     assert tcs["change"] == "-1" and tcs["change_pct"] == "-1.00"
     rel = body["quotes"][0]
     assert rel["ltp"] == "1450.5" and rel["change_pct"] == "1.43"
+    assert (rel["token"], tcs["token"]) == ("2885", "11536")  # for live ticks in the browser
     assert body["time_ist"].endswith("+05:30")
 
 
@@ -108,6 +109,8 @@ def test_overview_heatmap_weights(logged_in: TestClient) -> None:
     by = {c["symbol"]: c for c in cells}
     assert by["RELIANCE"]["approx"] is False and by["TCS"]["approx"] is False
     assert by["RELIANCE"]["weight"] > by["TCS"]["weight"]
+    assert (by["RELIANCE"]["token"], by["TCS"]["token"]) == ("2885", "11536")
+    assert by["RELIANCE"]["prev_close"]
     assert abs(sum(c["weight"] for c in cells) - 100) < 0.01
     assert cells == sorted(cells, key=lambda c: c["weight"], reverse=True)
 

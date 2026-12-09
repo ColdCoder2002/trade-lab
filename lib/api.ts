@@ -57,6 +57,8 @@ export type InstrumentDetail = Instrument & { indices: string[]; cached: boolean
 export type IndexInfo = { symbol: string; name: string; kind: "broad" | "sector"; members: number };
 
 export type Quote = Instrument & {
+  /** Angel token on NSE (for live ticks) */
+  token: string;
   ltp: string;
   open: string;
   high: string;
@@ -85,7 +87,9 @@ export type HeatCell = {
   symbol: string;
   name: string;
   industry: string;
+  token: string;
   ltp: string;
+  prev_close: string;
   change_pct: string;
   weight: number;
   approx: boolean;
@@ -156,6 +160,7 @@ export const endpoints = {
     if (p.depth) qs.set("depth", p.depth);
     return api<LiveSnapshot>(`/api/fno/live?${qs}`, { signal });
   },
+  liveTicket: () => api<{ url: string; ticket: string; expires_at: string }>("/api/live/ticket", { method: "POST" }),
   fnoPrevOi: (expiry: string) => api<PrevOi>(`/api/fno/oi-prev?expiry=${expiry}`),
   fnoChart: (contract: string) => api<FnoChart>(`/api/fno/chart?contract=${q(contract)}`),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),

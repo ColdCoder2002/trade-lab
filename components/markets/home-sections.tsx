@@ -8,11 +8,13 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { changeClass, Skeleton } from "@/components/common/price";
-import { PAPER_KEY } from "@/components/paper/use-paper";
+import { PAPER_KEY, useLivePaper } from "@/components/paper/use-paper";
 import { useActive, useLiveWindow, useQuotes } from "@/hooks/live";
 import { endpoints, type Quote } from "@/lib/api";
 import { money, rupees } from "@/lib/format";
 import { pick, UNIVERSES, type Mover, type Universe } from "@/lib/movers";
+import { MODE } from "@/lib/relay/packet";
+import { useLiveMovers } from "@/hooks/use-live-movers";
 
 const initials = (s: string) => s.replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase();
 const pctText = (v: string) => `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(2)}%`;
@@ -75,9 +77,8 @@ function MoverCard({ m }: { m: Mover }) {
 export function TopMovers() {
   const [side, setSide] = useState<"gainers" | "losers">("gainers");
   const [universe, setUniverse] = useState<Universe>("large");
-  const live = useLiveWindow();
-  const q = useQuery({ queryKey: ["movers", universe], queryFn: () => endpoints.movers(universe), refetchInterval: live ? 15_000 : false, staleTime: 30_000 });
-  const rows = pick(q.data?.rows ?? [], side).slice(0, 8);
+  const q = useLiveMovers(universe, side, MODE.ltp);
+  const rows = pick(q.rows, side).slice(0, 8);
   const chip = (on: boolean) => `rounded-full border px-4 py-1.5 text-sm transition ${on ? "border-sky-500 bg-sky-600 text-white" : "border-zinc-700 text-zinc-300 hover:border-zinc-500"}`;
   return (
     <section aria-label="Top movers">
@@ -156,8 +157,9 @@ export function Tools() {
 
 export function Investments() {
   const active = useActive();
+  const live = useLiveWindow();
   const q = useQuery({ queryKey: PAPER_KEY, queryFn: endpoints.paperSync, refetchInterval: active ? 60_000 : false });
-  const h = q.data?.holdings ?? [];
+  const h = useLivePaper(q.data, live)?.holdings ?? [];
   const invested = h.reduce((a, x) => a + Number(x.invested), 0);
   const value = h.reduce((a, x) => a + Number(x.value ?? x.invested), 0);
   const day = h.reduce((a, x) => a + Number(x.day_change), 0);

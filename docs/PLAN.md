@@ -323,7 +323,7 @@ Build order (owner 2026-12-02): a thin but complete loop first (data → a few s
 - Intraday auto-strategies with the app closed (needs a paid/always-on server)
 - TradingView Advanced Charts library (free, needs an application to TradingView): full TradingView UI on our own Angel data via a datafeed. Only if approved; until then our Lightweight Charts pro chart + link-out.
 - Sector index weights for their heatmaps (currently equal weight), if a reliable source is found.
-- Tick-by-tick live prices via a small WebSocket relay (e.g. Cloudflare Workers free) if 3s polling is not enough. Discussed 2026-11-23, not approved yet.
+- [x] (done 2026-12-09) Tick-by-tick live prices: Cloudflare Worker `trade-lab-live` hands Angel's WebSocket to the browser (ticket auth, tokens in headers); see PROGRESS "Live line".
 - [x] (done 2026-11-28) Per-user Angel API keys ("2 lock-key"), needed before the friend joins (decided 2026-11-23: owner-only until then):
   - Each user creates their own SmartAPI app/key; asked once on first login (POST body), stored AES-256-GCM encrypted per user; "Change API key" option.
   - Daily login stays client code + MPIN + TOTP. Owner's key moves from Vercel env to the DB; cron uses the owner's stored key.
@@ -338,6 +338,9 @@ Build order (owner 2026-12-02): a thin but complete loop first (data → a few s
 - Paper fill slippage (owner 2026-11-27): optional small slippage (e.g. 0.05%) on paper fills so results are more realistic; off by default, shown in the trade details.
 - Telegram bot stays silent to strangers (owner 2026-11-28): reply only to linked chats and valid `/start CODE` messages; unknown chats get no answer.
 - Move existing equity code into its own `backend/equity/` folder (idea 2026-12-02); not during Phase 5, maybe with the UI redesign.
+- Faster paper fills (2026-12-09): fills are decided by the server on each sync (3 s while the market is open and the tab is in use), so a limit / SL order can show "filled" up to ~3 s after the price touched it; prices and P&L already move live. Real-time fills need something on the server holding a live line (e.g. the Durable Object watcher in `workers/watcher/`).
+- Share one live line between tabs of the same browser (BroadcastChannel + Web Locks), only if Angel's 3 lines per client code ever get tight.
+- Some Playwright specs depend on the wall clock (e.g. `paper.spec.ts` during market hours) and several are flaky under parallel load: pin the clock in those specs and look at the slow ones.
 - _(add ideas here)_
 
 ## Known limits

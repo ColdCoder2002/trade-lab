@@ -3,12 +3,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { money } from "@/lib/format";
 import { endpoints, type Instrument, type Kind } from "@/lib/api";
 import { Heatmap } from "@/components/markets/heatmap";
-import { useLiveWindow, useQuotes } from "@/hooks/live";
+import { unlessStreaming, useLiveWindow, useQuotes, useTicked } from "@/hooks/live";
+import { MODE } from "@/lib/relay/packet";
 import { WatchButton } from "@/components/watchlist/watch-button";
 import { TradeButtons } from "@/components/paper/ticket-provider";
 import { Change, changeClass, LivePrice, Skeleton } from "@/components/common/price";
@@ -247,12 +248,18 @@ export function Constituents({ index }: { index: string }) {
   const [view, setView] = useState<"list" | "heatmap">("list");
   const live = useLiveWindow();
   const canHeat = (members.data?.length ?? 0) > 0 && (members.data?.length ?? 0) <= 100;
+  const heatStreaming = useRef(false);
   const heat = useQuery({
     queryKey: ["heatmap", index],
-    queryFn: () => endpoints.heatmap(index),
+    // with live ticks the colours move by themselves; tile sizes (weights) refresh each minute
+    queryFn: (ctx) => unlessStreaming(heatStreaming.current, ctx, () => endpoints.heatmap(index), 60_000),
     enabled: canHeat && view === "heatmap",
     refetchInterval: live ? 5000 : false,
   });
+  const heatLive = useTicked(heat.data?.cells, live && view === "heatmap", MODE.ltp);
+  useEffect(() => {
+    heatStreaming.current = heatLive.streaming;
+  }, [heatLive.streaming]);
 
   const all = useMemo(() => members.data ?? [], [members.data]);
   const industries = useMemo(
@@ -311,7 +318,7 @@ export function Constituents({ index }: { index: string }) {
         <div className="mt-4">
           {heat.isLoading && <Skeleton className="h-[420px]" />}
           {heat.error && <p className="text-sm text-red-400">{(heat.error as Error).message}</p>}
-          {heat.data && <Heatmap cells={heat.data.cells} grouped={index === "NIFTY50" || index === "NIFTYNXT50" || index === "NIFTYMID100"} />}
+          {heat.data && <Heatmap cells={heatLive.rows ?? heat.data.cells} grouped={index === "NIFTY50" || index === "NIFTYNXT50" || index === "NIFTYMID100"} />}
           {heat.data && (
             <p className="mt-2 text-[10px] text-zinc-600">
               Tile size = index weight (

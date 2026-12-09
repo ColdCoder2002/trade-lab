@@ -25,7 +25,7 @@ import { Change, LivePrice } from "@/components/common/price";
 import { TradeButtons } from "@/components/paper/ticket-provider";
 import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
 import { useTheme } from "@/components/layout/theme";
-import { useLiveWindow } from "@/hooks/live";
+import { useLiveWindow, useQuotes } from "@/hooks/live";
 import { endpoints, type Interval, type Kind } from "@/lib/api";
 import { align, byDay, perCandle, PREFS_KEY, readPrefs, spikes, stripColor, zones, type DeliveryPrefs } from "@/lib/delivery";
 import { lastStyle, rememberStyle } from "@/lib/drawings/style-memory";
@@ -83,12 +83,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   const live = useLiveWindow();
   // Name and live price: from the stock page for its own symbol, fetched for others.
   const instQ = useQuery({ queryKey: ["instrument", symbol], queryFn: () => endpoints.instrument(symbol), enabled: !meta });
-  const quoteQ = useQuery({
-    queryKey: ["quotes", symbol],
-    queryFn: () => endpoints.quotes([symbol]),
-    enabled: !meta,
-    refetchInterval: live ? 5000 : false,
-  });
+  const quoteQ = useQuotes([symbol], 5000, !meta);
   const q0 = quoteQ.data?.quotes[0];
   const name = meta?.name ?? instQ.data?.name ?? symbol;
   const kind: Kind = meta?.kind ?? instQ.data?.kind ?? "EQ";
