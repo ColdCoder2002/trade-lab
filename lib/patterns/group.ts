@@ -22,6 +22,29 @@ export function readUniverse(raw: string | null | undefined): Universe {
   return UNIVERSES.some(([v]) => v === raw) ? (raw as Universe) : "n500";
 }
 
+export type Period = "all" | "today" | "weekly";
+
+export const PERIODS: [Period, string][] = [
+  ["all", "All"],
+  ["today", "Today"],
+  ["weekly", "Weekly"],
+];
+
+export function readPeriod(raw: string | null | undefined): Period {
+  return PERIODS.some(([v]) => v === raw) ? (raw as Period) : "all";
+}
+
+const weekly = (r: LiveRow) => r.tf === "1w";
+
+/** "all": daily-candle patterns of the last sessions; "today": those that formed on the newest
+ * session (`latest`; a breakout counts by the day its pattern formed); "weekly": patterns on
+ * weekly candles. */
+export function inPeriod(rows: LiveRow[], period: Period, latest: string | undefined): LiveRow[] {
+  if (period === "weekly") return rows.filter(weekly);
+  const daily = rows.filter((r) => !weekly(r));
+  return period === "today" && latest ? daily.filter((r) => (r.formed ?? r.day) === latest) : daily;
+}
+
 export type StockGroup = {
   symbol: string;
   name: string;
@@ -38,6 +61,7 @@ export type StatusKind = "forming" | "confirmed" | "broke";
 /** The short status next to a pattern: an icon and its dates; `tip` explains it (hover / tap). */
 export function rowStatus(r: LiveRow): { kind: StatusKind; text: string; tip: string } {
   const up = r.side !== "bear";
+  if (weekly(r)) return weekStatus(r, up);
   if (r.state === "forming")
     return { kind: "forming", text: `◔ ${day(r.day)} · live`, tip: `Today's candle is still open, so this uses the live price. The pattern can change or disappear until the 3:30 PM close.` };
   if (r.state === "triggered") {
@@ -54,6 +78,24 @@ export function rowStatus(r: LiveRow): { kind: StatusKind; text: string; tip: st
     kind: "confirmed",
     text: `✓ ${day(r.day)}`,
     tip: `The pattern's last candle closed on ${day(r.day)}, so the pattern is complete. The price has not ${up ? "gone above its high" : "gone below its low"} yet; wait for that before entering.`,
+  };
+}
+
+/** A weekly-candle pattern: dates are the weeks' first sessions. */
+function weekStatus(r: LiveRow, up: boolean): { kind: StatusKind; text: string; tip: string } {
+  const f = day(r.formed ?? r.day);
+  if (r.state === "triggered") {
+    const b = day(r.day);
+    return {
+      kind: "broke",
+      text: `↗ Wk ${f} → ${b}`,
+      tip: `Formed on the weekly candle of the week of ${f}. The next week (from ${b}) closed ${up ? "above the pattern's high" : "below the pattern's low"}, so the expected ${up ? "rise" : "fall"} has started.`,
+    };
+  }
+  return {
+    kind: "confirmed",
+    text: `✓ Wk ${f}`,
+    tip: `Formed on the weekly candle of the week of ${f} (one candle per week). Wait for a weekly close ${up ? "above its high" : "below its low"} before entering.`,
   };
 }
 

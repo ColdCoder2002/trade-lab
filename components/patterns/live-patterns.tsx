@@ -20,7 +20,7 @@ import { StatusTip } from "@/components/patterns/status-tip";
 import { useLiveWindow } from "@/hooks/live";
 import { endpoints } from "@/lib/api";
 import { activeFilters, NO_FILTER, tone, type ConfirmFilter, type Tone } from "@/lib/patterns/confirm";
-import { groupLive, readUniverse, rowStatus, splitBest, STATUS_KEY, stocksPerPattern, UNIVERSE_KEY, UNIVERSES, type Side, type StatusKind, type StockGroup, type Universe } from "@/lib/patterns/group";
+import { groupLive, inPeriod, PERIODS, readPeriod, readUniverse, rowStatus, splitBest, STATUS_KEY, stocksPerPattern, UNIVERSE_KEY, UNIVERSES, type Period, type Side, type StatusKind, type StockGroup, type Universe } from "@/lib/patterns/group";
 import { miniPlan } from "@/lib/patterns/mini";
 import type { CheckLimits, LiveRow, MiniBar, PatternInfo } from "@/lib/patterns/types";
 import { SIDE_COLOR, SIDE_LABEL, type StateFilter } from "@/lib/patterns/view";
@@ -29,8 +29,9 @@ const STATE_VALUES: StateFilter[] = ["all", "forming", "confirmed"];
 const SIDE_VALUES: Side[] = ["all", "bull", "bear"];
 
 /** `/patterns` link that keeps the card's filters. */
-export function patternsHref(state: StateFilter, side: Side, universe: Universe = "n500"): string {
+export function patternsHref(state: StateFilter, side: Side, universe: Universe = "n500", period: Period = "all"): string {
   const q = new URLSearchParams();
+  if (period !== "all") q.set("when", period);
   if (state !== "all") q.set("state", state);
   if (side !== "all") q.set("side", side);
   if (universe !== "n500") q.set("list", universe);
@@ -183,12 +184,14 @@ function ConfirmPanel({ cf, setCf }: { cf: ConfirmFilter; setCf: (f: ConfirmFilt
   );
 }
 
-function Filters({ state, side, universe, cf, setState, setSide, setUniverse, setCf }: { state: StateFilter; side: Side; universe: Universe; cf: ConfirmFilter; setState: (v: StateFilter) => void; setSide: (v: Side) => void; setUniverse: (v: Universe) => void; setCf: (f: ConfirmFilter) => void }) {
+function Filters({ period, state, side, universe, cf, setPeriod, setState, setSide, setUniverse, setCf }: { period: Period; state: StateFilter; side: Side; universe: Universe; cf: ConfirmFilter; setPeriod: (v: Period) => void; setState: (v: StateFilter) => void; setSide: (v: Side) => void; setUniverse: (v: Universe) => void; setCf: (f: ConfirmFilter) => void }) {
   const [open, setOpen] = useState(false);
   const n = activeFilters(cf);
   return (
     <div className="space-y-2">
       <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <Chips label="When the pattern formed" value={period} options={PERIODS} onChange={setPeriod} />
+        <span aria-hidden className="h-5 w-px shrink-0 bg-zinc-800" />
         <Chips label="Pattern state" value={state} options={STATES} onChange={setState} />
         <span aria-hidden className="h-5 w-px shrink-0 bg-zinc-800" />
         <Chips label="Pattern side" value={side} options={SIDES} onChange={setSide} />
@@ -340,10 +343,14 @@ function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string,
               <Star r={best} symbol={g.symbol} />
             </span>
             <Status r={best} className="text-xs" />
-            <span className="flex items-center gap-1.5 text-[11.5px] text-zinc-500">
-              Checks <Bars n={best.checks?.n ?? 0} />
-              <Chip r={best} limits={limits} />
-            </span>
+            {best.tf === "1w" ? (
+              <span className="text-[11.5px] text-zinc-500">Weekly candles</span>
+            ) : (
+              <span className="flex items-center gap-1.5 text-[11.5px] text-zinc-500">
+                Checks <Bars n={best.checks?.n ?? 0} />
+                <Chip r={best} limits={limits} />
+              </span>
+            )}
           </div>
         </div>
         {rest.length > 0 && (
@@ -377,8 +384,12 @@ function StockCard({ g, info, bars, limits }: { g: StockGroup; info: Map<string,
                       </span>
                       <Status r={r} className="text-[11.5px]" />
                     </div>
-                    <Bars n={r.checks?.n ?? 0} tall />
-                    <Chip r={r} limits={limits} />
+                    {r.tf !== "1w" && (
+                      <>
+                        <Bars n={r.checks?.n ?? 0} tall />
+                        <Chip r={r} limits={limits} />
+                      </>
+                    )}
                   </div>
                 ))}
               </div>
@@ -406,9 +417,10 @@ export function LivePatternsCard() {
   const [side, setSide] = useState<Side>("all");
   const [universe, setUniverse] = useState<Universe>(storedUniverse);
   const [cf, setCf] = useState<ConfirmFilter>(NO_FILTER);
-  const groups = groupLive(rows.data?.rows ?? [], state, side, universe, null, cf);
+  const [period, setPeriod] = useState<Period>("all");
+  const groups = groupLive(inPeriod(rows.data?.rows ?? [], period, rows.data?.days[0]), state, side, universe, null, cf);
   const forming = !!rows.data?.rows.some((r) => r.state === "forming");
-  const mini = rows.data?.mini ?? {};
+  const mini = (period === "weekly" ? rows.data?.mini_week : rows.data?.mini) ?? {};
   return (
     <section aria-label="Candlestick patterns">
       <div className="space-y-3">
@@ -420,6 +432,8 @@ export function LivePatternsCard() {
           <StatusKey forming={forming} />
         </div>
         <Filters
+          period={period}
+          setPeriod={setPeriod}
           state={state}
           side={side}
           universe={universe}
@@ -443,7 +457,7 @@ export function LivePatternsCard() {
             <StockCard key={g.symbol} g={g} info={info} bars={mini[g.symbol] ?? []} limits={rows.data?.limits} />
           ))}
         </ul>
-        <Link href={patternsHref(state, side, universe)} className="block rounded-2xl border border-zinc-800 px-4 py-2.5 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
+        <Link href={patternsHref(state, side, universe, period)} className="block rounded-2xl border border-zinc-800 px-4 py-2.5 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
           See all candlestick patterns{rows.data ? ` (${groups.length})` : ""} →
         </Link>
       </div>
@@ -467,38 +481,41 @@ function LivePatterns() {
   const urlState = STATE_VALUES.find((v) => v === params.get("state")) ?? "all";
   const urlSide = SIDE_VALUES.find((v) => v === params.get("side")) ?? "all";
   const urlList = params.get("list");
+  const urlPeriod = readPeriod(params.get("when"));
   const urlUniverse = urlList ? readUniverse(urlList) : null;
   const [state, setState] = useState<StateFilter>(urlState);
   const [side, setSide] = useState<Side>(urlSide);
   const [universe, setUniverse] = useState<Universe>(() => urlUniverse ?? storedUniverse());
   const [pattern, setPattern] = useState<string | null>(null);
   const [cf, setCf] = useState<ConfirmFilter>(NO_FILTER);
+  const [period, setPeriod] = useState<Period>(urlPeriod);
   // kept alive between visits (cacheComponents): a new "See all" link brings new filters
-  const urlKey = `${urlState}|${urlSide}|${urlList ?? ""}`;
+  const urlKey = `${urlState}|${urlSide}|${urlList ?? ""}|${urlPeriod}`;
   const [seenUrl, setSeenUrl] = useState(urlKey);
   if (urlKey !== seenUrl) {
     setSeenUrl(urlKey);
     setState(urlState);
     setSide(urlSide);
     if (urlUniverse) setUniverse(urlUniverse);
+    setPeriod(urlPeriod);
     setPattern(null);
   }
   useEffect(() => {
     try {
-      const want = patternsHref(state, side, universe);
+      const want = patternsHref(state, side, universe, period);
       if (window.location.pathname + window.location.search !== want) window.history.replaceState(null, "", want);
     } catch {
       // URL not updated; the filters still work.
     }
-  }, [state, side, universe]);
+  }, [state, side, universe, period]);
 
-  const all = useMemo(() => rows.data?.rows ?? [], [rows.data]);
+  const all = useMemo(() => inPeriod(rows.data?.rows ?? [], period, rows.data?.days[0]), [rows.data, period]);
   const groups = groupLive(all, state, side, universe, pattern, cf);
   const counts = useMemo(() => stocksPerPattern(groupLive(all, state, side, universe, null, cf)), [all, state, side, universe, cf]);
   const patterns = (cat.data ?? []).filter((p) => side === "all" || p.side === side).sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   const picked = pattern ? info.get(pattern) : undefined;
   const forming = all.some((r) => r.state === "forming");
-  const mini = rows.data?.mini ?? {};
+  const mini = (period === "weekly" ? rows.data?.mini_week : rows.data?.mini) ?? {};
 
   return (
     <Page>
@@ -514,6 +531,8 @@ function LivePatterns() {
           <StatusKey forming={forming} />
         </div>
         <Filters
+          period={period}
+          setPeriod={setPeriod}
           state={state}
           side={side}
           universe={universe}

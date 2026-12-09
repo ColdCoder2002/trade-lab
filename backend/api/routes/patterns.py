@@ -606,6 +606,7 @@ class LiveRowOut(BaseModel):
     watch: bool  # in one of this user's watchlists
     checks: ChecksOut | None = None  # measured after the close; none while forming
     edge: EdgeOut | None = None  # one of this stock's top patterns (bullish, weekly job)
+    tf: str = "1d"  # 1d: daily candles; 1w: weekly (day / formed: the week's first session)
 
 
 class MiniBarOut(BaseModel):
@@ -622,18 +623,21 @@ class LiveOut(BaseModel):
     rows: list[LiveRowOut]
     watch_outside: int = 0  # this user's watchlist stocks the scan does not cover
     mini: dict[str, list[MiniBarOut]] = {}  # symbol -> last daily candles, for the row's chart
+    mini_week: dict[str, list[MiniBarOut]] = {}  # symbol -> last weekly candles (weekly rows)
     limits: LimitsOut = LimitsOut()
 
 
 MINI_BARS = 6
 
 
-def _mini(db: Db, tokens: dict[str, str]) -> dict[str, list[MiniBarOut]]:
-    """The last few stored daily candles of each listed stock (the nightly scan's tail)."""
+def _mini(db: Db, tokens: dict[str, str], weekly: bool = False) -> dict[str, list[MiniBarOut]]:
+    """The last few stored daily (or weekly) candles of each listed stock, from the nightly
+    scan's tail."""
     tail = pattern_scan.tails(db, list(set(tokens.values())))
     out: dict[str, list[MiniBarOut]] = {}
     for symbol, token in tokens.items():
-        bars = tail.get(token, [])[-MINI_BARS:]
+        bars = tail.get(token, [])
+        bars = (series.weekly(bars) if weekly else bars)[-MINI_BARS:]
         out[symbol] = [
             MiniBarOut(
                 t=datetime.fromtimestamp(b.ts, IST).date(),
@@ -751,8 +755,33 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
         )
         for h, inst in hits
     ]
+    week_hits = [
+        (h, inst)
+        for h, inst in pattern_scan.for_weeks(db, pattern_scan.recent_weeks(db))
+        if h.pattern in BY_ID
+    ]
+    weekly_tokens = {inst.symbol: inst.token for _, inst in week_hits}
+    rows += [
+        LiveRowOut(
+            symbol=inst.symbol,
+            name=inst.name,
+            industry=inst.industry,
+            pattern=h.pattern,
+            pattern_name=BY_ID[h.pattern].name,
+            side=h.side,
+            state=h.state,
+            day=h.week,
+            formed=h.formed,
+            cap=caps.get(inst.token, ""),
+            watch=inst.token in watched,
+            tf="1w",
+        )
+        for h, inst in week_hits
+    ]
     top = pattern_edges.tops(db, tokens.values())
     for r in rows:
+        if r.tf != "1d":
+            continue
         e = top.get(tokens.get(r.symbol, ""), {}).get(r.pattern)
         if e is not None and r.side == "bull":
             r.edge = _edge_out(e)
@@ -765,4 +794,5 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
         rows=rows,
         watch_outside=len(watched - scanned),
         mini=_mini(db, tokens),
+        mini_week=_mini(db, weekly_tokens, weekly=True),
     )

@@ -119,6 +119,6 @@ export type EdgeRow = { pattern: string; name: string; rank: number | null; qual
 export type StockEdges = { symbol: string; updated: string | null; since: string | null; baseline: number | null; baseline_trades: number; min_trades: number; min_profit_factor: number; min_recent: number; rows: EdgeRow[] };
 
 export type LiveState = "forming" | "formed" | "confirmed" | "triggered";
-export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string; formed?: string; cap?: "large" | "mid" | "small" | ""; watch?: boolean; checks?: Checks | null; edge?: EdgeRow | null };
+export type LiveRow = { symbol: string; name: string; industry: string; pattern: string; pattern_name: string; side: PatternSide; state: LiveState; day: string; formed?: string; cap?: "large" | "mid" | "small" | ""; watch?: boolean; checks?: Checks | null; edge?: EdgeRow | null; tf?: "1d" | "1w" };
 export type MiniBar = { t: string; o: number; h: number; low: number; c: number };
-export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[]; watch_outside?: number; mini?: Record<string, MiniBar[]>; limits?: CheckLimits };
+export type LivePatterns = { market_open: boolean; days: string[]; rows: LiveRow[]; watch_outside?: number; mini?: Record<string, MiniBar[]>; mini_week?: Record<string, MiniBar[]>; limits?: CheckLimits };

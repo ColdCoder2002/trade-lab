@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { activeFilters, NO_FILTER } from "@/lib/patterns/confirm";
-import { groupLive, readUniverse, rowStatus, splitBest, stocksPerPattern } from "@/lib/patterns/group";
+import { groupLive, inPeriod, readPeriod, readUniverse, rowStatus, splitBest, stocksPerPattern } from "@/lib/patterns/group";
 import type { LiveRow } from "@/lib/patterns/types";
 
 const row = (symbol: string, pattern: string, side: LiveRow["side"], state: LiveRow["state"], day: string, extra: Partial<LiveRow> = {}): LiveRow => ({
@@ -118,5 +118,30 @@ describe("splitBest", () => {
   it("puts unchecked patterns last in the rest", () => {
     const { rest } = splitBest([row("A", "a", "bull", "triggered", "2026-11-27"), row("A", "b", "bull", "forming", "2026-11-27"), row("A", "c", "bull", "confirmed", "2026-11-26", { checks: checks(4) })]);
     expect(rest.map((r) => r.pattern)).toEqual(["c", "b"]);
+  });
+});
+
+describe("period filter", () => {
+  const rows = [
+    row("A", "hammer", "bull", "confirmed", "2026-12-10"),
+    row("B", "hammer", "bull", "triggered", "2026-12-10", { formed: "2026-12-09" }),
+    row("C", "doji", "neutral", "confirmed", "2026-12-08"),
+    row("W", "hammer", "bull", "confirmed", "2026-11-30", { tf: "1w" }),
+    row("X", "doji", "neutral", "triggered", "2026-11-30", { tf: "1w", formed: "2026-11-23" }),
+  ];
+  const names = (rs: LiveRow[]) => rs.map((r) => r.symbol);
+
+  it("keeps daily patterns for All and Today, weekly-candle ones for Weekly", () => {
+    expect(names(inPeriod(rows, "all", "2026-12-10"))).toEqual(["A", "B", "C"]);
+    expect(names(inPeriod(rows, "today", "2026-12-10"))).toEqual(["A"]); // B formed the day before
+    expect(names(inPeriod(rows, "today", undefined))).toEqual(["A", "B", "C"]);
+    expect(names(inPeriod(rows, "weekly", "2026-12-10"))).toEqual(["W", "X"]);
+    expect([readPeriod("weekly"), readPeriod("today"), readPeriod("week"), readPeriod(null)]).toEqual(["weekly", "today", "all", "all"]);
+  });
+
+  it("says which week a weekly pattern formed and broke out", () => {
+    expect(rowStatus(rows[3])).toMatchObject({ kind: "confirmed", text: "✓ Wk 30 Nov" });
+    expect(rowStatus(rows[4])).toMatchObject({ kind: "broke", text: "↗ Wk 23 Nov → 30 Nov" });
+    expect(rowStatus(rows[4]).tip).toContain("weekly candle");
   });
 });

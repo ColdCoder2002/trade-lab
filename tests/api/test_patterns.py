@@ -311,3 +311,67 @@ def test_live_rows_carry_cap_watchlist_and_formed_day(
     e = rows["RELIANCE"]["edge"]
     assert (e["rank"], e["trades"], e["avg"], e["win_rate"]) == (1, 12, 3.1, 75.0)
     assert rows["TCS"]["edge"] is None
+
+
+def test_live_lists_weekly_patterns_with_weekly_mini_candles(
+    client: TestClient, session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.api.routes import patterns as route
+    from backend.db.models import PatternWeekHit
+    from backend.services import instruments
+    from backend.services.pattern_scan import TAIL
+
+    week = date(2026, 11, 30)
+    with session_factory() as db:
+        instruments.replace_master(
+            db,
+            [instruments.MasterItem("2885", "RELIANCE", "Reliance Industries Ltd.", "EQ", "Oil")],
+            {"NIFTY500": ["RELIANCE"]},
+        )
+        candles.save(
+            db,
+            "2885",
+            TAIL,
+            [bar(d, 100, 102, 98, 101) for d in trading_days(week - timedelta(days=60), 45)],
+        )
+        db.add_all(
+            [
+                PatternWeekHit(
+                    token="2885",  # noqa: S106 (instrument token)
+                    week=week,
+                    pattern="hammer",
+                    side="bull",
+                    state="triggered",
+                    formed=date(2026, 11, 23),
+                ),
+                PatternWeekHit(
+                    token="2885",  # noqa: S106 (instrument token)
+                    week=week - timedelta(days=7),
+                    pattern="doji",
+                    side="neutral",
+                    state="confirmed",
+                    formed=week - timedelta(days=7),
+                ),
+                PatternWeekHit(
+                    token="2885",  # noqa: S106 (instrument token)
+                    week=week - timedelta(days=14),
+                    pattern="doji",
+                    side="neutral",
+                    state="confirmed",
+                    formed=week - timedelta(days=14),
+                ),
+            ]
+        )
+        db.commit()
+    client.post("/api/auth/login", json=OWNER)
+    monkeypatch.setattr(route, "_now", lambda: datetime(2026, 12, 5, 10, 0, tzinfo=route.IST))
+    body = client.get("/api/patterns/live").json()
+    weekly = [r for r in body["rows"] if r["tf"] == "1w"]
+    assert [(r["pattern"], r["day"], r["formed"]) for r in weekly] == [
+        ("hammer", "2026-11-30", "2026-11-23"),
+        ("doji", "2026-11-23", "2026-11-23"),
+    ]  # the last 2 scanned weeks
+    assert all(r["edge"] is None and r["checks"] is None for r in weekly)
+    mini = body["mini_week"]["RELIANCE"]
+    assert len(mini) == route.MINI_BARS and len({m["t"] for m in mini}) == route.MINI_BARS
+    assert all(date.fromisoformat(m["t"]).weekday() == 0 for m in mini)  # one candle a week

@@ -26,3 +26,11 @@ def test_calendar_covers_this_year() -> None:
     """Fails once the year runs past the list: add the new year's NSE holidays (NSE publishes
     the list by circular in December)."""
     assert holidays.last_covered_year() >= date.today().year, "add this year's NSE holiday list"
+
+
+def test_closes_week() -> None:
+    assert holidays.closes_week(date(2026, 12, 4))  # Friday
+    assert not holidays.closes_week(date(2026, 12, 3))  # Thursday
+    assert holidays.closes_week(date(2026, 12, 24))  # Thursday before the Christmas Friday
+    assert not holidays.closes_week(date(2026, 12, 25))  # the holiday itself
+    assert not holidays.closes_week(date(2026, 12, 5))  # Saturday

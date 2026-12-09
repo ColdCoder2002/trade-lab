@@ -1228,8 +1228,30 @@ export async function mockApi(
             checks: { n: 5, ok: [true, true, true, true, true, false, false], volume: 2.4, delivery: 1.9, delivery_pct: 58, candle: 1.6, close: 1618, dma: 1550, level: 1600, level_away: 0.6, rsi: 44, market: -2.1 },
             edge: { pattern: "bullish_engulfing", name: "Bullish Engulfing", rank: 1, qualified: true, trades: 12, wins: 9, win_rate: 75, avg: 3.4, avg_win: 5.6, avg_loss: -3.2, profit_factor: 5.3, recent_trades: 5, recent_avg: 2.8, beats: 3.1, fails: [] },
           },
+          {
+            symbol: "ITC",
+            name: "ITC Ltd.",
+            industry: "FMCG",
+            pattern: "hammer",
+            pattern_name: "Hammer",
+            side: "bull",
+            state: "confirmed",
+            day: "2026-11-23",
+            formed: "2026-11-23",
+            cap: "large",
+            watch: false,
+            tf: "1w",
+          },
         ],
         watch_outside: 2,
+        mini_week: {
+          ITC: [
+            { t: "2026-11-02", o: 420, h: 428, low: 410, c: 412 },
+            { t: "2026-11-09", o: 412, h: 415, low: 400, c: 402 },
+            { t: "2026-11-16", o: 402, h: 404, low: 392, c: 394 },
+            { t: "2026-11-23", o: 394, h: 396, low: 380, c: 395 },
+          ],
+        },
         limits: { volume_x: 1.5, delivery_x: 1.5, candle_x: 1, level_pct: 3, rsi_bull_max: 40, rsi_bear_min: 60, market_days: 20 },
         mini: {
           AAVAS: [

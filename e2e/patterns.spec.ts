@@ -188,3 +188,22 @@ test("patterns list: stock list dropdown, mixed badge, watchlist note, choice re
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Candlestick patterns" }).getByRole("combobox", { name: "Stock list" })).toHaveValue("wl");
 });
+
+test("patterns list: today's patterns and weekly-candle patterns, kept in the URL", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/patterns");
+  const items = page.getByRole("region", { name: "Stocks with patterns" }).getByRole("list", { name: "Stocks" }).getByRole("listitem");
+  const when = page.getByRole("group", { name: "When the pattern formed" });
+  await expect(items).toHaveCount(4); // daily candles only
+  await when.getByRole("button", { name: "Today" }).click();
+  await expect(items).toHaveCount(2); // TCS and INFY formed on the newest session
+  await expect(page).toHaveURL(/when=today/);
+  await when.getByRole("button", { name: "Weekly" }).click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("ITC");
+  await expect(items.first()).toContainText("Wk 23 Nov");
+  await expect(items.first()).toContainText("Weekly candles");
+  await page.goto("/patterns?when=weekly");
+  await expect(when.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
+  await expect(items).toHaveCount(1);
+});

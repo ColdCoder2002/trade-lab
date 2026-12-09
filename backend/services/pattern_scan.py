@@ -23,16 +23,18 @@ from backend.db.models import (
     Instrument,
     PatternHit,
     PatternSignal,
+    PatternWeekHit,
     Watchlist,
     WatchlistItem,
 )
 from backend.integrations.angel import QUOTE_BATCH, AngelClient
-from backend.services import candles, delivery, holidays, series
+from backend.services import backtests, candles, delivery, holidays, series
 from backend.services.indices import BY_SYMBOL
 
 LOOKBACK = 60  # candles: enough for the trend and averages the rules use
 TAIL = "1d_tail"  # candle_series interval for the last daily candles
 TAIL_BARS = 80
+MIN_WEEKS = 30  # weekly candles needed before a stock's weekly scan
 CONFIRM_BARS = 300  # candles for the confirmations (200-day average, 60-day support)
 NIFTY = BY_SYMBOL["NIFTY50"].token
 
@@ -87,15 +89,65 @@ def save(
     token: str,
     bars: list[series.Bar],
     market: list[tuple[date, float]] | None = None,
+    tail: bool = True,
 ) -> int:
+    """Store the patterns on `bars`' last candle as `day`'s hits (and, unless `tail` is off,
+    the candles as the live scan's tail)."""
     db.execute(delete(PatternHit).where(PatternHit.day == day, PatternHit.token == token))
-    candles.save(db, token, TAIL, bars[-TAIL_BARS:])
+    if tail:
+        candles.save(db, token, TAIL, bars[-TAIL_BARS:])
     found = _measured(db, token, bars, market)
     db.add_all(
         PatternHit(day=day, token=token, pattern=h.pattern, side=h.side, state=st, checks=checks)
         for h, st, checks in found
     )
     return len(found)
+
+
+def save_week(db: Session, token: str, bars: list[series.Bar]) -> int:
+    """On a week's last session: store the patterns on the weekly candles built from the daily
+    `bars` (ending that day). No confirmations: they are measured on daily data."""
+    weeks = series.weekly(bars)
+    if len(weeks) < MIN_WEEKS:
+        return 0
+    starts = [series.ist(b.ts).date() for b in weeks[-LOOKBACK:]]
+    week = starts[-1]
+    db.execute(
+        delete(PatternWeekHit).where(PatternWeekHit.week == week, PatternWeekHit.token == token)
+    )
+    found = _found(weeks)
+    db.add_all(
+        PatternWeekHit(
+            week=week,
+            token=token,
+            pattern=h.pattern,
+            side=h.side,
+            state=st,
+            formed=starts[-2] if st == "triggered" else week,
+        )
+        for h, st in found
+    )
+    return len(found)
+
+
+def recent_weeks(db: Session, n: int = 2) -> list[date]:
+    q = select(PatternWeekHit.week).distinct().order_by(PatternWeekHit.week.desc()).limit(n)
+    return list(db.scalars(q))
+
+
+def for_weeks(db: Session, weeks: list[date]) -> list[tuple[PatternWeekHit, Instrument]]:
+    if not weeks:
+        return []
+    return list(
+        db.execute(
+            select(PatternWeekHit, Instrument)
+            .join(Instrument, Instrument.token == PatternWeekHit.token)
+            .where(PatternWeekHit.week.in_(weeks))
+            .order_by(PatternWeekHit.week.desc(), Instrument.symbol, PatternWeekHit.pattern)
+        )
+        .tuples()
+        .all()
+    )
 
 
 def _measured(
@@ -170,8 +222,39 @@ def remeasure(
     return n, last, left == 0, left
 
 
+def backfill(
+    db: Session,
+    day: date,
+    tokens: list[str],
+    cursor: str | None,
+    budget_s: float,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[int, str | None, bool, int]:
+    """Scan a missed day again from the stored candles, cut at `day`: the hits the nightly scan
+    would have saved that night. The live scan's tail is left as it is. Batched by token like
+    `remeasure`; on a week's last session the weekly candles too. Returns (stocks done, last
+    token, done, stocks left)."""
+    todo = [t for t in tokens if cursor is None or t > cursor]
+    market = [(d, c) for d, c in market_closes(db) if d <= day]
+    start = clock()
+    n, last = 0, cursor
+    for token in todo:
+        if n and clock() - start > budget_s:
+            break
+        n, last = n + 1, token
+        bars = [b for b in candles.load(db, token, "1d") or [] if series.ist(b.ts).date() <= day]
+        if len(bars) >= backtests.MIN_BARS and series.ist(bars[-1].ts).date() == day:
+            save(db, day, token, bars, market, tail=False)
+            if holidays.closes_week(day):
+                save_week(db, token, bars)
+    db.commit()
+    left = len(todo) - n
+    return n, last, left == 0, left
+
+
 def purge(db: Session, before: date) -> None:
     db.execute(delete(PatternHit).where(PatternHit.day < before))
+    db.execute(delete(PatternWeekHit).where(PatternWeekHit.week < before))
 
 
 def latest_day(db: Session) -> date | None:

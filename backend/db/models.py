@@ -568,6 +568,19 @@ class PatternHit(Base):
     checks: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class PatternWeekHit(Base):
+    """Candlestick patterns on weekly candles, scanned when a week's last session closes."""
+
+    __tablename__ = "pattern_week_hits"
+
+    week: Mapped[date] = mapped_column(Date, primary_key=True)  # the week's first session
+    token: Mapped[str] = mapped_column(String(16), primary_key=True)
+    pattern: Mapped[str] = mapped_column(String(40), primary_key=True)
+    side: Mapped[str] = mapped_column(String(8))
+    state: Mapped[str] = mapped_column(String(10))  # confirmed | triggered
+    formed: Mapped[date] = mapped_column(Date)  # first session of the week the pattern formed
+
+
 class FnoContract(Base):
     """An F&O contract from Angel's scrip master (refreshed daily). Expired contracts are kept
     only while we hold recorded candles for them."""

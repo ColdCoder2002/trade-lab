@@ -114,3 +114,21 @@ def test_rows_are_ordered_by_score(session_factory: sessionmaker[Session], side:
         board.board_batch(db, None, 50, LAST)
         scores = [r.score for r, _ in board.rows(db, LAST, side)]
         assert scores == sorted(scores, reverse=True)
+
+
+def test_weekly_patterns_only_when_the_week_closes(
+    session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store(session_factory)
+    weekly: list[str] = []
+    monkeypatch.setattr(
+        board.pattern_scan, "save_week", lambda db, token, bars: weekly.append(token) or 0
+    )
+    with session_factory() as db:
+        board.board_batch(db, None, 50, LAST)  # a Friday
+        assert sorted(weekly) == ["11536", "2885"]  # SBIN is not updated to the day
+        weekly.clear()
+        monkeypatch.setattr(board, "board_day", lambda db, today: LAST - timedelta(days=1))
+        db.query(BoardRow).delete()
+        board.board_batch(db, None, 50, LAST)  # Thursday: the week is still open
+        assert weekly == []

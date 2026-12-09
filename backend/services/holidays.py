@@ -37,6 +37,16 @@ def previous_trading_day(d: date) -> date:
     return d
 
 
+def closes_week(d: date) -> bool:
+    """d is the last trading day of its Mon-Fri week (the weekly candle is complete)."""
+    nxt = d + timedelta(days=1)
+    while nxt.weekday() < 5:
+        if is_trading_day(nxt):
+            return False
+        nxt += timedelta(days=1)
+    return is_trading_day(d)
+
+
 def last_covered_year() -> int:
     """Last calendar year the holiday list covers (add the next year when NSE publishes it)."""
     return max(d.year for d in NSE_HOLIDAYS)
