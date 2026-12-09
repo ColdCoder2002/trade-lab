@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.db.models import BoardDay, BoardRow, StrategyProven
-from backend.services import board, candles, series
+from backend.services import board, candles, pattern_scan, series
 from tests.conftest import seed_instruments
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -121,9 +121,12 @@ def test_weekly_patterns_only_when_the_week_closes(
 ) -> None:
     store(session_factory)
     weekly: list[str] = []
-    monkeypatch.setattr(
-        board.pattern_scan, "save_week", lambda db, token, bars: weekly.append(token) or 0
-    )
+
+    def save_week(db: Session, token: str, bars: list[series.Bar]) -> int:
+        weekly.append(token)
+        return 0
+
+    monkeypatch.setattr(pattern_scan, "save_week", save_week)
     with session_factory() as db:
         board.board_batch(db, None, 50, LAST)  # a Friday
         assert sorted(weekly) == ["11536", "2885"]  # SBIN is not updated to the day
