@@ -333,12 +333,14 @@ class UsageOut(BaseModel):
 def usage_report(body: UsageIn, db: Annotated[Session, Depends(get_db)]) -> UsageOut:
     """Nightly Telegram to the owner: every free tier against its limit, the worst first."""
     now = datetime.now(IST)
-    calls, cpu_ms = usage.month_totals(db, now.date())
+    calls, cpu_ms = usage.last_30_days(db, now.date())
     db_mb = storage.db_bytes(db) / storage.MB
     lines = [
         usage.Line("Supabase DB", db_mb, usage.SUPABASE_DB_MB, "MB"),
-        usage.Line("Vercel calls", calls, usage.VERCEL_CALLS, "this month", "≈ our count"),
-        usage.Line("Vercel CPU", cpu_ms / 3_600_000, usage.VERCEL_CPU_H, "h", "≈ API only"),
+        usage.Line("Vercel calls", calls, usage.VERCEL_CALLS, "in 30 days", "≈ our count"),
+        usage.Line(
+            "Vercel CPU", cpu_ms / 3_600_000, usage.VERCEL_CPU_H, "h in 30 days", "≈ API only"
+        ),
         usage.Line("GitHub Actions", body.github_minutes, usage.GITHUB_MINUTES, "min"),
         usage.Line(
             "Cloudflare today",

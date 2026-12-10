@@ -22,14 +22,14 @@ def test_meter_flushes_once_a_minute() -> None:
     assert m.due()
 
 
-def test_add_merges_a_day_and_month_totals(session_factory: sessionmaker[Session]) -> None:
+def test_add_merges_a_day_and_rolling_30_days(session_factory: sessionmaker[Session]) -> None:
     with session_factory() as db:
         engine = db.get_bind().engine
         usage.add(engine, date(2026, 12, 11), 10, 400, 900)
         usage.add(engine, date(2026, 12, 11), 5, 100, 100)
-        usage.add(engine, date(2026, 12, 1), 1, 1, 1)
-        usage.add(engine, date(2026, 11, 30), 99, 99, 99)  # last month
-        assert usage.month_totals(db, date(2026, 12, 11)) == (16, 501)
+        usage.add(engine, date(2026, 11, 12), 1, 1, 1)  # 29 days back: still counted
+        usage.add(engine, date(2026, 11, 11), 99, 99, 99)  # 30 days back: dropped
+        assert usage.last_30_days(db, date(2026, 12, 11)) == (16, 501)
 
 
 def test_report_puts_the_worst_first_and_warns() -> None:

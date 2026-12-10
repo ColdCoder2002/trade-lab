@@ -5,7 +5,7 @@ import math
 import threading
 import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import Engine, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -69,12 +69,13 @@ def add(engine: Engine, day: date, calls: int, cpu_ms: int, wall_ms: int) -> Non
         conn.execute(stmt)
 
 
-def month_totals(db: Session, today: date) -> tuple[int, int]:
-    """(calls, cpu_ms) since the 1st of this month."""
+def last_30_days(db: Session, today: date) -> tuple[int, int]:
+    """(calls, cpu_ms) over the last 30 days: Vercel Hobby has no billing month, its
+    limits apply to a rolling 30-day window."""
     row = db.execute(
         select(
             func.coalesce(func.sum(ApiUsage.calls), 0), func.coalesce(func.sum(ApiUsage.cpu_ms), 0)
-        ).where(ApiUsage.day >= today.replace(day=1))
+        ).where(ApiUsage.day > today - timedelta(days=30))
     ).one()
     return int(row[0]), int(row[1])
 
