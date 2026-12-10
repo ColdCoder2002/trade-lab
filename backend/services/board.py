@@ -16,13 +16,22 @@ from backend.analytics.backtest.settings import Settings, Sizing
 from backend.analytics.scoring.score import FRESH_BARS, SCORE_VERSION, Hit, Proven, fresh_age, score
 from backend.analytics.strategy import library, signals
 from backend.analytics.strategy.schema import Strategy
-from backend.db.models import BoardDay, BoardRow, CandleSeries, Instrument, StrategyProven, utcnow
+from backend.db.models import (
+    BoardDay,
+    BoardRow,
+    CandleSeries,
+    DeliverySeries,
+    Instrument,
+    StrategyProven,
+    utcnow,
+)
 from backend.services import backtests, candles, holidays, instruments, pattern_scan, series
 from backend.services.backtests import to_candles, to_data
 from backend.services.indices import BY_SYMBOL as INDEX_DEFS
 
 LOOKBACK = 500  # daily candles read for today's signals (enough warm-up for SMA 200 / 52 weeks)
 KEEP_DAYS = 90
+PREFETCH = 8  # stocks whose daily candles are read in one query
 PROVEN_CAPITAL = Decimal(1_000_000)  # large enough for one share of any stock
 
 
@@ -202,20 +211,31 @@ def board_batch(
     last = cursor
     market = pattern_scan.market_closes(db)
     week_done = holidays.closes_week(day)
-    for token in todo:
+    added = 0
+    _keep: list[object] = []  # holds the prefetched rows (the session keeps weak refs)
+    for i, token in enumerate(todo):
         if done_n and clock() - start > budget_s:
             break
+        if i % PREFETCH == 0:  # one query per chunk instead of one per stock
+            chunk = todo[i : i + PREFETCH]
+            _keep = [
+                *candles.prefetch(db, chunk, ("1d",)),
+                *db.scalars(select(StrategyProven).where(StrategyProven.token.in_(chunk))),
+                *db.scalars(select(DeliverySeries).where(DeliverySeries.token.in_(chunk))),
+            ]
+            # a stock not reached in this batch is rebuilt by the next one (same cursor)
+            db.execute(delete(BoardRow).where(BoardRow.day == day, BoardRow.token.in_(chunk)))
         last = token
         done_n += 1
         bars = candles.load(db, token, "1d")
-        db.execute(delete(BoardRow).where(BoardRow.day == day, BoardRow.token == token))
         if not bars or len(bars) < backtests.MIN_BARS or series.ist(bars[-1].ts).date() != day:
             continue  # too short, or not updated to the board day
         db.add_all(_rows(day, token, bars, scan_bars(bars, load_proven(db, token))))
         pattern_scan.save(db, day, token, bars, market)
         if week_done:
             pattern_scan.save_week(db, token, bars)
-        meta.stocks += 1
+        added += 1  # counted here, written once below (no UPDATE per stock)
+    meta.stocks += added
     remaining = len(todo) - done_n
     meta.done = remaining == 0
     meta.updated_at = utcnow()

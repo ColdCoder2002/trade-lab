@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.services import candles, index_history, instruments
@@ -181,3 +182,22 @@ def test_usage_report_without_backup_is_worst(client: TestClient) -> None:
     res = client.post("/api/cron/usage-report", json={}, headers=auth())
     assert res.json()["max_pct"] == 100
     assert "Last backup</b>: not measured · none found" in res.json()["text"]
+
+
+def test_batch_reads_candles_once_per_chunk(
+    client: TestClient, fake_angel: FakeAngel, session_factory: sessionmaker[Session]
+) -> None:
+    # the jobs run far from the database: each stock must not cost a query per series
+    fake_angel.candles = daily_rows(30)
+    client.post("/api/auth/login", json=OWNER)
+    client.post(BATCH, json={"force": True}, headers=auth())
+    reads: list[str] = []
+
+    def seen(_c: object, _cur: object, stmt: str, *_a: object) -> None:
+        if stmt.lstrip().upper().startswith("SELECT") and "FROM candle_series" in stmt:
+            reads.append(stmt)
+
+    event.listen(session_factory.kw["bind"], "before_cursor_execute", seen)
+    body = client.post(BATCH, json={"force": True}, headers=auth()).json()
+    assert body["synced"] == 5
+    assert len([r for r in reads if "candle_series.data" in r]) == 1  # one prefetch, 5 stocks

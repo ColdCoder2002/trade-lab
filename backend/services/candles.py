@@ -177,6 +177,21 @@ def is_fresh(db: Session, token: str, last_trading_day: date) -> bool:
     )
 
 
+def prefetch(
+    db: Session, tokens: list[str], intervals: tuple[str, ...] | None = None
+) -> list[CandleSeries]:
+    """Load every stored series of these stocks in one query. The jobs run far from the
+    database (~250 ms a round trip), and the later db.get calls are then served from the
+    session instead of one query each. Keep the returned list while using them: the
+    session only holds weak references."""
+    if not tokens:
+        return []
+    q = select(CandleSeries).where(CandleSeries.token.in_(tokens))
+    if intervals:
+        q = q.where(CandleSeries.interval.in_(intervals))
+    return list(db.scalars(q))
+
+
 def cached_tokens(db: Session) -> list[str]:
     return list(db.scalars(select(CandleSeries.token).where(CandleSeries.interval == "1d")))
 

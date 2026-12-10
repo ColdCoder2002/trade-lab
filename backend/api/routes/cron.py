@@ -38,6 +38,7 @@ from backend.services import (
 )
 
 log = logging.getLogger("trade_lab.cron")
+PREFETCH = 8  # stocks whose candles are read in one query
 IST = ZoneInfo("Asia/Kolkata")
 
 router = APIRouter(prefix="/api/cron")
@@ -187,6 +188,8 @@ def sync_batch(
         if time.monotonic() - started > body.budget_s:
             out.remaining = len(todo) - i
             break
+        if i % PREFETCH == 0:
+            _keep = candles.prefetch(db, todo[i : i + PREFETCH])  # session holds weak refs
         try:
             if not body.force and candles.is_fresh(db, token, last_closed):
                 out.fresh += 1
