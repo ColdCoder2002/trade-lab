@@ -5,9 +5,10 @@ import { useState } from "react";
 
 import { RequireLogin } from "@/components/auth/require-login";
 import { DeskLive } from "@/components/fno/desk/desk-live";
-import { PhoneLive } from "@/components/fno/live/phone";
+import { PhoneLive } from "@/components/fno/phone/phone-live";
 import { useDesktop } from "@/hooks/use-desktop";
 import { limited, useFnoLive, useNow, usePrefetchCharts, usePrevOi } from "@/hooks/use-fno-live";
+import { depthToken, readView, viewQuery, type PhoneView } from "@/lib/fno/phone";
 
 export function FnoLiveView() {
   return (
@@ -22,9 +23,9 @@ function Live() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const opt = desktop ? null : params.get("opt");
+  const view = readView(params);
   const [expiry, setExpiry] = useState<string | undefined>(undefined);
-  const q = useFnoLive(expiry, opt ?? undefined);
+  const q = useFnoLive(expiry, desktop ? undefined : depthToken(view));
   const prev = usePrevOi(q.data?.expiry);
   const now = useNow();
   usePrefetchCharts(q.data, q.live);
@@ -59,9 +60,9 @@ function Live() {
   return (
     <PhoneLive
       {...props}
-      opt={opt}
-      openOpt={(token) => router[opt ? "replace" : "push"](`${pathname}?opt=${token}`, { scroll: false })}
-      closeOpt={() => router.back()}
+      view={view}
+      go={(v: PhoneView, replace?: boolean) => router[replace ? "replace" : "push"](pathname + viewQuery(v), { scroll: false })}
+      back={() => router.back()}
     />
   );
 }

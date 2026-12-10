@@ -12,7 +12,7 @@
 | Friend onboarding (per-user SmartAPI keys) | ✅ Done (2026-11-28) |
 | 4.5 Candlestick trading system + Journal | ✅ Done (2026-12-01) |
 | UI redesign: Paper section | ✅ Done (2026-12-01); rest of the web after Phase 5 |
-| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d desktop redesign done (2026-12-10); next: 2d phone (Groww-like), then 2e paper engine, then step 3 |
+| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d F&O redesign done (desktop 2026-12-10, phone 2026-12-11); next: 2e paper engine, then step 3 |
 | 5.2 F&O improvements (BTST / positional first) | — |
 | X TradeLab SaaS (new system) | — (earliest July 2027, after 7+ months live) |
 
@@ -49,6 +49,12 @@ Why: Vercel paused the app for CPU (browser polling was the big eater). Now live
   - Day P&L card with a win ring (zero until 2e) and a P&L tag on the chart.
   - Colours: dark = black / grey / white, light = white / grey / black (theme toggle in the F&O bar); F&O colours are CSS variables so the light theme applies.
   - Local dev DB had no instruments: `scripts/sync_instruments.py --api http://localhost:8000` with the local CRON_SECRET fills it.
+- F&O phone redesign (Phase 5.1 step 2d, phone part, 2026-12-11), checked by the owner on localhost. Screens live in the URL (`lib/fno/phone.ts`: `?v=nifty|chain|chart|order`, `?tab=positions|orders`), so Back and refresh work:
+  - Home: Nifty 50 / Nifty FUT / India VIX cards, Explore · Positions · Orders tabs, Nifty card (spot, sparkline, PCR, max pain, VIX, Chart / Option chain), today's P&L bar, bottom nav.
+  - Nifty page: price, 1D-5Y chart, day low / high, stats. Nifty chart = the equity pro chart; "Buy CE / Buy PE" opens a strike picker (ATM ±2, ITM / ATM / OTM).
+  - Chain (`components/fno/phone/chain.tsx`): calls scroll left and puts right in step; Price, OI, OI chg, Volume, IV, Delta, Theta, Gamma, Vega (on / off, saved in `tl.fno.phonecols.v1`); support / resistance tags; tap a price for the option sheet (sparkline, OI / IV / Δ / Θ, chart, Buy / Sell).
+  - Option chart: the desktop option pane (`components/fno/chart/option-pane.tsx`, moved out of `desk-live.tsx`) with Sell / Buy under it.
+  - Order page: buy / sell, intraday / overnight, lots with − / + and quick chips (a second tap on the same chip adds it: 10 → 20), market / limit (±0.05), stop loss / target / trailing SL with ₹ at each, R:R and a stop-entry-target bar, depth sheet; placing waits for the paper engine (2e).
 - On-time F&O data: the Cloudflare alarm `trade-lab-alarm` (`workers/alarm`) now also starts `fno-data.yml` at 16:10 IST Mon-Fri (GitHub's schedule ran it at 01:00-03:30 IST, too late on expiry day); the GitHub schedule (17:10 IST) is a fallback that cancels itself when today's run already finished. Cost: 2 Worker runs a day; ~3 GitHub minutes a day for the self-cancelling fallback.
 
 ## Phase 0 delivered

@@ -12,7 +12,7 @@ test("live polling pauses after 2 idle minutes and resumes on a tap", async ({
   const calls = await mockApi(page, { user: OWNER });
   await page.goto("/fno");
   await expect(
-    page.getByTestId("fno-strip").or(page.getByTestId("phone-chain")),
+    page.getByTestId("fno-strip").or(page.getByTestId("phone-home")),
   ).toBeVisible();
 
   const live = () =>

@@ -59,15 +59,19 @@ test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ p
   await expect(page.getByRole("button", { name: "Close chart" })).toHaveCount(0);
 });
 
-test("F&O live page: phone chain, expiry sheet and option page", async ({ page, isMobile }) => {
+test("F&O live page: phone home, chain, option sheet and order page", async ({ page, isMobile }) => {
   test.skip(!isMobile, "phone layout");
   await mockApi(page, { user: OWNER });
   await page.goto("/fno");
 
+  await expect(page.getByTestId("phone-home")).toBeVisible();
+  await expect(page.getByTestId("nifty-hero")).toContainText("25,893.25");
+  await page.getByRole("button", { name: "Option chain" }).click();
+  await expect(page).toHaveURL(/v=chain/);
+
   const chain = page.getByTestId("phone-chain");
   await expect(chain).toContainText("25,900");
-  await expect(chain).toContainText("Call price");
-  await expect(chain).toContainText("25,893.25");
+  await expect(page.getByTestId("atm-strike")).toBeVisible();
 
   // calls scroll left and puts scroll right in step
   const calls = page.getByTestId("calls-scroll");
@@ -85,12 +89,26 @@ test("F&O live page: phone chain, expiry sheet and option page", async ({ page, 
   await expect(page.getByRole("switch", { name: "Gamma" })).toHaveAttribute("aria-checked", "false");
   await page.mouse.click(10, 10);
 
-  await chain.getByText("25,900", { exact: true }).click();
-  await expect(page).toHaveURL(/opt=1010/);
-  await expect(page.getByText("25,900 CE")).toBeVisible();
+  await page.getByTestId("ph-ce-25900").click();
+  const sheet = page.getByTestId("option-sheet");
+  await expect(sheet).toContainText("25,900 Call");
+  await sheet.getByRole("button", { name: "Buy", exact: true }).click();
+  await expect(page).toHaveURL(/v=order&t=1010&a=buy/);
+
+  const order = page.getByTestId("phone-order");
+  await expect(order).toContainText("Premium to pay");
+  // a second tap on the same chip adds it again: 10 -> 20 lots
+  const ten = page.getByTestId("quick-lots").getByRole("button", { name: "10" });
+  await ten.click();
+  await expect(page.getByTestId("step-lots")).toHaveText("10");
+  await ten.click();
+  await expect(page.getByTestId("step-lots")).toHaveText("20");
+  await expect(page.getByTestId("place-order")).toBeDisabled();
+
+  await page.getByRole("button", { name: "Depth" }).click();
   await expect(page.getByTestId("depth")).toContainText("101.50");
-  await page.getByRole("button", { name: "PE" }).click();
-  await expect(page).toHaveURL(/opt=2010/);
+  await page.mouse.click(10, 10);
+
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByTestId("phone-chain")).toBeVisible();
 
