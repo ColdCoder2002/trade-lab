@@ -29,5 +29,5 @@ jobs:
             "$API"/api/cron/storage-guard)
           echo "$resp"
           if [ "$(echo "$resp" | jq -r .ok)" != "true" ]; then
-            echo "::warning::Neon storage low: $(echo "$resp" | jq -r .free_mb) MB free"
+            echo "::warning::Database storage low: $(echo "$resp" | jq -r .free_mb) MB free"
           fi

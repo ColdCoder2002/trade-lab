@@ -1,4 +1,4 @@
-"""Storage budget: keep at least 100 MB of Neon's 500 MB free.
+"""Storage budget: keep at least 100 MB of the database's 500 MB free.
 
 Candles of stocks outside the preload set are a cache: when it grows past its cap, the
 stocks opened longest ago lose their candles (they download again on the next view).

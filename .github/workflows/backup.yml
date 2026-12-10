@@ -13,14 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Encrypted pg_dump of the Neon database (kept 30 days as a workflow artifact)
+      - name: Encrypted pg_dump of the database (kept 30 days as a workflow artifact)
         env:
           DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$DATABASE_URL" ] || [ -z "$PASSPHRASE" ]; then
-            echo "::warning::Backup skipped: add BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets"
-            exit 0
+            echo "::error::No backup: add BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets"
+            exit 1
           fi
           name="trade-lab-$(date -u +%Y%m%d).dump"
           docker run --rm -e DATABASE_URL postgres:17 \

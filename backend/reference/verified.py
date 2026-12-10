@@ -76,10 +76,10 @@ SOURCES: tuple[Source, ...] = (
     ),
     Source(
         "free_tiers",
-        "Free-tier limits (Vercel Hobby, Neon, GitHub Actions)",
+        "Free-tier limits (Vercel Hobby, Supabase, GitHub Actions)",
         date(2026, 11, 24),
         90,
         "docs/PLAN.md (stack) + backend/services/storage.py",
-        "Vercel, Neon and GitHub pricing pages",
+        "Vercel, Supabase and GitHub pricing pages",
     ),
 )

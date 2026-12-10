@@ -5,7 +5,7 @@ A free, secure, automated web app (works even when the owner's PC is off) where 
 
 ## Architecture
 ```
-User/Friend browser ──► Vercel (Next.js UI + Python API) ──► Neon Postgres
+User/Friend browser ──► Vercel (Next.js UI + Python API) ──► Supabase Postgres
         │                                                      ▲
         └── live ticks: browser ◄── Angel WebSocket            │
                                                                │
@@ -20,7 +20,7 @@ User/Friend browser ──► Vercel (Next.js UI + Python API) ──► Neon Po
 | Added | Why | Use case |
 |---|---|---|
 | Vercel | Free hosting, no card, zero server upkeep | App online 24x7 even with the PC off |
-| Neon Postgres | Free managed DB | Stores data, trades and strategies safely |
+| Supabase Postgres (was Neon until 2026-12-10) | Free managed DB | Stores data, trades and strategies safely |
 | GitHub Actions cron | Free scheduler | Daily updates, alerts, order checks run automatically |
 | Login with Angel credentials | No separate passwords; Angel 2FA | Each person signs in with their own Angel account |
 | Client-code allowlist | Otherwise any Angel user could sign in | Only owner + friend get in |
@@ -139,7 +139,7 @@ The 1 to 1.5 year forward test of the system, and the proof needed before any Sa
 - Reviews: monthly mini report; quarterly review report (Indian FY quarters) with an "enough data?" badge (under ~50 signals = too early) and a change log with before / after; small changes per quarter, big ones only after 2+ quarters
 - Phase 3 paper trades link to journal rows (what the system said vs what was bought)
 
-### Data and storage budget (agreed 2026-11-24; free reserve cut to 100 MB on 2026-11-28): keep ≥ 100 MB of Neon's 500 MB free
+### Data and storage budget (agreed 2026-11-24; free reserve cut to 100 MB on 2026-11-28): keep ≥ 100 MB of the database's 500 MB free
 Measured 2026-11-24: DB 53 MB; candles 1D 5y 7.4 MB, 1h 2y 18.4 MB, 15m 6mo 15.1 MB (527 instruments); ~110 KB per stock with 15y daily.
 | Area | Max | Rule |
 |---|---|---|

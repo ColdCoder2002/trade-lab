@@ -616,3 +616,15 @@ class FnoSeries(Base):
     # last day fully asked from Angel (also when Angel had no candles), so a backfill resumes
     filled_to: Mapped[date] = mapped_column(Date)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ApiUsage(Base):
+    """Calls and CPU time the API spent per IST day: our own estimate of Vercel usage,
+    since the Hobby plan has no usage API."""
+
+    __tablename__ = "api_usage"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column(Integer, default=0)
+    cpu_ms: Mapped[int] = mapped_column(BigInteger, default=0)
+    wall_ms: Mapped[int] = mapped_column(BigInteger, default=0)

@@ -1,6 +1,6 @@
 """Compact OHLCV series: integer paise, delta encoded, zlib compressed.
 
-One blob per (instrument, interval) keeps ~500 stocks x 5y well inside Neon's free tier.
+One blob per (instrument, interval) keeps ~500 stocks x 5y well inside the free database tier.
 """
 
 import struct

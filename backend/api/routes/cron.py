@@ -34,6 +34,7 @@ from backend.services import (
     sessions,
     storage,
     updates,
+    usage,
 )
 
 log = logging.getLogger("trade_lab.cron")
@@ -253,7 +254,7 @@ def storage_guard(db: Annotated[Session, Depends(get_db)]) -> GuardOut:
     if not rep.ok:
         log.warning("storage_low", extra={"free_mb": out.free_mb})
         alerts.notify_owner(
-            db, "system", f"⚠️ Trade-Lab storage low: {out.free_mb} MB free of the Neon 500 MB."
+            db, "system", f"⚠️ Trade-Lab storage low: {out.free_mb} MB free of the 500 MB database."
         )
     return out
 
@@ -306,3 +307,55 @@ def kickoff() -> KickoffOut:
         raise ApiError(502, "dispatch_failed", "GitHub did not start the workflow.")
     log.info("daily_kickoff")
     return KickoffOut(status="dispatched")
+
+
+# ---------- nightly usage report ----------
+
+
+class UsageIn(BaseModel):
+    """Numbers only the GitHub job can read (with its own tokens); None = not measured."""
+
+    github_minutes: int | None = Field(default=None, ge=0)
+    cloudflare_today: int | None = Field(default=None, ge=0)
+    backup_age_days: float | None = Field(default=None, ge=0)
+
+
+class UsageOut(BaseModel):
+    text: str
+    sent: bool
+    max_pct: int
+
+
+@router.post("/usage-report", response_model=UsageOut, dependencies=[Depends(require_cron)])
+def usage_report(body: UsageIn, db: Annotated[Session, Depends(get_db)]) -> UsageOut:
+    """Nightly Telegram to the owner: every free tier against its limit, the worst first."""
+    now = datetime.now(IST)
+    calls, cpu_ms = usage.month_totals(db, now.date())
+    db_mb = storage.db_bytes(db) / storage.MB
+    lines = [
+        usage.Line("Supabase DB", db_mb, usage.SUPABASE_DB_MB, "MB"),
+        usage.Line("Vercel calls", calls, usage.VERCEL_CALLS, "this month", "≈ our count"),
+        usage.Line("Vercel CPU", cpu_ms / 3_600_000, usage.VERCEL_CPU_H, "h", "≈ API only"),
+        usage.Line("GitHub Actions", body.github_minutes, usage.GITHUB_MINUTES, "min"),
+        usage.Line(
+            "Cloudflare today",
+            body.cloudflare_today,
+            usage.CLOUDFLARE_DAY,
+            "requests",
+            "" if body.cloudflare_today is not None else "no Cloudflare token yet",
+        ),
+        usage.Line(
+            "Last backup",
+            body.backup_age_days,
+            usage.BACKUP_MAX_DAYS,
+            "days ago",
+            "" if body.backup_age_days is not None else "none found",
+        ),
+    ]
+    text = usage.report_text(lines, now.strftime("%d %b %H:%M"))
+    pcts = [ln.pct for ln in lines if ln.pct is not None]
+    if body.backup_age_days is None:
+        pcts.append(100)  # no backup at all is the worst case
+    sent = alerts.notify_owner(db, "system", text)
+    log.info("usage_report", extra={"sent": sent, "max_pct": max(pcts, default=0)})
+    return UsageOut(text=text, sent=sent, max_pct=max(pcts, default=0))

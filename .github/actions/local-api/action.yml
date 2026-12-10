@@ -1,6 +1,6 @@
 name: Local API
 description: >
-  Runs the Trade-Lab API on this runner, so the job's work is done here against Neon and not on
+  Runs the Trade-Lab API on this runner, so the job's work is done here against the database and not on
   Vercel (whose free CPU quota is for the website). Sets API for the next steps. Needs the job
   env: DATABASE_URL, SESSION_ENC_KEY, ALLOWED_CLIENT_CODES, CRON_SECRET (+ TELEGRAM_* for alerts).
 

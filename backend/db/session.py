@@ -1,4 +1,4 @@
-"""Neon Postgres connection."""
+"""Postgres connection (Supabase, through its transaction pooler)."""
 
 import os
 from collections.abc import Iterator
@@ -27,7 +27,10 @@ def get_engine() -> Engine | None:
     raw = os.environ.get("DATABASE_URL", "").strip()
     if not raw:
         return None
-    return create_engine(sqlalchemy_url(raw), poolclass=NullPool, pool_pre_ping=True)
+    url = sqlalchemy_url(raw)
+    # a transaction pooler can't keep server-side prepared statements between calls
+    args = {"prepare_threshold": None} if url.startswith("postgresql+psycopg://") else {}
+    return create_engine(url, poolclass=NullPool, pool_pre_ping=True, connect_args=args)
 
 
 def get_db() -> Iterator[Session]:

@@ -13,7 +13,7 @@ Full blueprint: `docs/PLAN.md`. Current status: `docs/PROGRESS.md`. **Read both 
 
 ## Stack (decided 2026-11-23: serverless, nothing runs on the owner's PC)
 - Hosting: **Vercel** (Hobby, free): Next.js frontend + Python (FastAPI) serverless functions under `/api`
-- DB: **Neon Postgres** (free, provisioned via the Vercel Marketplace)
+- DB: **Supabase Postgres** (free, Mumbai, via its transaction pooler; moved from Neon on 2026-12-10 after Neon's compute quota ran out)
 - Scheduled jobs: **GitHub Actions** cron (daily data update, 1-min-candle reconciliation of paper orders, pattern scan, 1D strategy runs, Telegram alerts)
 - Live data: Angel SmartAPI WebSocket V2 **directly from the browser** using the user's own feed token (plan B: tiny relay if browser connect fails)
 - Frontend: Next.js (App Router) + TypeScript strict + Tailwind + shadcn/ui + Framer Motion + TradingView Lightweight Charts + TanStack Query
@@ -32,4 +32,4 @@ Login form (client code + MPIN + TOTP) → check the client code against an allo
 5. **Quality gate:** ruff + mypy strict + pytest; eslint + tsc + vitest + Playwright. CI green before deploy. Every feature ships with tests.
 6. **Errors:** typed API errors, friendly UI messages, structured logs, retry/backoff and rate-limit respect for Angel.
 7. **Money and time:** Decimal for prices/P&L; IST (Asia/Kolkata); NSE holiday calendar.
-8. Stay inside the free tiers: Vercel Hobby (personal, non-commercial), Neon 0.5 GB, GitHub Actions minutes.
+8. Stay inside the free tiers: Vercel Hobby (personal, non-commercial), Supabase 500 MB + egress, GitHub Actions minutes. A nightly Telegram usage report shows each one against its limit.

@@ -164,3 +164,20 @@ def test_delivery_figures_are_merged_per_stock(client: TestClient) -> None:
     assert res.json() == {"stocks": 1, "unknown": 1}
     bad = {"series": {"RELIANCE": [["2026-11-27", 1000, 20000]]}}  # over 100%
     assert client.post("/api/cron/delivery", json=bad, headers=auth()).status_code == 422
+
+
+def test_usage_report(client: TestClient) -> None:
+    url = "/api/cron/usage-report"
+    assert client.post(url, json={}).status_code == 401
+    res = client.post(url, json={"github_minutes": 1600, "backup_age_days": 2}, headers=auth())
+    assert res.status_code == 200
+    body = res.json()
+    assert body["max_pct"] == 80 and body["sent"] is False  # no Telegram link in tests
+    assert "GitHub Actions</b>: 1,600 / 2,000 min · 80%" in body["text"]
+    assert "Cloudflare today</b>: not measured" in body["text"]
+
+
+def test_usage_report_without_backup_is_worst(client: TestClient) -> None:
+    res = client.post("/api/cron/usage-report", json={}, headers=auth())
+    assert res.json()["max_pct"] == 100
+    assert "Last backup</b>: not measured · none found" in res.json()["text"]

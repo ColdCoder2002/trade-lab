@@ -1,0 +1,42 @@
+name: Usage report
+
+on:
+  schedule:
+    - cron: "15 17 * * *" # 22:45 IST daily, after the storage guard
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read GitHub, Cloudflare and backup numbers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          python3 scripts/usage_inputs.py > inputs.json
+          cat inputs.json
+      - uses: ./.github/actions/local-api
+      - name: Send the Telegram report
+        run: |
+          resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+            --data @inputs.json "$API"/api/cron/usage-report)
+          echo "$resp" | jq -r .text
+          if [ "$(echo "$resp" | jq -r .max_pct)" -ge 70 ]; then
+            echo "::warning::A free tier is above 70% (see the report)"
+          fi
