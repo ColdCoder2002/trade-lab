@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { mockApi, OWNER } from "./mock-api";
 
-test("F&O live page: desktop chart tabs and heat chain", async ({ page, isMobile }) => {
+test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop layout");
   await mockApi(page, { user: OWNER });
   await page.goto("/");
@@ -10,38 +10,53 @@ test("F&O live page: desktop chart tabs and heat chain", async ({ page, isMobile
   await expect(page).toHaveURL(/\/fno$/);
 
   const strip = page.getByTestId("fno-strip");
+  await expect(strip).toContainText("NIFTY 50");
   await expect(strip).toContainText("25,893.25");
-  await expect(strip).toContainText("+112.85 (+0.44%)");
-  await expect(strip).toContainText("25,979.65");
-  await expect(strip).toContainText("0.94");
-  await expect(strip).toContainText("26,100");
+  await expect(strip).toContainText("INDIA VIX");
+  await expect(page.getByTestId("fno-stats")).toContainText("26,100");
+  await expect(page.getByTestId("nifty-chart")).toBeVisible();
+  await expect(page.getByTestId("pnl-badge")).toBeVisible();
+  await expect(page.getByTestId("day-pnl")).toBeVisible();
 
   const chain = page.getByTestId("fno-chain");
   await expect(chain.getByRole("row")).toHaveCount(1 + 21 + 1); // header, strikes, spot line
   await expect(chain.getByLabel("Nifty now")).toContainText("25,893.25");
-  await expect(page.getByTestId("oi-gutter")).toBeVisible();
+  await expect(page.getByTestId("oi-ce-25900")).toBeVisible();
+  await expect(page.getByTestId("oi-chart")).toBeVisible();
 
-  // a CE opens its own chart tab with a disabled Buy / Sell bar
+  // hover shows the strike details; columns can be added
+  await page.getByTestId("chain-pe-25900").hover();
+  await expect(page.getByTestId("strike-details")).toContainText("Strike PCR");
+  await chain.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("checkbox", { name: "IV" }).check();
+  await page.mouse.click(5, 300);
+  await expect(chain.getByRole("columnheader", { name: "IV" })).toHaveCount(2);
+
+  // B on a price opens the order box; placing waits for the paper engine
+  await page.getByTestId("chain-ce-25900").hover();
+  await page.getByRole("button", { name: "Buy 25,900 CE" }).click();
+  const box = page.getByTestId("order-box");
+  await expect(box).toContainText("25,900");
+  await box.getByRole("button", { name: "One lot more" }).click();
+  await expect(box).toContainText("Qty 130");
+  await expect(box.getByRole("button", { name: "Buy 2 lots" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+
+  // a CE opens its own chart tab; its Buy / Sell open the order box too
   await page.getByTestId("chain-ce-25900").click();
   const tab = page.getByRole("tab", { selected: true });
   await expect(tab).toContainText("25,900");
   await expect(tab).toContainText("CE");
-  await expect(page.getByRole("button", { name: "BUY" })).toBeDisabled();
   await expect(page.getByText("1 lot · 65")).toBeVisible();
-  await expect(page.getByTestId("oi-gutter")).toHaveCount(0);
-
-  // heat modes and OI change (owner's previous OI)
-  await chain.getByRole("button", { name: "ΔOI" }).click();
-  await expect(page.getByTestId("chain-ce-25900")).toContainText(/[+−]/);
+  await page.getByRole("button", { name: "SELL", exact: true }).click();
+  await expect(page.getByTestId("order-box")).toContainText("Premium to receive");
+  await page.keyboard.press("Escape");
 
   // back to Nifty, close the option tab
   await page.getByRole("tab").first().click();
   await page.getByRole("button", { name: "Close chart" }).click();
-  await expect(page.getByRole("tab")).toHaveCount(1);
-
-  // full chart hides the chain
-  await page.getByTitle("Full chart").click();
-  await expect(page.getByTitle("Show the chain")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close chart" })).toHaveCount(0);
 });
 
 test("F&O live page: phone chain, expiry sheet and option page", async ({ page, isMobile }) => {

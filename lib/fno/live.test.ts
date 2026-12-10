@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  nearAtmTokens,
   centre,
   closeTab,
   compact,
@@ -156,5 +157,19 @@ describe("live candles", () => {
     expect(withLive(bars, 106, t0 + 24 * 3600)).toBe(bars);
     expect(withLive([], 106, t0)).toEqual([]);
     expect(withLive(bars, 0, t0)).toBe(bars);
+  });
+});
+
+describe("nearAtmTokens", () => {
+  const side = (token: string) => ({ token }) as never;
+  const rows = ["100", "150", "200", "250", "300"].map((k) => ({ strike: k, ce: side(`c${k}`), pe: k === "300" ? null : side(`p${k}`) }));
+
+  it("starts at the ATM strike and goes outwards, call before put", () => {
+    expect(nearAtmTokens(rows, "200", 1)).toEqual(["c200", "p200", "c150", "p150", "c250", "p250"]);
+  });
+
+  it("skips missing strikes and sides", () => {
+    expect(nearAtmTokens(rows, "300", 1)).toEqual(["c300", "c250", "p250"]);
+    expect(nearAtmTokens(rows, null)).toEqual([]);
   });
 });

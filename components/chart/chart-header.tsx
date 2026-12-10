@@ -28,11 +28,15 @@ type Props = {
   railProps: RailProps;
   onPanel: () => void;
   onClose: () => void;
+  /** Show the symbol as plain text (no symbol search), e.g. the Nifty chart on the F&O page. */
+  fixedSymbol?: boolean;
+  /** Extra buttons at the right end of the header. */
+  extra?: React.ReactNode;
 };
 
 /** Chart header: symbol search, candle size, delivery, chart type, indicators, undo/redo.
  * Buy / Sell live in the trade bar under the chart. */
-export function ChartHeader({ symbol, kind, interval, delivery, onInterval, style, onStyle, compact, first, onSymbolSearch, onIndicators, onUndo, onRedo, canUndo, canRedo, railProps, onPanel, onClose }: Props) {
+export function ChartHeader({ symbol, kind, interval, delivery, onInterval, style, onStyle, compact, first, onSymbolSearch, onIndicators, onUndo, onRedo, canUndo, canRedo, railProps, onPanel, onClose, fixedSymbol, extra }: Props) {
   const cellId = useId();
   const histButton = (label: string, d: string, onClick: () => void, disabled: boolean) => (
     <button
@@ -53,7 +57,10 @@ export function ChartHeader({ symbol, kind, interval, delivery, onInterval, styl
   ];
   return (
         <div className="flex h-12 items-center border-b border-zinc-800">
-    <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2">
+    <div className="fno-noscroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2">
+      {fixedSymbol ? (
+        <span className="shrink-0 px-2 py-1 text-sm font-semibold text-zinc-100">{symbol === "NIFTY50" ? "NIFTY 50" : symbol}</span>
+      ) : (
       <button
         type="button"
         onClick={onSymbolSearch}
@@ -67,6 +74,7 @@ export function ChartHeader({ symbol, kind, interval, delivery, onInterval, styl
         </svg>
         {symbol}
       </button>
+      )}
       <span className="mx-1 h-5 w-px shrink-0 bg-zinc-800" />
       <div className="isolate flex shrink-0 items-center" role="tablist" aria-label="Interval">
         {INTERVALS.map((i) => (
@@ -128,7 +136,8 @@ export function ChartHeader({ symbol, kind, interval, delivery, onInterval, styl
         </svg>
       </button>
     </div>
-    {!compact && <a
+    {extra}
+    {!compact && !fixedSymbol && <a
       href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol(symbol, kind))}`}
       target="_blank"
       rel="noopener noreferrer"

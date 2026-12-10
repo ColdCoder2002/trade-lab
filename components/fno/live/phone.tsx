@@ -157,9 +157,9 @@ function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpi
         </IconButton>
         <IconButton label="Columns" onClick={() => setSheet("cols")}>
           <path d="M4 6h16M4 12h16M4 18h16" />
-          <circle cx="9" cy="6" r="2" fill="#05080f" />
-          <circle cx="15" cy="12" r="2" fill="#05080f" />
-          <circle cx="8" cy="18" r="2" fill="#05080f" />
+          <circle cx="9" cy="6" r="2" fill="var(--color-f-bg)" />
+          <circle cx="15" cy="12" r="2" fill="var(--color-f-bg)" />
+          <circle cx="8" cy="18" r="2" fill="var(--color-f-bg)" />
         </IconButton>
       </div>
       <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} slowed={slowed} />
@@ -348,7 +348,7 @@ function PhoneOption({
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-4 px-6 text-center text-sm text-f-mu">
         This strike is no longer in the live window around the price.
-        <button type="button" onClick={closeOpt} className="rounded-lg bg-f-am px-4 py-2 font-semibold text-[#111]">
+        <button type="button" onClick={closeOpt} className="rounded-lg bg-f-am px-4 py-2 font-semibold text-f-on">
           Back to the chain
         </button>
       </div>
@@ -378,7 +378,7 @@ function PhoneOption({
                 aria-pressed={on}
                 disabled={!t}
                 onClick={() => t && !on && openOpt(t.token)}
-                className={`px-4 py-1.5 text-xs font-bold ${on ? (s === "ce" ? "bg-f-ce text-[#111]" : "bg-f-pe text-[#111]") : "text-f-mu"}`}
+                className={`px-4 py-1.5 text-xs font-bold ${on ? (s === "ce" ? "bg-f-ce text-f-on" : "bg-f-pe text-f-on") : "text-f-mu"}`}
               >
                 {sideLabel(s)}
               </button>

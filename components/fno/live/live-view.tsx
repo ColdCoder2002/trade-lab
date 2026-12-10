@@ -4,10 +4,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { RequireLogin } from "@/components/auth/require-login";
-import { DesktopLive } from "@/components/fno/live/desktop";
+import { DeskLive } from "@/components/fno/desk/desk-live";
 import { PhoneLive } from "@/components/fno/live/phone";
 import { useDesktop } from "@/hooks/use-desktop";
-import { limited, useFnoLive, useNow, usePrevOi } from "@/hooks/use-fno-live";
+import { limited, useFnoLive, useNow, usePrefetchCharts, usePrevOi } from "@/hooks/use-fno-live";
 
 export function FnoLiveView() {
   return (
@@ -27,9 +27,22 @@ function Live() {
   const q = useFnoLive(expiry, opt ?? undefined);
   const prev = usePrevOi(q.data?.expiry);
   const now = useNow();
+  usePrefetchCharts(q.data, q.live);
 
   if (!q.data) {
-    if (q.error) return <p className="mt-24 px-6 text-center text-sm text-red-400">{(q.error as Error).message}</p>;
+    if (q.error && !q.isFetching)
+      return (
+        <div className="mt-24 px-6 text-center text-sm">
+          <p className="text-red-400">{friendly(q.error)}</p>
+          <button
+            type="button"
+            onClick={() => void q.refetch()}
+            className="mt-3 rounded-md border border-f-ln2 px-3 py-1.5 text-f-tx hover:border-f-am"
+          >
+            Try again
+          </button>
+        </div>
+      );
     return <div className="mx-auto mt-24 h-8 w-8 animate-spin rounded-full border-2 border-f-ln2 border-t-f-am" />;
   }
   const props = {
@@ -42,7 +55,7 @@ function Live() {
     slowed: limited(q.error),
     onExpiry: setExpiry,
   };
-  if (desktop) return <DesktopLive {...props} />;
+  if (desktop) return <DeskLive {...props} />;
   return (
     <PhoneLive
       {...props}
@@ -51,4 +64,10 @@ function Live() {
       closeOpt={() => router.back()}
     />
   );
+}
+
+function friendly(error: unknown): string {
+  const msg = error instanceof Error ? error.message : "";
+  if (/timed out|network|fetch|502|504/i.test(msg)) return "Couldn't reach Angel. The network looks slow.";
+  return msg || "Couldn't load the option chain.";
 }

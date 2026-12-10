@@ -17,6 +17,7 @@ import {
 } from "lightweight-charts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useTheme } from "@/components/layout/theme";
 import { compact, f0, f2, type Bar } from "@/lib/fno/live";
 
 const IST = 19800;
@@ -44,6 +45,8 @@ export function FnoChart({
   resistance,
   lower,
   compactLegend = false,
+  tf = "5m",
+  asLine = false,
 }: {
   bars: Bar[];
   name: string;
@@ -55,16 +58,32 @@ export function FnoChart({
   /** A line in a small pane under the candles (OI / IV / delta / theta of an option). */
   lower?: LowerLine | null;
   compactLegend?: boolean;
+  /** Candle length shown in the legend. */
+  tf?: string;
+  /** Draw the close as a line instead of candles. */
+  asLine?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const candles = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volume = useRef<ISeriesApi<"Histogram"> | null>(null);
   const line = useRef<ISeriesApi<"Line"> | null>(null);
+  const closeLine = useRef<ISeriesApi<"Line"> | null>(null);
   const shape = useRef({ first: 0, len: 0, last: 0 });
   const [hover, setHover] = useState<number | null>(null);
   const [pos, setPos] = useState<Placed[]>([]);
   const [gen, setGen] = useState(0); // bumps when the chart is created again
+  const { theme } = useTheme();
+  useEffect(() => {
+    const light = theme === "light";
+    const edge = light ? "#d4d4d8" : "#27272a";
+    chart.current?.applyOptions({
+      layout: { textColor: light ? "#52525b" : "#71717a", panes: { separatorColor: edge } },
+      grid: { vertLines: { color: light ? "#f4f4f5" : "#18181b" }, horzLines: { color: light ? "#f4f4f5" : "#18181b" } },
+      rightPriceScale: { borderColor: edge },
+      timeScale: { borderColor: edge },
+    });
+  }, [theme, gen]);
   const strikesRef = useRef(strikes);
   const hasLower = !!lower;
 
@@ -87,19 +106,19 @@ export function FnoChart({
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "#5b6880",
+        textColor: "#71717a",
         fontFamily: "var(--font-fno-mono), ui-monospace, monospace",
         fontSize: 10,
         attributionLogo: false,
-        panes: { separatorColor: "#1a2438" },
+        panes: { separatorColor: "#27272a" },
       },
-      grid: { vertLines: { visible: false }, horzLines: { color: "#0f1726" } },
-      rightPriceScale: { borderColor: "#1a2438", scaleMargins: { top: 0.18, bottom: 0.14 } },
-      timeScale: { borderColor: "#1a2438", timeVisible: true, secondsVisible: false, rightOffset: 4 },
+      grid: { vertLines: { color: "#18181b" }, horzLines: { color: "#18181b" } },
+      rightPriceScale: { borderColor: "#27272a", scaleMargins: { top: 0.18, bottom: 0.14 } },
+      timeScale: { borderColor: "#27272a", timeVisible: true, secondsVisible: false, rightOffset: 4 },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: "rgba(230,237,247,.35)", labelBackgroundColor: "#24304a" },
-        horzLine: { color: "rgba(230,237,247,.35)", labelBackgroundColor: "#24304a" },
+        vertLine: { color: "rgba(230,237,247,.35)", labelBackgroundColor: "#3f3f46" },
+        horzLine: { color: "rgba(230,237,247,.35)", labelBackgroundColor: "#3f3f46" },
       },
     });
     const s = c.addSeries(CandlestickSeries, {
@@ -108,6 +127,13 @@ export function FnoChart({
       borderVisible: false,
       wickUpColor: UP,
       wickDownColor: DN,
+      priceLineStyle: LineStyle.Dotted,
+      priceFormat: { type: "price", precision: digits, minMove: digits ? 0.05 : 1 },
+    });
+    const cl = c.addSeries(LineSeries, {
+      color: "#e4e4e7",
+      lineWidth: 2,
+      visible: false,
       priceLineStyle: LineStyle.Dotted,
       priceFormat: { type: "price", precision: digits, minMove: digits ? 0.05 : 1 },
     });
@@ -120,6 +146,7 @@ export function FnoChart({
     ro.observe(box.current);
     chart.current = c;
     candles.current = s;
+    closeLine.current = cl;
     volume.current = v;
     shape.current = { first: 0, len: 0, last: 0 };
     setGen((g) => g + 1); // effects below draw again on the new chart
@@ -128,6 +155,7 @@ export function FnoChart({
       c.remove();
       chart.current = null;
       candles.current = null;
+      closeLine.current = null;
       volume.current = null;
       line.current = null;
     };
@@ -143,7 +171,7 @@ export function FnoChart({
     const c = chart.current;
     if (!c) return;
     if (hasLower && !line.current) {
-      line.current = c.addSeries(LineSeries, { color: "#f5b301", lineWidth: 2, priceLineVisible: false }, 1);
+      line.current = c.addSeries(LineSeries, { color: "#38bdf8", lineWidth: 2, priceLineVisible: false }, 1);
       c.panes()[1]?.setHeight(90);
     }
     if (!hasLower && line.current) {
@@ -162,11 +190,14 @@ export function FnoChart({
     const vols = bars.map((b) => ({ time: ct(b.t), value: b.v, color: b.c >= b.o ? "rgba(34,197,94,.25)" : "rgba(239,68,68,.25)" }));
     const prev = shape.current;
     const same = bars.length > 0 && prev.first === bars[0].t && (bars.length === prev.len || bars.length === prev.len + 1);
+    const closes = bars.map((b) => ({ time: ct(b.t), value: b.c }));
     if (same) {
       s.update(data[data.length - 1]);
+      if (closes.length) closeLine.current?.update(closes[closes.length - 1]);
       if (withVol) v.update(vols[vols.length - 1]);
     } else {
       s.setData(data);
+      closeLine.current?.setData(closes);
       v.setData(withVol ? vols : []);
       chart.current?.timeScale().fitContent();
     }
@@ -185,6 +216,12 @@ export function FnoChart({
     });
     l.setData(lower.points.map((p) => ({ time: ct(p.t), value: p.v })));
   }, [lower, hasLower, gen]);
+
+  // candles or a close line
+  useEffect(() => {
+    candles.current?.applyOptions({ visible: !asLine });
+    closeLine.current?.applyOptions({ visible: asLine, color: theme === "light" ? "#18181b" : "#e4e4e7" });
+  }, [asLine, theme, gen]);
 
   // index chart: keep +/- 110 points around the price in view, so nearby strikes show
   const padded = !!strikes;
@@ -228,8 +265,8 @@ export function FnoChart({
         <div ref={box} className="absolute inset-0" />
         {at && (
           <div className={`pointer-events-none absolute left-2.5 top-2 z-10 flex flex-wrap gap-x-2.5 font-fmono text-f-mu ${compactLegend ? "text-[11px]" : "text-xs"}`}>
-            {!compactLegend && <span>{name} · 5m · {hhmm(at.t)}</span>}
-            {compactLegend && <span>5m · {hhmm(at.t)}</span>}
+            {!compactLegend && <span>{name} · {tf} · {hhmm(at.t)}</span>}
+            {compactLegend && <span>{tf} · {hhmm(at.t)}</span>}
             <span>O <b className="font-medium text-f-tx">{fmt(at.o)}</b></span>
             <span>H <b className="font-medium text-f-tx">{fmt(at.h)}</b></span>
             <span>L <b className="font-medium text-f-tx">{fmt(at.l)}</b></span>

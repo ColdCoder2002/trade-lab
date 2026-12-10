@@ -249,3 +249,20 @@ export function compact(v: number | null | undefined): string {
   if (a >= 1e3) return `${sign}${(a / 1e3).toFixed(1)}K`;
   return `${sign}${n0.format(a)}`;
 }
+
+/** Option tokens worth loading before a click: the ATM strike first, then outwards
+ * (`around` strikes each side), call before put. */
+export function nearAtmTokens(rows: ChainRow[], atm: string | null, around = 2): string[] {
+  const i = rows.findIndex((r) => r.strike === atm);
+  if (i === -1) return [];
+  const order = [i];
+  for (let d = 1; d <= around; d++) order.push(i - d, i + d);
+  const out: string[] = [];
+  for (const j of order) {
+    const r = rows[j];
+    if (!r) continue;
+    if (r.ce) out.push(r.ce.token);
+    if (r.pe) out.push(r.pe.token);
+  }
+  return out;
+}

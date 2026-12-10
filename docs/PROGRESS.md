@@ -12,7 +12,7 @@
 | Friend onboarding (per-user SmartAPI keys) | ✅ Done (2026-11-28) |
 | 4.5 Candlestick trading system + Journal | ✅ Done (2026-12-01) |
 | UI redesign: Paper section | ✅ Done (2026-12-01); rest of the web after Phase 5 |
-| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done (F&O page on the live line 2026-12-10), next: F&O UI redesign, then step 3 |
+| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d desktop redesign done (2026-12-10); next: 2d phone (Groww-like), then 2e paper engine, then step 3 |
 | 5.2 F&O improvements (BTST / positional first) | — |
 | X TradeLab SaaS (new system) | — (earliest July 2027, after 7+ months live) |
 
@@ -38,6 +38,15 @@ Why: Vercel paused the app for CPU (browser polling was the big eater). Now live
 - Candlestick patterns on weekly candles: the nightly scan also scans the week (Friday's run saves that week's hits), `/patterns` has Today / Weekly filters (`?when=weekly`), migration `0024`; `scripts/backfill_patterns.py` for missed scan days (7 + 8 Dec daily hits, 10 journal signals; week of 30 Nov, 322 weekly hits).
 - F&O data: a strike new to the ATM ±10 window starts a week back, so missed runs are filled. Rerun on 10 Dec: index / VIX / futures up to 9 Dec, 15 Dec-expiry options from 2 Dec; the 8 Dec-expiry options for 4-8 Dec are lost (Angel serves nothing after expiry).
 - F&O page on the live line (Phase 5.1 step 2c, 2026-12-10): `/fno` fetches one snapshot, then Angel ticks (snap mode) move Nifty, futures, VIX, every CE / PE price, OI and depth; IV, Greeks, PCR, max pain, support / resistance and straddle are worked out in the browser with the server's formulas (`lib/fno/pricing.ts`, `lib/fno/tick-chain.ts`); the time shown is the newest tick's; the API is asked again only every 5 min or when the ATM strike moves (polls every 2 s when the line is down). Option charts: the index candles are kept 60 s per user and shared with every option chart (2 Angel calls a chart instead of 3); all chart requests of one user take turns 0.5 s apart (`Pacer` in `backend/integrations/angel.py`); "Angel busy" is waited out (1.5 / 3 / 4.5 s) before it shows; "Loading chart…" while candles come; chart lines / lower pane no longer break when the chart is rebuilt ("Object is disposed"). Tests: pytest 671, vitest 391.
+- F&O desktop redesign (Phase 5.1 step 2d, desktop part, 2026-12-10), checked by the owner on localhost:
+  - Top strip: Nifty 50, Nifty FUT, India VIX, Bank Nifty / Next 50 / Midcap 100 / Nifty IT and the last 8 strikes the user opened (localStorage `tl.fno.seen.v1`), live, scrolling; click a strike to open it.
+  - Nifty chart is the equity pro chart (drawing tools, indicators, 5m-1M, full screen, live last candle); new 5m timeframe (5 sessions, `/api/candles?interval=5m`) also on the equity pro chart.
+  - Chain (`components/fno/desk/chain.tsx`): OI bars split into old / added today / cut today, R / S badges, strike PCR, hover box with every figure of both sides, Columns picker (OI, ΔOI, Volume, IV, Delta, Chg%, saved), B / S on each price, no scrollbars (arrows + wheel), opens centred on the spot. The chain column is resizable (saved).
+  - "OI by strike" chart under the price chart (collapsible); option tabs with 5m / 15m / 30m / 1h (joined from 5m), candles / line, full screen.
+  - Order box: buy / sell, lots, market / limit, live premium, stop loss, target, trailing SL in points or ₹ with ₹ at stop / target; placing waits for the paper engine (2e).
+  - Day P&L card with a win ring (zero until 2e) and a P&L tag on the chart.
+  - Colours: dark = black / grey / white, light = white / grey / black (theme toggle in the F&O bar); F&O colours are CSS variables so the light theme applies.
+  - Local dev DB had no instruments: `scripts/sync_instruments.py --api http://localhost:8000` with the local CRON_SECRET fills it.
 - On-time F&O data: the Cloudflare alarm `trade-lab-alarm` (`workers/alarm`) now also starts `fno-data.yml` at 16:10 IST Mon-Fri (GitHub's schedule ran it at 01:00-03:30 IST, too late on expiry day); the GitHub schedule (17:10 IST) is a fallback that cancels itself when today's run already finished. Cost: 2 Worker runs a day; ~3 GitHub minutes a day for the self-cancelling fallback.
 
 ## Phase 0 delivered

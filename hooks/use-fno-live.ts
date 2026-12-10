@@ -1,10 +1,10 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, endpoints } from "@/lib/api";
-import { centre, toBars, withLive, type Bar } from "@/lib/fno/live";
+import { centre, nearAtmTokens, toBars, withLive, type Bar, type LiveSnapshot } from "@/lib/fno/live";
 import { unlessStreaming, useLiveWindow } from "@/hooks/live";
 import { useTicks } from "@/hooks/use-relay";
 import { liveSnapshot, snapshotTokens } from "@/lib/fno/tick-chain";
@@ -31,6 +31,7 @@ export function useFnoLive(expiry: string | undefined, depth: string | undefined
   const live = useLiveWindow();
   const [around, setAround] = useState<number | undefined>(undefined);
   const streaming = useRef(false);
+  const base0 = useRef(false);
   const q = useQuery({
     queryKey: ["fno-live", expiry ?? "", around ?? 0, depth ?? ""],
     // a stuck request is dropped after 4 s and asked again, so one slow call never freezes the page
@@ -43,10 +44,14 @@ export function useFnoLive(expiry: string | undefined, depth: string | undefined
       ),
     refetchInterval: (query) => (!live ? false : limited(query.state.error) ? LIMIT_PAUSE_MS : POLL_MS),
     placeholderData: keepPreviousData,
-    retry: (count, error) => !limited(error) && count < 1,
-    retryDelay: 250,
+    // the first load tries harder (slow network), later polls just wait for the next tick
+    retry: (count, error) => !limited(error) && count < (base0.current ? 1 : 3),
+    retryDelay: (count) => (base0.current ? 250 : 1500 * (count + 1)),
   });
   const base = q.data;
+  useEffect(() => {
+    base0.current = !!base;
+  }, [base]);
   const keys = useMemo(() => (base ? snapshotTokens(base).map(([ex, t]) => keyOf(ex, t)) : []), [base]);
   const t = useTicks(keys, MODE.snap, live, REPAINT_MS);
   useEffect(() => {
@@ -74,11 +79,15 @@ export function usePrevOi(expiry: string | undefined) {
 }
 
 /** 5m candles of the index or a contract, with the live price folded into the last candle. */
+const chartKey = (contract: string | undefined) => ["fno-chart", contract] as const;
+const CHART_KEEP_MS = 10 * 60_000; // a loaded chart opens at once for 10 min (fresh candles follow)
+
 export function useFnoChart(contract: string | undefined, price: number | undefined, at: number, live: boolean) {
   const q = useQuery({
-    queryKey: ["fno-chart", contract],
+    queryKey: chartKey(contract),
     queryFn: () => endpoints.fnoChart(contract ?? ""),
     enabled: !!contract,
+    gcTime: CHART_KEEP_MS,
     refetchInterval: live ? 5 * 60_000 : false,
     // a chart is asked for once, so "Angel busy" is waited out (1.5 s, 3 s, 4.5 s) before showing it
     retry: (count, error) => count < (limited(error) ? 3 : 2),
@@ -90,6 +99,37 @@ export function useFnoChart(contract: string | undefined, price: number | undefi
     return live && price ? withLive(base, price, Math.floor(at / 1000)) : base;
   }, [q.data, price, at, live]);
   return { ...q, bars };
+}
+
+const PREFETCH_AROUND = 2; // ATM +/- 2 strikes, CE + PE: 10 charts, ~20 Angel calls
+const PREFETCH_PAUSE_MS = 300;
+
+/** While the market is open, load the charts of the strikes next to the ATM one by one in the
+ * background, so a click opens them at once. A chart the user opens goes first: the next
+ * background load waits until no chart is loading. */
+export function usePrefetchCharts(snap: LiveSnapshot | undefined, live: boolean) {
+  const client = useQueryClient();
+  const list = snap ? nearAtmTokens(snap.rows, snap.atm, PREFETCH_AROUND).join(",") : "";
+  useEffect(() => {
+    if (!live || !list) return;
+    let stop = false;
+    const pause = () => new Promise((r) => setTimeout(r, PREFETCH_PAUSE_MS));
+    (async () => {
+      for (const token of list.split(",")) {
+        while (!stop && client.isFetching({ queryKey: ["fno-chart"] }) > 0) await pause();
+        if (stop) return;
+        await client.prefetchQuery({
+          queryKey: chartKey(token),
+          queryFn: () => endpoints.fnoChart(token),
+          staleTime: 60_000,
+          gcTime: CHART_KEEP_MS,
+        });
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [client, list, live]);
 }
 
 /** Current time, ticking every second (for "N s old"). */

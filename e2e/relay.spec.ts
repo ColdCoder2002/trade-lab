@@ -86,10 +86,10 @@ test("F&O page: index and option premiums move with ticks, snapshot polling stop
   await page.goto("/fno");
   const strip = page.getByTestId("fno-strip");
   await expect(strip).toContainText("25,893.25");
-  await expect.poll(() => wants.length).toBeGreaterThan(0);
-  // snap packets (OI + depth) for the index and every option of the window
-  const sub = wants.at(-1)!.params;
-  expect(sub.mode).toBe(3);
+  // snap packets (OI + depth) for the index and every option of the window; the tape and
+  // the Nifty chart ask for their own quotes on the same line
+  await expect.poll(() => wants.some((w) => w.params.mode === 3)).toBe(true);
+  const sub = wants.find((w) => w.params.mode === 3)!.params;
   expect(sub.tokenList.find((x) => x.exchangeType === 1)?.tokens).toContain("99926000");
   expect(sub.tokenList.find((x) => x.exchangeType === 2)?.tokens).toContain("1010");
 

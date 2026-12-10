@@ -52,15 +52,17 @@ export function BackIcon() {
   );
 }
 
-/** Buy / Sell for an option: paper F&O trading comes with the F&O paper engine. */
-export function TradeButtons({ big = false }: { big?: boolean }) {
-  const cls = `${big ? "flex-1 py-3" : "px-7 py-2"} rounded-lg font-bold opacity-50 cursor-not-allowed`;
+/** Buy / Sell for an option. Without handlers they stay off (phone, until its redesign). */
+export function TradeButtons({ big = false, onBuy, onSell }: { big?: boolean; onBuy?: () => void; onSell?: () => void }) {
+  const off = !onBuy || !onSell;
+  const cls = `${big ? "flex-1 py-3" : "px-7 py-2"} rounded-lg font-bold ${off ? "opacity-50 cursor-not-allowed" : "hover:brightness-110"}`;
+  const tip = off ? "F&O paper trading comes in a later step" : undefined;
   return (
     <>
-      <button type="button" disabled title="F&O paper trading comes in a later step" className={`${cls} bg-f-up text-[#04110a]`}>
+      <button type="button" disabled={off} title={tip} onClick={onBuy} className={`${cls} bg-f-up text-white`}>
         BUY
       </button>
-      <button type="button" disabled title="F&O paper trading comes in a later step" className={`${cls} bg-f-dn text-white`}>
+      <button type="button" disabled={off} title={tip} onClick={onSell} className={`${cls} bg-f-dn text-white`}>
         SELL
       </button>
     </>

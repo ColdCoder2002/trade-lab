@@ -15,22 +15,24 @@
   --font-plex: var(--font-plex-sans), system-ui, sans-serif;
   --font-num: var(--font-plex-mono), ui-monospace, monospace;
   --font-fsans: var(--font-fno-sans), system-ui, sans-serif;
-  --font-fmono: var(--font-fno-mono), ui-monospace, monospace;
-  /* F&O segment: ink navy, amber brand, calls orange, puts teal */
-  --color-f-bg: #05080f;
-  --color-f-bar: #070c16;
-  --color-f-pn: #0a101c;
-  --color-f-pn2: #0f1726;
-  --color-f-ln: #1a2438;
-  --color-f-ln2: #24304a;
-  --color-f-tx: #e6edf7;
-  --color-f-mu: #8a97ad;
-  --color-f-z: #5b6880;
-  --color-f-am: #f5b301;
-  --color-f-ce: #ff7a59;
-  --color-f-pe: #19c3a0;
-  --color-f-up: #22c55e;
-  --color-f-dn: #ef4444;
+  /* numbers use Inter with tabular figures, like a trading terminal */
+  --font-fmono: var(--font-fno-sans), system-ui, sans-serif;
+  /* F&O segment: dark = white on grey, light = black on white; calls red, puts green */
+  --color-f-bg: var(--f-bg);
+  --color-f-bar: var(--f-bar);
+  --color-f-pn: var(--f-pn);
+  --color-f-pn2: var(--f-pn2);
+  --color-f-ln: var(--f-ln);
+  --color-f-ln2: var(--f-ln2);
+  --color-f-tx: var(--f-tx);
+  --color-f-mu: var(--f-mu);
+  --color-f-z: var(--f-z);
+  --color-f-am: var(--f-am);
+  --color-f-on: var(--f-on);
+  --color-f-ce: var(--f-ce);
+  --color-f-pe: var(--f-pe);
+  --color-f-up: var(--f-up);
+  --color-f-dn: var(--f-dn);
   --color-ink-bg: var(--ink-bg);
   --color-ink-surface: var(--ink-surface);
   --color-ink-raised: var(--ink-raised);
@@ -175,7 +177,40 @@ body {
 
 /* Light theme: Tailwind v4 colours are CSS variables, so remapping the zinc scale (and
    deepening accents for contrast on white) themes every component at once. */
+:root {
+  --f-bg: #09090b;
+  --f-bar: #0b0b0e;
+  --f-pn: #0f0f12;
+  --f-pn2: #17171b;
+  --f-ln: #232328;
+  --f-ln2: #313138;
+  --f-tx: #f4f4f5;
+  --f-mu: #a1a1aa;
+  --f-z: #71717a;
+  --f-am: #f4f4f5;
+  --f-on: #09090b;
+  --f-ce: #f87171;
+  --f-pe: #34d399;
+  --f-up: #22c55e;
+  --f-dn: #ef4444;
+}
+
 :root[data-theme="light"] {
+  --f-bg: #ffffff;
+  --f-bar: #ffffff;
+  --f-pn: #ffffff;
+  --f-pn2: #f4f4f5;
+  --f-ln: #e4e4e7;
+  --f-ln2: #d4d4d8;
+  --f-tx: #09090b;
+  --f-mu: #52525b;
+  --f-z: #71717a;
+  --f-am: #09090b;
+  --f-on: #ffffff;
+  --f-ce: #dc2626;
+  --f-pe: #059669;
+  --f-up: #16a34a;
+  --f-dn: #dc2626;
   --background: #f6f7f9;
   --foreground: #18181b;
   color-scheme: light;

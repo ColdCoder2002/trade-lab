@@ -165,6 +165,9 @@ class CandlesOut(BaseModel):
     candles: list[CandleOut]
 
 
+FIVE_M_SESSIONS = 5  # 5m charts other than the 1D view
+
+
 def session_day(now: datetime) -> date:
     """The day a 1D view shows: today once its session has opened, else the last session."""
     today = now.date()
@@ -210,13 +213,20 @@ def get_candles(
     now = datetime.now(IST)
 
     if interval == "5m" or range == "1d":
-        # 1D view: the current (or last) session in 5m candles, fetched live.
+        # 5m candles, fetched live: the current (or last) session for the 1D view,
+        # the last FIVE_M_SESSIONS sessions otherwise
         day = session_day(now)
+        first = day
+        back = 0 if range == "1d" else FIVE_M_SESSIONS - 1
+        while back:  # `range` is the query parameter here
+            first = holidays.previous_trading_day(first)
+            back -= 1
         with angel_errors(user, "candles"):
             live = candles.fetch(
-                angel_client(angel, session), "NSE", inst.token, candles.LIVE_5M, day, day
+                angel_client(angel, session), "NSE", inst.token, candles.LIVE_5M, first, day
             )
-        return _candles_out(inst, "5m", "1d", [b for b in live if series.ist(b.ts).date() == day])
+        keep = [b for b in live if first <= series.ist(b.ts).date() <= day]
+        return _candles_out(inst, "5m", "1d" if range == "1d" else range, keep)
 
     base = BASE[interval]
     with angel_errors(user, "candles"):

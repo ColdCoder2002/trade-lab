@@ -10,6 +10,7 @@ import { ChartHeader } from "@/components/chart/chart-header";
 import { ChartLegend } from "@/components/chart/chart-legend";
 import { DeliveryButton } from "@/components/chart/delivery-button";
 import { baseOptions, istLabel, toOhlcv, type Ohlcv } from "@/components/chart/chart-theme";
+import { foldTick } from "@/components/chart/live-bar";
 import { DrawingSettings, DrawingToolbar } from "@/components/chart/drawings/drawing-settings";
 import { DrawingEngine } from "@/components/chart/drawings/engine";
 import { INTERVALS } from "@/components/chart/intervals";
@@ -58,10 +59,16 @@ type CellProps = {
   register: (api: CellApi) => void;
   onSymbol: (symbol: string) => void;
   onPanel: () => void;
+  /** Live price from ticks: moves the last candle between fetches. */
+  tick?: number;
+  /** Shown over the chart (e.g. the day's P&L). */
+  overlay?: React.ReactNode;
+  fixedSymbol?: boolean;
+  headerExtra?: React.ReactNode;
 };
 
 /** One chart: candles, indicators and drawings on our Angel data. */
-export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register, onSymbol, onPanel }: CellProps) {
+export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register, onSymbol, onPanel, tick, overlay, fixedSymbol, headerExtra }: CellProps) {
   const qc = useQueryClient();
   const { theme } = useTheme();
   const { tool, setTool, cursor, setCursor, magnet, setMagnet, stay, setStay, lockAll, setLockAll, hideAll, setHideAll, emoji, setEmoji } = g;
@@ -388,6 +395,20 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     };
   }, [bars, style, studies, outputs, paneOf, intraday, dl, dZones, dViews]);
 
+  // Live ticks move the last candle without rebuilding the chart.
+  const lastBar = useRef<Ohlcv | undefined>(undefined);
+  useEffect(() => {
+    lastBar.current = bars.at(-1);
+  }, [bars]);
+  useEffect(() => {
+    const s = mainRef.current;
+    if (!s || tick === undefined) return;
+    const next = foldTick(lastBar.current, tick, Date.now() / 1000, interval);
+    if (!next) return;
+    lastBar.current = next;
+    s.update(style === "candles" ? next : { time: next.time, value: next.close });
+  }, [tick, interval, style]);
+
   // Where each pane starts, so pane legends sit at the top-left of their pane.
   useEffect(() => {
     const c = chart.current;
@@ -578,6 +599,8 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
         railProps={railProps}
         onPanel={onPanel}
         onClose={onClose}
+        fixedSymbol={fixedSymbol}
+        extra={headerExtra}
       />
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
@@ -637,6 +660,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
             </p>
           )}
           {error && <p className="absolute inset-0 grid place-items-center text-sm text-red-400">{(error as Error).message}</p>}
+          {overlay}
         </div>
         {drawEdit && selected && selected.id === drawEdit && (
           <DrawingSettings
