@@ -319,6 +319,7 @@ class UsageIn(BaseModel):
     """Numbers only the GitHub job can read (with its own tokens); None = not measured."""
 
     github_minutes: int | None = Field(default=None, ge=0)
+    github_public: bool = False  # public repo: Actions minutes are free
     cloudflare_today: int | None = Field(default=None, ge=0)
     backup_age_days: float | None = Field(default=None, ge=0)
 
@@ -341,7 +342,15 @@ def usage_report(body: UsageIn, db: Annotated[Session, Depends(get_db)]) -> Usag
         usage.Line(
             "Vercel CPU", cpu_ms / 3_600_000, usage.VERCEL_CPU_H, "h in 30 days", "≈ API only"
         ),
-        usage.Line("GitHub Actions", body.github_minutes, usage.GITHUB_MINUTES, "min"),
+        usage.Line(
+            "GitHub Actions",
+            None if body.github_public else body.github_minutes,
+            usage.GITHUB_MINUTES,
+            "min",
+            f"free while the repo is public ({body.github_minutes or 0} min used)"
+            if body.github_public
+            else "",
+        ),
         usage.Line(
             "Cloudflare today",
             body.cloudflare_today,

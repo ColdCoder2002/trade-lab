@@ -54,3 +54,10 @@ def test_backup_age_uses_newest_live_artifact(monkeypatch: pytest.MonkeyPatch) -
     assert ui.backup_age_days("o/r", "t", NOW) == 4.6
     monkeypatch.setattr(ui, "_get", lambda *a, **k: {"artifacts": []})
     assert ui.backup_age_days("o/r", "t", NOW) is None
+
+
+def test_repo_public(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ui, "_get", lambda *a, **k: {"private": False})
+    assert ui.repo_public("o/r", "t") is True
+    monkeypatch.setattr(ui, "_get", lambda *a, **k: {"private": True})
+    assert ui.repo_public("o/r", "t") is False

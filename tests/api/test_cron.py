@@ -201,3 +201,10 @@ def test_batch_reads_candles_once_per_chunk(
     body = client.post(BATCH, json={"force": True}, headers=auth()).json()
     assert body["synced"] == 5
     assert len([r for r in reads if "candle_series.data" in r]) == 1  # one prefetch, 5 stocks
+
+
+def test_usage_report_public_repo_minutes_are_free(client: TestClient) -> None:
+    body = {"github_minutes": 1900, "github_public": True, "backup_age_days": 1}
+    res = client.post("/api/cron/usage-report", json=body, headers=auth()).json()
+    assert "GitHub Actions</b>: not measured · free while the repo is public (1900" in res["text"]
+    assert res["max_pct"] < 70

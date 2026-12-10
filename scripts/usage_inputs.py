@@ -54,6 +54,11 @@ def github_minutes(repo: str, token: str, now: datetime) -> int:
         page += 1
 
 
+def repo_public(repo: str, token: str) -> bool:
+    h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    return not _get(f"{GH}/repos/{repo}", h).get("private", True)
+
+
 def backup_age_days(repo: str, token: str, now: datetime) -> float | None:
     h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
     arts = _get(f"{GH}/repos/{repo}/actions/artifacts?name=db-backup&per_page=10", h)
@@ -79,6 +84,12 @@ def main() -> None:
     repo, gh_token = os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GH_TOKEN", "")
     cf_account, cf_token = os.environ.get("CF_ACCOUNT_ID", ""), os.environ.get("CF_API_TOKEN", "")
     out: dict[str, float | int] = {}
+    if repo and gh_token:
+        try:
+            if repo_public(repo, gh_token):
+                out["github_public"] = 1  # public repos run Actions for free
+        except Exception as exc:
+            print(f"::warning::repo visibility unreadable: {type(exc).__name__}", file=sys.stderr)
     steps: list[tuple[str, Callable[[], float | int | None], bool]] = [
         ("github_minutes", lambda: github_minutes(repo, gh_token, now), bool(repo and gh_token)),
         ("backup_age_days", lambda: backup_age_days(repo, gh_token, now), bool(repo and gh_token)),
