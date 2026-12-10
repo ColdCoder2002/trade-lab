@@ -1,7 +1,7 @@
 /** Live Nifty page: API types and pure helpers (formatting, chain maths, live candles). */
 
 export type Price = { ltp: string; prev: string; change: string; change_pct: string | null };
-export type FuturePrice = Price & { symbol: string; expiry: string; basis: string };
+export type FuturePrice = Price & { symbol: string; expiry: string; basis: string; /** Angel NFO token (live ticks) */ token?: string };
 
 export type OptionSide = {
   token: string;
@@ -28,6 +28,10 @@ export type LiveSnapshot = {
   underlying: string;
   label: string;
   index_token: string;
+  /** Angel NSE token of India VIX (live ticks) */
+  vix_token?: string;
+  /** yearly risk-free rate the server prices with */
+  rate?: number;
   time_ist: string;
   spot: Price;
   future: FuturePrice | null;

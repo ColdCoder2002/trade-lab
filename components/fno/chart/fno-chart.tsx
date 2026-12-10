@@ -64,6 +64,7 @@ export function FnoChart({
   const shape = useRef({ first: 0, len: 0, last: 0 });
   const [hover, setHover] = useState<number | null>(null);
   const [pos, setPos] = useState<Placed[]>([]);
+  const [gen, setGen] = useState(0); // bumps when the chart is created again
   const strikesRef = useRef(strikes);
   const hasLower = !!lower;
 
@@ -121,6 +122,7 @@ export function FnoChart({
     candles.current = s;
     volume.current = v;
     shape.current = { first: 0, len: 0, last: 0 };
+    setGen((g) => g + 1); // effects below draw again on the new chart
     return () => {
       ro.disconnect();
       c.remove();
@@ -148,7 +150,7 @@ export function FnoChart({
       c.removeSeries(line.current);
       line.current = null;
     }
-  }, [hasLower]);
+  }, [hasLower, gen]);
 
   // candles: update the last one in place, reload on a new series
   useEffect(() => {
@@ -170,7 +172,7 @@ export function FnoChart({
     }
     shape.current = { first: bars[0]?.t ?? 0, len: bars.length, last: bars[bars.length - 1]?.c ?? 0 };
     requestAnimationFrame(measure);
-  }, [bars, measure]);
+  }, [bars, measure, gen]);
 
   useEffect(() => {
     const l = line.current;
@@ -182,7 +184,7 @@ export function FnoChart({
           : { type: "price", precision: lower.digits, minMove: 1 / 10 ** lower.digits },
     });
     l.setData(lower.points.map((p) => ({ time: ct(p.t), value: p.v })));
-  }, [lower, hasLower]);
+  }, [lower, hasLower, gen]);
 
   // index chart: keep +/- 110 points around the price in view, so nearby strikes show
   const padded = !!strikes;
@@ -200,7 +202,7 @@ export function FnoChart({
         };
       },
     });
-  }, [padded, digits]);
+  }, [padded, digits, gen]);
 
   // support / resistance lines (most put / call OI)
   useEffect(() => {
@@ -210,8 +212,11 @@ export function FnoChart({
       support ? s.createPriceLine({ price: support, color: PE, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "Support" }) : null,
       resistance ? s.createPriceLine({ price: resistance, color: CE, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "Resistance" }) : null,
     ];
-    return () => lines.forEach((l) => l && s.removePriceLine(l));
-  }, [support, resistance]);
+    return () => {
+      if (candles.current !== s) return; // the chart is already gone
+      lines.forEach((l) => l && s.removePriceLine(l));
+    };
+  }, [support, resistance, gen]);
 
   const at = hover !== null ? bars.find((b) => b.t === hover) : bars[bars.length - 1];
   const fmt = digits ? f2 : f0;
@@ -288,4 +293,9 @@ function OiGutter({
       ))}
     </div>
   );
+}
+
+/** Shown over the chart area while its candles are on the way. */
+export function ChartWait() {
+  return <p className="pointer-events-none absolute inset-x-0 top-24 z-10 animate-pulse text-center text-sm text-f-mu">Loading chart…</p>;
 }

@@ -1,5 +1,6 @@
 """Minimal Angel SmartAPI client. Only allowlisted endpoints can be called."""
 
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -66,6 +67,31 @@ def _shared_http() -> httpx.Client:
     return _SHARED
 
 
+class Pacer:
+    """Turns shared by several clients (e.g. every chart request of one user at once), so
+    together they keep at least `min_interval` seconds between Angel calls."""
+
+    def __init__(
+        self,
+        min_interval: float,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._min_interval = min_interval
+        self._clock = clock
+        self._sleep = sleep
+        self._lock = threading.Lock()
+        self._next = -1e9
+
+    def wait(self) -> None:
+        with self._lock:  # book a turn, then wait for it outside the lock
+            now = self._clock()
+            start = max(now, self._next)
+            self._next = start + self._min_interval
+        if start > now:
+            self._sleep(start - now)
+
+
 class AngelClient:
     def __init__(
         self,
@@ -85,6 +111,7 @@ class AngelClient:
         self._min_interval = min_interval
         self._clock = clock
         self._last_call = -1e9
+        self._pacer: Pacer | None = None
 
     def fail_fast(self) -> None:
         """One attempt only: for pages that poll anyway (a retry would only add load)."""
@@ -94,7 +121,14 @@ class AngelClient:
         """Keep at least this many seconds between calls (bulk jobs)."""
         self._min_interval = min_interval
 
+    def pace_with(self, pacer: Pacer) -> None:
+        """Take turns with every other client using this pacer."""
+        self._pacer = pacer
+
     def _wait_turn(self) -> None:
+        if self._pacer is not None:
+            self._pacer.wait()
+            return
         wait = self._last_call + self._min_interval - self._clock()
         if wait > 0:
             self._sleep(wait)

@@ -35,7 +35,7 @@ function Live() {
   const props = {
     snap: q.data,
     prevOi: prev.data,
-    updatedAt: q.dataUpdatedAt,
+    updatedAt: q.updatedAt,
     now,
     live: q.live,
     failed: q.isError,

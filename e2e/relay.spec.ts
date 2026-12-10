@@ -70,6 +70,45 @@ test("home heatmap and top movers move with ticks", async ({ page, isMobile }) =
   if (!isMobile) await expect(page.getByText("+10.00%").first()).toBeVisible();
 });
 
+test("F&O page: index and option premiums move with ticks, snapshot polling stops", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop chain");
+  await page.clock.install({ time: MARKET_OPEN });
+  const calls = await mockApi(page, { user: OWNER });
+  await page.route("**/api/live/ticket", (r) =>
+    r.fulfill({ json: { url: RELAY, ticket: "T", expires_at: "2026-12-09T05:01:00Z" } }),
+  );
+  let relay: WebSocketRoute | null = null;
+  const wants: { params: { mode: number; tokenList: { exchangeType: number; tokens: string[] }[] } }[] = [];
+  await page.routeWebSocket(RELAY, (ws) => {
+    relay = ws;
+    ws.onMessage((m) => (m === "ping" ? ws.send("pong") : wants.push(JSON.parse(String(m)))));
+  });
+  await page.goto("/fno");
+  const strip = page.getByTestId("fno-strip");
+  await expect(strip).toContainText("25,893.25");
+  await expect.poll(() => wants.length).toBeGreaterThan(0);
+  // snap packets (OI + depth) for the index and every option of the window
+  const sub = wants.at(-1)!.params;
+  expect(sub.mode).toBe(3);
+  expect(sub.tokenList.find((x) => x.exchangeType === 1)?.tokens).toContain("99926000");
+  expect(sub.tokenList.find((x) => x.exchangeType === 2)?.tokens).toContain("1010");
+
+  const lv = (price: number, buy: boolean) => ({ buy, qty: 650, price, orders: 3 });
+  relay!.send(Buffer.from(makePacket({ mode: 3, exchange: 1, token: "99926000", ltp: 25910.5 })));
+  relay!.send(Buffer.from(makePacket({ mode: 3, exchange: 2, token: "1010", ltp: 150, oi: 4_000_000, levels: [lv(149.95, true), lv(150.05, false)] })));
+  await page.clock.runFor(600);
+  await expect(strip).toContainText("25,910.50");
+  await expect(page.getByTestId("chain-ce-25900")).toContainText("150.00");
+
+  const snaps = () => calls.filter((c) => c.url().includes("/api/fno/live")).length;
+  const before = snaps();
+  for (let i = 0; i < 4; i++) {
+    relay!.send(Buffer.from(makePacket({ mode: 3, exchange: 1, token: "99926000", ltp: 25911 + i })));
+    await page.clock.runFor(2000);
+  }
+  expect(snaps()).toBe(before);
+});
+
 test("without a relay the page keeps polling as before", async ({ page }) => {
   await page.clock.install({ time: MARKET_OPEN });
   const calls = await mockApi(page, { user: OWNER }); // ticket route not mocked: 404

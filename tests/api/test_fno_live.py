@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from backend.db.models import FnoSeries
 from backend.fno.data import points
+from backend.fno.live import charts
 from backend.integrations import angel
 from backend.services import series
 from tests.conftest import FakeAngel
@@ -79,6 +80,9 @@ def test_live_snapshot_in_one_quote_call(ready: TestClient, fake_angel: FakeAnge
         "change_pct": "0.44",
     }
     assert body["future"]["basis"] == "86.40" and body["vix"]["ltp"] == "15.8"
+    # what the browser needs to move the page with live ticks
+    assert (body["index_token"], body["vix_token"], body["future"]["token"]) == (NIFTY, VIX, "901")
+    assert body["rate"] == 0.065
     assert body["lot_size"] == 65 and body["strike_step"] == "50.00"
     assert [e["date"] for e in body["expiries"]] == [SOON.isoformat(), LATER.isoformat()]
     assert body["expiry"] == SOON.isoformat()
@@ -145,6 +149,15 @@ def test_owner_previous_oi(ready: TestClient, session_factory: sessionmaker[Sess
     assert res == {"available": True, "oi": {"1036": 4200}}
 
 
+@pytest.fixture(autouse=True)
+def _fresh_chart_cache() -> None:
+    charts.clear_cache()
+
+
+def candle_calls(fake: FakeAngel) -> list[dict[str, Any]]:
+    return [json.loads(r.content) for r in fake.calls if r.url.path == angel.CANDLES]
+
+
 def test_chart_index_and_option(ready: TestClient, fake_angel: FakeAngel) -> None:
     today = date.today()
     fake_angel.by_series[(NIFTY, "FIVE_MINUTE")] = five_min_rows(today, 25900)
@@ -162,6 +175,9 @@ def test_chart_index_and_option(ready: TestClient, fake_angel: FakeAngel) -> Non
     assert [p["v"] for p in opt["oi"]] == [4000, 4001, 4002]
     g = opt["greeks"][0]
     assert g["iv"] is not None and 0.4 < g["delta"] < 0.6 and g["theta"] < 0
+
+    # the option chart reused the index candles the index chart fetched a moment ago
+    assert [c["symboltoken"] for c in candle_calls(fake_angel)] == [NIFTY, "1036"]
 
     assert ready.get("/api/fno/chart", params={"contract": "77"}).status_code == 404
     assert ready.get("/api/fno/chart", params={"contract": "1; drop"}).status_code == 422

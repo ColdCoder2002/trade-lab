@@ -160,3 +160,19 @@ def test_open_interest_parses_rows() -> None:
         "NFO", "1", "FIVE_MINUTE", "2026-12-01 00:00", "2026-12-01 23:59"
     )
     assert got == [("2026-12-01T09:15:00+05:30", 1200), ("2026-12-01T09:20:00+05:30", 0)]
+
+
+def test_pacer_spaces_calls_of_clients_sharing_it() -> None:
+    now = [100.0]
+    slept: list[float] = []
+
+    def sleep(s: float) -> None:
+        slept.append(round(s, 2))
+        now[0] += s
+
+    pacer = angel.Pacer(0.35, clock=lambda: now[0], sleep=sleep)
+    pacer.wait()  # first call goes at once
+    pacer.wait()  # second waits its turn
+    now[0] += 1.0  # a quiet second: the next call goes at once
+    pacer.wait()
+    assert slept == [0.35]

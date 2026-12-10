@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { FnoChart } from "@/components/fno/chart/fno-chart";
+import { ChartWait, FnoChart } from "@/components/fno/chart/fno-chart";
 import { BackIcon, Chevron, Flash, Signed, StaleBar, TradeButtons, isStale } from "@/components/fno/live/bits";
 import { LowerPicker, lowerLine, OptionStats, type LiveProps, type LowerKey } from "@/components/fno/live/desktop";
 import { useFnoChart } from "@/hooks/use-fno-live";
@@ -399,6 +399,7 @@ function PhoneOption({
         </div>
         <div className="relative h-[320px] p-1.5">
           <FnoChart key={token} bars={ch.bars} name={`${f0(row.strike)} ${sideLabel(side)}`} digits={2} lower={lower} compactLegend />
+          {!ch.data && <ChartWait />}
           <div className="pointer-events-none absolute left-3 top-7 z-10">
             <OptionStats q={q} oi={oiChange(q, prevOi)} />
           </div>

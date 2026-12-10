@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 
-import { FnoChart, type LowerLine } from "@/components/fno/chart/fno-chart";
+import { ChartWait, FnoChart, type LowerLine } from "@/components/fno/chart/fno-chart";
 import { Flash, Signed, StaleBar, TradeButtons, isStale } from "@/components/fno/live/bits";
 import { useFnoChart } from "@/hooks/use-fno-live";
 import {
@@ -255,6 +255,7 @@ function ChartPanel({
             lower={tab.kind === "option" ? lower : null}
           />
         )}
+        {!ch.data && !ch.error && <ChartWait />}
         {found && (
           <div className="pointer-events-none absolute left-4 top-8 z-10">
             <OptionStats q={found.q} oi={oiChange(found.q, prevOi)} />

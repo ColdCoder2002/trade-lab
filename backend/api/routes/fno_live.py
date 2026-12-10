@@ -17,8 +17,13 @@ from backend.fno.data import store
 from backend.fno.live import charts, snapshot
 from backend.fno.live.chain import Level, Quote, Side, pct
 from backend.fno.live.snapshot import NoContractsError, UnknownExpiryError
+from backend.integrations.angel import Pacer
 
 IST = ZoneInfo("Asia/Kolkata")
+# Angel serves ~3 candle / OI calls a second per key; every chart request of one user
+# (several open at once after a page load) takes turns on one pacer
+CHART_GAP_S = 0.5  # 0.35 s still drew "access rate" refusals (each costs a 1 s wait)
+_chart_pacers: dict[int, Pacer] = {}
 log = logging.getLogger("trade_lab.fno")
 
 router = APIRouter()
@@ -50,6 +55,7 @@ def _price(q: Quote) -> PriceOut:
 
 
 class FutureOut(PriceOut):
+    token: str  # Angel NFO token, for live ticks in the browser
     symbol: str
     expiry: date
     basis: Decimal
@@ -108,6 +114,8 @@ class LiveOut(BaseModel):
     underlying: str
     label: str
     index_token: str
+    vix_token: str  # for live ticks in the browser
+    rate: float  # yearly risk-free rate used for IV and Greeks
     time_ist: str
     spot: PriceOut
     future: FutureOut | None
@@ -170,6 +178,7 @@ def live(
         fq = snap.future.quote
         fut = FutureOut(
             **_price(fq).model_dump(),
+            token=fq.token,
             symbol=snap.future.symbol,
             expiry=snap.future.expiry,
             basis=fq.ltp - snap.spot.ltp,
@@ -178,6 +187,8 @@ def live(
         underlying=u.key,
         label=u.label,
         index_token=u.index_token,
+        vix_token=fno_config.VIX_TOKEN,
+        rate=fno_config.RISK_FREE_RATE,
         time_ist=now.strftime("%H:%M:%S"),
         spot=_price(snap.spot),
         future=fut,
@@ -272,7 +283,9 @@ def chart(
     u = _underlying(underlying)
     try:
         with angel_errors(user, "fno_chart"):
-            ch = charts.build(db, angel_client(angel, session), u, contract, _now().date())
+            client = angel_client(angel, session)
+            client.pace_with(_chart_pacers.setdefault(user.id, Pacer(CHART_GAP_S)))
+            ch = charts.build(db, client, u, contract, _now().date(), user=str(user.id))
     except charts.UnknownTokenError as exc:
         raise ApiError(404, "unknown_contract", "Unknown contract.") from exc
     return ChartOut(

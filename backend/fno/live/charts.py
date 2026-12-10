@@ -1,6 +1,7 @@
 """5-minute charts for the Nifty page: the index, a future or an option (with its OI, IV,
 delta and theta per candle). Always read with the caller's own Angel session."""
 
+import time
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -16,6 +17,14 @@ from backend.services import holidays, series
 from backend.services.series import Bar
 
 FIVE = "FIVE_MINUTE"
+INDEX_TTL_S = 60.0  # the index chart and every option chart of one user share these candles
+
+# (user, token, first day, today) -> (fetched at, bars); per user (own session each)
+_index_cache: dict[tuple[str, str, date, date], tuple[float, list[Bar]]] = {}
+
+
+def clear_cache() -> None:
+    _index_cache.clear()
 
 
 class UnknownTokenError(Exception):
@@ -76,12 +85,31 @@ def per_candle_greeks(
     return out
 
 
+def _index_bars(client: AngelClient, user: str, token: str, a: date, today: date) -> list[Bar]:
+    key = (user, token, a, today)
+    now = time.monotonic()
+    hit = _index_cache.get(key)
+    if hit and now - hit[0] < INDEX_TTL_S:
+        return hit[1]
+    bars = _bars(client, "NSE", token, a, today)
+    for k in [k for k, (at, _) in _index_cache.items() if now - at >= INDEX_TTL_S]:
+        del _index_cache[k]
+    _index_cache[key] = (now, bars)
+    return bars
+
+
 def build(
-    db: Session, client: AngelClient, u: Underlying, token: str, today: date, sessions: int = 3
+    db: Session,
+    client: AngelClient,
+    u: Underlying,
+    token: str,
+    today: date,
+    sessions: int = 3,
+    user: str = "",
 ) -> Chart:
     a = first_day(today, sessions)
     if token == u.index_token:
-        return Chart(token, "INDEX", _bars(client, "NSE", token, a, today), [], [])
+        return Chart(token, "INDEX", _index_bars(client, user, token, a, today), [], [])
     c = db.get(FnoContract, token)
     if c is None or c.underlying != u.key:
         raise UnknownTokenError
@@ -90,6 +118,6 @@ def build(
     oi = oi_points(client.open_interest(c.exchange, token, FIVE, *span))
     if c.kind == "FUT" or c.strike is None:
         return Chart(token, "FUT", bars, oi, [])
-    index = _bars(client, "NSE", u.index_token, a, today)
+    index = _index_bars(client, user, u.index_token, a, today)
     greeks = per_candle_greeks(bars, index, float(c.strike), c.expiry, c.kind == "CE")
     return Chart(token, c.kind, bars, oi, greeks)
