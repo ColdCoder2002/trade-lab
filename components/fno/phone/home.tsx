@@ -7,7 +7,7 @@ import { ClosedRow, OrderTimeline, PendingRow, PositionCard } from "@/components
 import { Cap, NUM, PnlBar, Spark, WinRing, pnlText, pnlTone } from "@/components/fno/phone/ui";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f0, f2, pc, sg, type Bar, type LiveSnapshot, type Price } from "@/lib/fno/live";
-import { doneOrders, openPositions, pendingOrders, type FnoPosition } from "@/lib/fno/paper";
+import { doneOrders, openPositions, pnlTitle, pendingOrders, type FnoPosition } from "@/lib/fno/paper";
 import type { HomeTab, PhoneView } from "@/lib/fno/phone";
 
 const TABS: { key: HomeTab; label: string }[] = [
@@ -146,7 +146,7 @@ export function PhoneHome({
             <div className="rounded-2xl border border-f-ln bg-gradient-to-b from-f-pn2 to-f-pn p-3.5">
               <div className="flex items-start justify-between">
                 <div>
-                  <Cap>Today&apos;s P&amp;L</Cap>
+                  <Cap>{pnlTitle(pnl.title)}</Cap>
                   <div className={`${NUM} mt-0.5 text-[30px] font-extrabold tracking-tight ${pnlTone(pnl.total)}`}>{pnlText(pnl.total)}</div>
                 </div>
                 <WinRing wins={pnl.wins} trades={pnl.trades} size={52} />
@@ -161,7 +161,7 @@ export function PhoneHome({
             </div>
             <b className="mb-2 mt-5 block text-[15px]">Open · {open.length}</b>
             {open.length ? open.map(card) : <Empty>No open positions</Empty>}
-            <b className="mb-2 mt-5 block text-[15px]">Closed today · {closed.length}</b>
+            <b className="mb-2 mt-5 block text-[15px]">{pnl.title === "Today" ? "Closed today" : `Closed · ${pnl.title}`} · {closed.length}</b>
             {closed.length ? (
               <div className="rounded-2xl border border-f-ln bg-f-pn px-3.5">
                 {closed.map((p) => (
@@ -177,7 +177,7 @@ export function PhoneHome({
           <>
             <b className="mb-2 block text-[15px]">Pending · {pending.length}</b>
             {pending.length ? pending.map((o) => <PendingRow key={o.id} o={o} paper={paper} />) : <Empty>No pending orders</Empty>}
-            <b className="mb-2 mt-5 block text-[15px]">Today · {done.length}</b>
+            <b className="mb-2 mt-5 block text-[15px]">{pnl.title} · {done.length}</b>
             {done.length ? <OrderTimeline orders={done} /> : <Empty>No orders today</Empty>}
           </>
         )}

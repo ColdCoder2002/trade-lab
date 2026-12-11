@@ -392,6 +392,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     const onMove = (p: MouseEventParams) => setHover(p.time ? (byTime.get(Number(p.time)) ?? null) : null);
     c.subscribeCrosshairMove(onMove);
     return () => {
+      if (chart.current !== c) return; // the chart is gone; touching it would schedule a paint on a dead canvas
       c.unsubscribeCrosshairMove(onMove);
       try {
         marks?.detach();
@@ -427,7 +428,9 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     } catch {
       // The series was replaced while this ran.
     }
+    const c = chart.current;
     return () => {
+      if (chart.current !== c) return;
       try {
         plugin?.detach();
       } catch {
@@ -450,7 +453,9 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     } catch {
       // The series was replaced while this ran.
     }
+    const c = chart.current;
     return () => {
+      if (chart.current !== c) return;
       for (const p of made) {
         try {
           main.removePriceLine(p);

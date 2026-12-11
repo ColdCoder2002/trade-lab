@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from backend.fno.paper import service
 from tests.conftest import FakeAngel
 from tests.fno.helpers import chain
-from tests.fno.paper.helpers import at
+from tests.fno.paper.helpers import DAY, at
 
 SECRET = "s" * 40
 OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
@@ -95,6 +95,130 @@ def test_order_flow(
     out = ready.post("/api/fno/paper/exit", json={"token": CE, "product": "MIS"}).json()
     assert again["order"]["status"] == "FILLED"
     assert out["order"]["role"] == "EXIT" and out["order"]["fill_price"] == "78.50"
+
+
+def test_second_exit_tap_is_refused(ready: TestClient) -> None:
+    """A double tap on Exit (owner 2026-12-11) must not sell twice and buy back."""
+    ready.post("/api/fno/paper/orders", json=BUY)
+    first = ready.post("/api/fno/paper/exit", json={"token": CE, "product": "MIS"})
+    second = ready.post("/api/fno/paper/exit", json={"token": CE, "product": "MIS"})
+    assert first.json()["order"]["status"] == "FILLED"
+    assert second.status_code == 400
+    assert "No open position" in second.json()["error"]["message"]
+    snap = ready.post("/api/fno/paper/sync").json()
+    assert [o["side"] for o in snap["orders"] if o["status"] == "FILLED"] == ["sell", "buy"]
+    assert snap["positions"][0]["qty"] == 0
+
+
+def test_trade_details(
+    ready: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post("/api/fno/paper/orders", json=BUY | {"stop": "80", "target": "130"})
+    fake_angel.quotes[CE] = {"ltp": 79, "close": 90, "depth": depth(78.5, 79.5)}
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 0, s=30))
+    ready.post("/api/fno/paper/sync")  # the stop fills at 78.50
+
+    res = ready.get("/api/fno/paper/trades", params={"contract": CE, "product": "MIS"}).json()
+    (trip,) = res["trips"]
+    assert (trip["direction"], trip["qty"], trip["avg_entry"], trip["avg_exit"]) == (
+        "long",
+        65,
+        "100.50",
+        "78.50",
+    )
+    assert (trip["closed_by"], trip["trailed"], trip["stop"], trip["target"]) == (
+        "STOP",
+        False,
+        "80.00",
+        "130.00",
+    )
+    assert trip["gross"] == "-1430.00"
+    parts = trip["charges_detail"]
+    assert parts["brokerage"] == "40.00" and float(parts["stt"]) > 0
+    assert float(trip["net"]) == pytest.approx(-1430 - float(trip["charges"]))
+    assert [f["role"] for f in trip["fills"]] == ["ENTRY", "STOP"]
+
+    friend = TestClient(ready.app, base_url="https://testserver")
+    friend.post("/api/auth/login", json=FRIEND)
+    assert (
+        friend.get("/api/fno/paper/trades", params={"contract": CE, "product": "MIS"}).status_code
+        == 404
+    )
+    assert (
+        ready.get(
+            "/api/fno/paper/trades", params={"contract": "1; x", "product": "MIS"}
+        ).status_code
+        == 422
+    )
+
+
+def test_set_change_and_remove_exits(
+    ready: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post("/api/fno/paper/orders", json=BUY)  # no exits yet
+    exits = {"token": CE, "product": "MIS"}
+
+    bad = ready.post("/api/fno/paper/exits", json=exits | {"stop": "120"}).json()
+    assert "Stop loss must be below the current price" in bad["error"]["message"]
+
+    snap = ready.post("/api/fno/paper/exits", json=exits | {"stop": "80", "target": "130"}).json()
+    pos = snap["positions"][0]
+    assert (pos["stop"], pos["target"]) == ("80.00", "130.00")
+
+    snap = ready.post("/api/fno/paper/exits", json=exits | {"stop": "90", "trail": "5"}).json()
+    pos = snap["positions"][0]
+    # a trailing stop at once moves up to the best price (100) minus its step
+    assert (pos["stop"], pos["target"], pos["trail"]) == ("95.00", None, "5.00")
+    live = [o for o in snap["orders"] if o["role"] in ("STOP", "TARGET") and o["status"] == "OPEN"]
+    assert len(live) == 1  # the old stop and target were replaced
+
+    fake_angel.quotes[CE] = {"ltp": 89, "close": 90, "depth": depth(88.5, 89.5)}
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 0, s=30))
+    snap = ready.post("/api/fno/paper/sync").json()
+    assert snap["positions"][0]["qty"] == 0
+    none = ready.post("/api/fno/paper/exits", json=exits | {"stop": "50"}).json()
+    assert "No open position" in none["error"]["message"]
+
+
+def test_modify_pending_order(ready: TestClient) -> None:
+    limit = ready.post("/api/fno/paper/orders", json=BUY | {"kind": "LIMIT", "price": "60"}).json()
+    oid = limit["order"]["id"]
+
+    moved = ready.patch(f"/api/fno/paper/orders/{oid}", json={"price": "70"}).json()
+    assert (moved["order"]["status"], moved["order"]["price"]) == ("OPEN", "70.00")
+    assert moved["snapshot"]["wallet"]["blocked"] == "4550.00"  # 70 x 65
+
+    market = ready.patch(f"/api/fno/paper/orders/{oid}", json={}).json()
+    assert market["order"]["kind"] == "MARKET" and market["order"]["status"] == "FILLED"
+    assert market["order"]["fill_price"] == "100.50"
+
+    again = ready.patch(f"/api/fno/paper/orders/{oid}", json={"price": "65"})
+    assert again.status_code == 400 and "no longer pending" in again.json()["error"]["message"]
+
+    friend = TestClient(ready.app, base_url="https://testserver")
+    friend.post("/api/auth/login", json=FRIEND)
+    assert friend.patch(f"/api/fno/paper/orders/{oid}", json={}).status_code == 404
+
+
+def test_after_midnight_the_page_still_reports_the_last_session(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post("/api/fno/paper/orders", json=BUY)
+    ready.post("/api/fno/paper/exit", json={"token": CE, "product": "MIS"})
+    tue = at(0, 10, DAY + timedelta(days=1))
+    monkeypatch.setattr(service, "now_ts", lambda: tue)
+    snap = ready.post("/api/fno/paper/sync").json()
+    assert (snap["day"], snap["is_today"]) == (DAY.isoformat(), False)
+    assert snap["today"]["trades"] == 1
+    assert [o["role"] for o in snap["orders"]] == ["EXIT", "ENTRY"]  # the whole day, not half
+
+
+def test_wallet_lock_is_a_row_lock_on_postgres() -> None:
+    """SQLite (tests) ignores row locks; production Postgres must get FOR UPDATE."""
+    from sqlalchemy.dialects import postgresql
+
+    sql = str(service.lock_query(1).compile(dialect=postgresql.dialect()))  # type: ignore[no-untyped-call]
+    assert sql.rstrip().endswith("FOR UPDATE")
 
 
 def test_checks(ready: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

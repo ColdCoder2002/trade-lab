@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { ExitsForm, ModifyForm, PaperPopup, TradeDetails } from "@/components/fno/live/paper-sheets";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f2 } from "@/lib/fno/live";
 import { doneOrders, markPrice, openPnl, optionName, pendingOrders, roleLabel, type FnoOrder, type FnoPosition } from "@/lib/fno/paper";
@@ -64,8 +65,10 @@ function PositionRow({ p, paper, onOpen }: { p: FnoPosition; paper: FnoPaperApi;
   const pnl = live + Number(p.realized_today);
   const lots = Math.abs(p.qty) / p.lot_size;
   const exiting = paper.exit.isPending && paper.exit.variables?.token === p.token;
+  const [sheet, setSheet] = useState<"exits" | "details" | null>(null);
+  const small = "rounded-md border border-f-ln2 px-2 py-0.5 font-bold text-f-mu hover:text-f-tx";
   return (
-    <div className={`flex items-center gap-2 border-b border-f-ln py-1.5 text-xs last:border-0 ${p.qty ? "" : "opacity-55"}`}>
+    <div className={`flex items-center gap-2 border-b border-f-ln py-1.5 text-xs last:border-0 ${p.qty ? "" : "opacity-70"}`}>
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left" title="Open its chart">
         <b className="block truncate text-[12.5px]">
           {optionName(p.strike, p.opt)}{" "}
@@ -79,6 +82,15 @@ function PositionRow({ p, paper, onOpen }: { p: FnoPosition; paper: FnoPaperApi;
         </span>
       </button>
       <b className={`${NUM} ${tone(pnl)}`}>{inr(pnl)}</b>
+      {p.qty !== 0 ? (
+        <button type="button" onClick={() => setSheet("exits")} className={small} title="Stop loss / target">
+          SL/T
+        </button>
+      ) : (
+        <button type="button" onClick={() => setSheet("details")} className={small}>
+          Details
+        </button>
+      )}
       {p.qty !== 0 && (
         <button
           type="button"
@@ -89,6 +101,9 @@ function PositionRow({ p, paper, onOpen }: { p: FnoPosition; paper: FnoPaperApi;
           {exiting ? "…" : "Exit"}
         </button>
       )}
+      <PaperPopup open={sheet !== null} onClose={() => setSheet(null)} label={sheet === "exits" ? "Stop loss and target" : "Trade details"} phone={false}>
+        {sheet === "exits" ? <ExitsForm p={p} ltp={price} paper={paper} onDone={() => setSheet(null)} /> : <TradeDetails token={p.token} product={p.product} strike={p.strike} opt={p.opt} />}
+      </PaperPopup>
     </div>
   );
 }
@@ -98,6 +113,7 @@ function OrderRow({ o, paper }: { o: FnoOrder; paper: FnoPaperApi }) {
   const role = roleLabel(o.role);
   const lots = o.qty / o.lot_size;
   const at = o.fill_price ?? o.price ?? o.trigger;
+  const [edit, setEdit] = useState(false);
   return (
     <div className="flex items-center gap-2 border-b border-f-ln py-1.5 text-xs last:border-0">
       <span className={`${NUM} w-10 flex-none text-[11px] text-f-z`}>{hhmm(o.fill_ts ?? o.placed_ts)}</span>
@@ -114,13 +130,23 @@ function OrderRow({ o, paper }: { o: FnoOrder; paper: FnoPaperApi }) {
         </span>
       </div>
       {pending ? (
-        <button
-          type="button"
-          onClick={() => paper.cancel.mutate(o.id)}
-          className="rounded-md border border-f-ln2 px-2 py-0.5 font-bold text-f-mu hover:text-f-tx"
-        >
-          Cancel
-        </button>
+        <>
+          {o.role === "ENTRY" && (
+            <button type="button" onClick={() => setEdit(true)} className="rounded-md border border-f-ln2 px-2 py-0.5 font-bold text-f-mu hover:text-f-tx">
+              Modify
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => paper.cancel.mutate(o.id)}
+            className="rounded-md border border-f-ln2 px-2 py-0.5 font-bold text-f-mu hover:text-f-tx"
+          >
+            Cancel
+          </button>
+          <PaperPopup open={edit} onClose={() => setEdit(false)} label="Modify order" phone={false}>
+            <ModifyForm o={o} ltp={paper.prices.get(o.token) ?? null} paper={paper} onDone={() => setEdit(false)} />
+          </PaperPopup>
+        </>
       ) : (
         <span className={`text-[11px] font-bold ${o.status === "FILLED" ? "text-f-tx" : "text-f-z"}`}>{o.status === "FILLED" ? "Done" : o.status === "CANCELLED" ? "Cancelled" : "Rejected"}</span>
       )}

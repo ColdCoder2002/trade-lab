@@ -2,7 +2,7 @@
 
 import { BackIcon } from "@/components/fno/live/bits";
 import { expiryLabel, f0, type Bar, type Side } from "@/lib/fno/live";
-import { NO_TRADES, type DayPnl } from "@/lib/fno/paper";
+import { NO_TRADES, pnlTitle, type DayPnl } from "@/lib/fno/paper";
 
 export const NUM = "font-fmono tabular-nums";
 
@@ -121,7 +121,7 @@ export function PnlBar({ pnl = NO_TRADES, open = 0, onOpen }: { pnl?: DayPnl; op
     >
       <WinRing wins={pnl.wins} trades={pnl.trades} />
       <span>
-        <Cap>Today&apos;s P&amp;L</Cap>
+        <Cap>{pnlTitle(pnl.title)}</Cap>
         <b className={`${NUM} block text-base ${pnlTone(pnl.total)}`}>{inr(pnl.total)}</b>
       </span>
       <span className="ml-auto text-[13px] font-semibold text-f-z">{open} open ›</span>

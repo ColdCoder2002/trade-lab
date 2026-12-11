@@ -4,7 +4,8 @@ import type { ChainRow } from "@/lib/fno/live";
 
 export type FnoProduct = "MIS" | "NRML";
 /** Today's paper P&L after charges: closed trades + open positions at live prices. */
-export type DayPnl = { total: number; realised: number; open: number; trades: number; wins: number };
+/** `title` is "Today", or the last session's date ("Fri 11 Dec") outside market days. */
+export type DayPnl = { total: number; realised: number; open: number; trades: number; wins: number; title: string };
 export type FnoSide = "buy" | "sell";
 
 export type FnoWallet = {
@@ -73,6 +74,9 @@ export type FnoPaper = {
   marks: FnoMark[];
   market_open: boolean;
   server_ts: number;
+  /** the trading day the "today" figures belong to; the last session out of hours */
+  day: string;
+  is_today: boolean;
 };
 
 export type FnoOrderRequest = {
@@ -116,10 +120,10 @@ export function openPnl(p: FnoPosition, price: number | null): number {
 
 /** Today's P&L after charges: closed trades + open positions at live prices. */
 export function dayPnl(paper: FnoPaper | undefined, live: Map<string, number>): DayPnl {
-  if (!paper) return { total: 0, realised: 0, open: 0, trades: 0, wins: 0 };
+  if (!paper) return NO_TRADES;
   const realised = Number(paper.today.realized) - Number(paper.today.charges);
   const open = paper.positions.reduce((s, p) => s + openPnl(p, markPrice(p, live)), 0);
-  return { total: realised + open, realised, open, trades: paper.today.trades, wins: paper.today.wins };
+  return { total: realised + open, realised, open, trades: paper.today.trades, wins: paper.today.wins, title: dayTitle(paper) };
 }
 
 /** Did a live price reach a pending order's level? Then the page asks the server to fill it
@@ -182,7 +186,16 @@ export function exitProgress(p: FnoPosition, price: number | null): number | nul
   return Math.min(1, Math.max(0, (price - sl) / (tp - sl)));
 }
 
-export const NO_TRADES: DayPnl = { total: 0, realised: 0, open: 0, trades: 0, wins: 0 };
+export const NO_TRADES: DayPnl = { total: 0, realised: 0, open: 0, trades: 0, wins: 0, title: "Today" };
+
+/** "Today", or "Fri 11 Dec" when the page shows the last session (night, weekend). */
+export function dayTitle(paper: Pick<FnoPaper, "day" | "is_today"> | undefined): string {
+  if (!paper || paper.is_today) return "Today";
+  return new Date(`${paper.day}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" }).replace(",", "");
+}
+
+/** "Today's P&L" or "P&L · Fri 11 Dec". */
+export const pnlTitle = (title: string) => (title === "Today" ? "Today's P&L" : `P&L · ${title}`);
 
 const money = (v: number | null) => (v !== null && Number.isFinite(v) && v > 0 ? v.toFixed(2) : undefined);
 
@@ -207,4 +220,56 @@ export function orderRequest(x: {
   if (target) req.target = target;
   if (trail) req.trail = trail;
   return req;
+}
+
+/** One fill inside a round trip (the closed-trade sheet). */
+export type FnoTripFill = { ts: number; side: FnoSide; role: FnoOrder["role"]; qty: number; price: string; charges: string };
+
+/** From flat to flat: average prices, what closed it, the stop / target set, every charge. */
+export type FnoTrip = {
+  direction: "long" | "short";
+  qty: number;
+  opened_ts: number;
+  closed_ts: number | null;
+  avg_entry: string;
+  avg_exit: string | null;
+  closed_by: FnoOrder["role"] | null;
+  trailed: boolean;
+  stop: string | null;
+  target: string | null;
+  gross: string;
+  charges: string;
+  charges_detail: Record<string, string>;
+  net: string;
+  fills: FnoTripFill[];
+};
+
+export type FnoTrades = { token: string; symbol: string; opt: "CE" | "PE"; strike: string; expiry: string; product: FnoProduct; lot_size: number; trips: FnoTrip[] };
+
+export type FnoExits = { token: string; product: FnoProduct; stop: string | null; target: string | null; trail: string | null };
+
+export const CHARGE_NAMES: [string, string][] = [
+  ["brokerage", "Brokerage"],
+  ["stt", "STT"],
+  ["exchange", "Exchange fee"],
+  ["sebi", "SEBI fee"],
+  ["stamp", "Stamp duty"],
+  ["gst", "GST"],
+];
+
+/** How a round trip ended, in words. */
+export function closedByText(t: FnoTrip): string {
+  if (t.closed_by === null) return "Still open";
+  if (t.closed_by === "STOP") return t.trailed ? "Trailing SL hit" : "Stop loss hit";
+  return { ENTRY: "Closed by a new order", EXIT: "Exited by you", TARGET: "Target hit", SQUAREOFF: "Squared off at 15:15", SETTLE: "Settled at expiry" }[t.closed_by];
+}
+
+/** The same checks the server makes on a position's exits, shown before sending. */
+export function exitsProblem(long: boolean, ltp: number | null, stop: number | null, target: number | null, trail: number | null): string | null {
+  if (trail !== null && stop === null) return "A trailing stop needs a stop loss.";
+  if (trail !== null && !(trail > 0)) return "The trailing step must be above 0.";
+  if (ltp === null) return null;
+  if (stop !== null && (long ? stop >= ltp : stop <= ltp)) return `Stop loss must be ${long ? "below" : "above"} the current price (${ltp.toFixed(2)}).`;
+  if (target !== null && (long ? target <= ltp : target >= ltp)) return `Target must be ${long ? "above" : "below"} the current price (${ltp.toFixed(2)}).`;
+  return null;
 }

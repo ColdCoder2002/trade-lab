@@ -1,6 +1,6 @@
 "use client";
 
-import type { DayPnl } from "@/lib/fno/paper";
+import { pnlTitle, type DayPnl } from "@/lib/fno/paper";
 
 const inr = (v: number) => `${v < 0 ? "−" : v > 0 ? "+" : ""}₹${Math.abs(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const tone = (v: number) => (v > 0 ? "text-f-up" : v < 0 ? "text-f-dn" : "text-f-tx");
@@ -9,7 +9,7 @@ const tone = (v: number) => (v > 0 ? "text-f-up" : v < 0 ? "text-f-dn" : "text-f
 export function PnlBadge({ pnl }: { pnl: DayPnl }) {
   return (
     <div className="pointer-events-none absolute bottom-10 left-3 z-10 rounded-lg border border-f-ln bg-f-pn/90 px-3 py-1.5 backdrop-blur" data-testid="pnl-badge">
-      <span className="text-[11px] text-f-mu">Today&apos;s P&amp;L </span>
+      <span className="text-[11px] text-f-mu">{pnlTitle(pnl.title)} </span>
       <b className={`font-fmono tabular-nums ${tone(pnl.total)}`}>{inr(pnl.total)}</b>
     </div>
   );
@@ -47,11 +47,11 @@ function WinRing({ wins, trades }: { wins: number; trades: number }) {
 /** The day's P&L next to the chain (desktop): a win ring, the total and its parts. */
 export function DayPnlCard({ pnl }: { pnl: DayPnl }) {
   return (
-    <section className="flex flex-none items-center gap-4 border-t border-f-ln bg-f-pn px-4 py-3" aria-label="Today's P&L" data-testid="day-pnl">
+    <section className="flex flex-none items-center gap-4 border-t border-f-ln bg-f-pn px-4 py-3" aria-label={pnlTitle(pnl.title)} data-testid="day-pnl">
       <WinRing wins={pnl.wins} trades={pnl.trades} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between">
-          <h3 className="text-[11px] font-medium uppercase tracking-[.08em] text-f-mu">Today&apos;s P&amp;L · Paper</h3>
+          <h3 className="text-[11px] font-medium uppercase tracking-[.08em] text-f-mu">{pnlTitle(pnl.title)} · Paper</h3>
           <span className="text-[11px] font-medium text-f-z">
             {pnl.wins} of {pnl.trades} in profit
           </span>

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -56,16 +57,16 @@ def _window(product: Product, now: int, c: Contract) -> tuple[clock.Day, bool]:
     return day, after_hours
 
 
-def _check_prices(req: OrderRequest, ltp: Decimal) -> Decimal:
+def _check_prices(req: OrderRequest, ltp: Decimal, what: str = "the entry") -> Decimal:
     """Validate the price fields; returns the expected entry price."""
     if req.kind == "LIMIT" and req.price is None:
         raise OrderError("Enter a limit price.")
     entry = req.price if req.kind == "LIMIT" and req.price is not None else ltp
     s = 1 if req.side == "buy" else -1
     if req.target is not None and (req.target - entry) * s <= 0:
-        raise OrderError(f"Target must be {'above' if s > 0 else 'below'} the entry ({entry}).")
+        raise OrderError(f"Target must be {'above' if s > 0 else 'below'} {what} ({entry}).")
     if req.stop is not None and (req.stop - entry) * s >= 0:
-        raise OrderError(f"Stop loss must be {'below' if s > 0 else 'above'} the entry ({entry}).")
+        raise OrderError(f"Stop loss must be {'below' if s > 0 else 'above'} {what} ({entry}).")
     if req.trail is not None:
         if req.stop is None:
             raise OrderError("A trailing stop needs a stop loss.")
@@ -83,7 +84,13 @@ class Check:
 
 
 def _evaluate(
-    db: Session, user_id: int, c: Contract, req: OrderRequest, q: OptionQuote, now: int
+    db: Session,
+    user_id: int,
+    c: Contract,
+    req: OrderRequest,
+    q: OptionQuote,
+    now: int,
+    skip: int | None = None,
 ) -> Check:
     if not 1 <= req.lots <= MAX_LOTS:
         raise OrderError(f"Lots must be between 1 and {MAX_LOTS}.")
@@ -99,7 +106,7 @@ def _evaluate(
     probe = Order(c.token, req.side, req.product, req.kind, qty)
     money = ledger.order_money(probe, c, held, entry, book.sell_margin_pct)
     charges = option_charges(req.side, qty, entry, day.day).total
-    available = book.cash - service.blocked(service.live_orders(db, user_id), book)
+    available = book.cash - service.blocked(service.live_orders(db, user_id), book, skip)
     return Check(entry, money, charges, available)
 
 
@@ -114,7 +121,7 @@ def place(
     db: Session, user_id: int, req: OrderRequest, prices: FnoPrices, now: int
 ) -> FnoPaperOrder:
     c = contract(db, req.token, now)
-    first = service.sync(db, user_id, prices, now, extra=(c.token,))
+    first = service.sync(db, user_id, prices, now, extra=(c.token,), commit=False)
     q = first.quotes.get(c.token) or _quote(prices, c.token)
     ck = _evaluate(db, user_id, c, req, q, now)
     if ck.money + ck.charges > ck.available:
@@ -151,7 +158,7 @@ def place(
         updated_at=stamp,
     )
     db.add(row)
-    db.commit()
+    db.flush()
     service.sync(db, user_id, prices, now)
     db.refresh(row)
     return row
@@ -167,6 +174,7 @@ def own(db: Session, user_id: int, order_id: int) -> FnoPaperOrder:
 
 
 def cancel(db: Session, user_id: int, order_id: int) -> FnoPaperOrder:
+    service.lock(db, user_id)
     row = own(db, user_id, order_id)
     if row.status not in LIVE or row.role in ("SQUAREOFF", "SETTLE"):
         raise OrderError("Only pending orders can be cancelled.")
@@ -179,7 +187,7 @@ def exit_position(
     db: Session, user_id: int, token: str, product: Product, prices: FnoPrices, now: int
 ) -> FnoPaperOrder:
     """Close a position at market (after hours: at the next open) and drop its exit orders."""
-    service.sync(db, user_id, prices, now, extra=(token,))
+    service.sync(db, user_id, prices, now, extra=(token,), commit=False)
     acc = service.account(db, user_id)
     book = service.build_book(db, user_id, acc.opening, clock.ist_day(now))
     pos = book.positions.get((token, product))
@@ -214,7 +222,116 @@ def exit_position(
         updated_at=stamp,
     )
     db.add(row)
-    db.commit()
+    db.flush()
+    service.sync(db, user_id, prices, now)
+    db.refresh(row)
+    return row
+
+
+def set_exits(
+    db: Session,
+    user_id: int,
+    token: str,
+    product: Product,
+    stop: Decimal | None,
+    target: Decimal | None,
+    trail: Decimal | None,
+    prices: FnoPrices,
+    now: int,
+) -> None:
+    """Replace an open position's stop loss / target / trailing stop (or add them; None
+    removes one). Checked against the live price, like a new order."""
+    first = service.sync(db, user_id, prices, now, extra=(token,), commit=False)
+    acc = service.account(db, user_id)
+    book = service.build_book(db, user_id, acc.opening, clock.ist_day(now))
+    pos = book.positions.get((token, product))
+    if pos is None or pos.qty == 0:
+        raise OrderError("No open position in this option.")
+    c = pos.contract
+    q = first.quotes.get(token) or _quote(prices, token)
+    held: Side = "buy" if pos.qty > 0 else "sell"
+    probe = OrderRequest(token, held, product, "MARKET", 1, None, target, stop, trail)
+    _check_prices(probe, q.ltp, "the current price")
+    day, _ = _window(product, now, c)
+    stamp = datetime.now(UTC)
+    for r in service.live_orders(db, user_id):
+        if r.token == token and r.product == product and r.role in ("STOP", "TARGET"):
+            r.status, r.reason, r.updated_at = "CANCELLED", "Changed by you", stamp
+    legs: list[tuple[str, str, Decimal | None, Decimal | None, Decimal | None]] = []
+    if target is not None:
+        legs.append(("TARGET", "LIMIT", target, None, None))
+    if stop is not None:
+        legs.append(("STOP", "SLM", None, stop, trail))
+    for role, kind, price, trigger, step in legs:
+        db.add(
+            FnoPaperOrder(
+                user_id=user_id,
+                token=c.token,
+                symbol=c.symbol,
+                opt=c.opt,
+                strike=c.strike,
+                expiry=c.expiry,
+                lot_size=c.lot_size,
+                side="sell" if pos.qty > 0 else "buy",
+                product=product,
+                kind=kind,
+                role=role,
+                qty=abs(pos.qty),
+                price=price,
+                trigger=trigger,
+                trail=step,
+                ref_price=q.ltp,
+                status="OPEN",
+                reason="",
+                valid_day=day.day if product == "MIS" else None,
+                active_from=max(now, day.open),
+                source="manual",
+                placed_at=stamp,
+                updated_at=stamp,
+            )
+        )
+    db.flush()
+    service.sync(db, user_id, prices, now)
+
+
+def modify(
+    db: Session,
+    user_id: int,
+    order_id: int,
+    price: Decimal | None,
+    prices: FnoPrices,
+    now: int,
+) -> FnoPaperOrder:
+    """Change a pending entry's limit price, or send it at market (price None)."""
+    service.lock(db, user_id)
+    row = own(db, user_id, order_id)
+    first = service.sync(db, user_id, prices, now, extra=(row.token,), commit=False)
+    db.refresh(row)
+    if row.status not in LIVE or row.role != "ENTRY":
+        raise OrderError("This order is no longer pending.")
+    c = service.contract_of(row)
+    q = first.quotes.get(row.token) or _quote(prices, row.token)
+    req = OrderRequest(
+        row.token,
+        cast(Side, row.side),
+        cast(Product, row.product),
+        "MARKET" if price is None else "LIMIT",
+        row.qty // row.lot_size,
+        price,
+        row.target,
+        row.stop,
+        row.trail,
+    )
+    ck = _evaluate(db, user_id, c, req, q, now, skip=row.id)
+    if ck.money + ck.charges > ck.available:
+        raise OrderError(
+            f"Not enough funds: this order needs {_rs(ck.money + ck.charges)}, "
+            f"available {_rs(ck.available)}."
+        )
+    row.kind, row.price = req.kind, price
+    row.active_from = max(row.active_from, now)
+    row.updated_at = datetime.now(UTC)
+    db.flush()
     service.sync(db, user_id, prices, now)
     db.refresh(row)
     return row

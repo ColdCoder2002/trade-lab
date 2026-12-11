@@ -48,7 +48,7 @@ export function PhoneNiftyChart({ snap, updatedAt, now, live, failed, slowed, pa
       </div>
       <div className="flex-none border-t border-f-ln px-4 pb-3 pt-2">
         <button type="button" onClick={() => go({ name: "home", tab: "positions" })} className="flex w-full items-center gap-2 text-left">
-          <span className="text-[10.5px] font-semibold uppercase tracking-[.08em] text-f-z">Today</span>
+          <span className="text-[10.5px] font-semibold uppercase tracking-[.08em] text-f-z">{pnl.title}</span>
           <b className={`${NUM} ${pnlTone(pnl.total)}`}>{pnlText(pnl.total)}</b>
           <span className="ml-auto text-[13px] font-semibold text-f-z">{open} open ›</span>
         </button>

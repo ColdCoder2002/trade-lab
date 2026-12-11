@@ -120,3 +120,21 @@ def test_pending_orders_expire_at_the_close() -> None:
     b = book(entry)
     run(b, [bar(9, 15, 100, 100, 99, 100)], at(15, 31))
     assert entry.status == "CANCELLED"
+
+
+def test_gap_past_the_levels_fills_at_the_market_open() -> None:
+    """Owner rule (12 Dec): a gap through the target or the stop exits at the market price."""
+    # limit buy 150 with stop 127.50 / target 187.50; the day opens far lower, at 110
+    entry = order(kind="LIMIT", price=150, stop=127.5, target=187.5)
+    b = book(entry)
+    run(b, [bar(9, 15, 110, 112, 108, 109.8), bar(9, 16, 104.3, 106, 103, 105)], at(9, 17))
+    assert entry.fill_price == D(110)  # a buy limit above the market fills at the open
+    got = legs(b)
+    assert got["STOP"].status == "FILLED" and got["STOP"].fill_price == D("104.3")
+    assert got["TARGET"].status == "CANCELLED"
+
+    # held long with target 200: the next candle opens at 245, so it sells at 245
+    entry = order(target=200, stop=120)
+    b = book(entry)
+    run(b, [bar(9, 15, 150, 151, 149, 150), bar(9, 16, 245, 250, 240, 246)], at(9, 17))
+    assert legs(b)["TARGET"].fill_price == D(245)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { positionLevels } from "@/lib/fno/marks";
-import { dayPnl, doneOrders, exitProgress, needsWatch, orderRequest, touched, type FnoOrder, type FnoPaper, type FnoPosition } from "@/lib/fno/paper";
+import { closedByText, dayPnl, dayTitle, doneOrders, exitProgress, exitsProblem, needsWatch, orderRequest, pnlTitle, touched, type FnoOrder, type FnoPaper, type FnoPosition, type FnoTrip } from "@/lib/fno/paper";
 
 const pos = (over: Partial<FnoPosition> = {}): FnoPosition => ({
   token: "1010",
@@ -51,6 +51,8 @@ const ord = (over: Partial<FnoOrder> = {}): FnoOrder => ({
 });
 
 const paper = (positions: FnoPosition[], orders: FnoOrder[] = []): FnoPaper => ({
+  day: "2026-01-05",
+  is_today: true,
   wallet: { opening: "500000", cash: "0", premium_held: "0", margin_held: "0", blocked: "0", realized: "0", charges: "0", resets: 0 },
   today: { realized: "650", charges: "40", trades: 1, wins: 1, stops: 0 },
   positions,
@@ -63,7 +65,7 @@ const paper = (positions: FnoPosition[], orders: FnoOrder[] = []): FnoPaper => (
 describe("dayPnl", () => {
   it("adds booked P&L after charges and open positions at the live price", () => {
     const got = dayPnl(paper([pos()]), new Map([["1010", 110]]));
-    expect(got).toEqual({ total: 610 + 650, realised: 610, open: 650, trades: 1, wins: 1 });
+    expect(got).toEqual({ total: 610 + 650, realised: 610, open: 650, trades: 1, wins: 1, title: "Today" });
   });
 
   it("falls back to the server price when the chain does not have the option", () => {
@@ -129,5 +131,34 @@ describe("cards and lines", () => {
     expect(doneOrders(p).map((o) => o.id)).toEqual([2]);
     expect(needsWatch(p)).toBe(false);
     expect(needsWatch(paper([pos()]))).toBe(true);
+  });
+});
+
+describe("trade details and exits", () => {
+  const trip = (closed_by: FnoTrip["closed_by"], trailed = false) => ({ closed_by, trailed }) as FnoTrip;
+  it("says how a trade ended", () => {
+    expect(closedByText(trip("TARGET"))).toBe("Target hit");
+    expect(closedByText(trip("STOP"))).toBe("Stop loss hit");
+    expect(closedByText(trip("STOP", true))).toBe("Trailing SL hit");
+    expect(closedByText(trip("SQUAREOFF"))).toBe("Squared off at 15:15");
+    expect(closedByText(trip(null))).toBe("Still open");
+  });
+  it("checks a position's exits against the live price", () => {
+    expect(exitsProblem(true, 100, 80, 130, null)).toBeNull();
+    expect(exitsProblem(true, 100, 105, null, null)).toContain("Stop loss must be below");
+    expect(exitsProblem(false, 100, 90, null, null)).toContain("Stop loss must be above");
+    expect(exitsProblem(false, 100, 120, 110, null)).toContain("Target must be below");
+    expect(exitsProblem(true, 100, null, null, 5)).toBe("A trailing stop needs a stop loss.");
+    expect(exitsProblem(true, null, 105, null, null)).toBeNull(); // no live price: the server checks
+  });
+});
+
+describe("dayTitle", () => {
+  it("says Today during the session and names the last session otherwise", () => {
+    expect(dayTitle({ day: "2026-12-11", is_today: true })).toBe("Today");
+    expect(dayTitle({ day: "2026-12-11", is_today: false })).toBe("Fri 11 Dec");
+    expect(dayTitle(undefined)).toBe("Today");
+    expect(pnlTitle("Today")).toBe("Today's P&L");
+    expect(pnlTitle("Fri 11 Dec")).toBe("P&L · Fri 11 Dec");
   });
 });

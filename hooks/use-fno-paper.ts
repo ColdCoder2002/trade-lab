@@ -13,6 +13,7 @@ import {
   optionName,
   roleLabel,
   touched,
+  type FnoExits,
   type FnoOrder,
   type FnoOrderRequest,
   type FnoPaper,
@@ -68,16 +69,29 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
   }, [paper, toast]);
 
   const put = (snap: FnoPaper) => qc.setQueryData(FNO_PAPER_KEY, snap);
-  const place = useMutation({ mutationFn: (req: FnoOrderRequest) => endpoints.fnoPaperPlace(req), onSuccess: (r) => put(r.snapshot) });
-  const cancel = useMutation({ mutationFn: (id: number) => endpoints.fnoPaperCancel(id), onSuccess: put });
+  // A change drops any background sync still on its way, so an older answer cannot
+  // overwrite the newer one; after a refusal the page asks again for the true state.
+  const change = {
+    onMutate: () => qc.cancelQueries({ queryKey: FNO_PAPER_KEY }),
+    onError: () => void qc.invalidateQueries({ queryKey: FNO_PAPER_KEY }),
+  };
+  const place = useMutation({ mutationFn: (req: FnoOrderRequest) => endpoints.fnoPaperPlace(req), ...change, onSuccess: (r) => put(r.snapshot) });
+  const cancel = useMutation({ mutationFn: (id: number) => endpoints.fnoPaperCancel(id), ...change, onSuccess: put });
   const exit = useMutation({
     mutationFn: ({ token, product }: { token: string; product: FnoProduct }) => endpoints.fnoPaperExit(token, product),
+    ...change,
     onSuccess: (r) => put(r.snapshot),
   });
-  const reset = useMutation({ mutationFn: endpoints.fnoPaperReset, onSuccess: put });
+  const reset = useMutation({ mutationFn: endpoints.fnoPaperReset, ...change, onSuccess: put });
+  const exits = useMutation({ mutationFn: (body: FnoExits) => endpoints.fnoPaperExits(body), ...change, onSuccess: put });
+  const modify = useMutation({
+    mutationFn: ({ id, price }: { id: number; price: string | null }) => endpoints.fnoPaperModify(id, price),
+    ...change,
+    onSuccess: (r) => put(r.snapshot),
+  });
 
   const pnl = useMemo(() => dayPnl(paper, prices), [paper, prices]);
-  return { query, paper, prices, pnl, place, cancel, exit, reset };
+  return { query, paper, prices, pnl, place, cancel, exit, reset, exits, modify };
 }
 
 export type FnoPaperApi = ReturnType<typeof useFnoPaper>;

@@ -60,6 +60,14 @@ Why: Vercel paused the app for CPU (browser polling was the big eater). Now live
   - The page asks the server only on open, on an order, when a tick reaches a pending level and once a minute while something is open (not every few seconds), to stay inside Vercel's CPU limit; the after-close job replays the day on GitHub.
   - Desktop: order box places, Positions / Orders panel, live day P&L; phone: order page places, Positions / Orders tabs; B / S marks and entry / stop / target lines on the charts.
   - Tests: pytest 717, vitest 444, Playwright 129.
+- F&O paper fixes after the first live day (2026-12-11):
+  - Bug: an Exit racing a background sync could fill the same order twice (long -> short), so a second Exit bought back. Each user's wallet row is now locked (`SELECT ... FOR UPDATE`) for the whole change: sync, order, exit, cancel, modify, reset. The page also drops an in-flight sync when a change starts.
+  - Closed trades open their details: each round trip with average buy / sell, times, the stop / target set, how it ended (target, stop, trailing stop, exit, 15:15, expiry), P&L before charges, every charge, net, and the fills (`GET /api/fno/paper/trades`).
+  - Open positions: add, change or remove the stop loss / target / trailing stop (`POST /api/fno/paper/exits`). Pending orders: change the limit price or send at market (`PATCH /api/fno/paper/orders/{id}`).
+  - Gaps: a stop or target jumped by the open fills at the market open (tested).
+  - Night / weekend: the page shows the last session ("P&L · Fri 11 Dec") instead of an empty day; the day's orders include those settled later; order times are IST.
+  - Charts no longer touch a removed chart (the "Object is disposed" error on leaving the page); the desktop details dialog renders above the chart.
+  - Tests: pytest 757, vitest 453, Playwright F&O live green (the page-error check fails on the old code).
 - F&O levels + context (Phase 5.1 step 3, 2026-12-11). Details in PLAN step 3.
   - Pure math: `backend/fno/levels/` (previous day H / L / C, opening range, CPR + pivots, VWAP weighted by the near future's volume, swings, round numbers, day type with reasons) and `backend/fno/pricing/payoff.py` (multi-leg P&L at expiry and today, breakevens, max profit / loss, net Greeks).
   - `GET /api/fno/levels` from closed 5m candles, sharing the chart's 60 s candle cache (one extra Angel call for the future's volume).

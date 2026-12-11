@@ -155,6 +155,8 @@ export function fnoPaperMock() {
     return o;
   };
   const snapshot = () => ({
+    day: "2026-12-08",
+    is_today: true,
     wallet: { opening: "500000.00", cash: "493480.00", premium_held: "6500.00", margin_held: "0.00", blocked: "0.00", realized: "0.00", charges: "20.00", resets: 0 },
     today: { realized: "0", charges: "0", trades: 0, wins: 0, stops: 0 },
     positions: positions.map((p) => ({
@@ -182,10 +184,14 @@ export function fnoPaperMock() {
   });
   return {
     sync: snapshot,
-    place(body: { token: string; side: string; product: string; lots: number; stop?: string; target?: string }) {
+    place(body: { token: string; side: string; product: string; kind?: string; price?: string; lots: number; stop?: string; target?: string }) {
       const price = priceOf(body.token) + (body.side === "buy" ? 0.05 : -0.05);
       const qty = body.lots * 65;
       const o = order(body.token, body.side, body.product, qty, price, "ENTRY");
+      if (body.kind === "LIMIT") {
+        Object.assign(o, { kind: "LIMIT", price: body.price ?? null, status: "OPEN", fill_price: null, fill_ts: null });
+        return { order: o, snapshot: snapshot() };
+      }
       positions.push({ token: body.token, product: body.product, qty: body.side === "buy" ? qty : -qty, avg: price, stop: body.stop ?? null, target: body.target ?? null });
       return { order: o, snapshot: snapshot() };
     },
@@ -195,6 +201,58 @@ export function fnoPaperMock() {
       const o = order(p.token, p.qty > 0 ? "sell" : "buy", p.product, Math.abs(p.qty), priceOf(p.token) - 0.05, "EXIT");
       p.qty = 0;
       return { order: o, snapshot: snapshot() };
+    },
+    exits(body: { token: string; product: string; stop: string | null; target: string | null }) {
+      const p = positions.find((x) => x.token === body.token && x.product === body.product && x.qty);
+      if (!p) return null;
+      p.stop = body.stop === null ? null : Number(body.stop).toFixed(2);
+      p.target = body.target === null ? null : Number(body.target).toFixed(2);
+      return snapshot();
+    },
+    modify(orderId: number, body: { price?: string }) {
+      const o = orders.find((x) => x.id === orderId && x.status === "OPEN");
+      if (!o) return null;
+      if (body.price !== undefined) {
+        o.price = Number(body.price).toFixed(2);
+      } else {
+        const price = priceOf(String(o.token)) + 0.05;
+        Object.assign(o, { kind: "MARKET", price: null, status: "FILLED", fill_price: price.toFixed(2), fill_ts: 1765185600 + id * 60 });
+        positions.push({ token: String(o.token), product: String(o.product), qty: Number(o.qty), avg: price, stop: null, target: null });
+      }
+      return { order: o, snapshot: snapshot() };
+    },
+    trades(token: string, product: string) {
+      return {
+        token,
+        symbol: "",
+        opt: optOf(token),
+        strike: String(strikeOf(token)),
+        expiry: "2026-12-08",
+        product,
+        lot_size: 65,
+        trips: [
+          {
+            direction: "long",
+            qty: 65,
+            opened_ts: 1765185600,
+            closed_ts: 1765187400,
+            avg_entry: "100.50",
+            avg_exit: "78.50",
+            closed_by: "STOP",
+            trailed: false,
+            stop: "80.00",
+            target: "130.00",
+            gross: "-1430.00",
+            charges: "61.37",
+            charges_detail: { brokerage: "40.00", stt: "5.10", exchange: "6.38", sebi: "0.01", stamp: "0.20", gst: "9.68" },
+            net: "-1491.37",
+            fills: [
+              { ts: 1765185600, side: "buy", role: "ENTRY", qty: 65, price: "100.50", charges: "25.00" },
+              { ts: 1765187400, side: "sell", role: "STOP", qty: 65, price: "78.50", charges: "36.37" },
+            ],
+          },
+        ],
+      };
     },
   };
 }

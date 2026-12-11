@@ -822,6 +822,16 @@ export async function mockApi(
     if (path === "/api/fno/levels") return json(200, fnoLevels());
     if (path === "/api/fno/paper/sync") return json(200, fnoPaper.sync());
     if (path === "/api/fno/paper/orders" && req.method() === "POST") return json(200, fnoPaper.place(req.postDataJSON()));
+    if (path === "/api/fno/paper/exits") {
+      const out = fnoPaper.exits(req.postDataJSON());
+      return out ? json(200, out) : json(400, { error: { code: "order_rejected", message: "No open position in this option." } });
+    }
+    if (path === "/api/fno/paper/trades") return json(200, fnoPaper.trades(url.searchParams.get("contract") ?? "", url.searchParams.get("product") ?? "MIS"));
+    const modify = path.match(/^\/api\/fno\/paper\/orders\/(\d+)$/);
+    if (modify && req.method() === "PATCH") {
+      const out = fnoPaper.modify(Number(modify[1]), req.postDataJSON());
+      return out ? json(200, out) : json(400, { error: { code: "order_rejected", message: "This order is no longer pending." } });
+    }
     if (path === "/api/fno/paper/exit") {
       const out = fnoPaper.exit(req.postDataJSON());
       return out ? json(200, out) : json(400, { error: { code: "order_rejected", message: "No open position in this option." } });

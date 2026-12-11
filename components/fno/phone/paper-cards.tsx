@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+
+import { ExitsForm, ModifyForm, PaperPopup, TradeDetails } from "@/components/fno/live/paper-sheets";
 import { NUM, pnlText, pnlTone } from "@/components/fno/phone/ui";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f2 } from "@/lib/fno/live";
@@ -19,6 +22,7 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
   const at = exitProgress(p, price);
   const exiting = paper.exit.isPending && paper.exit.variables?.token === p.token;
   const long = p.qty > 0;
+  const [edit, setEdit] = useState(false);
   return (
     <div className="mb-2.5 rounded-2xl border border-f-ln bg-f-pn p-3.5" data-testid="position-card">
       <button type="button" onClick={onOpen} className="flex w-full items-start justify-between gap-3 text-left">
@@ -54,34 +58,53 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
           {p.target !== null && <span>Target {f2(p.target)}</span>}
         </div>
       )}
-      <button
-        type="button"
-        disabled={exiting}
-        onClick={() => paper.exit.mutate({ token: p.token, product: p.product })}
-        className="mt-3 w-full rounded-[11px] border border-f-ln2 py-2 text-[13px] font-bold text-f-mu disabled:opacity-50"
-      >
-        {exiting ? "Exiting…" : "Exit at market"}
-      </button>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setEdit(true)} className="rounded-[11px] border border-f-ln2 py-2 text-[13px] font-bold text-f-mu">
+          {p.stop !== null || p.target !== null ? "Edit SL / Target" : "Add SL / Target"}
+        </button>
+        <button
+          type="button"
+          disabled={exiting}
+          onClick={() => paper.exit.mutate({ token: p.token, product: p.product })}
+          className="rounded-[11px] border border-f-ln2 py-2 text-[13px] font-bold text-f-mu disabled:opacity-50"
+        >
+          {exiting ? "Exiting…" : "Exit at market"}
+        </button>
+      </div>
+      <PaperPopup open={edit} onClose={() => setEdit(false)} label="Stop loss and target" phone>
+        <ExitsForm p={p} ltp={price} paper={paper} onDone={() => setEdit(false)} />
+      </PaperPopup>
     </div>
   );
 }
 
-/** A position closed today: what it booked. */
+/** A position closed today: what it booked; tap for prices, exits hit and charges. */
 export function ClosedRow({ p }: { p: FnoPosition }) {
   const booked = Number(p.realized_today) - Number(p.charges_today);
+  const [open, setOpen] = useState(false);
   return (
-    <div className="flex items-center justify-between border-b border-f-ln py-2.5 last:border-0">
-      <div>
-        <b className="block text-[13.5px]">{optionName(p.strike, p.opt)}</b>
-        <span className="text-[11.5px] text-f-z">{productText(p.product)} · after charges</span>
-      </div>
-      <b className={`${NUM} ${pnlTone(booked)}`}>{pnlText(booked)}</b>
-    </div>
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center justify-between border-b border-f-ln py-2.5 text-left last:border-0" data-testid="closed-row">
+        <div>
+          <b className="block text-[13.5px]">{optionName(p.strike, p.opt)}</b>
+          <span className="text-[11.5px] text-f-z">{productText(p.product)} · after charges</span>
+        </div>
+        <span className="flex items-center gap-2">
+          <b className={`${NUM} ${pnlTone(booked)}`}>{pnlText(booked)}</b>
+          <span className="text-f-z">›</span>
+        </span>
+      </button>
+      <PaperPopup open={open} onClose={() => setOpen(false)} label="Trade details" phone>
+        <TradeDetails token={p.token} product={p.product} strike={p.strike} opt={p.opt} />
+      </PaperPopup>
+    </>
   );
 }
 
-/** A pending order with Cancel. */
+/** A pending order with Modify and Cancel. */
 export function PendingRow({ o, paper }: { o: FnoOrder; paper: FnoPaperApi }) {
+  const [edit, setEdit] = useState(false);
+  const ltp = paper.prices.get(o.token) ?? null;
   return (
     <div className="mb-2 flex items-center gap-3 rounded-[14px] border border-f-ln bg-f-pn px-3.5 py-3">
       <div className="min-w-0 flex-1">
@@ -92,9 +115,17 @@ export function PendingRow({ o, paper }: { o: FnoOrder; paper: FnoPaperApi }) {
           {lotsText(o.qty, o.lot_size)} · Limit {f2(o.price)} · {productText(o.product)}
         </span>
       </div>
+      {o.role === "ENTRY" && (
+        <button type="button" onClick={() => setEdit(true)} className="rounded-[10px] border border-f-ln2 px-3 py-1.5 text-xs font-bold text-f-mu">
+          Modify
+        </button>
+      )}
       <button type="button" onClick={() => paper.cancel.mutate(o.id)} className="rounded-[10px] border border-f-ln2 px-3 py-1.5 text-xs font-bold text-f-mu">
         Cancel
       </button>
+      <PaperPopup open={edit} onClose={() => setEdit(false)} label="Modify order" phone>
+        <ModifyForm o={o} ltp={ltp} paper={paper} onDone={() => setEdit(false)} />
+      </PaperPopup>
     </div>
   );
 }

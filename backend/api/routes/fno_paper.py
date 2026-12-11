@@ -5,7 +5,7 @@ import logging
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -109,6 +109,7 @@ def place(body: OrderIn, found: Found, db: Db, angel: Angel) -> PlacedOut:
             row = orders.place(db, user.id, body.request(), prices, service.now_ts())
             snap = _after(db, user.id, prices)
     except OrderError as exc:
+        db.commit()  # keep what the sync before the check filled
         raise _rejected(exc) from exc
     log.info(
         "fno_paper_order", extra={"user_id": user.id, "order_id": row.id, "status": row.status}
@@ -146,8 +147,81 @@ def exit_position(body: ExitIn, found: Found, db: Db, angel: Angel) -> PlacedOut
             )
             snap = _after(db, user.id, prices)
     except OrderError as exc:
+        db.commit()  # keep what the sync before the check filled
         raise _rejected(exc) from exc
     return PlacedOut(order=view.order_out(row), snapshot=snap)
+
+
+class ExitsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=16, pattern=r"^\d+$")
+    product: Literal["MIS", "NRML"]
+    stop: Price | None = None
+    target: Price | None = None
+    trail: Price | None = None
+
+
+@router.post("/api/fno/paper/exits", response_model=SnapshotOut)
+def set_exits(body: ExitsIn, found: Found, db: Db, angel: Angel) -> SnapshotOut:
+    """Set, change or remove an open position's stop loss / target / trailing stop."""
+    user, session = found
+    prices = _prices(angel_client(angel, session))
+    try:
+        with angel_errors(user, "fno_paper_exits"):
+            orders.set_exits(
+                db,
+                user.id,
+                body.token,
+                body.product,
+                body.stop,
+                body.target,
+                body.trail,
+                prices,
+                service.now_ts(),
+            )
+            return _after(db, user.id, prices)
+    except OrderError as exc:
+        db.commit()  # keep what the sync before the check filled
+        raise _rejected(exc) from exc
+
+
+class ModifyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    price: Price | None = None  # None: send it at market
+
+
+@router.patch("/api/fno/paper/orders/{order_id}", response_model=PlacedOut)
+def modify(order_id: int, body: ModifyIn, found: Found, db: Db, angel: Angel) -> PlacedOut:
+    """Change a pending order's limit price, or send it at market."""
+    user, session = found
+    prices = _prices(angel_client(angel, session))
+    try:
+        with angel_errors(user, "fno_paper_modify"):
+            row = orders.modify(db, user.id, order_id, body.price, prices, service.now_ts())
+            snap = _after(db, user.id, prices)
+    except LookupError as exc:
+        raise ApiError(404, "order_not_found", "Order not found.") from exc
+    except OrderError as exc:
+        db.commit()
+        raise _rejected(exc) from exc
+    return PlacedOut(order=view.order_out(row), snapshot=snap)
+
+
+@router.get("/api/fno/paper/trades", response_model=view.TradesOut)
+def trades(
+    found: Found,
+    db: Db,
+    contract: Annotated[str, Query(min_length=1, max_length=16, pattern=r"^\d+$")],
+    product: Literal["MIS", "NRML"],
+) -> view.TradesOut:
+    """Today's round trips of one option: prices, what closed each, every charge (no Angel)."""
+    user, _ = found
+    out = view.trades(db, user.id, contract, product, service.now_ts())
+    if out is None:
+        raise ApiError(404, "no_trades", "No trades in this option.")
+    return out
 
 
 @router.post("/api/fno/paper/reset", response_model=SnapshotOut)
@@ -166,7 +240,7 @@ def reset(found: Found, db: Db, angel: Angel, request: Request) -> SnapshotOut:
         raise _rejected(exc) from exc
     except IndexError as exc:
         raise ApiError(502, "angel_unavailable", "No Nifty price right now. Try again.") from exc
-    acc = service.account(db, user.id)
+    acc = service.lock(db, user.id)
     book = service.build_book(db, user.id, acc.opening, clock.ist_day(now))
     why = service.reset_allowed(book, len(service.live_orders(db, user.id)), one_lot)
     if why is not None:

@@ -3,7 +3,7 @@ import type { DeliveryData } from "@/lib/delivery";
 import type { FnoDataHealth } from "@/lib/fno/data";
 import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
 import type { FnoLevels } from "@/lib/fno/levels";
-import type { FnoOrderRequest, FnoPaper, FnoPlaced, FnoProduct } from "@/lib/fno/paper";
+import type { FnoExits, FnoOrderRequest, FnoPaper, FnoPlaced, FnoProduct, FnoTrades } from "@/lib/fno/paper";
 import type {
   BacktestOptions,
   BacktestRequest,
@@ -171,6 +171,9 @@ export const endpoints = {
   fnoPaperCancel: (id: number) => api<FnoPaper>(`/api/fno/paper/orders/${id}`, { method: "DELETE" }),
   fnoPaperExit: (token: string, product: FnoProduct) => api<FnoPlaced>("/api/fno/paper/exit", json("POST", { token, product })),
   fnoPaperReset: () => api<FnoPaper>("/api/fno/paper/reset", { method: "POST" }),
+  fnoPaperTrades: (contract: string, product: FnoProduct) => api<FnoTrades>(`/api/fno/paper/trades?contract=${q(contract)}&product=${q(product)}`),
+  fnoPaperExits: (body: FnoExits) => api<FnoPaper>("/api/fno/paper/exits", json("POST", body)),
+  fnoPaperModify: (id: number, price: string | null) => api<FnoPlaced>(`/api/fno/paper/orders/${id}`, json("PATCH", price === null ? {} : { price })),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
   indicators: () => api<IndicatorSpec[]>("/api/strategies/indicators"),
   runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),

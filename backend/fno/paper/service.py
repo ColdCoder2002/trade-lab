@@ -13,7 +13,8 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import Select, delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.db.models import FnoPaperAccount, FnoPaperFill, FnoPaperOrder
@@ -35,6 +36,7 @@ from backend.fno.paper.types import (
 )
 from backend.paper import clock
 from backend.reference import fno as rules
+from backend.services import holidays
 from backend.services.paper_prices import CATCH_UP_S
 
 REPLAY_S = 75  # replay finished 1-minute candles when the last replay is older than this
@@ -47,6 +49,16 @@ def now_ts() -> int:
     return int(datetime.now(UTC).timestamp())
 
 
+def view_day(now: int) -> date:
+    """The trading day the page reports: today once its session has opened, otherwise the
+    last session (so after midnight, at weekends and before 09:15 Friday's trades still
+    show until Monday's open)."""
+    d = clock.ist_day(now)
+    if holidays.is_trading_day(d) and now >= clock.session(d).open:
+        return d
+    return holidays.previous_trading_day(d)
+
+
 def minute_floor(ts: int) -> int:
     return ts - ts % 60
 
@@ -57,6 +69,31 @@ def account(db: Session, user_id: int) -> FnoPaperAccount:
         acc = FnoPaperAccount(user_id=user_id, opening=rules.OPENING_BALANCE, resets=0)
         db.add(acc)
         db.flush()
+    return acc
+
+
+def lock_query(user_id: int) -> Select[FnoPaperAccount]:
+    return (
+        select(FnoPaperAccount)
+        .where(FnoPaperAccount.user_id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+def lock(db: Session, user_id: int) -> FnoPaperAccount:
+    """Hold this user's wallet until the transaction ends: a second request of the same user
+    (a double tap, another tab, the after-close job) waits here, then sees what the first
+    one saved, so an order can never fill twice."""
+    q = lock_query(user_id)
+    acc = db.scalars(q).first()
+    if acc is None:
+        try:
+            account(db, user_id)
+            db.commit()
+        except IntegrityError:  # the other request created it first
+            db.rollback()
+        acc = db.scalars(q).one()
     return acc
 
 
@@ -149,7 +186,7 @@ def reset_allowed(book: ledger.Book, pending: int, one_lot: Decimal) -> str | No
 
 
 def reset(db: Session, user_id: int) -> FnoPaperAccount:
-    acc = account(db, user_id)
+    acc = lock(db, user_id)
     db.execute(delete(FnoPaperFill).where(FnoPaperFill.user_id == user_id))
     db.execute(
         delete(FnoPaperOrder).where(
@@ -289,9 +326,11 @@ def sync(
     prices: FnoPrices,
     now: int,
     extra: tuple[str, ...] = (),
+    commit: bool = True,
 ) -> SyncResult:
-    """Apply every price since the last check to this user's live orders and positions."""
-    acc = account(db, user_id)
+    """Apply every price since the last check to this user's live orders and positions.
+    With commit=False the wallet stays locked for the caller's next change."""
+    acc = lock(db, user_id)
     start = max(acc.checked_until or now, now - CATCH_UP_S)
     today = clock.ist_day(now)
     book = build_book(db, user_id, acc.opening, today)
@@ -336,5 +375,6 @@ def sync(
     # the live quote does not move the mark: minutes after it are still replayed next time
     if replay or acc.checked_until is None or not clock.session_minutes(start, now):
         acc.checked_until = done_to if clock.session_minutes(start, now) else now
-    db.commit()
+    if commit:
+        db.commit()
     return SyncResult(quotes, new_fills, replay)

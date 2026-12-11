@@ -285,6 +285,7 @@ export function FnoChart({
       })),
     );
     return () => {
+      if (s !== candles.current && s !== closeLine.current) return; // the chart is already gone
       try {
         plugin.detach();
       } catch {

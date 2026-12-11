@@ -4,6 +4,8 @@ import { mockApi, OWNER } from "./mock-api";
 
 test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop layout");
+  const crashes: string[] = [];
+  page.on("pageerror", (e) => crashes.push(e.message));
   await mockApi(page, { user: OWNER });
   await page.goto("/");
   await page.getByRole("link", { name: "F&O" }).first().click();
@@ -60,8 +62,17 @@ test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ p
   await expect(panel).toContainText("NIFTY 25,900 CE");
   await expect(panel).toContainText("+2 lots");
   await expect(panel).toContainText("Overnight");
+  await panel.getByRole("button", { name: "SL/T" }).click();
+  const exits = page.getByTestId("exits-form");
+  await exits.getByLabel("Stop loss").fill("80");
+  await exits.getByTestId("save-exits").click();
+  await expect(panel).toContainText("SL 80.00");
   await panel.getByRole("button", { name: "Exit" }).click();
   await expect(panel).toContainText("closed");
+  await panel.getByRole("button", { name: "Details" }).click();
+  await expect(page.getByTestId("trade-details")).toContainText("Avg buy");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("trade-details")).toHaveCount(0);
   await panel.getByRole("tab", { name: /Orders/ }).click();
   await expect(panel).toContainText("Exit");
 
@@ -79,6 +90,11 @@ test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ p
   await page.getByRole("tab").first().click();
   await page.getByRole("button", { name: "Close chart" }).click();
   await expect(page.getByRole("button", { name: "Close chart" })).toHaveCount(0);
+
+  // leaving the page removes the charts without touching them afterwards
+  await page.getByRole("link", { name: "Equity" }).first().click();
+  await page.waitForTimeout(500);
+  expect(crashes).toEqual([]);
 });
 
 test("F&O live page: phone home, chain, option sheet, order page and paper trade", async ({ page, isMobile }) => {
@@ -137,15 +153,44 @@ test("F&O live page: phone home, chain, option sheet, order page and paper trade
   await expect(page.getByTestId("depth")).toContainText("101.50");
   await page.mouse.click(10, 10);
 
-  await page.getByRole("switch", { name: "Stop loss" }).click();
   await page.getByTestId("place-order").click();
   await expect(page).toHaveURL(/tab=positions/);
+
+  // the limit order waits: change its price, then send it at market
+  await page.getByRole("tab", { name: /Orders/ }).click();
+  await page.getByRole("button", { name: "Modify" }).click();
+  const modify = page.getByTestId("modify-form");
+  await modify.getByLabel("Limit price").fill("99");
+  await modify.getByRole("button", { name: "Update price" }).click();
+  await expect(page.getByText("Limit 99.00")).toBeVisible();
+  await page.getByRole("button", { name: "Modify" }).click();
+  await page.getByTestId("modify-form").getByRole("button", { name: "Buy at market" }).click();
+  await page.getByRole("tab", { name: /Positions/ }).click();
+
   const card = page.getByTestId("position-card");
   await expect(card).toContainText("NIFTY 25,900 CE");
   await expect(card).toContainText("21 lots");
   await expect(page.getByTestId("phone-pnl")).toHaveCount(0);
+
+  // stop loss and target added to the open position
+  await card.getByRole("button", { name: "Add SL / Target" }).click();
+  const exits = page.getByTestId("exits-form");
+  await exits.getByLabel("Stop loss").fill("80");
+  await exits.getByLabel("Target").fill("130");
+  await exits.getByTestId("save-exits").click();
+  await expect(card).toContainText("Target 130.00");
+
   await card.getByRole("button", { name: "Exit at market" }).click();
   await expect(card).toHaveCount(0);
+
+  // a closed trade opens its details: prices, what closed it, each charge
+  await page.getByTestId("closed-row").click();
+  const details = page.getByTestId("trade-details");
+  await expect(details).toContainText("Stop loss hit");
+  await details.getByRole("button", { name: /Charges/ }).click();
+  await expect(page.getByTestId("charges")).toContainText("Brokerage");
+  await page.mouse.click(10, 10);
+
   await page.getByRole("tab", { name: /Orders/ }).click();
   await expect(page.getByTestId("order-timeline")).toContainText("Exit");
 
