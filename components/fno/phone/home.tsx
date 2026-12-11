@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 
-import { NO_TRADES } from "@/components/fno/desk/day-pnl";
 import { Signed } from "@/components/fno/live/bits";
+import { ClosedRow, OrderTimeline, PendingRow, PositionCard } from "@/components/fno/phone/paper-cards";
 import { Cap, NUM, PnlBar, Spark, WinRing, pnlText, pnlTone } from "@/components/fno/phone/ui";
+import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f0, f2, pc, sg, type Bar, type LiveSnapshot, type Price } from "@/lib/fno/live";
+import { doneOrders, openPositions, pendingOrders, type FnoPosition } from "@/lib/fno/paper";
 import type { HomeTab, PhoneView } from "@/lib/fno/phone";
 
 const TABS: { key: HomeTab; label: string }[] = [
@@ -15,8 +17,27 @@ const TABS: { key: HomeTab; label: string }[] = [
 ];
 
 /** F&O home on phones: index cards, Explore / Positions / Orders and the day's P&L. */
-export function PhoneHome({ snap, tab, bars, go }: { snap: LiveSnapshot; tab: HomeTab; bars: Bar[]; go: (v: PhoneView, replace?: boolean) => void }) {
-  const pnl = NO_TRADES;
+export function PhoneHome({
+  snap,
+  tab,
+  bars,
+  paper,
+  go,
+}: {
+  snap: LiveSnapshot;
+  tab: HomeTab;
+  bars: Bar[];
+  paper: FnoPaperApi;
+  go: (v: PhoneView, replace?: boolean) => void;
+}) {
+  const pnl = paper.pnl;
+  const open = openPositions(paper.paper);
+  const closed = (paper.paper?.positions ?? []).filter((p) => p.qty === 0);
+  const pending = pendingOrders(paper.paper);
+  const done = doneOrders(paper.paper);
+  const counts: Record<HomeTab, number> = { explore: 0, positions: open.length, orders: pending.length };
+  const card = (p: FnoPosition) => <PositionCard key={`${p.token}-${p.product}`} p={p} paper={paper} onOpen={() => go({ name: "chart", token: p.token })} />;
+  const failed = paper.exit.error ?? paper.cancel.error;
   const cards: { name: string; p: Price | null; chart?: boolean; onClick?: () => void }[] = [
     { name: "NIFTY 50", p: snap.spot, chart: true, onClick: () => go({ name: "nifty" }) },
     { name: "NIFTY FUT", p: snap.future },
@@ -69,7 +90,7 @@ export function PhoneHome({ snap, tab, bars, go }: { snap: LiveSnapshot; tab: Ho
             {t.label}
             {t.key !== "explore" && (
               <span className={`${NUM} grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[10.5px] ${tab === t.key ? "bg-f-on text-f-am" : "bg-f-ln2 text-f-tx"}`}>
-                0
+                {counts[t.key]}
               </span>
             )}
           </button>
@@ -77,6 +98,11 @@ export function PhoneHome({ snap, tab, bars, go }: { snap: LiveSnapshot; tab: Ho
       </div>
 
       <div className="fno-noscroll min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3.5">
+        {failed && (
+          <p className="mb-2.5 rounded-[10px] border border-f-dn/40 px-3 py-2 text-xs text-f-dn" role="alert">
+            {failed.message}
+          </p>
+        )}
         {tab === "explore" && (
           <>
             <div className="rounded-2xl border border-f-ln bg-gradient-to-b from-f-pn2 to-f-pn p-3.5" data-testid="nifty-hero">
@@ -112,7 +138,7 @@ export function PhoneHome({ snap, tab, bars, go }: { snap: LiveSnapshot; tab: Ho
               </div>
             </div>
             <b className="mb-2 mt-5 block text-[15px]">Open positions</b>
-            <Empty>No open positions</Empty>
+            {open.length ? open.map(card) : <Empty>No open positions</Empty>}
           </>
         )}
         {tab === "positions" && (
@@ -133,23 +159,31 @@ export function PhoneHome({ snap, tab, bars, go }: { snap: LiveSnapshot; tab: Ho
                 ]}
               />
             </div>
-            <b className="mb-2 mt-5 block text-[15px]">Open · 0</b>
-            <Empty>No open positions</Empty>
-            <b className="mb-2 mt-5 block text-[15px]">Closed today · 0</b>
-            <Empty>No trades today</Empty>
+            <b className="mb-2 mt-5 block text-[15px]">Open · {open.length}</b>
+            {open.length ? open.map(card) : <Empty>No open positions</Empty>}
+            <b className="mb-2 mt-5 block text-[15px]">Closed today · {closed.length}</b>
+            {closed.length ? (
+              <div className="rounded-2xl border border-f-ln bg-f-pn px-3.5">
+                {closed.map((p) => (
+                  <ClosedRow key={`${p.token}-${p.product}`} p={p} />
+                ))}
+              </div>
+            ) : (
+              <Empty>No trades today</Empty>
+            )}
           </>
         )}
         {tab === "orders" && (
           <>
-            <b className="mb-2 block text-[15px]">Pending · 0</b>
-            <Empty>No pending orders</Empty>
-            <b className="mb-2 mt-5 block text-[15px]">Executed · 0</b>
-            <Empty>No orders today</Empty>
+            <b className="mb-2 block text-[15px]">Pending · {pending.length}</b>
+            {pending.length ? pending.map((o) => <PendingRow key={o.id} o={o} paper={paper} />) : <Empty>No pending orders</Empty>}
+            <b className="mb-2 mt-5 block text-[15px]">Today · {done.length}</b>
+            {done.length ? <OrderTimeline orders={done} /> : <Empty>No orders today</Empty>}
           </>
         )}
       </div>
 
-      {tab !== "positions" && <PnlBar pnl={pnl} onOpen={() => go({ name: "home", tab: "positions" }, true)} />}
+      {tab !== "positions" && <PnlBar pnl={pnl} open={open.length} onOpen={() => go({ name: "home", tab: "positions" }, true)} />}
       <BottomNav />
     </div>
   );

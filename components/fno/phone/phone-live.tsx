@@ -15,14 +15,14 @@ export function PhoneLive(props: LiveProps & { view: PhoneView; go: (v: PhoneVie
   const { bars } = useFnoChart(snap.index_token, Number(snap.spot.ltp), updatedAt, live);
   switch (view.name) {
     case "home":
-      return <PhoneHome snap={snap} tab={view.tab} bars={bars} go={go} />;
+      return <PhoneHome snap={snap} tab={view.tab} bars={bars} paper={props.paper} go={go} />;
     case "nifty":
-      return <PhoneNifty snap={snap} bars={bars} go={go} back={back} />;
+      return <PhoneNifty snap={snap} bars={bars} paper={props.paper} go={go} back={back} />;
     case "chain":
       return <PhoneChain {...props} />;
     case "chart":
       return view.token ? <PhoneOptionChart {...props} token={view.token} /> : <PhoneNiftyChart {...props} />;
     case "order":
-      return <PhoneOrder key={`${view.token}-${view.action}`} snap={snap} token={view.token} action={view.action} back={back} />;
+      return <PhoneOrder key={`${view.token}-${view.action}`} snap={snap} token={view.token} action={view.action} paper={props.paper} go={go} back={back} />;
   }
 }

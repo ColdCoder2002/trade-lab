@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { fnoChart, fnoLive, fnoPrevOi } from "./fno-mock";
+import { fnoChart, fnoLive, fnoPaperMock, fnoPrevOi } from "./fno-mock";
 
 export type Me = { client_code: string; name: string };
 
@@ -475,6 +475,7 @@ export async function mockApi(
   let lists = [{ id: 1, name: "My watchlist", symbols: [] as string[] }];
   let drawings: unknown[] = [];
   let myBroker: Record<string, unknown> | null = null;
+  const fnoPaper = fnoPaperMock();
   type Run = {
     item: Record<string, unknown>;
     request: unknown;
@@ -818,6 +819,12 @@ export async function mockApi(
     if (path === "/api/fno/live") return json(200, fnoLive(url));
     if (path === "/api/fno/oi-prev") return json(200, fnoPrevOi());
     if (path === "/api/fno/chart") return json(200, fnoChart(url));
+    if (path === "/api/fno/paper/sync") return json(200, fnoPaper.sync());
+    if (path === "/api/fno/paper/orders" && req.method() === "POST") return json(200, fnoPaper.place(req.postDataJSON()));
+    if (path === "/api/fno/paper/exit") {
+      const out = fnoPaper.exit(req.postDataJSON());
+      return out ? json(200, out) : json(400, { error: { code: "order_rejected", message: "No open position in this option." } });
+    }
     if (path === "/api/fno/data-health") {
       return json(200, {
         last_session: "2026-12-01",

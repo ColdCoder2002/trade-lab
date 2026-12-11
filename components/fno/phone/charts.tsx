@@ -8,16 +8,18 @@ import { Signed, StaleBar } from "@/components/fno/live/bits";
 import type { LiveProps } from "@/components/fno/live/desktop";
 import { PickSheet, TradePair } from "@/components/fno/phone/option-sheet";
 import { NUM, Pill, TopBar, contractName, pnlText, pnlTone } from "@/components/fno/phone/ui";
-import { NO_TRADES } from "@/components/fno/desk/day-pnl";
 import { f2, findSide, pc, sg, type Side } from "@/lib/fno/live";
+import { positionLevels, tradeMarks } from "@/lib/fno/marks";
+import { openPositions } from "@/lib/fno/paper";
 import type { PhoneView } from "@/lib/fno/phone";
 
 type Nav = { go: (v: PhoneView) => void; back: () => void };
 
 /** The Nifty pro chart (drawing tools, indicators, timeframes) with Buy CE / Buy PE under it. */
-export function PhoneNiftyChart({ snap, updatedAt, now, live, failed, slowed, go, back }: LiveProps & Nav) {
+export function PhoneNiftyChart({ snap, updatedAt, now, live, failed, slowed, paper, go, back }: LiveProps & Nav) {
   const [pick, setPick] = useState<Side | null>(null);
-  const pnl = NO_TRADES;
+  const pnl = paper.pnl;
+  const open = openPositions(paper.paper).length;
   return (
     <div className="flex h-dvh flex-col overflow-hidden" data-testid="phone-nifty-chart">
       <TopBar
@@ -41,13 +43,13 @@ export function PhoneNiftyChart({ snap, updatedAt, now, live, failed, slowed, go
       />
       <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} slowed={slowed} />
       <div className="min-h-0 flex-1 border-t border-f-ln">
-        <NiftyChart ltp={snap.spot.ltp} change={snap.spot.change} pct={snap.spot.change_pct} />
+        <NiftyChart ltp={snap.spot.ltp} change={snap.spot.change} pct={snap.spot.change_pct} marks={tradeMarks(paper.paper?.marks)} />
       </div>
       <div className="flex-none border-t border-f-ln px-4 pb-3 pt-2">
         <button type="button" onClick={() => go({ name: "home", tab: "positions" })} className="flex w-full items-center gap-2 text-left">
           <span className="text-[10.5px] font-semibold uppercase tracking-[.08em] text-f-z">Today</span>
           <b className={`${NUM} ${pnlTone(pnl.total)}`}>{pnlText(pnl.total)}</b>
-          <span className="ml-auto text-[13px] font-semibold text-f-z">0 open ›</span>
+          <span className="ml-auto text-[13px] font-semibold text-f-z">{open} open ›</span>
         </button>
         <TradePair onSell={() => setPick("pe")} onBuy={() => setPick("ce")} sellLabel="▼ Buy PE" buyLabel="▲ Buy CE" />
       </div>
@@ -57,7 +59,7 @@ export function PhoneNiftyChart({ snap, updatedAt, now, live, failed, slowed, go
 }
 
 /** One option's chart (candles, OI / IV / delta / theta line) with Sell / Buy under it. */
-export function PhoneOptionChart({ snap, prevOi, updatedAt, now, live, failed, slowed, token, go, back }: LiveProps & Nav & { token: string }) {
+export function PhoneOptionChart({ snap, prevOi, updatedAt, now, live, failed, slowed, paper, token, go, back }: LiveProps & Nav & { token: string }) {
   const found = findSide(snap.rows, token);
   if (!found) return <Gone back={back} />;
   const { row, side, q } = found;
@@ -89,6 +91,8 @@ export function PhoneOptionChart({ snap, prevOi, updatedAt, now, live, failed, s
           live={live}
           onTrade={() => {}}
           bar={false}
+          marks={tradeMarks(paper.paper?.marks, token)}
+          levels={positionLevels(paper.paper, token)}
         />
       </div>
       <div className="flex-none border-t border-f-ln px-4 pb-3 pt-0.5">

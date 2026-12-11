@@ -22,6 +22,7 @@ import { useChartStudies } from "@/components/chart/studies/use-chart-studies";
 import { SymbolSearch } from "@/components/chart/symbol-search";
 import { PatternLayer } from "@/components/chart/trading/pattern-marks";
 import { TradeLines } from "@/components/chart/trading/trade-lines";
+import { snapMarks, type TradeMark } from "@/lib/fno/marks";
 import { Change, LivePrice } from "@/components/common/price";
 import { TradeButtons } from "@/components/paper/ticket-provider";
 import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
@@ -65,10 +66,12 @@ type CellProps = {
   overlay?: React.ReactNode;
   fixedSymbol?: boolean;
   headerExtra?: React.ReactNode;
+  /** B / S marks of paper trades (F&O). */
+  marks?: TradeMark[];
 };
 
 /** One chart: candles, indicators and drawings on our Angel data. */
-export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register, onSymbol, onPanel, tick, overlay, fixedSymbol, headerExtra }: CellProps) {
+export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register, onSymbol, onPanel, tick, overlay, fixedSymbol, headerExtra, marks }: CellProps) {
   const qc = useQueryClient();
   const { theme } = useTheme();
   const { tool, setTool, cursor, setCursor, magnet, setMagnet, stay, setStay, lockAll, setLockAll, hideAll, setHideAll, emoji, setEmoji } = g;
@@ -394,6 +397,41 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
       }
     };
   }, [bars, style, studies, outputs, paneOf, intraday, dl, dZones, dViews]);
+
+  // Paper trade marks, on the series the effect above built.
+  const marksKey = JSON.stringify(marks ?? []);
+  useEffect(() => {
+    const main = mainRef.current;
+    const list: TradeMark[] = JSON.parse(marksKey);
+    if (!main || !list.length || !bars.length) return;
+    const time = new Map(bars.map((b) => [b.raw, b.time]));
+    const placed = snapMarks(
+      bars.map((b) => b.raw),
+      list,
+    );
+    let plugin: ISeriesMarkersPluginApi<Time> | null = null;
+    try {
+      plugin = createSeriesMarkers(
+        main,
+        placed.map((m) => ({
+          time: time.get(m.at) as Time,
+          position: m.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
+          shape: m.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
+          color: m.side === "buy" ? "#22c55e" : "#ef4444",
+          text: m.text,
+        })),
+      );
+    } catch {
+      // The series was replaced while this ran.
+    }
+    return () => {
+      try {
+        plugin?.detach();
+      } catch {
+        // The series is already gone.
+      }
+    };
+  }, [bars, style, studies, outputs, paneOf, intraday, dl, dZones, dViews, marksKey]);
 
   // Live ticks move the last candle without rebuilding the chart.
   const lastBar = useRef<Ohlcv | undefined>(undefined);

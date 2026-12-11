@@ -7,6 +7,7 @@ import type { Action } from "@/components/fno/desk/order-box";
 import { TradeButtons } from "@/components/fno/live/bits";
 import { LowerPicker, OptionStats, lowerLine, type LowerKey } from "@/components/fno/live/desktop";
 import { useFnoChart } from "@/hooks/use-fno-live";
+import type { PriceLevel, TradeMark } from "@/lib/fno/marks";
 import { joinBars, joinPoints } from "@/lib/fno/candles";
 import { expiryLong, f0, findSide, oiChange, sideLabel, type ChartTab, type LiveSnapshot, type PrevOi } from "@/lib/fno/live";
 
@@ -19,6 +20,8 @@ export function OptionPane({
   live,
   onTrade,
   bar = true,
+  marks,
+  levels,
 }: {
   snap: LiveSnapshot;
   prevOi: PrevOi | undefined;
@@ -26,6 +29,9 @@ export function OptionPane({
   updatedAt: number;
   live: boolean;
   onTrade: (action: Action) => void;
+  /** B / S marks and the open position's entry / stop / target (paper trades). */
+  marks?: TradeMark[];
+  levels?: PriceLevel[];
   /** the lot / Buy / Sell bar at the bottom (the phone draws its own) */
   bar?: boolean;
 }) {
@@ -98,7 +104,7 @@ export function OptionPane({
         {ch.error && !ch.data ? (
           <p className="mt-16 text-center text-sm text-red-400">{(ch.error as Error).message}</p>
         ) : (
-          <FnoChart key={`${tab.token}-${minutes}`} bars={bars} name={`${f0(tab.strike)} ${sideLabel(tab.side)}`} digits={2} lower={lower} tf={tf} asLine={asLine} compactLegend={!bar} />
+          <FnoChart key={`${tab.token}-${minutes}`} bars={bars} name={`${f0(tab.strike)} ${sideLabel(tab.side)}`} digits={2} lower={lower} tf={tf} asLine={asLine} compactLegend={!bar} marks={marks} levels={levels} />
         )}
         {!ch.data && !ch.error && <ChartWait />}
         {bar && found && (

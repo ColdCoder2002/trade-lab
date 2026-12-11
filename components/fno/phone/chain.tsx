@@ -23,6 +23,7 @@ import {
   type PrevOi,
   type Side,
 } from "@/lib/fno/live";
+import { openPositions } from "@/lib/fno/paper";
 import { PHONE_COLUMNS, PHONE_COLUMNS_KEY, parsePhoneColumns, togglePhoneColumn, type PhoneColumn, type PhoneView } from "@/lib/fno/phone";
 
 const ROW = 54;
@@ -81,7 +82,7 @@ type SheetKind = "exp" | "cols" | null;
 
 /** Groww-style chain: strikes fixed in the middle, call columns scroll left and put columns
  * right, in step. Tapping a price opens the contract sheet. */
-export function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpiry, go, back }: LiveProps & { go: (v: PhoneView) => void; back: () => void }) {
+export function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpiry, paper, go, back }: LiveProps & { go: (v: PhoneView) => void; back: () => void }) {
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [pick, setPick] = useState<{ row: ChainRow; side: Side } | null>(null);
   const [cols, setCols] = useState<PhoneColumn[]>(() => parsePhoneColumns(null));
@@ -275,7 +276,7 @@ export function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, slowed,
           </div>
         </div>
       </div>
-      <PnlBar onOpen={() => go({ name: "home", tab: "positions" })} />
+      <PnlBar pnl={paper.pnl} open={openPositions(paper.paper).length} onOpen={() => go({ name: "home", tab: "positions" })} />
 
       <Sheet open={sheet === "exp"} onClose={() => setSheet(null)} label="Expiry">
         <Cap>Expiry</Cap>

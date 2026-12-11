@@ -7,6 +7,7 @@ import { DrawingRail } from "@/components/chart/drawings/drawing-rail";
 import type { CellApi, GlobalDraw } from "@/components/chart/types";
 import type { Interval } from "@/lib/api";
 import type { CursorMode, Magnet, ToolKind } from "@/lib/drawings/types";
+import type { TradeMark } from "@/lib/fno/marks";
 
 const TF_KEY = "tl.fno.tf.v1";
 const TFS: Interval[] = ["5m", "15m", "1h", "2h", "4h", "1d", "1w", "1mo"];
@@ -18,11 +19,14 @@ export function NiftyChart({
   change,
   pct,
   overlay,
+  marks,
 }: {
   ltp: string;
   change: string;
   pct: string | null;
   overlay?: React.ReactNode;
+  /** B / S marks of paper trades. */
+  marks?: TradeMark[];
 }) {
   const [tool, setTool] = useState<ToolKind | null>(null);
   const [cursor, setCursor] = useState<CursorMode>("cross");
@@ -99,6 +103,7 @@ export function NiftyChart({
           overlay={overlay}
           fixedSymbol
           headerExtra={fullButton}
+          marks={marks}
         />
       </div>
     </div>

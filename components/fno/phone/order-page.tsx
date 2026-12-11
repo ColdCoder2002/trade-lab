@@ -1,25 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Signed } from "@/components/fno/live/bits";
 import { Gone } from "@/components/fno/phone/charts";
 import { Cap, NUM, Pill, Sheet, TopBar, contractName } from "@/components/fno/phone/ui";
 import { checkExits, clampLots, exitPnl, orderValue, trailOther, trailPoints, type TrailUnit } from "@/lib/fno/chain-view";
+import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f0, f2, findSide, pc, type LiveSnapshot } from "@/lib/fno/live";
-import { quickLots, stepPrice } from "@/lib/fno/phone";
+import { orderRequest, type FnoProduct } from "@/lib/fno/paper";
+import { quickLots, stepPrice, type PhoneView } from "@/lib/fno/phone";
 
 type Action = "buy" | "sell";
-const CHIPS = [1, 2, 3, 5, 10];
+const CHIPS = [1, 2, 3, 5, 10, 20];
 
-/** Full-screen paper order for one option. Placing turns on with the F&O paper engine. */
-export function PhoneOrder({ snap, token, action: start, back }: { snap: LiveSnapshot; token: string; action: Action; back: () => void }) {
+/** Full-screen paper order for one option. */
+export function PhoneOrder({
+  snap,
+  token,
+  action: start,
+  paper,
+  go,
+  back,
+}: {
+  snap: LiveSnapshot;
+  token: string;
+  action: Action;
+  paper: FnoPaperApi;
+  go: (v: PhoneView, replace?: boolean) => void;
+  back: () => void;
+}) {
   const [action, setAction] = useState<Action>(start);
-  const [product, setProduct] = useState<"intraday" | "overnight">("intraday");
+  const [product, setProduct] = useState<FnoProduct>("MIS");
+  const placing = paper.place;
+  const { reset } = placing;
+  useEffect(() => reset(), [reset]);
   const [lots, setLots] = useState(1);
-  const [chip, setChip] = useState<number | null>(null);
   const [limit, setLimit] = useState(false);
-  const [price, setPrice] = useState<number | null>(null);
+  const [price, setPrice] = useState<string | null>(null);
   const [sl, setSl] = useState<string | null>(null);
   const [tp, setTp] = useState<string | null>(null);
   const [trail, setTrail] = useState<string | null>(null);
@@ -30,7 +48,8 @@ export function PhoneOrder({ snap, token, action: start, back }: { snap: LiveSna
   const { row, side, q } = found;
 
   const ltp = Number(q.ltp);
-  const at = limit && price !== null ? price : ltp;
+  const typed = price === null ? NaN : Number(price);
+  const at = limit ? (typed > 0 ? typed : 0) : ltp;
   const buy = action === "buy";
   const qty = lots * snap.lot_size;
   const value = orderValue(at, lots, snap.lot_size);
@@ -41,10 +60,7 @@ export function PhoneOrder({ snap, token, action: start, back }: { snap: LiveSna
   const slPnl = exits.sl !== null && exits.sl > 0 ? exitPnl(action, at, exits.sl, qty) : null;
   const tpPnl = exits.target !== null && exits.target > 0 ? exitPnl(action, at, exits.target, qty) : null;
   const rr = slPnl !== null && tpPnl !== null && slPnl < 0 ? tpPnl / -slPnl : null;
-  const setLotsTo = (n: number) => {
-    setLots(clampLots(n));
-    setChip(null);
-  };
+  const setLotsTo = (n: number) => setLots(clampLots(n));
   const dp = snap.depth?.token === token ? snap.depth : null;
 
   return (
@@ -81,10 +97,10 @@ export function PhoneOrder({ snap, token, action: start, back }: { snap: LiveSna
         </div>
         <div className="mx-0.5 mt-2.5 flex items-center justify-between">
           <div className="flex gap-1.5">
-            <Pill on={product === "intraday"} onClick={() => setProduct("intraday")}>
+            <Pill on={product === "MIS"} onClick={() => setProduct("MIS")}>
               Intraday
             </Pill>
-            <Pill on={product === "overnight"} onClick={() => setProduct("overnight")}>
+            <Pill on={product === "NRML"} onClick={() => setProduct("NRML")}>
               Overnight
             </Pill>
           </div>
@@ -97,19 +113,16 @@ export function PhoneOrder({ snap, token, action: start, back }: { snap: LiveSna
             <span className={`${NUM} text-xs text-f-z`}>{qty} qty</span>
           </div>
           <Stepper value={String(lots)} unit={lots > 1 ? "lots" : "lot"} onDown={() => setLotsTo(lots - 1)} onUp={() => setLotsTo(lots + 1)} label="lots" />
-          <div className="mt-3 grid grid-cols-5 gap-1.5" data-testid="quick-lots">
+          <div className="mt-3 grid grid-cols-6 gap-1.5" data-testid="quick-lots">
             {CHIPS.map((n) => (
               <button
                 key={n}
                 type="button"
-                onClick={() => {
-                  setLots(quickLots(lots, chip, n));
-                  setChip(n);
-                }}
-                className={`${NUM} rounded-[9px] border py-1.5 text-[12.5px] font-bold ${chip === n ? "border-f-am bg-f-am text-f-on" : "border-f-ln2 text-f-mu"}`}
+                aria-label={`Add ${n} lot${n > 1 ? "s" : ""}`}
+                onClick={() => setLots(quickLots(lots, n))}
+                className={`${NUM} rounded-[9px] border border-f-ln2 py-1.5 text-[12.5px] font-bold text-f-mu active:bg-f-am active:text-f-on`}
               >
-                {chip === n ? "+" : ""}
-                {n}
+                +{n}
               </button>
             ))}
           </div>
@@ -126,7 +139,7 @@ export function PhoneOrder({ snap, token, action: start, back }: { snap: LiveSna
                   aria-pressed={limit === v}
                   onClick={() => {
                     setLimit(v);
-                    if (v && price === null) setPrice(ltp);
+                    if (v && price === null) setPrice(f2(ltp));
                   }}
                   className={`rounded-[7px] px-4 py-1.5 text-xs font-bold ${limit === v ? "bg-f-am text-f-on" : "text-f-z"}`}
                 >
@@ -136,7 +149,15 @@ export function PhoneOrder({ snap, token, action: start, back }: { snap: LiveSna
             </div>
           </div>
           {limit ? (
-            <Stepper value={f2(at)} unit="tick 0.05" onDown={() => setPrice(stepPrice(at, -1))} onUp={() => setPrice(stepPrice(at, 1))} label="price" />
+            <Stepper
+              value={price ?? ""}
+              unit="tick 0.05"
+              onDown={() => setPrice(f2(stepPrice(at || ltp, -1)))}
+              onUp={() => setPrice(f2(stepPrice(at || ltp, 1)))}
+              onType={(v) => setPrice(v.replace(/[^0-9.]/g, ""))}
+              onDone={() => at > 0 && setPrice(f2(stepPrice(at, 0)))}
+              label="price"
+            />
           ) : (
             <div className="mt-3 flex items-center justify-between">
               <span className="text-f-mu">Fills at the live price</span>
@@ -213,20 +234,27 @@ export function PhoneOrder({ snap, token, action: start, back }: { snap: LiveSna
             {lots} × {snap.lot_size}
           </span>
         </div>
+        {placing.error && (
+          <p className="mb-2 text-center text-xs text-f-dn" role="alert">
+            {placing.error.message}
+          </p>
+        )}
         <button
           type="button"
-          disabled
-          title="Paper F&O orders start with the F&O paper engine"
+          disabled={placing.isPending || problems.length > 0 || !(at > 0)}
+          onClick={() =>
+            placing.mutate(orderRequest({ token, action, product, lots, limit: limit ? at : null, stop: exits.sl, target: exits.target, trail: exits.trail }), {
+              onSuccess: () => go({ name: "home", tab: "positions" }, true),
+            })
+          }
           data-testid="place-order"
-          className={`flex w-full cursor-not-allowed items-center justify-between rounded-[14px] px-[18px] py-3.5 text-[15px] font-extrabold opacity-60 ${buy ? "bg-f-up text-black" : "bg-f-dn text-white"}`}
+          className={`flex w-full items-center justify-between rounded-[14px] px-[18px] py-3.5 text-[15px] font-extrabold disabled:cursor-not-allowed disabled:opacity-60 ${buy ? "bg-f-up text-black" : "bg-f-dn text-white"}`}
         >
           <span>
-            {buy ? "Buy" : "Sell"} {lots} lot{lots > 1 ? "s" : ""}
-            {exits.sl !== null || exits.target !== null ? " + exits" : ""}
+            {placing.isPending ? "Placing…" : `${buy ? "Buy" : "Sell"} ${lots} lot${lots > 1 ? "s" : ""}${exits.sl !== null || exits.target !== null ? " + exits" : ""}`}
           </span>
           <span className={NUM}>₹{f0(value)}</span>
         </button>
-        <p className="mt-1.5 text-center text-[11px] text-f-z">Placing opens with the F&amp;O paper engine.</p>
       </div>
 
       <Sheet open={depth} onClose={() => setDepth(false)} label="Market depth">
@@ -264,7 +292,23 @@ function Card({ children }: { children: React.ReactNode }) {
   return <div className="mt-2.5 rounded-2xl border border-f-ln bg-f-pn px-3.5 py-3">{children}</div>;
 }
 
-function Stepper({ value, unit, onDown, onUp, label }: { value: string; unit: string; onDown: () => void; onUp: () => void; label: string }) {
+function Stepper({
+  value,
+  unit,
+  onDown,
+  onUp,
+  onType,
+  onDone,
+  label,
+}: {
+  value: string;
+  unit: string;
+  onDown: () => void;
+  onUp: () => void;
+  onType?: (v: string) => void;
+  onDone?: () => void;
+  label: string;
+}) {
   const btn = "grid h-[46px] w-[46px] place-items-center rounded-[14px] border border-f-ln2 bg-f-pn2 text-[22px] text-f-tx";
   return (
     <div className="mt-2.5 flex items-center justify-between">
@@ -272,9 +316,22 @@ function Stepper({ value, unit, onDown, onUp, label }: { value: string; unit: st
         −
       </button>
       <div className="text-center">
-        <b className={`${NUM} block text-[30px] font-extrabold leading-none tracking-tight`} data-testid={`step-${label}`}>
-          {value}
-        </b>
+        {onType ? (
+          <input
+            aria-label={label}
+            inputMode="decimal"
+            value={value}
+            onChange={(e) => onType(e.target.value)}
+            onBlur={onDone}
+            onFocus={(e) => e.target.select()}
+            data-testid={`step-${label}`}
+            className={`${NUM} block w-[150px] border-b border-f-ln2 bg-transparent text-center text-[30px] font-extrabold leading-none tracking-tight outline-none focus:border-f-am`}
+          />
+        ) : (
+          <b className={`${NUM} block text-[30px] font-extrabold leading-none tracking-tight`} data-testid={`step-${label}`}>
+            {value}
+          </b>
+        )}
         <span className="text-[11px] text-f-z">{unit}</span>
       </div>
       <button type="button" aria-label={`More ${label}`} onClick={onUp} className={btn}>

@@ -80,11 +80,11 @@ describe("strikes", () => {
 });
 
 describe("order page", () => {
-  it("adds the chip's lots on a repeat tap", () => {
-    expect(quickLots(1, null, 10)).toBe(10);
-    expect(quickLots(10, 10, 10)).toBe(20);
-    expect(quickLots(20, 10, 5)).toBe(5);
-    expect(quickLots(95, 10, 10)).toBe(100); // capped at MAX_LOTS
+  it("adds the chip's lots to the current count", () => {
+    expect(quickLots(1, 10)).toBe(11);
+    expect(quickLots(11, 10)).toBe(21);
+    expect(quickLots(21, 5)).toBe(26);
+    expect(quickLots(95, 10)).toBe(100); // capped at MAX_LOTS
   });
   it("steps the limit price by ticks", () => {
     expect(stepPrice(97.55, 1)).toBe(97.6);

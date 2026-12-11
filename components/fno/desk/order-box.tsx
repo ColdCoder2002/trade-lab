@@ -2,15 +2,18 @@
 
 import { useEffect, useState } from "react";
 
+import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { checkExits, clampLots, exitPnl, orderValue, trailOther, trailPoints, type TrailUnit } from "@/lib/fno/chain-view";
 import { expiryLong, f0, f2, findSide, sideLabel, type LiveSnapshot, type Side } from "@/lib/fno/live";
+import { orderRequest, type FnoProduct } from "@/lib/fno/paper";
 
 export type Action = "buy" | "sell";
 export type OrderTarget = { token: string; strike: string; side: Side; expiry: string; action: Action };
 
-/** Paper order ticket for one option. Placing turns on with the F&O paper engine. */
-export function OrderBox({ snap, target, onClose }: { snap: LiveSnapshot; target: OrderTarget; onClose: () => void }) {
+/** Paper order ticket for one option. */
+export function OrderBox({ snap, target, paper, onClose }: { snap: LiveSnapshot; target: OrderTarget; paper: FnoPaperApi; onClose: () => void }) {
   const [action, setAction] = useState<Action>(target.action);
+  const [product, setProduct] = useState<FnoProduct>("MIS");
   const [lots, setLots] = useState(1);
   const [limit, setLimit] = useState(false);
   const [price, setPrice] = useState("");
@@ -36,6 +39,12 @@ export function OrderBox({ snap, target, onClose }: { snap: LiveSnapshot; target
   const problems = checkExits(action, at, exits);
   // a fresh stop / target starts 10% away from the price, on the right side
   const start = (away: number) => Math.max(0.05, at * (1 + away)).toFixed(2);
+  const placing = paper.place;
+  const submit = () =>
+    placing.mutate(
+      orderRequest({ token: target.token, action, product, lots, limit: limit ? Number(price) : null, stop: exits.sl, target: exits.target, trail: exits.trail }),
+      { onSuccess: onClose },
+    );
   return (
     <div className="fixed inset-0 z-[90] grid place-items-center bg-black/40" onClick={onClose}>
       <div
@@ -71,6 +80,25 @@ export function OrderBox({ snap, target, onClose }: { snap: LiveSnapshot; target
                 className={`rounded-md py-1.5 text-sm font-bold ${action === a ? (a === "buy" ? "bg-f-up text-white" : "bg-f-dn text-white") : "text-f-mu hover:text-f-tx"}`}
               >
                 {a === "buy" ? "Buy" : "Sell"}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 text-xs font-bold" role="group" aria-label="Product">
+            {(
+              [
+                ["MIS", "Intraday"],
+                ["NRML", "Overnight"],
+              ] as const
+            ).map(([p, label]) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={product === p}
+                onClick={() => setProduct(p)}
+                className={`rounded-md border py-1.5 ${product === p ? "border-f-am bg-f-am text-f-on" : "border-f-ln2 text-f-mu hover:text-f-tx"}`}
+              >
+                {label}
               </button>
             ))}
           </div>
@@ -198,15 +226,20 @@ export function OrderBox({ snap, target, onClose }: { snap: LiveSnapshot; target
         </div>
 
         <div className="border-t border-f-ln px-4 py-3">
+          {placing.error && (
+            <p className="mb-2 text-xs text-f-dn" role="alert">
+              {placing.error.message}
+            </p>
+          )}
           <button
             type="button"
-            disabled
-            title="Paper F&O orders start with the F&O paper engine"
-            className={`w-full cursor-not-allowed rounded-lg py-2.5 text-sm font-bold text-white opacity-60 ${buy ? "bg-f-up" : "bg-f-dn"}`}
+            disabled={placing.isPending || problems.length > 0 || !(at > 0)}
+            onClick={submit}
+            data-testid="place-order"
+            className={`w-full rounded-lg py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60 ${buy ? "bg-f-up" : "bg-f-dn"}`}
           >
-            {buy ? "Buy" : "Sell"} {lots} lot{lots > 1 ? "s" : ""}
+            {placing.isPending ? "Placing…" : `${buy ? "Buy" : "Sell"} ${lots} lot${lots > 1 ? "s" : ""}`}
           </button>
-          <p className="mt-1.5 text-center text-[11px] text-f-z">Paper orders open with the next step (F&O paper engine).</p>
         </div>
       </div>
     </div>

@@ -39,13 +39,23 @@ test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ p
   await expect(box).toContainText("25,900");
   await box.getByRole("button", { name: "One lot more" }).click();
   await expect(box).toContainText("Qty 130");
-  await expect(box.getByRole("button", { name: "Buy 2 lots" })).toBeDisabled();
-  await page.keyboard.press("Escape");
+  await box.getByRole("button", { name: "Overnight" }).click();
+  await box.getByRole("button", { name: "Buy 2 lots" }).click();
   await expect(box).toHaveCount(0);
+
+  // the paper position shows next to the chain, with Exit
+  const panel = page.getByTestId("paper-panel");
+  await expect(panel).toContainText("NIFTY 25,900 CE");
+  await expect(panel).toContainText("+2 lots");
+  await expect(panel).toContainText("Overnight");
+  await panel.getByRole("button", { name: "Exit" }).click();
+  await expect(panel).toContainText("closed");
+  await panel.getByRole("tab", { name: /Orders/ }).click();
+  await expect(panel).toContainText("Exit");
 
   // a CE opens its own chart tab; its Buy / Sell open the order box too
   await page.getByTestId("chain-ce-25900").click();
-  const tab = page.getByRole("tab", { selected: true });
+  const tab = page.getByRole("tablist").first().getByRole("tab", { selected: true });
   await expect(tab).toContainText("25,900");
   await expect(tab).toContainText("CE");
   await expect(page.getByText("1 lot · 65")).toBeVisible();
@@ -59,7 +69,7 @@ test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ p
   await expect(page.getByRole("button", { name: "Close chart" })).toHaveCount(0);
 });
 
-test("F&O live page: phone home, chain, option sheet and order page", async ({ page, isMobile }) => {
+test("F&O live page: phone home, chain, option sheet, order page and paper trade", async ({ page, isMobile }) => {
   test.skip(!isMobile, "phone layout");
   await mockApi(page, { user: OWNER });
   await page.goto("/fno");
@@ -97,20 +107,35 @@ test("F&O live page: phone home, chain, option sheet and order page", async ({ p
 
   const order = page.getByTestId("phone-order");
   await expect(order).toContainText("Premium to pay");
-  // a second tap on the same chip adds it again: 10 -> 20 lots
-  const ten = page.getByTestId("quick-lots").getByRole("button", { name: "10" });
+  // chips add to the count: 1 lot + 10 -> 11, + 10 -> 21
+  const ten = page.getByTestId("quick-lots").getByRole("button", { name: "Add 10 lots" });
   await ten.click();
-  await expect(page.getByTestId("step-lots")).toHaveText("10");
+  await expect(page.getByTestId("step-lots")).toHaveText("11");
   await ten.click();
-  await expect(page.getByTestId("step-lots")).toHaveText("20");
-  await expect(page.getByTestId("place-order")).toBeDisabled();
+  await expect(page.getByTestId("step-lots")).toHaveText("21");
+
+  // the limit price can be typed; it snaps to the 0.05 tick on leaving the box
+  await page.getByRole("button", { name: "Limit" }).click();
+  const price = page.getByTestId("step-price");
+  await price.fill("98.03");
+  await price.blur();
+  await expect(price).toHaveValue("98.05");
 
   await page.getByRole("button", { name: "Depth" }).click();
   await expect(page.getByTestId("depth")).toContainText("101.50");
   await page.mouse.click(10, 10);
 
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByTestId("phone-chain")).toBeVisible();
+  await page.getByRole("switch", { name: "Stop loss" }).click();
+  await page.getByTestId("place-order").click();
+  await expect(page).toHaveURL(/tab=positions/);
+  const card = page.getByTestId("position-card");
+  await expect(card).toContainText("NIFTY 25,900 CE");
+  await expect(card).toContainText("21 lots");
+  await expect(page.getByTestId("phone-pnl")).toHaveCount(0);
+  await card.getByRole("button", { name: "Exit at market" }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole("tab", { name: /Orders/ }).click();
+  await expect(page.getByTestId("order-timeline")).toContainText("Exit");
 
   const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(scroll).toBeLessThanOrEqual(inner);

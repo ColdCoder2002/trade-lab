@@ -7,6 +7,7 @@ import { RequireLogin } from "@/components/auth/require-login";
 import { DeskLive } from "@/components/fno/desk/desk-live";
 import { PhoneLive } from "@/components/fno/phone/phone-live";
 import { useDesktop } from "@/hooks/use-desktop";
+import { useFnoPaper } from "@/hooks/use-fno-paper";
 import { limited, useFnoLive, useNow, usePrefetchCharts, usePrevOi } from "@/hooks/use-fno-live";
 import { depthToken, readView, viewQuery, type PhoneView } from "@/lib/fno/phone";
 
@@ -29,6 +30,7 @@ function Live() {
   const prev = usePrevOi(q.data?.expiry);
   const now = useNow();
   usePrefetchCharts(q.data, q.live);
+  const paper = useFnoPaper(q.data?.rows ?? NO_ROWS, q.live);
 
   if (!q.data) {
     if (q.error && !q.isFetching)
@@ -55,6 +57,7 @@ function Live() {
     failed: q.isError,
     slowed: limited(q.error),
     onExpiry: setExpiry,
+    paper,
   };
   if (desktop) return <DeskLive {...props} />;
   return (
@@ -66,6 +69,8 @@ function Live() {
     />
   );
 }
+
+const NO_ROWS: never[] = [];
 
 function friendly(error: unknown): string {
   const msg = error instanceof Error ? error.message : "";

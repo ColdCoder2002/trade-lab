@@ -115,9 +115,9 @@ export function dayRange(bars: Bar[]): { low: number; high: number } | null {
 
 // ---------- order page ----------
 
-/** A quick-lots chip: the first tap sets that many lots, each tap after adds them again. */
-export function quickLots(current: number, lastChip: number | null, chip: number): number {
-  return clampLots(lastChip === chip ? current + chip : chip);
+/** A quick-lots chip adds its lots to the current count (1 lot, tap 10 -> 11). */
+export function quickLots(current: number, chip: number): number {
+  return clampLots(current + chip);
 }
 
 /** Next limit price after a tick up / down (never under one tick). */

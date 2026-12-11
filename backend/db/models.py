@@ -618,6 +618,86 @@ class FnoSeries(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class FnoPaperAccount(Base):
+    """A user's F&O paper wallet (separate from the equity one). Cash comes from the fills."""
+
+    __tablename__ = "fno_paper_accounts"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    opening: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    checked_until: Mapped[int | None] = mapped_column(BigInteger)  # prices applied up to (epoch s)
+    resets: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FnoPaperOrder(Base):
+    """An F&O paper order on one option. Exit legs (TARGET / STOP) point to their entry through
+    parent_id. The contract's details are kept on the order: expired contracts leave
+    fno_contracts."""
+
+    __tablename__ = "fno_paper_orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(40))
+    opt: Mapped[str] = mapped_column(String(2))  # CE | PE
+    strike: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    expiry: Mapped[date] = mapped_column(Date)
+    lot_size: Mapped[int] = mapped_column(Integer)
+    side: Mapped[str] = mapped_column(String(4))  # buy | sell
+    product: Mapped[str] = mapped_column(String(4))  # MIS | NRML
+    kind: Mapped[str] = mapped_column(String(6))  # MARKET | LIMIT | SLM
+    role: Mapped[str] = mapped_column(String(10), default="ENTRY")
+    qty: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    trigger: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    target: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    stop: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    trail: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    ref_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # last price when placed
+    status: Mapped[str] = mapped_column(String(10), default="OPEN", index=True)
+    reason: Mapped[str] = mapped_column(String(120), default="")
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("fno_paper_orders.id", ondelete="CASCADE"), index=True
+    )
+    valid_day: Mapped[date | None] = mapped_column(Date)
+    active_from: Mapped[int] = mapped_column(BigInteger)
+    fill_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    fill_ts: Mapped[int | None] = mapped_column(BigInteger)
+    source: Mapped[str] = mapped_column(String(12), default="manual")  # manual | system
+    placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FnoPaperFill(Base):
+    """One executed F&O paper trade with its charges (contract-note breakdown as JSON)."""
+
+    __tablename__ = "fno_paper_fills"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("fno_paper_orders.id", ondelete="CASCADE"))
+    token: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(40))
+    opt: Mapped[str] = mapped_column(String(2))
+    strike: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    expiry: Mapped[date] = mapped_column(Date)
+    lot_size: Mapped[int] = mapped_column(Integer)
+    side: Mapped[str] = mapped_column(String(4))
+    product: Mapped[str] = mapped_column(String(4))
+    role: Mapped[str] = mapped_column(String(10))
+    qty: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    ts: Mapped[int] = mapped_column(BigInteger)
+    day: Mapped[date] = mapped_column(Date)
+    charges: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    charges_detail: Mapped[str] = mapped_column(Text, default="{}")
+
+
 class ApiUsage(Base):
     """Calls and CPU time the API spent per IST day: our own estimate of Vercel usage,
     since the Hobby plan has no usage API."""

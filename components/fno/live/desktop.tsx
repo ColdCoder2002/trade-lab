@@ -2,6 +2,7 @@
 
 import type { LowerLine } from "@/components/fno/chart/fno-chart";
 import { Signed } from "@/components/fno/live/bits";
+import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import {
   compact,
   f0,
@@ -24,6 +25,8 @@ export type LiveProps = {
   failed: boolean;
   slowed: boolean;
   onExpiry: (e: string) => void;
+  /** The F&O paper wallet: positions, orders, today's P&L, placing. */
+  paper: FnoPaperApi;
 };
 
 const NUM = "font-fmono tabular-nums";

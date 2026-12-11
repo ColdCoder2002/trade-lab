@@ -1,8 +1,8 @@
 "use client";
 
-import { NO_TRADES, type DayPnl } from "@/components/fno/desk/day-pnl";
 import { BackIcon } from "@/components/fno/live/bits";
 import { expiryLabel, f0, type Bar, type Side } from "@/lib/fno/live";
+import { NO_TRADES, type DayPnl } from "@/lib/fno/paper";
 
 export const NUM = "font-fmono tabular-nums";
 

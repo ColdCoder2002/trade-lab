@@ -32,3 +32,13 @@ jobs:
           if [ "$(echo "$resp" | jq -r .failed)" != "0" ]; then
             echo "::warning::Paper reconcile failed for some users"
           fi
+      - name: Replay today's 1-minute candles for every F&O paper wallet (stops, targets, 15:15 square-off, expiry)
+        if: ${{ !cancelled() }} # runs even when the equity step failed
+        run: |
+          resp=$(curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$API"/api/cron/fno-paper-reconcile)
+          echo "$resp"
+          if [ "$(echo "$resp" | jq -r .failed)" != "0" ]; then
+            echo "::warning::F&O paper reconcile failed for some users"
+          fi

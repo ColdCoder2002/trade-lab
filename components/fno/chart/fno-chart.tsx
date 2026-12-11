@@ -7,6 +7,7 @@ import {
   CandlestickSeries,
   ColorType,
   createChart,
+  createSeriesMarkers,
   CrosshairMode,
   HistogramSeries,
   LineSeries,
@@ -19,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useTheme } from "@/components/layout/theme";
 import { compact, f0, f2, type Bar } from "@/lib/fno/live";
+import { snapMarks, type PriceLevel, type TradeMark } from "@/lib/fno/marks";
 
 const IST = 19800;
 const UP = "#22c55e";
@@ -27,6 +29,7 @@ const CE = "#ff7a59";
 const PE = "#19c3a0";
 
 const ct = (t: number) => (t + IST) as UTCTimestamp;
+const LEVEL = { entry: "#a1a1aa", stop: DN, target: UP } as const;
 
 export type StrikeOi = { strike: number; ce: number; pe: number };
 export type LowerLine = { label: string; points: { t: number; v: number }[]; digits: number };
@@ -47,6 +50,8 @@ export function FnoChart({
   compactLegend = false,
   tf = "5m",
   asLine = false,
+  marks,
+  levels,
 }: {
   bars: Bar[];
   name: string;
@@ -62,6 +67,10 @@ export function FnoChart({
   tf?: string;
   /** Draw the close as a line instead of candles. */
   asLine?: boolean;
+  /** B / S marks of paper fills on this option. */
+  marks?: TradeMark[];
+  /** Entry / stop / target of an open paper position. */
+  levels?: PriceLevel[];
 }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -254,6 +263,49 @@ export function FnoChart({
       lines.forEach((l) => l && s.removePriceLine(l));
     };
   }, [support, resistance, gen]);
+
+  // paper trades: B / S marks and the open position's entry / stop / target
+  const marksKey = JSON.stringify(marks ?? []);
+  useEffect(() => {
+    const s = asLine ? closeLine.current : candles.current;
+    const list: TradeMark[] = JSON.parse(marksKey);
+    if (!s || !list.length || !bars.length) return;
+    const placed = snapMarks(
+      bars.map((b) => b.t),
+      list,
+    );
+    const plugin = createSeriesMarkers(
+      s,
+      placed.map((m) => ({
+        time: ct(m.at),
+        position: m.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
+        shape: m.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
+        color: m.side === "buy" ? UP : DN,
+        text: m.text,
+      })),
+    );
+    return () => {
+      try {
+        plugin.detach();
+      } catch {
+        // the chart is already gone
+      }
+    };
+  }, [marksKey, bars, asLine, gen]);
+
+  const levelsKey = JSON.stringify(levels ?? []);
+  useEffect(() => {
+    const s = candles.current;
+    const list: PriceLevel[] = JSON.parse(levelsKey);
+    if (!s || !list.length) return;
+    const made = list.map((l) =>
+      s.createPriceLine({ price: l.price, color: LEVEL[l.kind], lineStyle: l.kind === "entry" ? LineStyle.Solid : LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: l.title }),
+    );
+    return () => {
+      if (candles.current !== s) return;
+      made.forEach((l) => s.removePriceLine(l));
+    };
+  }, [levelsKey, gen]);
 
   const at = hover !== null ? bars.find((b) => b.t === hover) : bars[bars.length - 1];
   const fmt = digits ? f2 : f0;

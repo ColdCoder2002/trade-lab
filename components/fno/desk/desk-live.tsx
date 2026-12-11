@@ -3,29 +3,35 @@
 import { useEffect, useState } from "react";
 
 import { OptionPane } from "@/components/fno/chart/option-pane";
-import { DayPnlCard, NO_TRADES, PnlBadge } from "@/components/fno/desk/day-pnl";
+import { DayPnlCard, PnlBadge } from "@/components/fno/desk/day-pnl";
 import { DeskChain } from "@/components/fno/desk/chain";
 import { FnoTape } from "@/components/fno/desk/fno-tape";
 import { NiftyChart } from "@/components/fno/desk/nifty-chart";
 import { OiChart } from "@/components/fno/desk/oi-chart";
 import { OrderBox, type OrderTarget } from "@/components/fno/desk/order-box";
+import { PaperPanel } from "@/components/fno/desk/paper-panel";
 import { Signed, StaleBar, isStale } from "@/components/fno/live/bits";
 import { SnapStats, type LiveProps } from "@/components/fno/live/desktop";
 import { useSeen } from "@/hooks/use-fno-seen";
 import { useSideWidth } from "@/hooks/use-side-width";
 import { closeTab, f0, f2, findSide, openTab, pc, sideLabel, type ChartTab, type LiveSnapshot } from "@/lib/fno/live";
+import { positionLevels, tradeMarks } from "@/lib/fno/marks";
 
 /** Desktop F&O page: scrolling strip on top, the Nifty pro chart (plus a tab per opened
  * option), the chain and the day's P&L at the side. The space under the chart is kept for later. */
-export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpiry }: LiveProps) {
+export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpiry, paper }: LiveProps) {
   const { seen, add } = useSeen();
   const [tabs, setTabs] = useState<ChartTab[]>([{ kind: "index" }]);
   const [active, setActive] = useState(0);
   const tab = tabs[active] ?? tabs[0];
   const stale = isStale(updatedAt, now, live);
-  const pnl = NO_TRADES;
+  const pnl = paper.pnl;
   const side = useSideWidth();
-  const [order, setOrder] = useState<OrderTarget | null>(null);
+  const [order, setOrderState] = useState<OrderTarget | null>(null);
+  const setOrder = (o: OrderTarget | null) => {
+    paper.place.reset();
+    setOrderState(o);
+  };
   const [oiOpen, setOiOpen] = usePanelOpen();
   // the desk fills the window; no page scrollbar at the edge
   useEffect(() => {
@@ -68,7 +74,7 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
           <div className="relative min-h-0 flex-1">
             {/* the Nifty chart stays mounted, so drawings and the view survive tab switches */}
             <div className={`absolute inset-0 ${tab.kind === "index" ? "" : "invisible"}`}>
-              <NiftyChart ltp={snap.spot.ltp} change={snap.spot.change} pct={snap.spot.change_pct} overlay={<PnlBadge pnl={pnl} />} />
+              <NiftyChart ltp={snap.spot.ltp} change={snap.spot.change} pct={snap.spot.change_pct} overlay={<PnlBadge pnl={pnl} />} marks={tradeMarks(paper.paper?.marks)} />
             </div>
             {tab.kind === "option" && (
               <div className="absolute inset-0">
@@ -79,6 +85,8 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
                   updatedAt={updatedAt}
                   live={live}
                   onTrade={(action) => setOrder({ token: tab.token, strike: tab.strike, side: tab.side, expiry: tab.expiry, action })}
+                  marks={tradeMarks(paper.paper?.marks, tab.token)}
+                  levels={positionLevels(paper.paper, tab.token)}
                 />
               </div>
             )}
@@ -121,10 +129,14 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
               onPick={(side, strike, token) => open({ kind: "option", token, strike, side, expiry: snap.expiry })}
             />
           </div>
+          <PaperPanel
+            paper={paper}
+            onOpen={(p) => open({ kind: "option", token: p.token, strike: p.strike, side: p.opt === "CE" ? "ce" : "pe", expiry: p.expiry })}
+          />
           <DayPnlCard pnl={pnl} />
         </aside>
       </div>
-      {order && <OrderBox snap={snap} target={order} onClose={() => setOrder(null)} />}
+      {order && <OrderBox snap={snap} target={order} paper={paper} onClose={() => setOrder(null)} />}
     </div>
   );
 }

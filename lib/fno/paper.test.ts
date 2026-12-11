@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+
+import { positionLevels } from "@/lib/fno/marks";
+import { dayPnl, doneOrders, exitProgress, needsWatch, orderRequest, touched, type FnoOrder, type FnoPaper, type FnoPosition } from "@/lib/fno/paper";
+
+const pos = (over: Partial<FnoPosition> = {}): FnoPosition => ({
+  token: "1010",
+  symbol: "X",
+  opt: "CE",
+  strike: "25900.00",
+  expiry: "2026-12-15",
+  lot_size: 65,
+  product: "MIS",
+  qty: 65,
+  avg: "100.00",
+  ltp: "104.00",
+  realized_today: "0",
+  charges_today: "20",
+  stop: "90.00",
+  target: "130.00",
+  trail: null,
+  opened_ts: 1,
+  ...over,
+});
+
+const ord = (over: Partial<FnoOrder> = {}): FnoOrder => ({
+  id: 1,
+  token: "1010",
+  symbol: "X",
+  opt: "CE",
+  strike: "25900",
+  expiry: "2026-12-15",
+  side: "buy",
+  product: "MIS",
+  kind: "LIMIT",
+  role: "ENTRY",
+  qty: 65,
+  lot_size: 65,
+  price: "95.00",
+  trigger: null,
+  target: null,
+  stop: null,
+  trail: null,
+  status: "OPEN",
+  reason: "",
+  fill_price: null,
+  fill_ts: null,
+  placed_ts: 1,
+  parent_id: null,
+  ...over,
+});
+
+const paper = (positions: FnoPosition[], orders: FnoOrder[] = []): FnoPaper => ({
+  wallet: { opening: "500000", cash: "0", premium_held: "0", margin_held: "0", blocked: "0", realized: "0", charges: "0", resets: 0 },
+  today: { realized: "650", charges: "40", trades: 1, wins: 1, stops: 0 },
+  positions,
+  orders,
+  marks: [],
+  market_open: true,
+  server_ts: 1,
+});
+
+describe("dayPnl", () => {
+  it("adds booked P&L after charges and open positions at the live price", () => {
+    const got = dayPnl(paper([pos()]), new Map([["1010", 110]]));
+    expect(got).toEqual({ total: 610 + 650, realised: 610, open: 650, trades: 1, wins: 1 });
+  });
+
+  it("falls back to the server price when the chain does not have the option", () => {
+    expect(dayPnl(paper([pos()]), new Map()).open).toBe(260); // (104 - 100) x 65
+  });
+
+  it("counts a short position the other way", () => {
+    expect(dayPnl(paper([pos({ qty: -65 })]), new Map([["1010", 90]])).open).toBe(650);
+  });
+});
+
+describe("touched", () => {
+  const live = (p: number) => new Map([["1010", p]]);
+  it("a buy limit is reached at or below its price", () => {
+    expect(touched([ord()], live(95.05))).toBe(false);
+    expect(touched([ord()], live(95))).toBe(true);
+  });
+  it("a sell stop is reached at or below its trigger", () => {
+    const stop = ord({ side: "sell", kind: "SLM", role: "STOP", price: null, trigger: "90.00" });
+    expect(touched([stop], live(90.5))).toBe(false);
+    expect(touched([stop], live(89.9))).toBe(true);
+  });
+  it("ignores orders that are done", () => {
+    expect(touched([ord({ status: "FILLED" })], live(1))).toBe(false);
+  });
+});
+
+describe("orderRequest", () => {
+  it("sends only the prices in use, as 2-decimal strings", () => {
+    expect(orderRequest({ token: "1", action: "buy", product: "MIS", lots: 2, limit: null, stop: 80, target: null, trail: 2.5 })).toEqual({
+      token: "1",
+      side: "buy",
+      product: "MIS",
+      kind: "MARKET",
+      lots: 2,
+      stop: "80.00",
+      trail: "2.50",
+    });
+  });
+  it("drops a trailing step without a stop", () => {
+    const r = orderRequest({ token: "1", action: "sell", product: "NRML", lots: 1, limit: 95.5, stop: null, target: 60, trail: 3 });
+    expect(r).toEqual({ token: "1", side: "sell", product: "NRML", kind: "LIMIT", lots: 1, price: "95.50", target: "60.00" });
+  });
+});
+
+describe("cards and lines", () => {
+  it("places the price between stop and target", () => {
+    expect(exitProgress(pos(), 110)).toBe(0.5);
+    expect(exitProgress(pos(), 200)).toBe(1);
+    expect(exitProgress(pos({ target: null }), 110)).toBeNull();
+  });
+
+  it("draws entry, stop and target of an open position", () => {
+    expect(positionLevels(paper([pos({ trail: "5" })]), "1010").map((l) => [l.kind, l.price, l.title])).toEqual([
+      ["entry", 100, "Long 1 lot"],
+      ["stop", 90, "Trailing SL"],
+      ["target", 130, "Target"],
+    ]);
+  });
+
+  it("leaves unused exits out of the order list and watches while anything is open", () => {
+    const p = paper([], [ord({ status: "CANCELLED", role: "STOP" }), ord({ id: 2, status: "FILLED", fill_ts: 5 })]);
+    expect(doneOrders(p).map((o) => o.id)).toEqual([2]);
+    expect(needsWatch(p)).toBe(false);
+    expect(needsWatch(paper([pos()]))).toBe(true);
+  });
+});

@@ -94,3 +94,89 @@ export function fnoChart(url: URL) {
     greeks: index ? [] : candles.map((c, i) => ({ t: c.t, iv: 11 + i / 50, delta: 0.52, theta: -14 })),
   };
 }
+
+/** A tiny stand-in for the F&O paper wallet: market orders fill at the mock ask, exits at the bid. */
+export function fnoPaperMock() {
+  type Pos = { token: string; product: string; qty: number; avg: number; stop: string | null; target: string | null };
+  const positions: Pos[] = [];
+  const orders: Record<string, unknown>[] = [];
+  let id = 0;
+  const priceOf = (token: string) => {
+    const i = Number(token) % 1000;
+    return Number(side(Number(token) >= 2000 ? "PE" : "CE", STRIKES[i], i).ltp);
+  };
+  const strikeOf = (token: string) => STRIKES[Number(token) % 1000];
+  const optOf = (token: string) => (Number(token) >= 2000 ? "PE" : "CE");
+  const order = (token: string, sideName: string, product: string, qty: number, price: number, role: string) => {
+    const o = {
+      id: ++id,
+      token,
+      symbol: `NIFTY08DEC26${strikeOf(token)}${optOf(token)}`,
+      opt: optOf(token),
+      strike: String(strikeOf(token)),
+      expiry: "2026-12-08",
+      side: sideName,
+      product,
+      kind: "MARKET",
+      role,
+      qty,
+      lot_size: 65,
+      price: null,
+      trigger: null,
+      target: null,
+      stop: null,
+      trail: null,
+      status: "FILLED",
+      reason: "",
+      fill_price: price.toFixed(2),
+      fill_ts: 1765185600 + id * 60,
+      placed_ts: 1765185600 + id * 60,
+      parent_id: null,
+    };
+    orders.push(o);
+    return o;
+  };
+  const snapshot = () => ({
+    wallet: { opening: "500000.00", cash: "493480.00", premium_held: "6500.00", margin_held: "0.00", blocked: "0.00", realized: "0.00", charges: "20.00", resets: 0 },
+    today: { realized: "0", charges: "0", trades: 0, wins: 0, stops: 0 },
+    positions: positions.map((p) => ({
+      token: p.token,
+      symbol: "",
+      opt: optOf(p.token),
+      strike: String(strikeOf(p.token)),
+      expiry: "2026-12-08",
+      lot_size: 65,
+      product: p.product,
+      qty: p.qty,
+      avg: p.qty ? p.avg.toFixed(2) : null,
+      ltp: priceOf(p.token).toFixed(2),
+      realized_today: "0",
+      charges_today: "0",
+      stop: p.stop,
+      target: p.target,
+      trail: null,
+      opened_ts: 1765185600,
+    })),
+    orders,
+    marks: orders.map((o) => ({ token: o.token, opt: o.opt, strike: o.strike, side: o.side, role: o.role, qty: o.qty, price: o.fill_price, ts: o.fill_ts })),
+    market_open: true,
+    server_ts: 1765185600,
+  });
+  return {
+    sync: snapshot,
+    place(body: { token: string; side: string; product: string; lots: number; stop?: string; target?: string }) {
+      const price = priceOf(body.token) + (body.side === "buy" ? 0.05 : -0.05);
+      const qty = body.lots * 65;
+      const o = order(body.token, body.side, body.product, qty, price, "ENTRY");
+      positions.push({ token: body.token, product: body.product, qty: body.side === "buy" ? qty : -qty, avg: price, stop: body.stop ?? null, target: body.target ?? null });
+      return { order: o, snapshot: snapshot() };
+    },
+    exit(body: { token: string; product: string }) {
+      const p = positions.find((x) => x.token === body.token && x.product === body.product && x.qty);
+      if (!p) return null;
+      const o = order(p.token, p.qty > 0 ? "sell" : "buy", p.product, Math.abs(p.qty), priceOf(p.token) - 0.05, "EXIT");
+      p.qty = 0;
+      return { order: o, snapshot: snapshot() };
+    },
+  };
+}

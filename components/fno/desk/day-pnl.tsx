@@ -1,10 +1,6 @@
 "use client";
 
-/** The day's F&O paper P&L. Trades arrive with the F&O paper engine (next step); until then
- * every figure is zero. */
-export type DayPnl = { total: number; realised: number; open: number; trades: number; wins: number };
-
-export const NO_TRADES: DayPnl = { total: 0, realised: 0, open: 0, trades: 0, wins: 0 };
+import type { DayPnl } from "@/lib/fno/paper";
 
 const inr = (v: number) => `${v < 0 ? "−" : v > 0 ? "+" : ""}₹${Math.abs(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const tone = (v: number) => (v > 0 ? "text-f-up" : v < 0 ? "text-f-dn" : "text-f-tx");

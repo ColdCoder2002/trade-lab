@@ -3,11 +3,13 @@
 import { Signed } from "@/components/fno/live/bits";
 import { Cap, CandleIcon, IconButton, NUM, PnlBar, TopBar } from "@/components/fno/phone/ui";
 import { SimpleChart } from "@/components/instrument/simple-chart";
+import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f0, f2, pc, sg, type Bar, type LiveSnapshot } from "@/lib/fno/live";
+import { openPositions } from "@/lib/fno/paper";
 import { dayRange, type PhoneView } from "@/lib/fno/phone";
 
 /** Nifty 50 overview: Groww-style area chart with ranges, today's range and the option numbers. */
-export function PhoneNifty({ snap, bars, go, back }: { snap: LiveSnapshot; bars: Bar[]; go: (v: PhoneView) => void; back: () => void }) {
+export function PhoneNifty({ snap, bars, paper, go, back }: { snap: LiveSnapshot; bars: Bar[]; paper: FnoPaperApi; go: (v: PhoneView) => void; back: () => void }) {
   const r = dayRange(bars);
   const spot = Number(snap.spot.ltp);
   const at = r && r.high > r.low ? Math.min(100, Math.max(0, ((spot - r.low) / (r.high - r.low)) * 100)) : 50;
@@ -71,7 +73,7 @@ export function PhoneNifty({ snap, bars, go, back }: { snap: LiveSnapshot; bars:
           Option chain
         </button>
       </div>
-      <PnlBar onOpen={() => go({ name: "home", tab: "positions" })} />
+      <PnlBar pnl={paper.pnl} open={openPositions(paper.paper).length} onOpen={() => go({ name: "home", tab: "positions" })} />
     </div>
   );
 }
