@@ -199,3 +199,45 @@ def test_live_asks_angel_once_when_rate_limited(ready: TestClient, fake_angel: F
     res = ready.get(LIVE)
     assert res.status_code == 429 and res.json()["error"]["code"] == "angel_busy"
     assert len(quote_calls(fake_angel)) == 1  # no retries that would add to the limit
+
+
+def _rows(day: date, closes: list[float], vol: int = 0) -> list[list[object]]:
+    out: list[list[object]] = []
+    for i, c in enumerate(closes):
+        hh, mm = divmod(9 * 60 + 15 + 5 * i, 60)
+        out.append([f"{day.isoformat()}T{hh:02d}:{mm:02d}:00+05:30", c, c + 5, c - 5, c, vol])
+    return out
+
+
+def test_levels_from_closed_candles(
+    ready: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from backend.api.routes import fno_live
+
+    fri, mon = date(2026, 1, 2), date(2026, 1, 5)
+    monkeypatch.setattr(fno_live, "_now", lambda: datetime(2026, 1, 5, 9, 38, tzinfo=IST))
+    # the 09:35 candle (27000) is still forming at 09:38 and must not count
+    index = _rows(fri, [25900, 26000, 26050]) + _rows(mon, [26060, 26070, 26080, 26090, 27000])
+    fake_angel.by_series[(NIFTY, "FIVE_MINUTE")] = index
+    fake_angel.by_series[("901", "FIVE_MINUTE")] = _rows(mon, [1, 1, 1, 1, 1], vol=10)
+    ready.post("/api/auth/login", json=OWNER)
+
+    res = ready.get("/api/fno/levels", params={"vix": "6"})
+    assert res.status_code == 200
+    body = res.json()
+    got = {x["kind"]: x["price"] for x in body["levels"]}
+    assert body["session"] == "2026-01-05"
+    assert (got["PDH"], got["PDL"], got["PDC"]) == ("26055.00", "25895.00", "26050.00")
+    assert (got["ORH"], got["ORL"]) == ("26085.00", "26055.00")
+    assert got["VWAP"] == "26075.00"  # 09:15-09:30 only, equal volume
+    assert body["cpr"]["narrow"] in (True, False)
+    assert body["day"]["kind"] == "RANGE"  # one close after the opening range so far
+
+    # the index chart reuses the candles the levels just fetched
+    ready.get("/api/fno/chart", params={"contract": NIFTY})
+    assert [c["symboltoken"] for c in candle_calls(fake_angel)] == [NIFTY, "901"]
+    assert ready.get("/api/fno/levels", params={"vix": "abc"}).status_code == 422
+
+
+def test_levels_need_login(client: TestClient) -> None:
+    assert client.get("/api/fno/levels").status_code == 401

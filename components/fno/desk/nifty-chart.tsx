@@ -4,9 +4,12 @@ import { useEffect, useState } from "react";
 
 import { ChartCell } from "@/components/chart/chart-cell";
 import { DrawingRail } from "@/components/chart/drawings/drawing-rail";
+import { LevelsMenu } from "@/components/fno/desk/levels-menu";
+import { useFnoLevels } from "@/hooks/use-fno-levels";
 import type { CellApi, GlobalDraw } from "@/components/chart/types";
 import type { Interval } from "@/lib/api";
 import type { CursorMode, Magnet, ToolKind } from "@/lib/drawings/types";
+import { chartLines } from "@/lib/fno/levels";
 import type { TradeMark } from "@/lib/fno/marks";
 
 const TF_KEY = "tl.fno.tf.v1";
@@ -20,6 +23,7 @@ export function NiftyChart({
   pct,
   overlay,
   marks,
+  context,
 }: {
   ltp: string;
   change: string;
@@ -27,7 +31,11 @@ export function NiftyChart({
   overlay?: React.ReactNode;
   /** B / S marks of paper trades. */
   marks?: TradeMark[];
+  /** For the price-action levels: market live, India VIX change %, OI support / resistance. */
+  context: { live: boolean; vixPct: string | null; support: string | null; resistance: string | null };
 }) {
+  const lv = useFnoLevels(context.live, context.vixPct);
+  const lines = chartLines(lv.data, context, lv.on);
   const [tool, setTool] = useState<ToolKind | null>(null);
   const [cursor, setCursor] = useState<CursorMode>("cross");
   const [magnet, setMagnet] = useState<Magnet>("off");
@@ -102,8 +110,14 @@ export function NiftyChart({
           tick={Number(ltp)}
           overlay={overlay}
           fixedSymbol
-          headerExtra={fullButton}
+          headerExtra={
+            <>
+              <LevelsMenu data={lv.data} on={lv.on} toggle={lv.toggle} />
+              {fullButton}
+            </>
+          }
           marks={marks}
+          lines={lines}
         />
       </div>
     </div>

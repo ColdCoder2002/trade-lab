@@ -12,7 +12,7 @@
 | Friend onboarding (per-user SmartAPI keys) | ✅ Done (2026-11-28) |
 | 4.5 Candlestick trading system + Journal | ✅ Done (2026-12-01) |
 | UI redesign: Paper section | ✅ Done (2026-12-01); rest of the web after Phase 5 |
-| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d F&O redesign done (desktop 2026-12-10, phone 2026-12-11), 2e F&O paper engine done (2026-12-11, live-market check Mon 14 Dec); next: step 3 |
+| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d F&O redesign done (desktop 2026-12-10, phone 2026-12-11), 2e F&O paper engine done (2026-12-11, live-market check Mon 14 Dec), step 3 levels + context + payoff math done (2026-12-11); next: step 4 |
 | 5.2 F&O improvements (BTST / positional first) | — |
 | X TradeLab SaaS (new system) | — (earliest July 2027, after 7+ months live) |
 
@@ -54,12 +54,17 @@ Why: Vercel paused the app for CPU (browser polling was the big eater). Now live
   - Nifty page: price, 1D-5Y chart, day low / high, stats. Nifty chart = the equity pro chart; "Buy CE / Buy PE" opens a strike picker (ATM ±2, ITM / ATM / OTM).
   - Chain (`components/fno/phone/chain.tsx`): calls scroll left and puts right in step; Price, OI, OI chg, Volume, IV, Delta, Theta, Gamma, Vega (on / off, saved in `tl.fno.phonecols.v1`); support / resistance tags; tap a price for the option sheet (sparkline, OI / IV / Δ / Θ, chart, Buy / Sell).
   - Option chart: the desktop option pane (`components/fno/chart/option-pane.tsx`, moved out of `desk-live.tsx`) with Sell / Buy under it.
-  - Order page: buy / sell, intraday / overnight, lots with − / + and quick chips (a second tap on the same chip adds it: 10 → 20), market / limit (±0.05), stop loss / target / trailing SL with ₹ at each, R:R and a stop-entry-target bar, depth sheet; placing waits for the paper engine (2e).
+  - Order page: buy / sell, intraday / overnight, lots with − / + and quick chips (each chip adds its lots: 1 + 10 → 11; the limit price can be typed and snaps to the 0.05 tick), market / limit (±0.05), stop loss / target / trailing SL with ₹ at each, R:R and a stop-entry-target bar, depth sheet; placing waits for the paper engine (2e).
 - F&O paper engine (Phase 5.1 step 2e, 2026-12-11; live-market check pending, Mon 14 Dec). Details in PLAN step 2e.
   - Wallet Rs 5 lakh per user (`fno_paper_*` tables, migration 0026), Intraday / Overnight, market / limit, stop loss, target, trailing stop, fills from market depth (live) or 1-minute candles (replay), 15:15 square-off, expiry settlement at intrinsic value, dated charges, reset rule.
   - The page asks the server only on open, on an order, when a tick reaches a pending level and once a minute while something is open (not every few seconds), to stay inside Vercel's CPU limit; the after-close job replays the day on GitHub.
   - Desktop: order box places, Positions / Orders panel, live day P&L; phone: order page places, Positions / Orders tabs; B / S marks and entry / stop / target lines on the charts.
   - Tests: pytest 717, vitest 444, Playwright 129.
+- F&O levels + context (Phase 5.1 step 3, 2026-12-11). Details in PLAN step 3.
+  - Pure math: `backend/fno/levels/` (previous day H / L / C, opening range, CPR + pivots, VWAP weighted by the near future's volume, swings, round numbers, day type with reasons) and `backend/fno/pricing/payoff.py` (multi-leg P&L at expiry and today, breakevens, max profit / loss, net Greeks).
+  - `GET /api/fno/levels` from closed 5m candles, sharing the chart's 60 s candle cache (one extra Angel call for the future's volume).
+  - Nifty chart (desktop and phone): level lines, a "Levels" menu (groups on / off, remembered), a day type chip with its reasons; refreshed just after each 5m candle closes.
+  - Tests: pytest 744, vitest 450, Playwright 129.
 - On-time F&O data: the Cloudflare alarm `trade-lab-alarm` (`workers/alarm`) now also starts `fno-data.yml` at 16:10 IST Mon-Fri (GitHub's schedule ran it at 01:00-03:30 IST, too late on expiry day); the GitHub schedule (17:10 IST) is a fallback that cancels itself when today's run already finished. Cost: 2 Worker runs a day; ~3 GitHub minutes a day for the self-cancelling fallback.
 
 ## Phase 0 delivered

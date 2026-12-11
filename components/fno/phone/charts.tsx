@@ -9,6 +9,7 @@ import type { LiveProps } from "@/components/fno/live/desktop";
 import { PickSheet, TradePair } from "@/components/fno/phone/option-sheet";
 import { NUM, Pill, TopBar, contractName, pnlText, pnlTone } from "@/components/fno/phone/ui";
 import { f2, findSide, pc, sg, type Side } from "@/lib/fno/live";
+import { levelContext } from "@/lib/fno/levels";
 import { positionLevels, tradeMarks } from "@/lib/fno/marks";
 import { openPositions } from "@/lib/fno/paper";
 import type { PhoneView } from "@/lib/fno/phone";
@@ -43,7 +44,7 @@ export function PhoneNiftyChart({ snap, updatedAt, now, live, failed, slowed, pa
       />
       <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} slowed={slowed} />
       <div className="min-h-0 flex-1 border-t border-f-ln">
-        <NiftyChart ltp={snap.spot.ltp} change={snap.spot.change} pct={snap.spot.change_pct} marks={tradeMarks(paper.paper?.marks)} />
+        <NiftyChart ltp={snap.spot.ltp} change={snap.spot.change} pct={snap.spot.change_pct} marks={tradeMarks(paper.paper?.marks)} context={levelContext(snap, live)} />
       </div>
       <div className="flex-none border-t border-f-ln px-4 pb-3 pt-2">
         <button type="button" onClick={() => go({ name: "home", tab: "positions" })} className="flex w-full items-center gap-2 text-left">

@@ -15,6 +15,7 @@ from backend.core.errors import ApiError
 from backend.fno import config as fno_config
 from backend.fno.data import store
 from backend.fno.live import charts, snapshot
+from backend.fno.live import levels as live_levels
 from backend.fno.live.chain import Level, Quote, Side, pct
 from backend.fno.live.snapshot import NoContractsError, UnknownExpiryError
 from backend.integrations.angel import Pacer
@@ -297,4 +298,53 @@ def chart(
         ],
         oi=[PointOut(t=t, v=v) for t, v in ch.oi],
         greeks=[GreekOut(t=g.ts, iv=g.iv, delta=g.delta, theta=g.theta) for g in ch.greeks],
+    )
+
+
+# ---------- levels ----------
+
+
+class LevelPointOut(BaseModel):
+    kind: str
+    price: Decimal
+
+
+class CprOut(BaseModel):
+    width_pct: Decimal
+    narrow: bool
+
+
+class DayTypeOut(BaseModel):
+    kind: str
+    reasons: list[str]
+
+
+class LevelsOut(BaseModel):
+    session: date
+    levels: list[LevelPointOut]
+    cpr: CprOut | None
+    day: DayTypeOut
+
+
+@router.get("/api/fno/levels", response_model=LevelsOut)
+def levels(
+    found: Found,
+    db: Db,
+    angel: Angel,
+    underlying: Annotated[str, Query(max_length=20)] = "NIFTY",
+    vix: Annotated[Decimal | None, Query(gt=-100, lt=1000)] = None,
+) -> LevelsOut:
+    """Today's levels and day type from closed 5m candles (shared with the chart's cache).
+    `vix` = India VIX change % today, which the page already has from /api/fno/live."""
+    user, session = found
+    u = _underlying(underlying)
+    with angel_errors(user, "fno_levels"):
+        client = angel_client(angel, session)
+        client.pace_with(_chart_pacers.setdefault(user.id, Pacer(CHART_GAP_S)))
+        out = live_levels.build(db, client, u, _now(), str(user.id), vix)
+    return LevelsOut(
+        session=out.session,
+        levels=[LevelPointOut(kind=x.kind, price=x.price) for x in out.levels],
+        cpr=CprOut(width_pct=out.cpr.width_pct, narrow=out.cpr.narrow) if out.cpr else None,
+        day=DayTypeOut(kind=out.day.kind, reasons=list(out.day.reasons)),
     )

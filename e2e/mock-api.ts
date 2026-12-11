@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { fnoChart, fnoLive, fnoPaperMock, fnoPrevOi } from "./fno-mock";
+import { fnoChart, fnoLevels, fnoLive, fnoPaperMock, fnoPrevOi } from "./fno-mock";
 
 export type Me = { client_code: string; name: string };
 
@@ -819,6 +819,7 @@ export async function mockApi(
     if (path === "/api/fno/live") return json(200, fnoLive(url));
     if (path === "/api/fno/oi-prev") return json(200, fnoPrevOi());
     if (path === "/api/fno/chart") return json(200, fnoChart(url));
+    if (path === "/api/fno/levels") return json(200, fnoLevels());
     if (path === "/api/fno/paper/sync") return json(200, fnoPaper.sync());
     if (path === "/api/fno/paper/orders" && req.method() === "POST") return json(200, fnoPaper.place(req.postDataJSON()));
     if (path === "/api/fno/paper/exit") {

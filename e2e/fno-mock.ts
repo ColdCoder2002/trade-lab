@@ -70,6 +70,24 @@ export function fnoLive(url: URL) {
   };
 }
 
+/** Levels at the mock chart's prices (its candles sit near 1,100-1,325). */
+export function fnoLevels() {
+  return {
+    session: "2026-12-11",
+    levels: [
+      { kind: "PDH", price: "1295.00" },
+      { kind: "PDL", price: "1140.00" },
+      { kind: "PDC", price: "1170.00" },
+      { kind: "ORH", price: "1262.00" },
+      { kind: "ORL", price: "1230.00" },
+      { kind: "P", price: "1201.70" },
+      { kind: "VWAP", price: "1248.40" },
+    ],
+    cpr: { width_pct: "0.120", narrow: true },
+    day: { kind: "TREND_UP", reasons: ["Last 2 closes above the opening range", "Narrow CPR"] },
+  };
+}
+
 export function fnoPrevOi() {
   return { available: true, oi: { "1010": 2900000, "2010": 3400000 } };
 }

@@ -17,14 +17,14 @@ from backend.services import holidays, series
 from backend.services.series import Bar
 
 FIVE = "FIVE_MINUTE"
-INDEX_TTL_S = 60.0  # the index chart and every option chart of one user share these candles
+INDEX_TTL_S = 60.0  # the index chart, every option chart and the levels of one user share these
 
-# (user, token, first day, today) -> (fetched at, bars); per user (own session each)
-_index_cache: dict[tuple[str, str, date, date], tuple[float, list[Bar]]] = {}
+# (user, exchange, token, first day, today) -> (fetched at, bars); per user (own session each)
+_cache: dict[tuple[str, str, str, date, date], tuple[float, list[Bar]]] = {}
 
 
 def clear_cache() -> None:
-    _index_cache.clear()
+    _cache.clear()
 
 
 class UnknownTokenError(Exception):
@@ -85,16 +85,19 @@ def per_candle_greeks(
     return out
 
 
-def _index_bars(client: AngelClient, user: str, token: str, a: date, today: date) -> list[Bar]:
-    key = (user, token, a, today)
+def cached_bars(
+    client: AngelClient, user: str, exchange: str, token: str, a: date, today: date
+) -> list[Bar]:
+    """5m candles reused for a minute, so the chart and the levels cost one Angel call."""
+    key = (user, exchange, token, a, today)
     now = time.monotonic()
-    hit = _index_cache.get(key)
+    hit = _cache.get(key)
     if hit and now - hit[0] < INDEX_TTL_S:
         return hit[1]
-    bars = _bars(client, "NSE", token, a, today)
-    for k in [k for k, (at, _) in _index_cache.items() if now - at >= INDEX_TTL_S]:
-        del _index_cache[k]
-    _index_cache[key] = (now, bars)
+    bars = _bars(client, exchange, token, a, today)
+    for k in [k for k, (at, _) in _cache.items() if now - at >= INDEX_TTL_S]:
+        del _cache[k]
+    _cache[key] = (now, bars)
     return bars
 
 
@@ -109,7 +112,7 @@ def build(
 ) -> Chart:
     a = first_day(today, sessions)
     if token == u.index_token:
-        return Chart(token, "INDEX", _index_bars(client, user, token, a, today), [], [])
+        return Chart(token, "INDEX", cached_bars(client, user, "NSE", token, a, today), [], [])
     c = db.get(FnoContract, token)
     if c is None or c.underlying != u.key:
         raise UnknownTokenError
@@ -118,6 +121,6 @@ def build(
     oi = oi_points(client.open_interest(c.exchange, token, FIVE, *span))
     if c.kind == "FUT" or c.strike is None:
         return Chart(token, "FUT", bars, oi, [])
-    index = _index_bars(client, user, u.index_token, a, today)
+    index = cached_bars(client, user, "NSE", u.index_token, a, today)
     greeks = per_candle_greeks(bars, index, float(c.strike), c.expiry, c.kind == "CE")
     return Chart(token, c.kind, bars, oi, greeks)

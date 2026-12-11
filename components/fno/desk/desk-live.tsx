@@ -15,6 +15,7 @@ import { SnapStats, type LiveProps } from "@/components/fno/live/desktop";
 import { useSeen } from "@/hooks/use-fno-seen";
 import { useSideWidth } from "@/hooks/use-side-width";
 import { closeTab, f0, f2, findSide, openTab, pc, sideLabel, type ChartTab, type LiveSnapshot } from "@/lib/fno/live";
+import { levelContext } from "@/lib/fno/levels";
 import { positionLevels, tradeMarks } from "@/lib/fno/marks";
 
 /** Desktop F&O page: scrolling strip on top, the Nifty pro chart (plus a tab per opened
@@ -74,7 +75,7 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
           <div className="relative min-h-0 flex-1">
             {/* the Nifty chart stays mounted, so drawings and the view survive tab switches */}
             <div className={`absolute inset-0 ${tab.kind === "index" ? "" : "invisible"}`}>
-              <NiftyChart ltp={snap.spot.ltp} change={snap.spot.change} pct={snap.spot.change_pct} overlay={<PnlBadge pnl={pnl} />} marks={tradeMarks(paper.paper?.marks)} />
+              <NiftyChart ltp={snap.spot.ltp} change={snap.spot.change} pct={snap.spot.change_pct} overlay={<PnlBadge pnl={pnl} />} marks={tradeMarks(paper.paper?.marks)} context={levelContext(snap, live)} />
             </div>
             {tab.kind === "option" && (
               <div className="absolute inset-0">

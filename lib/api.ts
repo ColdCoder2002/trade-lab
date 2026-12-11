@@ -2,6 +2,7 @@
 import type { DeliveryData } from "@/lib/delivery";
 import type { FnoDataHealth } from "@/lib/fno/data";
 import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
+import type { FnoLevels } from "@/lib/fno/levels";
 import type { FnoOrderRequest, FnoPaper, FnoPlaced, FnoProduct } from "@/lib/fno/paper";
 import type {
   BacktestOptions,
@@ -164,6 +165,7 @@ export const endpoints = {
   liveTicket: () => api<{ url: string; ticket: string; expires_at: string }>("/api/live/ticket", { method: "POST" }),
   fnoPrevOi: (expiry: string) => api<PrevOi>(`/api/fno/oi-prev?expiry=${expiry}`),
   fnoChart: (contract: string) => api<FnoChart>(`/api/fno/chart?contract=${q(contract)}`),
+  fnoLevels: (vix: string | null) => api<FnoLevels>(`/api/fno/levels${vix ? `?vix=${q(vix)}` : ""}`),
   fnoPaperSync: () => api<FnoPaper>("/api/fno/paper/sync", { method: "POST" }),
   fnoPaperPlace: (req: FnoOrderRequest) => api<FnoPlaced>("/api/fno/paper/orders", json("POST", req)),
   fnoPaperCancel: (id: number) => api<FnoPaper>(`/api/fno/paper/orders/${id}`, { method: "DELETE" }),

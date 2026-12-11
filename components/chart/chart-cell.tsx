@@ -3,7 +3,7 @@
 /** One chart in the terminal: candles, indicators, drawings and its own header and scale bar. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createChart, createSeriesMarkers, HistogramSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type MouseEventParams, type SeriesType, type Time } from "lightweight-charts";
+import { createChart, createSeriesMarkers, HistogramSeries, LineStyle, PriceScaleMode, type IPriceLine, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type MouseEventParams, type SeriesType, type Time } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChartHeader } from "@/components/chart/chart-header";
@@ -22,6 +22,7 @@ import { useChartStudies } from "@/components/chart/studies/use-chart-studies";
 import { SymbolSearch } from "@/components/chart/symbol-search";
 import { PatternLayer } from "@/components/chart/trading/pattern-marks";
 import { TradeLines } from "@/components/chart/trading/trade-lines";
+import type { ChartLine } from "@/lib/fno/levels";
 import { snapMarks, type TradeMark } from "@/lib/fno/marks";
 import { Change, LivePrice } from "@/components/common/price";
 import { TradeButtons } from "@/components/paper/ticket-provider";
@@ -68,10 +69,12 @@ type CellProps = {
   headerExtra?: React.ReactNode;
   /** B / S marks of paper trades (F&O). */
   marks?: TradeMark[];
+  /** Horizontal price-action levels (F&O). */
+  lines?: ChartLine[];
 };
 
 /** One chart: candles, indicators and drawings on our Angel data. */
-export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register, onSymbol, onPanel, tick, overlay, fixedSymbol, headerExtra, marks }: CellProps) {
+export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register, onSymbol, onPanel, tick, overlay, fixedSymbol, headerExtra, marks, lines }: CellProps) {
   const qc = useQueryClient();
   const { theme } = useTheme();
   const { tool, setTool, cursor, setCursor, magnet, setMagnet, stay, setStay, lockAll, setLockAll, hideAll, setHideAll, emoji, setEmoji } = g;
@@ -432,6 +435,31 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
       }
     };
   }, [bars, style, studies, outputs, paneOf, intraday, dl, dZones, dViews, marksKey]);
+
+  // Price-action levels as price lines on the same series.
+  const linesKey = JSON.stringify(lines ?? []);
+  useEffect(() => {
+    const main = mainRef.current;
+    const list: ChartLine[] = JSON.parse(linesKey);
+    if (!main || !list.length) return;
+    const made: IPriceLine[] = [];
+    try {
+      for (const l of list) {
+        made.push(main.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: l.label, title: l.title }));
+      }
+    } catch {
+      // The series was replaced while this ran.
+    }
+    return () => {
+      for (const p of made) {
+        try {
+          main.removePriceLine(p);
+        } catch {
+          // The series is already gone.
+        }
+      }
+    };
+  }, [bars, style, studies, outputs, paneOf, intraday, dl, dZones, dViews, linesKey]);
 
   // Live ticks move the last candle without rebuilding the chart.
   const lastBar = useRef<Ohlcv | undefined>(undefined);

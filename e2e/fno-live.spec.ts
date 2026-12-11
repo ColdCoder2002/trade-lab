@@ -15,6 +15,18 @@ test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ p
   await expect(strip).toContainText("INDIA VIX");
   await expect(page.getByTestId("fno-stats")).toContainText("26,100");
   await expect(page.getByTestId("nifty-chart")).toBeVisible();
+
+  // price-action levels: the day type with its reasons, and the groups on / off
+  const chart = page.getByTestId("nifty-chart");
+  await chart.getByTestId("day-type").click();
+  await expect(page.getByTestId("day-reasons")).toContainText("Narrow CPR");
+  await chart.getByRole("button", { name: "Levels" }).click();
+  const vwap = page.getByTestId("level-groups").getByLabel("VWAP");
+  await expect(vwap).toBeChecked();
+  await vwap.uncheck();
+  await expect(vwap).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
   await expect(page.getByTestId("pnl-badge")).toBeVisible();
   await expect(page.getByTestId("day-pnl")).toBeVisible();
 
