@@ -166,6 +166,25 @@ def test_old_format_lot_from_the_options_notional() -> None:
     ]
 
 
+def test_old_format_lot_on_expiry_day() -> None:
+    """On expiry day NSE puts Nifty's final price in the settle column; the close still gives
+    the lot."""
+    x = "26-Oct-2023"
+    blob = _zip(
+        "fo26OCT2023bhav.csv",
+        [
+            OLD_HEAD,
+            _old(
+                "FUTIDX", "NIFTY", x, 0, "XX", 19100, 19150, 19050, 19122, 19122.4, 50, 716.0, 1, 1
+            ),
+            # 75 lots: 100 contracts x 75 x (19300 + 0.5) = 1447.5 lakh; settle = final Nifty
+            _old("OPTIDX", "NIFTY", x, 19300, "CE", 2, 3, 0.1, 0.5, 19122.4, 100, 1447.5, 9000, 10),
+            _old("OPTIDX", "NIFTY", x, 19000, "PE", 1, 2, 0.1, 0.4, 19122.4, 100, 1425.3, 9000, 10),
+        ],
+    )
+    assert bhav.parse(blob, date(2023, 10, 26))["lot"] == 75
+
+
 def test_udiff_lot_printed_on_the_options() -> None:
     rec = bhav.parse(new_file(), date(2025, 10, 23))
     assert rec["expiry"] == "2025-10-28" and rec["lot"] == 75

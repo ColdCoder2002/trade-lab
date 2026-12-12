@@ -15,7 +15,7 @@ from typing import Any
 
 UDIFF_FROM = date(2024, 7, 8)
 KEEP_POINTS = 1500  # strikes within this many points of the futures close
-VERSION = 2  # 2: lot size of the nearest option expiry, not of the near future
+VERSION = 3  # 2: lot of the nearest option expiry; 3: its premium is the close (expiry day)
 
 
 class BhavError(Exception):
@@ -122,16 +122,17 @@ def _rows(blob: bytes) -> list[_Row]:
 
 def _lot(fut: _Row, opts: list[_Row]) -> int:
     """The lot size of these options (one expiry): printed in UDiFF; in old files the notional
-    traded / (contracts x (strike + settle price)), which NSE fixes per contract, so a lot
-    change shows up on the right expiry. Rounded to 5 (75 / 50 / 25 / 65). The near future
+    traded / (contracts x (strike + premium)), which NSE fixes per contract, so a lot
+    change shows up on the right expiry. The premium is the close: on expiry day the settle
+    column holds Nifty's final price instead. Rounded to 5 (75 / 50 / 25 / 65). The near future
     only as a last resort: it may still carry the lot size from before a change."""
     printed = Counter(r.lot for r in opts if r.lot)
     if printed:
         return printed.most_common(1)[0][0]
     each = [
-        r.value / (r.contracts * (r.strike + r.settle))
+        r.value / (r.contracts * (r.strike + (r.c or r.settle)))
         for r in opts
-        if r.contracts >= 1 and r.strike + r.settle > 0 and r.value > 0
+        if r.contracts >= 1 and r.strike + (r.c or r.settle) > 0 and r.value > 0
     ]
     if each:
         return int(round(statistics.median(each) / 5) * 5)
