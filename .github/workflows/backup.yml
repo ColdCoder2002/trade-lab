@@ -32,7 +32,7 @@ jobs:
           rm "$name"
           echo "BACKUP_FILE=$name.gpg" >> "$GITHUB_ENV"
           echo "Backup $name.gpg: $(stat -c %s "$name.gpg") bytes"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.BACKUP_FILE != ''
         with:
           name: db-backup
