@@ -124,7 +124,7 @@ type PriceFrom = Pick<SimDays, "real_from" | "bhav_from">;
 
 function priceNote(day: string, f: PriceFrom): string {
   if (f.real_from && day >= f.real_from) return "Real option prices";
-  if (f.bhav_from && day >= f.bhav_from) return "NSE daily prices + model";
+  if (f.bhav_from && day >= f.bhav_from) return "NSE DayFit prices";
   return "Estimated option prices";
 }
 
@@ -493,10 +493,10 @@ const BADGE = {
     title: "Recorded 5-minute option prices",
   },
   bhav: {
-    label: "NSE open/close + model",
+    label: "NSE DayFit",
     tone: "border-f-up/30 text-f-up/80",
     title:
-      "Each strike opens and closes at NSE's real prices and stays inside the day's real high / low; the path between follows Nifty",
+      "NSE DayFit: each strike opens and closes at NSE's real prices and stays inside the day's real high / low; the path between follows Nifty",
   },
   model: {
     label: "Estimated premiums",
