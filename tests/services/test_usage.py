@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -49,3 +49,37 @@ def test_report_puts_the_worst_first_and_warns() -> None:
 def test_report_quiet_when_all_low() -> None:
     text = usage.report_text([usage.Line("Vercel CPU", 0.5, 4.0, "h")], "x")
     assert "🟢" in text and "0.5 / 4 h · 12%" in text and "⚠️" not in text
+
+
+def test_meter_counts_cold_start_cpu() -> None:
+    m = usage.Meter(start_cpu_ms=900)
+    m.record(5, 20)
+    assert m.take() == (1, 905, 20)
+
+
+def test_steps_alert_once_per_10_percent(session_factory: sessionmaker[Session]) -> None:
+    now = datetime(2026, 12, 12, tzinfo=UTC)
+
+    def run(db: Session, mb: float, cf: int | None = None) -> list[tuple[str, int]]:
+        lines = [
+            usage.Line("Supabase DB", mb, 500, "MB"),
+            usage.Line("Cloudflare today", cf, 100_000, "requests"),
+            usage.Line("Last backup", 7, 8, "days ago", steps=False),
+        ]
+        return [(ln.name, step) for ln, step in usage.check_steps(db, lines, now)]
+
+    with session_factory() as db:
+        assert run(db, 30) == []  # 6%: below the first step
+        assert run(db, 98) == [("Supabase DB", 10)]  # backup age never alerts
+        assert run(db, 99) == []  # same step: quiet
+        assert run(db, 260) == [("Supabase DB", 50)]  # a jump reports the step reached
+        assert run(db, 260, 25_000) == [("Cloudflare today", 20)]
+        assert run(db, 260, 100) == []  # new day: falls back quietly
+        assert run(db, 260, 12_000) == [("Cloudflare today", 10)]  # and alerts again
+        assert run(db, 900) == [("Supabase DB", 100)]  # capped at 100
+
+
+def test_alert_text_names_the_step() -> None:
+    ln = usage.Line("GitHub Actions", 620, 2000, "min")
+    text = usage.alert_text([(ln, 30)], "12 Dec 10:15")
+    assert text.splitlines()[1] == "🟢 <b>GitHub Actions</b> crossed 30%: 620 / 2,000 min · 31%"

@@ -322,17 +322,20 @@ class UsageIn(BaseModel):
     github_public: bool = False  # public repo: Actions minutes are free
     cloudflare_today: int | None = Field(default=None, ge=0)
     backup_age_days: float | None = Field(default=None, ge=0)
+    mode: Literal["report", "watch"] = "report"  # watch: message only when a 10% step is passed
 
 
 class UsageOut(BaseModel):
     text: str
     sent: bool
     max_pct: int
+    alerts: int = 0
 
 
 @router.post("/usage-report", response_model=UsageOut, dependencies=[Depends(require_cron)])
 def usage_report(body: UsageIn, db: Annotated[Session, Depends(get_db)]) -> UsageOut:
-    """Nightly Telegram to the owner: every free tier against its limit, the worst first."""
+    """Telegram to the owner. report (nightly): every free tier against its limit, the worst
+    first. watch (every few hours): only the tiers that passed a new 10% step."""
     now = datetime.now(IST)
     calls, cpu_ms = usage.last_30_days(db, now.date())
     db_mb = storage.db_bytes(db) / storage.MB
@@ -340,7 +343,18 @@ def usage_report(body: UsageIn, db: Annotated[Session, Depends(get_db)]) -> Usag
         usage.Line("Supabase DB", db_mb, usage.SUPABASE_DB_MB, "MB"),
         usage.Line("Vercel calls", calls, usage.VERCEL_CALLS, "in 30 days", "≈ our count"),
         usage.Line(
-            "Vercel CPU", cpu_ms / 3_600_000, usage.VERCEL_CPU_H, "h in 30 days", "≈ API only"
+            "Vercel CPU",
+            cpu_ms / 3_600_000,
+            usage.VERCEL_CPU_H,
+            "h in 30 days",
+            f'≈ our estimate, <a href="{usage.VERCEL_USAGE_URL}">real number</a>',
+        ),
+        usage.Line(
+            "Supabase egress",
+            None,
+            usage.SUPABASE_EGRESS_GB,
+            "GB",
+            f'no API, <a href="{usage.SUPABASE_USAGE_URL}">see dashboard</a>',
         ),
         usage.Line(
             "GitHub Actions",
@@ -364,12 +378,26 @@ def usage_report(body: UsageIn, db: Annotated[Session, Depends(get_db)]) -> Usag
             usage.BACKUP_MAX_DAYS,
             "days ago",
             "" if body.backup_age_days is not None else "none found",
+            steps=False,
         ),
     ]
-    text = usage.report_text(lines, now.strftime("%d %b %H:%M"))
+    when = now.strftime("%d %b %H:%M")
+    crossed = usage.check_steps(db, lines, datetime.now(UTC))
     pcts = [ln.pct for ln in lines if ln.pct is not None]
     if body.backup_age_days is None:
         pcts.append(100)  # no backup at all is the worst case
-    sent = alerts.notify_owner(db, "system", text)
-    log.info("usage_report", extra={"sent": sent, "max_pct": max(pcts, default=0)})
-    return UsageOut(text=text, sent=sent, max_pct=max(pcts, default=0))
+    parts = [usage.alert_text(crossed, when)] if crossed else []
+    if body.mode == "report":
+        parts.append(usage.report_text(lines, when))
+    text = "\n\n".join(parts)
+    sent = alerts.notify_owner(db, "system", text) if text else False
+    log.info(
+        "usage_report",
+        extra={
+            "mode": body.mode,
+            "sent": sent,
+            "alerts": len(crossed),
+            "max_pct": max(pcts, default=0),
+        },
+    )
+    return UsageOut(text=text, sent=sent, max_pct=max(pcts, default=0), alerts=len(crossed))

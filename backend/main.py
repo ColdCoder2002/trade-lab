@@ -82,7 +82,7 @@ def create_app() -> FastAPI:
         app.include_router(module.router)
 
     if os.environ.get("VERCEL"):
-        install_meter(app, usage.Meter())
+        install_meter(app, usage.Meter(round(time.process_time() * 1000)))
 
     @app.get("/api/health", response_model=Health)
     def health() -> Health:

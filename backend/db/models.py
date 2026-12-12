@@ -767,3 +767,13 @@ class ApiUsage(Base):
     calls: Mapped[int] = mapped_column(Integer, default=0)
     cpu_ms: Mapped[int] = mapped_column(BigInteger, default=0)
     wall_ms: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class UsageMark(Base):
+    """The last 10% step each free tier was reported at, so every step alerts only once."""
+
+    __tablename__ = "usage_marks"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    step: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

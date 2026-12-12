@@ -208,3 +208,16 @@ def test_usage_report_public_repo_minutes_are_free(client: TestClient) -> None:
     res = client.post("/api/cron/usage-report", json=body, headers=auth()).json()
     assert "GitHub Actions</b>: not measured · free while the repo is public (1900" in res["text"]
     assert res["max_pct"] < 70
+
+
+def test_usage_watch_sends_only_new_steps(client: TestClient) -> None:
+    url = "/api/cron/usage-report"
+    watch = {"github_minutes": 700, "backup_age_days": 1, "mode": "watch"}
+    first = client.post(url, json=watch, headers=auth()).json()
+    assert first["alerts"] == 1
+    assert "GitHub Actions</b> crossed 30%" in first["text"] and "📊" not in first["text"]
+    again = client.post(url, json=watch, headers=auth()).json()
+    assert again == {"text": "", "sent": False, "max_pct": 35, "alerts": 0}
+    report = client.post(url, json={**watch, "mode": "report"}, headers=auth()).json()
+    assert report["alerts"] == 0 and "📊" in report["text"]
+    assert "Supabase egress</b>: not measured · no API" in report["text"]
