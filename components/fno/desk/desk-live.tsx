@@ -20,7 +20,7 @@ import { positionLevels, tradeMarks } from "@/lib/fno/marks";
 
 /** Desktop F&O page: scrolling strip on top, the Nifty pro chart (plus a tab per opened
  * option), the chain and the day's P&L at the side. The space under the chart is kept for later. */
-export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpiry, paper }: LiveProps) {
+export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, onExpiry, paper, top = 46 }: LiveProps & { /** px above the desk (bars) */ top?: number }) {
   const { seen, add } = useSeen();
   const [tabs, setTabs] = useState<ChartTab[]>([{ kind: "index" }]);
   const [active, setActive] = useState(0);
@@ -49,7 +49,7 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
   };
 
   return (
-    <div className={`flex h-[calc(100dvh-46px)] min-h-0 flex-col ${stale ? "[&_.font-fmono]:opacity-60" : ""}`}>
+    <div style={{ height: `calc(100dvh - ${top}px)` }} className={`flex min-h-0 flex-col ${stale ? "[&_.font-fmono]:opacity-60" : ""}`}>
       <FnoTape snap={snap} seen={seen} onOpen={(s) => open({ kind: "option", ...s })} />
       <StaleBar updatedAt={updatedAt} now={now} live={live} failed={failed} slowed={slowed} />
       <div className="grid min-h-0 flex-1" style={{ gridTemplateColumns: `minmax(0,1fr) 6px ${side.width}px` }}>

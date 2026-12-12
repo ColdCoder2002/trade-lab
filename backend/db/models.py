@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from sqlalchemy import (
     BigInteger,
@@ -17,7 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 
 def utcnow() -> datetime:
@@ -618,10 +619,12 @@ class FnoSeries(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class FnoPaperAccount(Base):
-    """A user's F&O paper wallet (separate from the equity one). Cash comes from the fills."""
+class FnoAccountCols:
+    """Columns of an F&O wallet; the paper wallet and the simulator wallet share them."""
 
-    __tablename__ = "fno_paper_accounts"
+    if TYPE_CHECKING:
+
+        def __init__(self, **kw: Any) -> None: ...
 
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
@@ -633,12 +636,15 @@ class FnoPaperAccount(Base):
     reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class FnoPaperOrder(Base):
-    """An F&O paper order on one option. Exit legs (TARGET / STOP) point to their entry through
+class FnoOrderCols:
+    """An F&O order on one option. Exit legs (TARGET / STOP) point to their entry through
     parent_id. The contract's details are kept on the order: expired contracts leave
     fno_contracts."""
 
-    __tablename__ = "fno_paper_orders"
+    __tablename__: str
+    if TYPE_CHECKING:
+
+        def __init__(self, **kw: Any) -> None: ...
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -661,9 +667,6 @@ class FnoPaperOrder(Base):
     ref_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # last price when placed
     status: Mapped[str] = mapped_column(String(10), default="OPEN", index=True)
     reason: Mapped[str] = mapped_column(String(120), default="")
-    parent_id: Mapped[int | None] = mapped_column(
-        ForeignKey("fno_paper_orders.id", ondelete="CASCADE"), index=True
-    )
     valid_day: Mapped[date | None] = mapped_column(Date)
     active_from: Mapped[int] = mapped_column(BigInteger)
     fill_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
@@ -672,15 +675,21 @@ class FnoPaperOrder(Base):
     placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+    @declared_attr
+    def parent_id(cls) -> Mapped[int | None]:  # noqa: N805
+        return mapped_column(ForeignKey(f"{cls.__tablename__}.id", ondelete="CASCADE"), index=True)
 
-class FnoPaperFill(Base):
-    """One executed F&O paper trade with its charges (contract-note breakdown as JSON)."""
 
-    __tablename__ = "fno_paper_fills"
+class FnoFillCols:
+    """One executed F&O trade with its charges (contract-note breakdown as JSON)."""
 
+    if TYPE_CHECKING:
+
+        def __init__(self, **kw: Any) -> None: ...
+
+    orders_table: ClassVar[str]
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    order_id: Mapped[int] = mapped_column(ForeignKey("fno_paper_orders.id", ondelete="CASCADE"))
     token: Mapped[str] = mapped_column(String(16))
     symbol: Mapped[str] = mapped_column(String(40))
     opt: Mapped[str] = mapped_column(String(2))
@@ -696,6 +705,56 @@ class FnoPaperFill(Base):
     day: Mapped[date] = mapped_column(Date)
     charges: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     charges_detail: Mapped[str] = mapped_column(Text, default="{}")
+
+    @declared_attr
+    def order_id(cls) -> Mapped[int]:  # noqa: N805
+        return mapped_column(ForeignKey(f"{cls.orders_table}.id", ondelete="CASCADE"))
+
+
+class FnoPaperAccount(FnoAccountCols, Base):
+    """A user's F&O paper wallet (separate from the equity one). Cash comes from the fills."""
+
+    __tablename__ = "fno_paper_accounts"
+
+
+class FnoPaperOrder(FnoOrderCols, Base):
+    __tablename__ = "fno_paper_orders"
+
+
+class FnoPaperFill(FnoFillCols, Base):
+    __tablename__ = "fno_paper_fills"
+    orders_table = "fno_paper_orders"
+
+
+class FnoSimAccount(FnoAccountCols, Base):
+    """A user's market-simulator wallet: a past day replayed from stored data. Kept apart from
+    the paper wallet so practice never changes real paper results."""
+
+    __tablename__ = "fno_sim_accounts"
+
+    day: Mapped[date | None] = mapped_column(Date)  # the day being replayed
+    clock_ts: Mapped[int | None] = mapped_column(BigInteger)  # newest simulated time seen
+
+
+class FnoSimOrder(FnoOrderCols, Base):
+    __tablename__ = "fno_sim_orders"
+
+
+class FnoSimFill(FnoFillCols, Base):
+    __tablename__ = "fno_sim_fills"
+    orders_table = "fno_sim_orders"
+
+
+class FnoSimDay(Base):
+    """A past day packed for the simulator (built once from fno_series, then read back):
+    Nifty 1m, India VIX, the option universe with its volatility per minute, levels."""
+
+    __tablename__ = "fno_sim_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)  # zlib-compressed JSON
+    built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ApiUsage(Base):

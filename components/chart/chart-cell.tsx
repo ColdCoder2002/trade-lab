@@ -29,7 +29,7 @@ import { TradeButtons } from "@/components/paper/ticket-provider";
 import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
 import { useTheme } from "@/components/layout/theme";
 import { useLiveWindow, useQuotes } from "@/hooks/live";
-import { endpoints, type Interval, type Kind } from "@/lib/api";
+import { endpoints, type ApiCandle, type Interval, type Kind } from "@/lib/api";
 import { align, byDay, perCandle, PREFS_KEY, readPrefs, spikes, stripColor, zones, type DeliveryPrefs } from "@/lib/delivery";
 import { lastStyle, rememberStyle } from "@/lib/drawings/style-memory";
 import { toolByKind, toolForShortcut } from "@/lib/drawings/tools";
@@ -71,10 +71,15 @@ type CellProps = {
   marks?: TradeMark[];
   /** Horizontal price-action levels (F&O). */
   lines?: ChartLine[];
+  /** Candles given by the page (the F&O simulator): nothing is fetched and drawings stay in
+   * this browser tab only. */
+  candles?: ApiCandle[];
+  /** Time of `tick` in epoch seconds (the simulator's clock); default: now. */
+  tickAt?: number;
 };
 
 /** One chart: candles, indicators and drawings on our Angel data. */
-export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register, onSymbol, onPanel, tick, overlay, fixedSymbol, headerExtra, marks, lines }: CellProps) {
+export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, compact, first, onClose, g, register, onSymbol, onPanel, tick, overlay, fixedSymbol, headerExtra, marks, lines, candles, tickAt }: CellProps) {
   const qc = useQueryClient();
   const { theme } = useTheme();
   const { tool, setTool, cursor, setCursor, magnet, setMagnet, stay, setStay, lockAll, setLockAll, hideAll, setHideAll, emoji, setEmoji } = g;
@@ -110,15 +115,20 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     queryKey: ["candles", symbol, interval, range],
     queryFn: () => endpoints.candles(symbol, interval, range),
     refetchInterval: live ? (intraday ? 30_000 : 60_000) : false,
+    enabled: !candles,
   });
-  const drawingsQ = useQuery({ queryKey: ["drawings", symbol], queryFn: () => endpoints.drawings(symbol) });
+  const given = !!candles;
+  const drawKey = [given ? "drawings-sim" : "drawings", symbol];
+  const drawingsQ = useQuery({ queryKey: drawKey, queryFn: () => (given ? Promise.resolve({ items: [] as Drawing[] }) : endpoints.drawings(symbol)) });
   const drawings = useMemo(() => (drawingsQ.data?.items ?? []).map(normalize), [drawingsQ.data]);
   const save = useMutation({
-    mutationFn: (items: Drawing[]) => endpoints.saveDrawings(symbol, items),
-    onMutate: (items) => qc.setQueryData(["drawings", symbol], { items }),
+    mutationFn: async (items: Drawing[]) => {
+      if (!given) await endpoints.saveDrawings(symbol, items);
+    },
+    onMutate: (items) => qc.setQueryData(drawKey, { items }),
   });
 
-  const bars = useMemo(() => toOhlcv(data?.candles ?? []), [data]);
+  const bars = useMemo(() => toOhlcv(candles ?? data?.candles ?? []), [candles, data]);
 
   // Delivery (NSE, daily candles of stocks): the yellow "D" in the header.
   const [dPrefs, setDPrefs] = useState<DeliveryPrefs>(() => {
@@ -474,11 +484,11 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   useEffect(() => {
     const s = mainRef.current;
     if (!s || tick === undefined) return;
-    const next = foldTick(lastBar.current, tick, Date.now() / 1000, interval);
+    const next = foldTick(lastBar.current, tick, tickAt ?? Date.now() / 1000, interval);
     if (!next) return;
     lastBar.current = next;
     s.update(style === "candles" ? next : { time: next.time, value: next.close });
-  }, [tick, interval, style]);
+  }, [tick, tickAt, interval, style]);
 
   // Where each pane starts, so pane legends sit at the top-left of their pane.
   useEffect(() => {

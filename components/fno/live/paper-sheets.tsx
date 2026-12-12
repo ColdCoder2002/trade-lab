@@ -6,7 +6,8 @@ import { createPortal } from "react-dom";
 
 import { NUM, Sheet, pnlTone } from "@/components/fno/phone/ui";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
-import { endpoints } from "@/lib/api";
+import { useSim } from "@/components/fno/sim/sim-context";
+import { PAPER_CLIENT } from "@/lib/api";
 import { exitPnl } from "@/lib/fno/chain-view";
 import { f2 } from "@/lib/fno/live";
 import { CHARGE_NAMES, closedByText, exitsProblem, optionName, roleLabel, type FnoOrder, type FnoPosition, type FnoTrip } from "@/lib/fno/paper";
@@ -60,7 +61,8 @@ function Row({ k, v, tone = "" }: { k: string; v: React.ReactNode; tone?: string
 
 /** Today's round trips of one option: prices, how each ended, every charge, every fill. */
 export function TradeDetails({ token, product, strike, opt }: { token: string; product: FnoPosition["product"]; strike: string; opt: "CE" | "PE" }) {
-  const q = useQuery({ queryKey: ["fno-trades", token, product], queryFn: () => endpoints.fnoPaperTrades(token, product), staleTime: 15_000 });
+  const client = useSim()?.paper ?? PAPER_CLIENT;
+  const q = useQuery({ queryKey: [...client.key, "trades", token, product], queryFn: () => client.trades(token, product), staleTime: 15_000 });
   const trips = [...(q.data?.trips ?? [])].reverse();
   const total = trips.reduce((a, t) => a + Number(t.net), 0);
   return (

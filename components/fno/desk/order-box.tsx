@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { useSim } from "@/components/fno/sim/sim-context";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { checkExits, clampLots, exitPnl, orderValue, trailOther, trailPoints, type TrailUnit } from "@/lib/fno/chain-view";
 import { expiryLong, f0, f2, findSide, sideLabel, type LiveSnapshot, type Side } from "@/lib/fno/live";
@@ -14,6 +15,7 @@ export type OrderTarget = { token: string; strike: string; side: Side; expiry: s
 export function OrderBox({ snap, target, paper, onClose }: { snap: LiveSnapshot; target: OrderTarget; paper: FnoPaperApi; onClose: () => void }) {
   const [action, setAction] = useState<Action>(target.action);
   const [product, setProduct] = useState<FnoProduct>("MIS");
+  const sim = useSim() !== null;
   const [lots, setLots] = useState(1);
   const [limit, setLimit] = useState(false);
   const [price, setPrice] = useState("");
@@ -95,8 +97,10 @@ export function OrderBox({ snap, target, paper, onClose }: { snap: LiveSnapshot;
                 key={p}
                 type="button"
                 aria-pressed={product === p}
+                disabled={sim && p === "NRML"}
+                title={sim && p === "NRML" ? "The simulator replays one day: intraday only" : undefined}
                 onClick={() => setProduct(p)}
-                className={`rounded-md border py-1.5 ${product === p ? "border-f-am bg-f-am text-f-on" : "border-f-ln2 text-f-mu hover:text-f-tx"}`}
+                className={`rounded-md border py-1.5 disabled:cursor-not-allowed disabled:opacity-40 ${product === p ? "border-f-am bg-f-am text-f-on" : "border-f-ln2 text-f-mu hover:text-f-tx"}`}
               >
                 {label}
               </button>

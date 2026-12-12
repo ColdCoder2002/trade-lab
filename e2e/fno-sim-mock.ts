@@ -1,0 +1,109 @@
+/** Mock simulator: Mon 5 Jan 2026 replayed (estimated premiums), wallet state kept per test. */
+
+const OPEN = 1767584700; // 09:15 IST
+const E = "2026-01-06";
+
+function payload() {
+  const minutes = Array.from({ length: 375 }, (_, i) => {
+    const o = Math.round((26000 + 40 * Math.sin(i / 30)) * 100);
+    const c = Math.round((26000 + 40 * Math.sin((i + 1) / 30)) * 100);
+    return [OPEN + 60 * i, o, Math.max(o, c) + 300, Math.min(o, c) - 300, c];
+  });
+  const history = Array.from({ length: 75 }, (_, i) => [
+    OPEN - 3 * 86400 + 300 * i,
+    2590000,
+    2591000,
+    2589000,
+    2590000,
+    0,
+  ]);
+  return {
+    v: 1,
+    day: "2026-01-05",
+    underlying: "NIFTY",
+    label: "Nifty 50",
+    index_token: "99926000",
+    vix_token: "99926017",
+    rate: 0.065,
+    open_ts: OPEN,
+    close_ts: OPEN + 22500,
+    square_off_ts: OPEN + 21600,
+    expiry: E,
+    lot_size: 65,
+    step: 50,
+    estimated: true,
+    spot_prev: 2590000,
+    minutes,
+    history,
+    vix_prev: 1200,
+    vix: Array.from({ length: 75 }, (_, i) => [
+      OPEN + 300 * i,
+      1200,
+      1210,
+      1190,
+      1205,
+    ]),
+    future: null,
+    iv: minutes.map(() => 0.12),
+    options: Array.from({ length: 31 }, (_, i) => 25250 + 50 * i).flatMap((k) =>
+      (["CE", "PE"] as const).map((opt) => ({
+        token: `S260106${opt[0]}${k}`,
+        symbol: `NIFTY06JAN26${k}${opt}`,
+        strike: k,
+        opt,
+        real: false,
+        prev: 5000,
+        iv: null,
+        oi: null,
+      })),
+    ),
+    levels: [
+      {
+        at: OPEN,
+        session: "2026-01-05",
+        levels: [
+          { kind: "PDH", price: "25910.00" },
+          { kind: "PDL", price: "25890.00" },
+        ],
+        cpr: null,
+        day: { kind: "FORMING", reasons: [] },
+      },
+      {
+        at: OPEN + 900,
+        session: "2026-01-05",
+        levels: [
+          { kind: "ORH", price: "26030.00" },
+          { kind: "ORL", price: "25990.00" },
+        ],
+        cpr: null,
+        day: { kind: "RANGE", reasons: ["Closes inside the opening range"] },
+      },
+    ],
+  };
+}
+
+export function fnoSimMock(paper: () => Record<string, unknown>) {
+  let day: string | null = null;
+  let clock: number | null = null;
+  const snap = () => ({ ...paper(), sim_day: day, clock_ts: clock });
+  return {
+    days: () => ({
+      days: ["2026-01-02", "2026-01-05"],
+      real_from: "2026-12-03",
+    }),
+    day: payload,
+    sync: (body: { ts?: number }) => {
+      if (day && body.ts) clock = Math.max(clock ?? 0, body.ts);
+      return snap();
+    },
+    start: (body: { day: string }) => {
+      day = body.day;
+      clock = OPEN;
+      return snap();
+    },
+    reset: () => {
+      day = clock = null;
+      return snap();
+    },
+  };
+}

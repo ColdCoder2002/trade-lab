@@ -3,6 +3,7 @@ import type { DeliveryData } from "@/lib/delivery";
 import type { FnoDataHealth } from "@/lib/fno/data";
 import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
 import type { FnoLevels } from "@/lib/fno/levels";
+import type { SimDays, SimPayload } from "@/lib/fno/sim";
 import type { FnoExits, FnoOrderRequest, FnoPaper, FnoPlaced, FnoProduct, FnoTrades } from "@/lib/fno/paper";
 import type {
   BacktestOptions,
@@ -174,6 +175,11 @@ export const endpoints = {
   fnoPaperTrades: (contract: string, product: FnoProduct) => api<FnoTrades>(`/api/fno/paper/trades?contract=${q(contract)}&product=${q(product)}`),
   fnoPaperExits: (body: FnoExits) => api<FnoPaper>("/api/fno/paper/exits", json("POST", body)),
   fnoPaperModify: (id: number, price: string | null) => api<FnoPlaced>(`/api/fno/paper/orders/${id}`, json("PATCH", price === null ? {} : { price })),
+  fnoSimDays: () => api<SimDays>("/api/fno/sim/days"),
+  fnoSimDay: (day: string) => api<SimPayload>(`/api/fno/sim/day?date=${q(day)}`),
+  fnoSimSync: (ts: number | null) => api<FnoSimPaper>("/api/fno/sim/sync", json("POST", ts === null ? {} : { ts })),
+  fnoSimStart: (day: string) => api<FnoSimPaper>("/api/fno/sim/start", json("POST", { day })),
+  fnoSimReset: () => api<FnoSimPaper>("/api/fno/sim/reset", { method: "POST" }),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
   indicators: () => api<IndicatorSpec[]>("/api/strategies/indicators"),
   runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),
@@ -243,4 +249,50 @@ export type SystemStatus = {
 /** Where a symbol lives in the app. */
 export function hrefFor(i: { symbol: string; kind: Kind }): string {
   return i.kind === "INDEX" ? `/index/${i.symbol}` : `/stock/${i.symbol}`;
+}
+
+// ---------- F&O wallets: paper (live market) and simulator (a replayed day) ----------
+
+export type FnoSimPaper = FnoPaper & { sim_day: string | null; clock_ts: number | null };
+
+/** What the F&O screens need from a wallet; the simulator one sends its clock with each call. */
+export type FnoPaperClient = {
+  key: readonly string[];
+  sync: () => Promise<FnoPaper>;
+  place: (req: FnoOrderRequest) => Promise<FnoPlaced>;
+  cancel: (id: number) => Promise<FnoPaper>;
+  exit: (token: string, product: FnoProduct) => Promise<FnoPlaced>;
+  reset: () => Promise<FnoPaper>;
+  trades: (token: string, product: FnoProduct) => Promise<FnoTrades>;
+  exits: (body: FnoExits) => Promise<FnoPaper>;
+  modify: (id: number, price: string | null) => Promise<FnoPlaced>;
+};
+
+export const PAPER_CLIENT: FnoPaperClient = {
+  key: ["fno-paper"],
+  sync: endpoints.fnoPaperSync,
+  place: endpoints.fnoPaperPlace,
+  cancel: endpoints.fnoPaperCancel,
+  exit: endpoints.fnoPaperExit,
+  reset: endpoints.fnoPaperReset,
+  trades: endpoints.fnoPaperTrades,
+  exits: endpoints.fnoPaperExits,
+  modify: endpoints.fnoPaperModify,
+};
+
+export const SIM_PAPER_KEY = ["fno-sim-paper"] as const;
+
+/** The simulator wallet; `ts()` is the page's simulated time (whole epoch seconds). */
+export function simPaperClient(ts: () => number): FnoPaperClient {
+  return {
+    key: SIM_PAPER_KEY,
+    sync: () => endpoints.fnoSimSync(ts()),
+    place: (req) => api<FnoPlaced>("/api/fno/sim/orders", json("POST", { ...req, product: "MIS", ts: ts() })),
+    cancel: (id) => api<FnoPaper>(`/api/fno/sim/orders/${id}?ts=${ts()}`, { method: "DELETE" }),
+    exit: (token) => api<FnoPlaced>("/api/fno/sim/exit", json("POST", { token, product: "MIS", ts: ts() })),
+    reset: endpoints.fnoSimReset,
+    trades: (token) => api<FnoTrades>(`/api/fno/sim/trades?contract=${q(token)}&ts=${ts()}`),
+    exits: (body) => api<FnoPaper>("/api/fno/sim/exits", json("POST", { ...body, product: "MIS", ts: ts() })),
+    modify: (id, price) => api<FnoPlaced>(`/api/fno/sim/orders/${id}`, json("PATCH", price === null ? { ts: ts() } : { price, ts: ts() })),
+  };
 }

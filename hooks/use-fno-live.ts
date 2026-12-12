@@ -7,6 +7,7 @@ import { ApiError, endpoints } from "@/lib/api";
 import { centre, nearAtmTokens, toBars, withLive, type Bar, type LiveSnapshot } from "@/lib/fno/live";
 import { unlessStreaming, useLiveWindow } from "@/hooks/live";
 import { useTicks } from "@/hooks/use-relay";
+import { useSim } from "@/components/fno/sim/sim-context";
 import { liveSnapshot, snapshotTokens } from "@/lib/fno/tick-chain";
 import { keyOf, MODE } from "@/lib/relay/packet";
 
@@ -83,10 +84,11 @@ const chartKey = (contract: string | undefined) => ["fno-chart", contract] as co
 const CHART_KEEP_MS = 10 * 60_000; // a loaded chart opens at once for 10 min (fresh candles follow)
 
 export function useFnoChart(contract: string | undefined, price: number | undefined, at: number, live: boolean) {
+  const sim = useSim();
   const q = useQuery({
     queryKey: chartKey(contract),
     queryFn: () => endpoints.fnoChart(contract ?? ""),
-    enabled: !!contract,
+    enabled: !!contract && !sim,
     gcTime: CHART_KEEP_MS,
     refetchInterval: live ? 5 * 60_000 : false,
     // a chart is asked for once, so "Angel busy" is waited out (1.5 s, 3 s, 4.5 s) before showing it
@@ -94,11 +96,21 @@ export function useFnoChart(contract: string | undefined, price: number | undefi
     retryDelay: (count, error) => (limited(error) ? 1500 * (count + 1) : 250),
     staleTime: 60_000,
   });
+  // the simulator draws from the replayed day, up to its clock (one minute steps are enough)
+  const simMinute = sim ? Math.floor(sim.ts / 60) : 0;
+  const simData = useMemo(() => {
+    if (!sim || !contract) return undefined;
+    return contract === sim.day.p.index_token
+      ? { token: contract, kind: "INDEX" as const, candles: sim.day.indexCandles(simMinute * 60, 300), oi: [], greeks: [] }
+      : sim.day.optionChart(contract, simMinute * 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt once a simulated minute
+  }, [sim?.day, contract, simMinute]);
+  const data = sim ? simData : q.data;
   const bars: Bar[] = useMemo(() => {
-    const base = toBars(q.data?.candles ?? []);
+    const base = toBars(data?.candles ?? []);
     return live && price ? withLive(base, price, Math.floor(at / 1000)) : base;
-  }, [q.data, price, at, live]);
-  return { ...q, bars };
+  }, [data, price, at, live]);
+  return { ...q, data, bars };
 }
 
 const PREFETCH_AROUND = 2; // ATM +/- 2 strikes, CE + PE: 10 charts, ~20 Angel calls

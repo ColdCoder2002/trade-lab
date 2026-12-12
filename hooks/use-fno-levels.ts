@@ -1,8 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useSim } from "@/components/fno/sim/sim-context";
 import { endpoints } from "@/lib/api";
 import { parseGroups, untilNextBar, type FnoLevels, type LevelGroup } from "@/lib/fno/levels";
 
@@ -15,13 +16,18 @@ export function useFnoLevels(live: boolean, vixPct: string | null) {
   useEffect(() => {
     vix.current = vixPct;
   }, [vixPct]);
+  const sim = useSim();
   const query = useQuery<FnoLevels>({
     queryKey: ["fno-levels"],
     queryFn: () => endpoints.fnoLevels(vix.current),
     staleTime: 60_000,
     refetchInterval: live ? () => untilNextBar(Date.now()) : false,
     retry: 1,
+    enabled: !sim,
   });
+  // the simulator: the levels as they stood at its clock
+  const simBar = sim ? Math.floor(sim.ts / 300) : 0;
+  const simLevels = useMemo(() => sim?.day.levels(simBar * 300), [sim?.day, simBar]);
 
   const [on, setOnState] = useState<LevelGroup[]>(() => {
     try {
@@ -39,5 +45,5 @@ export function useFnoLevels(live: boolean, vixPct: string | null) {
       // Not remembered in private mode.
     }
   };
-  return { data: query.data, error: query.error, on, toggle };
+  return { data: sim ? simLevels : query.data, error: sim ? null : query.error, on, toggle };
 }

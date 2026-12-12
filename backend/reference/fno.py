@@ -41,3 +41,8 @@ SELL_MARGIN_PCT = Versioned(((date(2024, 1, 1), D(10)),))
 # Market and stop fills from 1-minute candles: the price moves against us by this fraction
 # (options are thinner than stocks). Live fills walk the real market depth instead.
 SLIPPAGE = D("0.0025")
+
+# Weekday of the Nifty weekly option expiry (0 = Monday): Thursday until NSE moved it to
+# Tuesday from 1 Sep 2025. A holiday moves an expiry to the trading day before. Used where no
+# recorded contract exists (the simulator and the backtest on older days).
+WEEKLY_EXPIRY_WEEKDAY = Versioned(((date(2019, 1, 1), 3), (date(2025, 9, 1), 1)))

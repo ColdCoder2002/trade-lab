@@ -1,5 +1,6 @@
 import type { Page, Request } from "@playwright/test";
 import { fnoChart, fnoLevels, fnoLive, fnoPaperMock, fnoPrevOi } from "./fno-mock";
+import { fnoSimMock } from "./fno-sim-mock";
 
 export type Me = { client_code: string; name: string };
 
@@ -476,6 +477,7 @@ export async function mockApi(
   let drawings: unknown[] = [];
   let myBroker: Record<string, unknown> | null = null;
   const fnoPaper = fnoPaperMock();
+  const fnoSim = fnoSimMock(() => fnoPaper.sync() as Record<string, unknown>);
   type Run = {
     item: Record<string, unknown>;
     request: unknown;
@@ -820,6 +822,11 @@ export async function mockApi(
     if (path === "/api/fno/oi-prev") return json(200, fnoPrevOi());
     if (path === "/api/fno/chart") return json(200, fnoChart(url));
     if (path === "/api/fno/levels") return json(200, fnoLevels());
+    if (path === "/api/fno/sim/days") return json(200, fnoSim.days());
+    if (path === "/api/fno/sim/day") return json(200, fnoSim.day());
+    if (path === "/api/fno/sim/sync") return json(200, fnoSim.sync(req.postDataJSON() ?? {}));
+    if (path === "/api/fno/sim/start") return json(200, fnoSim.start(req.postDataJSON()));
+    if (path === "/api/fno/sim/reset") return json(200, fnoSim.reset());
     if (path === "/api/fno/paper/sync") return json(200, fnoPaper.sync());
     if (path === "/api/fno/paper/orders" && req.method() === "POST") return json(200, fnoPaper.place(req.postDataJSON()));
     if (path === "/api/fno/paper/exits") {

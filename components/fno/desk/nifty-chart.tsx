@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ChartCell } from "@/components/chart/chart-cell";
 import { DrawingRail } from "@/components/chart/drawings/drawing-rail";
 import { LevelsMenu } from "@/components/fno/desk/levels-menu";
+import { useSim } from "@/components/fno/sim/sim-context";
 import { useFnoLevels } from "@/hooks/use-fno-levels";
 import type { CellApi, GlobalDraw } from "@/components/chart/types";
 import type { Interval } from "@/lib/api";
@@ -14,6 +15,9 @@ import type { TradeMark } from "@/lib/fno/marks";
 
 const TF_KEY = "tl.fno.tf.v1";
 const TFS: Interval[] = ["5m", "15m", "1h", "2h", "4h", "1d", "1w", "1mo"];
+// the simulator holds today's minutes and the two sessions before (5m)
+const SIM_TFS: Interval[] = ["5m", "15m"];
+const SIM_LEN: Partial<Record<Interval, number>> = { "5m": 300, "15m": 900 };
 
 /** The pro chart (drawing tools, indicators, timeframes) for Nifty 50, moved by live ticks.
  * The ⛶ button fills the screen with it; Esc or the button again brings the page back. */
@@ -35,6 +39,7 @@ export function NiftyChart({
   context: { live: boolean; vixPct: string | null; support: string | null; resistance: string | null };
 }) {
   const lv = useFnoLevels(context.live, context.vixPct);
+  const sim = useSim();
   const lines = chartLines(lv.data, context, lv.on);
   const [tool, setTool] = useState<ToolKind | null>(null);
   const [cursor, setCursor] = useState<CursorMode>("cross");
@@ -73,6 +78,13 @@ export function NiftyChart({
     };
   }, [full, tool]);
 
+  const shown: Interval = sim && !SIM_TFS.includes(interval) ? "5m" : interval;
+  const len = SIM_LEN[shown] ?? 300;
+  // simulator candles: rebuilt when a new candle starts, moved by the ticks in between
+  const bucket = sim ? Math.floor(sim.ts / len) : 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt once per candle
+  const simCandles = useMemo(() => sim?.day.indexCandles(sim.ts, len), [sim?.day, bucket, len]);
+
   const g: GlobalDraw = { tool, setTool, cursor, setCursor, magnet, setMagnet, stay, setStay, lockAll, setLockAll, hideAll, setHideAll, emoji, setEmoji };
   const fullButton = (
     <button
@@ -96,8 +108,8 @@ export function NiftyChart({
         <ChartCell
           symbol="NIFTY50"
           meta={{ name: "Nifty 50", kind: "INDEX", ltp, change, pct: pct ?? undefined }}
-          interval={interval}
-          setTf={setTf}
+          interval={shown}
+          setTf={(i) => (!sim || SIM_TFS.includes(i) ? setTf(i) : undefined)}
           active
           onActivate={() => {}}
           compact={false}
@@ -118,6 +130,8 @@ export function NiftyChart({
           }
           marks={marks}
           lines={lines}
+          candles={simCandles}
+          tickAt={sim?.ts}
         />
       </div>
     </div>

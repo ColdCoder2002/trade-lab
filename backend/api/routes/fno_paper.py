@@ -121,7 +121,7 @@ def place(body: OrderIn, found: Found, db: Db, angel: Angel) -> PlacedOut:
 def cancel(order_id: int, found: Found, db: Db) -> SnapshotOut:
     user, _ = found
     try:
-        orders.cancel(db, user.id, order_id)
+        orders.cancel(db, user.id, order_id, service.now_ts())
     except LookupError as exc:
         raise ApiError(404, "order_not_found", "Order not found.") from exc
     except OrderError as exc:

@@ -10,11 +10,12 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from backend.analytics.backtest.charges import Charges
-from backend.db.models import FnoPaperFill, FnoPaperOrder
+from backend.db.models import FnoOrderCols
 from backend.fno.paper import ledger, service
 from backend.fno.paper.prices import OptionQuote
 from backend.fno.paper.trades import TradeFill, round_trips
 from backend.fno.paper.types import LIVE
+from backend.fno.paper.wallet import PAPER, Wallet
 from backend.paper import clock
 from backend.reference import fno as rules
 
@@ -114,7 +115,7 @@ def _epoch(at: datetime) -> int:
     return int((at if at.tzinfo else at.replace(tzinfo=UTC)).timestamp())
 
 
-def order_out(r: FnoPaperOrder) -> OrderOut:
+def order_out(r: FnoOrderCols) -> OrderOut:
     return OrderOut(
         id=r.id,
         token=r.token,
@@ -144,7 +145,7 @@ def order_out(r: FnoPaperOrder) -> OrderOut:
 
 def _positions(
     book: ledger.Book,
-    live: list[FnoPaperOrder],
+    live: list[FnoOrderCols],
     quotes: dict[str, OptionQuote],
     opened: dict[tuple[str, str], int],
 ) -> list[PositionOut]:
@@ -180,32 +181,35 @@ def _positions(
     return out
 
 
-def snapshot(db: Session, user_id: int, quotes: dict[str, OptionQuote], now: int) -> SnapshotOut:
-    acc = service.account(db, user_id)
+def snapshot(
+    db: Session, user_id: int, quotes: dict[str, OptionQuote], now: int, w: Wallet = PAPER
+) -> SnapshotOut:
+    acc = service.account(db, user_id, w)
     today = service.view_day(now)
-    all_fills = service.fills(db, user_id)
+    all_fills = service.fills(db, user_id, w)
     book = ledger.build(
         service.ledger_fills(all_fills), acc.opening, rules.SELL_MARGIN_PCT.at(today), today
     )
-    live = service.live_orders(db, user_id)
+    live = service.live_orders(db, user_id, w)
     blocked = service.blocked(live, book)
     start = datetime.combine(today, datetime.min.time(), clock.IST)
     end = start + timedelta(days=1)
     s_ts, e_ts = int(start.timestamp()), int(end.timestamp())
     start, end = start.astimezone(UTC), end.astimezone(UTC)
     # pending orders, and every order placed, filled or changed on that trading day
+    o = w.order
     shown = db.scalars(
-        select(FnoPaperOrder)
+        select(o)
         .where(
-            FnoPaperOrder.user_id == user_id,
+            o.user_id == user_id,
             or_(
-                FnoPaperOrder.status.in_(LIVE),
-                and_(FnoPaperOrder.placed_at >= start, FnoPaperOrder.placed_at < end),
-                and_(FnoPaperOrder.updated_at >= start, FnoPaperOrder.updated_at < end),
-                and_(FnoPaperOrder.fill_ts >= s_ts, FnoPaperOrder.fill_ts < e_ts),
+                o.status.in_(LIVE),
+                and_(o.placed_at >= start, o.placed_at < end),
+                and_(o.updated_at >= start, o.updated_at < end),
+                and_(o.fill_ts >= s_ts, o.fill_ts < e_ts),
             ),
         )
-        .order_by(FnoPaperOrder.id.desc())
+        .order_by(o.id.desc())
     )
     opened: dict[tuple[str, str], int] = {}  # when each position last opened from flat
     running: dict[tuple[str, str], int] = {}
@@ -249,7 +253,7 @@ def snapshot(db: Session, user_id: int, quotes: dict[str, OptionQuote], now: int
                 ts=f.ts,
             )
             for f in all_fills
-            if f.ts >= since
+            if since <= f.ts <= now  # the simulator may hold fills of a later replayed day
         ],
         market_open=clock.is_open(now),
         server_ts=now,
@@ -311,32 +315,32 @@ def _paise(x: Decimal) -> Decimal:
     return x.quantize(Decimal("0.01"), ROUND_HALF_EVEN)
 
 
-def trades(db: Session, user_id: int, token: str, product: str, now: int) -> TradesOut | None:
+def trades(
+    db: Session, user_id: int, token: str, product: str, now: int, w: Wallet = PAPER
+) -> TradesOut | None:
     """Round trips of one option that had a fill today (an overnight one keeps its start)."""
+    f = w.fill
     rows = list(
         db.scalars(
-            select(FnoPaperFill)
-            .where(
-                FnoPaperFill.user_id == user_id,
-                FnoPaperFill.token == token,
-                FnoPaperFill.product == product,
-            )
-            .order_by(FnoPaperFill.ts, FnoPaperFill.id)
+            select(f)
+            .where(f.user_id == user_id, f.token == token, f.product == product)
+            .order_by(f.ts, f.id)
         )
     )
     if not rows:
         return None
     today = service.view_day(now)
+    o = w.order
     legs = list(
         db.scalars(
-            select(FnoPaperOrder)
+            select(o)
             .where(
-                FnoPaperOrder.user_id == user_id,
-                FnoPaperOrder.token == token,
-                FnoPaperOrder.product == product,
-                FnoPaperOrder.role.in_(("STOP", "TARGET")),
+                o.user_id == user_id,
+                o.token == token,
+                o.product == product,
+                o.role.in_(("STOP", "TARGET")),
             )
-            .order_by(FnoPaperOrder.id)
+            .order_by(o.id)
         )
     )
     orders = {o.id: o for o in legs}

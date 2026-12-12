@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 
 import { useToast } from "@/components/paper/toasts";
-import { endpoints } from "@/lib/api";
+import { useSim } from "@/components/fno/sim/sim-context";
+import { PAPER_CLIENT } from "@/lib/api";
 import type { ChainRow } from "@/lib/fno/live";
 import {
   chainPrices,
@@ -22,6 +23,7 @@ import {
 
 export const FNO_PAPER_KEY = ["fno-paper"] as const;
 const WATCH_MS = 60_000; // something pending: the server replays the last minutes
+const SIM_WATCH_MS = 15_000; // the simulator clock runs fast: replay more often
 const TOUCH_GAP_MS = 5_000; // at most one "a level was reached" check per 5 s
 
 // Shared by every useFnoPaper() on screen so a fill is announced once.
@@ -39,10 +41,13 @@ function fillText(o: FnoOrder): string {
 export function useFnoPaper(rows: ChainRow[], live: boolean) {
   const qc = useQueryClient();
   const toast = useToast();
+  const sim = useSim();
+  const client = sim?.paper ?? PAPER_CLIENT;
+  const key = client.key;
   const query = useQuery<FnoPaper>({
-    queryKey: FNO_PAPER_KEY,
-    queryFn: endpoints.fnoPaperSync,
-    refetchInterval: (q) => (live && needsWatch(q.state.data) ? WATCH_MS : false),
+    queryKey: key,
+    queryFn: client.sync,
+    refetchInterval: (q) => (live && needsWatch(q.state.data) ? (sim ? SIM_WATCH_MS : WATCH_MS) : false),
     staleTime: 5_000,
   });
   const paper = query.data;
@@ -68,30 +73,30 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
     primed = true;
   }, [paper, toast]);
 
-  const put = (snap: FnoPaper) => qc.setQueryData(FNO_PAPER_KEY, snap);
+  const put = (snap: FnoPaper) => qc.setQueryData(key, snap);
   // A change drops any background sync still on its way, so an older answer cannot
   // overwrite the newer one; after a refusal the page asks again for the true state.
   const change = {
-    onMutate: () => qc.cancelQueries({ queryKey: FNO_PAPER_KEY }),
-    onError: () => void qc.invalidateQueries({ queryKey: FNO_PAPER_KEY }),
+    onMutate: () => qc.cancelQueries({ queryKey: key }),
+    onError: () => void qc.invalidateQueries({ queryKey: key }),
   };
-  const place = useMutation({ mutationFn: (req: FnoOrderRequest) => endpoints.fnoPaperPlace(req), ...change, onSuccess: (r) => put(r.snapshot) });
-  const cancel = useMutation({ mutationFn: (id: number) => endpoints.fnoPaperCancel(id), ...change, onSuccess: put });
+  const place = useMutation({ mutationFn: (req: FnoOrderRequest) => client.place(req), ...change, onSuccess: (r) => put(r.snapshot) });
+  const cancel = useMutation({ mutationFn: (id: number) => client.cancel(id), ...change, onSuccess: put });
   const exit = useMutation({
-    mutationFn: ({ token, product }: { token: string; product: FnoProduct }) => endpoints.fnoPaperExit(token, product),
+    mutationFn: ({ token, product }: { token: string; product: FnoProduct }) => client.exit(token, product),
     ...change,
     onSuccess: (r) => put(r.snapshot),
   });
-  const reset = useMutation({ mutationFn: endpoints.fnoPaperReset, ...change, onSuccess: put });
-  const exits = useMutation({ mutationFn: (body: FnoExits) => endpoints.fnoPaperExits(body), ...change, onSuccess: put });
+  const reset = useMutation({ mutationFn: () => client.reset(), ...change, onSuccess: put });
+  const exits = useMutation({ mutationFn: (body: FnoExits) => client.exits(body), ...change, onSuccess: put });
   const modify = useMutation({
-    mutationFn: ({ id, price }: { id: number; price: string | null }) => endpoints.fnoPaperModify(id, price),
+    mutationFn: ({ id, price }: { id: number; price: string | null }) => client.modify(id, price),
     ...change,
     onSuccess: (r) => put(r.snapshot),
   });
 
   const pnl = useMemo(() => dayPnl(paper, prices), [paper, prices]);
-  return { query, paper, prices, pnl, place, cancel, exit, reset, exits, modify };
+  return { query, paper, prices, pnl, place, cancel, exit, reset, exits, modify, client };
 }
 
 export type FnoPaperApi = ReturnType<typeof useFnoPaper>;

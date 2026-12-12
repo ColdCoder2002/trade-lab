@@ -17,7 +17,7 @@ from sqlalchemy import Select, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.db.models import FnoPaperAccount, FnoPaperFill, FnoPaperOrder
+from backend.db.models import FnoAccountCols, FnoFillCols, FnoOrderCols
 from backend.fno.paper import engine, ledger
 from backend.fno.paper.charges import option_charges
 from backend.fno.paper.prices import FnoPrices, OptionQuote
@@ -34,6 +34,7 @@ from backend.fno.paper.types import (
     Role,
     Side,
 )
+from backend.fno.paper.wallet import PAPER, Wallet
 from backend.paper import clock
 from backend.reference import fno as rules
 from backend.services import holidays
@@ -42,7 +43,7 @@ from backend.services.paper_prices import CATCH_UP_S
 REPLAY_S = 75  # replay finished 1-minute candles when the last replay is older than this
 ORDER_KEEP_DAYS = 90  # cancelled / rejected orders (no fills); fills are kept for good
 
-Row = FnoPaperOrder | FnoPaperFill
+Row = FnoOrderCols | FnoFillCols
 
 
 def now_ts() -> int:
@@ -63,33 +64,33 @@ def minute_floor(ts: int) -> int:
     return ts - ts % 60
 
 
-def account(db: Session, user_id: int) -> FnoPaperAccount:
-    acc = db.get(FnoPaperAccount, user_id)
+def account(db: Session, user_id: int, w: Wallet = PAPER) -> FnoAccountCols:
+    acc = db.get(w.account, user_id)
     if acc is None:
-        acc = FnoPaperAccount(user_id=user_id, opening=rules.OPENING_BALANCE, resets=0)
+        acc = w.account(user_id=user_id, opening=rules.OPENING_BALANCE, resets=0)
         db.add(acc)
         db.flush()
     return acc
 
 
-def lock_query(user_id: int) -> Select[FnoPaperAccount]:
+def lock_query(user_id: int, w: Wallet = PAPER) -> Select[FnoAccountCols]:
     return (
-        select(FnoPaperAccount)
-        .where(FnoPaperAccount.user_id == user_id)
+        select(w.account)
+        .where(w.account.user_id == user_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
 
 
-def lock(db: Session, user_id: int) -> FnoPaperAccount:
+def lock(db: Session, user_id: int, w: Wallet = PAPER) -> FnoAccountCols:
     """Hold this user's wallet until the transaction ends: a second request of the same user
     (a double tap, another tab, the after-close job) waits here, then sees what the first
     one saved, so an order can never fill twice."""
-    q = lock_query(user_id)
+    q = lock_query(user_id, w)
     acc = db.scalars(q).first()
     if acc is None:
         try:
-            account(db, user_id)
+            account(db, user_id, w)
             db.commit()
         except IntegrityError:  # the other request created it first
             db.rollback()
@@ -101,27 +102,23 @@ def contract_of(row: Row) -> Contract:
     return Contract(row.token, row.symbol, cast(Opt, row.opt), row.strike, row.expiry, row.lot_size)
 
 
-def live_orders(db: Session, user_id: int) -> list[FnoPaperOrder]:
+def live_orders(db: Session, user_id: int, w: Wallet = PAPER) -> list[FnoOrderCols]:
     return list(
         db.scalars(
-            select(FnoPaperOrder)
-            .where(FnoPaperOrder.user_id == user_id, FnoPaperOrder.status.in_(LIVE))
-            .order_by(FnoPaperOrder.id)
+            select(w.order)
+            .where(w.order.user_id == user_id, w.order.status.in_(LIVE))
+            .order_by(w.order.id)
         )
     )
 
 
-def fills(db: Session, user_id: int) -> list[FnoPaperFill]:
+def fills(db: Session, user_id: int, w: Wallet = PAPER) -> list[FnoFillCols]:
     return list(
-        db.scalars(
-            select(FnoPaperFill)
-            .where(FnoPaperFill.user_id == user_id)
-            .order_by(FnoPaperFill.ts, FnoPaperFill.id)
-        )
+        db.scalars(select(w.fill).where(w.fill.user_id == user_id).order_by(w.fill.ts, w.fill.id))
     )
 
 
-def ledger_fills(rows: list[FnoPaperFill]) -> list[ledger.LedgerFill]:
+def ledger_fills(rows: list[FnoFillCols]) -> list[ledger.LedgerFill]:
     return [
         ledger.LedgerFill(
             contract_of(f),
@@ -137,12 +134,14 @@ def ledger_fills(rows: list[FnoPaperFill]) -> list[ledger.LedgerFill]:
     ]
 
 
-def build_book(db: Session, user_id: int, opening: Decimal, today: date) -> ledger.Book:
-    rows = ledger_fills(fills(db, user_id))
+def build_book(
+    db: Session, user_id: int, opening: Decimal, today: date, w: Wallet = PAPER
+) -> ledger.Book:
+    rows = ledger_fills(fills(db, user_id, w))
     return ledger.build(rows, opening, rules.SELL_MARGIN_PCT.at(today), today)
 
 
-def to_engine(row: FnoPaperOrder) -> Order:
+def to_engine(row: FnoOrderCols) -> Order:
     return Order(
         token=row.token,
         side=cast(Side, row.side),
@@ -162,7 +161,7 @@ def to_engine(row: FnoPaperOrder) -> Order:
     )
 
 
-def blocked(rows: list[FnoPaperOrder], book: ledger.Book, skip: int | None = None) -> Decimal:
+def blocked(rows: list[FnoOrderCols], book: ledger.Book, skip: int | None = None) -> Decimal:
     """Money set aside for pending orders (only the parts that open or add to a position)."""
     total = Decimal(0)
     for r in rows:
@@ -185,15 +184,11 @@ def reset_allowed(book: ledger.Book, pending: int, one_lot: Decimal) -> str | No
     return None
 
 
-def reset(db: Session, user_id: int) -> FnoPaperAccount:
-    acc = lock(db, user_id)
-    db.execute(delete(FnoPaperFill).where(FnoPaperFill.user_id == user_id))
-    db.execute(
-        delete(FnoPaperOrder).where(
-            FnoPaperOrder.user_id == user_id, FnoPaperOrder.parent_id.is_not(None)
-        )
-    )
-    db.execute(delete(FnoPaperOrder).where(FnoPaperOrder.user_id == user_id))
+def reset(db: Session, user_id: int, w: Wallet = PAPER) -> FnoAccountCols:
+    acc = lock(db, user_id, w)
+    db.execute(delete(w.fill).where(w.fill.user_id == user_id))
+    db.execute(delete(w.order).where(w.order.user_id == user_id, w.order.parent_id.is_not(None)))
+    db.execute(delete(w.order).where(w.order.user_id == user_id))
     acc.opening = rules.OPENING_BALANCE
     acc.checked_until = None
     acc.resets += 1
@@ -202,37 +197,43 @@ def reset(db: Session, user_id: int) -> FnoPaperAccount:
     return acc
 
 
-def purge_orders(db: Session, today: date) -> int:
+def purge_orders(db: Session, today: date, w: Wallet = PAPER) -> int:
     """Retention: drop cancelled and rejected orders older than ORDER_KEEP_DAYS."""
     cutoff = datetime.combine(today, datetime.min.time(), UTC) - timedelta(days=ORDER_KEEP_DAYS)
     res = db.execute(
-        delete(FnoPaperOrder).where(
-            FnoPaperOrder.status.in_(("CANCELLED", "REJECTED")),
-            FnoPaperOrder.updated_at < cutoff,
-            ~FnoPaperOrder.id.in_(select(FnoPaperFill.order_id)),
+        delete(w.order).where(
+            w.order.status.in_(("CANCELLED", "REJECTED")),
+            w.order.updated_at < cutoff,
+            ~w.order.id.in_(select(w.fill.order_id)),
         )
     )
     return int(getattr(res, "rowcount", 0) or 0)
 
 
-def reconcile_check(db: Session, user_id: int, today: date) -> list[str]:
-    rows = ledger_fills(fills(db, user_id))
-    book = ledger.build(rows, account(db, user_id).opening, rules.SELL_MARGIN_PCT.at(today), today)
+def reconcile_check(db: Session, user_id: int, today: date, w: Wallet = PAPER) -> list[str]:
+    rows = ledger_fills(fills(db, user_id, w))
+    opening = account(db, user_id, w).opening
+    book = ledger.build(rows, opening, rules.SELL_MARGIN_PCT.at(today), today)
     return ledger.check(rows, book)
 
 
 @dataclass(frozen=True)
 class SyncResult:
     quotes: dict[str, OptionQuote]
-    fills: list[FnoPaperFill]
+    fills: list[FnoFillCols]
     replayed: bool
 
 
 def _new_row(
-    user_id: int, c: Contract, o: Order, parent: FnoPaperOrder | None, ref: Decimal
-) -> FnoPaperOrder:
-    stamp = datetime.now(UTC)
-    return FnoPaperOrder(
+    w: Wallet,
+    user_id: int,
+    c: Contract,
+    o: Order,
+    parent: FnoOrderCols | None,
+    ref: Decimal,
+    stamp: datetime,
+) -> FnoOrderCols:
+    return w.order(
         user_id=user_id,
         token=c.token,
         symbol=c.symbol,
@@ -263,10 +264,14 @@ def _new_row(
 
 
 def _save(
-    db: Session, user_id: int, books: list[ContractBook], rows: dict[int, FnoPaperOrder]
-) -> list[FnoPaperFill]:
-    now = datetime.now(UTC)
-    saved: dict[int, FnoPaperOrder] = {}  # id(engine order) -> row
+    db: Session,
+    user_id: int,
+    books: list[ContractBook],
+    rows: dict[int, FnoOrderCols],
+    w: Wallet,
+    stamp: datetime,
+) -> list[FnoFillCols]:
+    saved: dict[int, FnoOrderCols] = {}  # id(engine order) -> row
     for book in books:
         for o in book.orders:
             if o.id is not None:
@@ -274,24 +279,24 @@ def _save(
                 if o.changed:
                     row.status, row.reason, row.qty = o.status, o.reason[:120], o.qty
                     row.trigger = o.trigger
-                    row.fill_price, row.fill_ts, row.updated_at = o.fill_price, o.fill_ts, now
+                    row.fill_price, row.fill_ts, row.updated_at = o.fill_price, o.fill_ts, stamp
                 saved[id(o)] = row
                 continue
             parent = saved.get(id(o.parent)) if o.parent is not None else None
-            row = _new_row(user_id, book.contract, o, parent, book.last or Decimal(0))
+            row = _new_row(w, user_id, book.contract, o, parent, book.last or Decimal(0), stamp)
             db.add(row)
             db.flush()
             saved[id(o)] = row
-    out: list[FnoPaperFill] = []
+    out: list[FnoFillCols] = []
     for book in books:
-        out.extend(_save_fill(db, user_id, f, saved[id(f.order)]) for f in book.fills)
+        out.extend(_save_fill(db, user_id, f, saved[id(f.order)], w) for f in book.fills)
     return out
 
 
-def _save_fill(db: Session, user_id: int, f: Fill, row: FnoPaperOrder) -> FnoPaperFill:
+def _save_fill(db: Session, user_id: int, f: Fill, row: FnoOrderCols, w: Wallet) -> FnoFillCols:
     day = clock.ist_day(f.ts)
     ch = option_charges(f.order.side, f.qty, f.price, day, f.order.role)
-    fill = FnoPaperFill(
+    fill = w.fill(
         user_id=user_id,
         order_id=row.id,
         token=row.token,
@@ -314,7 +319,7 @@ def _save_fill(db: Session, user_id: int, f: Fill, row: FnoPaperOrder) -> FnoPap
     return fill
 
 
-def _contracts(rows: list[FnoPaperOrder], book: ledger.Book) -> dict[str, Contract]:
+def _contracts(rows: list[FnoOrderCols], book: ledger.Book) -> dict[str, Contract]:
     out = {r.token: contract_of(r) for r in rows}
     out.update({p.contract.token: p.contract for p in book.open_positions})
     return out
@@ -327,14 +332,15 @@ def sync(
     now: int,
     extra: tuple[str, ...] = (),
     commit: bool = True,
+    w: Wallet = PAPER,
 ) -> SyncResult:
     """Apply every price since the last check to this user's live orders and positions.
     With commit=False the wallet stays locked for the caller's next change."""
-    acc = lock(db, user_id)
+    acc = lock(db, user_id, w)
     start = max(acc.checked_until or now, now - CATCH_UP_S)
     today = clock.ist_day(now)
-    book = build_book(db, user_id, acc.opening, today)
-    rows = {r.id: r for r in live_orders(db, user_id)}
+    book = build_book(db, user_id, acc.opening, today, w)
+    rows = {r.id: r for r in live_orders(db, user_id, w)}
     contracts = _contracts(list(rows.values()), book)
     held = {p.contract.token for p in book.open_positions}
     mis = {p.contract.token for p in book.open_positions if p.product == "MIS"}
@@ -370,7 +376,7 @@ def sync(
             engine.advance(cb, bars, start, now, rules.SLIPPAGE, prices.spot_close)
         books.append(cb)
 
-    new_fills = _save(db, user_id, books, rows)
+    new_fills = _save(db, user_id, books, rows, w, w.stamp(now))
     db.flush()
     # the live quote does not move the mark: minutes after it are still replayed next time
     if replay or acc.checked_until is None or not clock.session_minutes(start, now):

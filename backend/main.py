@@ -21,6 +21,7 @@ from backend.api.routes import (
     fno,
     fno_live,
     fno_paper,
+    fno_sim,
     journal,
     live,
     market,
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
         fno,
         fno_live,
         fno_paper,
+        fno_sim,
         live,
     ):
         app.include_router(module.router)

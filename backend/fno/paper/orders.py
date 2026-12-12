@@ -1,18 +1,18 @@
 """Place, cancel and exit F&O paper orders, with broker-style checks."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from decimal import Decimal
 from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.db.models import FnoContract, FnoPaperOrder
+from backend.db.models import FnoContract, FnoOrderCols
 from backend.fno.paper import ledger, service
 from backend.fno.paper.charges import option_charges
 from backend.fno.paper.prices import FnoPrices, OptionQuote
 from backend.fno.paper.types import CLOSING_ROLES, LIVE, Contract, Kind, Order, Product, Side
+from backend.fno.paper.wallet import PAPER, Wallet
 from backend.paper import clock
 
 MAX_LOTS = 100  # per order (same cap as the order box)
@@ -91,13 +91,14 @@ def _evaluate(
     q: OptionQuote,
     now: int,
     skip: int | None = None,
+    w: Wallet = PAPER,
 ) -> Check:
     if not 1 <= req.lots <= MAX_LOTS:
         raise OrderError(f"Lots must be between 1 and {MAX_LOTS}.")
     day, _ = _window(req.product, now, c)
     entry = _check_prices(req, q.ltp)
-    acc = service.account(db, user_id)
-    book = service.build_book(db, user_id, acc.opening, clock.ist_day(now))
+    acc = service.account(db, user_id, w)
+    book = service.build_book(db, user_id, acc.opening, clock.ist_day(now), w)
     held = book.qty(c.token, req.product)
     closes = (held > 0 and req.side == "sell") or (held < 0 and req.side == "buy")
     if closes and (req.target is not None or req.stop is not None):
@@ -106,7 +107,7 @@ def _evaluate(
     probe = Order(c.token, req.side, req.product, req.kind, qty)
     money = ledger.order_money(probe, c, held, entry, book.sell_margin_pct)
     charges = option_charges(req.side, qty, entry, day.day).total
-    available = book.cash - service.blocked(service.live_orders(db, user_id), book, skip)
+    available = book.cash - service.blocked(service.live_orders(db, user_id, w), book, skip)
     return Check(entry, money, charges, available)
 
 
@@ -118,20 +119,27 @@ def _quote(prices: FnoPrices, token: str) -> OptionQuote:
 
 
 def place(
-    db: Session, user_id: int, req: OrderRequest, prices: FnoPrices, now: int
-) -> FnoPaperOrder:
-    c = contract(db, req.token, now)
-    first = service.sync(db, user_id, prices, now, extra=(c.token,), commit=False)
+    db: Session,
+    user_id: int,
+    req: OrderRequest,
+    prices: FnoPrices,
+    now: int,
+    w: Wallet = PAPER,
+    c: Contract | None = None,
+) -> FnoOrderCols:
+    """`c`: the contract when the caller already knows it (the simulator's own universe)."""
+    c = c or contract(db, req.token, now)
+    first = service.sync(db, user_id, prices, now, extra=(c.token,), commit=False, w=w)
     q = first.quotes.get(c.token) or _quote(prices, c.token)
-    ck = _evaluate(db, user_id, c, req, q, now)
+    ck = _evaluate(db, user_id, c, req, q, now, w=w)
     if ck.money + ck.charges > ck.available:
         raise OrderError(
             f"Not enough funds: this order needs {_rs(ck.money + ck.charges)}, "
             f"available {_rs(ck.available)}."
         )
     day, _ = _window(req.product, now, c)
-    stamp = datetime.now(UTC)
-    row = FnoPaperOrder(
+    stamp = w.stamp(now)
+    row = w.order(
         user_id=user_id,
         token=c.token,
         symbol=c.symbol,
@@ -159,47 +167,51 @@ def place(
     )
     db.add(row)
     db.flush()
-    service.sync(db, user_id, prices, now)
+    service.sync(db, user_id, prices, now, w=w)
     db.refresh(row)
     return row
 
 
-def own(db: Session, user_id: int, order_id: int) -> FnoPaperOrder:
-    row = db.scalar(
-        select(FnoPaperOrder).where(FnoPaperOrder.id == order_id, FnoPaperOrder.user_id == user_id)
-    )
+def own(db: Session, user_id: int, order_id: int, w: Wallet = PAPER) -> FnoOrderCols:
+    row = db.scalar(select(w.order).where(w.order.id == order_id, w.order.user_id == user_id))
     if row is None:
         raise LookupError
     return row
 
 
-def cancel(db: Session, user_id: int, order_id: int) -> FnoPaperOrder:
-    service.lock(db, user_id)
-    row = own(db, user_id, order_id)
+def cancel(db: Session, user_id: int, order_id: int, now: int, w: Wallet = PAPER) -> FnoOrderCols:
+    service.lock(db, user_id, w)
+    row = own(db, user_id, order_id, w)
     if row.status not in LIVE or row.role in ("SQUAREOFF", "SETTLE"):
         raise OrderError("Only pending orders can be cancelled.")
-    row.status, row.reason, row.updated_at = "CANCELLED", "Cancelled by you", datetime.now(UTC)
+    row.status, row.reason, row.updated_at = "CANCELLED", "Cancelled by you", w.stamp(now)
     db.commit()
     return row
 
 
 def exit_position(
-    db: Session, user_id: int, token: str, product: Product, prices: FnoPrices, now: int
-) -> FnoPaperOrder:
+    db: Session,
+    user_id: int,
+    token: str,
+    product: Product,
+    prices: FnoPrices,
+    now: int,
+    w: Wallet = PAPER,
+) -> FnoOrderCols:
     """Close a position at market (after hours: at the next open) and drop its exit orders."""
-    service.sync(db, user_id, prices, now, extra=(token,), commit=False)
-    acc = service.account(db, user_id)
-    book = service.build_book(db, user_id, acc.opening, clock.ist_day(now))
+    service.sync(db, user_id, prices, now, extra=(token,), commit=False, w=w)
+    acc = service.account(db, user_id, w)
+    book = service.build_book(db, user_id, acc.opening, clock.ist_day(now), w)
     pos = book.positions.get((token, product))
     if pos is None or pos.qty == 0:
         raise OrderError("No open position in this option.")
     c = pos.contract
     day, _ = _window(product, now, c)
-    stamp = datetime.now(UTC)
-    for r in service.live_orders(db, user_id):
+    stamp = w.stamp(now)
+    for r in service.live_orders(db, user_id, w):
         if r.token == token and r.product == product and r.role in CLOSING_ROLES:
             r.status, r.reason, r.updated_at = "CANCELLED", "Position exited", stamp
-    row = FnoPaperOrder(
+    row = w.order(
         user_id=user_id,
         token=c.token,
         symbol=c.symbol,
@@ -223,7 +235,7 @@ def exit_position(
     )
     db.add(row)
     db.flush()
-    service.sync(db, user_id, prices, now)
+    service.sync(db, user_id, prices, now, w=w)
     db.refresh(row)
     return row
 
@@ -238,12 +250,13 @@ def set_exits(
     trail: Decimal | None,
     prices: FnoPrices,
     now: int,
+    w: Wallet = PAPER,
 ) -> None:
     """Replace an open position's stop loss / target / trailing stop (or add them; None
     removes one). Checked against the live price, like a new order."""
-    first = service.sync(db, user_id, prices, now, extra=(token,), commit=False)
-    acc = service.account(db, user_id)
-    book = service.build_book(db, user_id, acc.opening, clock.ist_day(now))
+    first = service.sync(db, user_id, prices, now, extra=(token,), commit=False, w=w)
+    acc = service.account(db, user_id, w)
+    book = service.build_book(db, user_id, acc.opening, clock.ist_day(now), w)
     pos = book.positions.get((token, product))
     if pos is None or pos.qty == 0:
         raise OrderError("No open position in this option.")
@@ -253,8 +266,8 @@ def set_exits(
     probe = OrderRequest(token, held, product, "MARKET", 1, None, target, stop, trail)
     _check_prices(probe, q.ltp, "the current price")
     day, _ = _window(product, now, c)
-    stamp = datetime.now(UTC)
-    for r in service.live_orders(db, user_id):
+    stamp = w.stamp(now)
+    for r in service.live_orders(db, user_id, w):
         if r.token == token and r.product == product and r.role in ("STOP", "TARGET"):
             r.status, r.reason, r.updated_at = "CANCELLED", "Changed by you", stamp
     legs: list[tuple[str, str, Decimal | None, Decimal | None, Decimal | None]] = []
@@ -264,7 +277,7 @@ def set_exits(
         legs.append(("STOP", "SLM", None, stop, trail))
     for role, kind, price, trigger, step in legs:
         db.add(
-            FnoPaperOrder(
+            w.order(
                 user_id=user_id,
                 token=c.token,
                 symbol=c.symbol,
@@ -291,7 +304,7 @@ def set_exits(
             )
         )
     db.flush()
-    service.sync(db, user_id, prices, now)
+    service.sync(db, user_id, prices, now, w=w)
 
 
 def modify(
@@ -301,11 +314,12 @@ def modify(
     price: Decimal | None,
     prices: FnoPrices,
     now: int,
-) -> FnoPaperOrder:
+    w: Wallet = PAPER,
+) -> FnoOrderCols:
     """Change a pending entry's limit price, or send it at market (price None)."""
-    service.lock(db, user_id)
-    row = own(db, user_id, order_id)
-    first = service.sync(db, user_id, prices, now, extra=(row.token,), commit=False)
+    service.lock(db, user_id, w)
+    row = own(db, user_id, order_id, w)
+    first = service.sync(db, user_id, prices, now, extra=(row.token,), commit=False, w=w)
     db.refresh(row)
     if row.status not in LIVE or row.role != "ENTRY":
         raise OrderError("This order is no longer pending.")
@@ -322,7 +336,7 @@ def modify(
         row.stop,
         row.trail,
     )
-    ck = _evaluate(db, user_id, c, req, q, now, skip=row.id)
+    ck = _evaluate(db, user_id, c, req, q, now, skip=row.id, w=w)
     if ck.money + ck.charges > ck.available:
         raise OrderError(
             f"Not enough funds: this order needs {_rs(ck.money + ck.charges)}, "
@@ -330,9 +344,9 @@ def modify(
         )
     row.kind, row.price = req.kind, price
     row.active_from = max(row.active_from, now)
-    row.updated_at = datetime.now(UTC)
+    row.updated_at = w.stamp(now)
     db.flush()
-    service.sync(db, user_id, prices, now)
+    service.sync(db, user_id, prices, now, w=w)
     db.refresh(row)
     return row
 

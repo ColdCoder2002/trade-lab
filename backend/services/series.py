@@ -6,10 +6,12 @@ One blob per (instrument, interval) keeps ~500 stocks x 5y well inside the free 
 import struct
 import zlib
 from array import array
+from bisect import bisect_left
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
+from itertools import accumulate
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -75,6 +77,34 @@ def decode(blob: bytes) -> list[Bar]:
             acc += d
             col.append(acc)
         cols.append(col)
+    return [Bar(*vals) for vals in zip(*cols, strict=True)]
+
+
+def timestamps(blob: bytes) -> list[int]:
+    """Only the candle start times (fast: no Bar objects)."""
+    version, n = _HEADER.unpack_from(blob)
+    if version != _VERSION:
+        raise ValueError(f"unknown series version {version}")
+    flat = array("q")
+    flat.frombytes(zlib.decompress(blob[_HEADER.size :]))
+    return list(accumulate(flat[:n]))
+
+
+def decode_window(blob: bytes, start: int, end: int) -> list[Bar]:
+    """Only the bars with start <= ts < end: the running sums run in C, and Bar objects are
+    made for the window alone (a 1-minute series since 2021 holds ~550k bars)."""
+    version, n = _HEADER.unpack_from(blob)
+    if version != _VERSION:
+        raise ValueError(f"unknown series version {version}")
+    flat = array("q")
+    flat.frombytes(zlib.decompress(blob[_HEADER.size :]))
+    if len(flat) != 6 * n:
+        raise ValueError("corrupt series")
+    ts = list(accumulate(flat[:n]))
+    i, j = bisect_left(ts, start), bisect_left(ts, end)
+    if i >= j:
+        return []
+    cols = [ts[i:j]] + [list(accumulate(flat[k * n : k * n + j]))[i:] for k in range(1, 6)]
     return [Bar(*vals) for vals in zip(*cols, strict=True)]
 
 
