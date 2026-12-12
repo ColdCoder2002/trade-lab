@@ -17,7 +17,7 @@ from sqlalchemy import Select, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.db.models import FnoAccountCols, FnoFillCols, FnoOrderCols
+from backend.db.models import FnoAccountCols, FnoFillCols, FnoOrderCols, FnoSimAccount
 from backend.fno.paper import engine, ledger
 from backend.fno.paper.charges import option_charges
 from backend.fno.paper.prices import FnoPrices, OptionQuote
@@ -113,12 +113,18 @@ def live_orders(db: Session, user_id: int, w: Wallet = PAPER) -> list[FnoOrderCo
 
 
 def fills(db: Session, user_id: int, w: Wallet = PAPER) -> list[FnoFillCols]:
-    return list(
-        db.scalars(select(w.fill).where(w.fill.user_id == user_id).order_by(w.fill.ts, w.fill.id))
-    )
+    # the simulator may replay an earlier day after a later one: keep the order they happened in
+    order = (w.fill.id,) if w.sim else (w.fill.ts, w.fill.id)
+    return list(db.scalars(select(w.fill).where(w.fill.user_id == user_id).order_by(*order)))
 
 
-def ledger_fills(rows: list[FnoFillCols]) -> list[ledger.LedgerFill]:
+def run_from(db: Session, user_id: int, w: Wallet = PAPER) -> int | None:
+    """Simulator: the first fill id of the run in progress (None for the paper wallet)."""
+    return cast(FnoSimAccount, account(db, user_id, w)).fill_from if w.sim else None
+
+
+def ledger_fills(rows: list[FnoFillCols], fresh_from: int | None = None) -> list[ledger.LedgerFill]:
+    """`fresh_from`: fills before this id belong to earlier simulator runs, never to today."""
     return [
         ledger.LedgerFill(
             contract_of(f),
@@ -126,7 +132,7 @@ def ledger_fills(rows: list[FnoFillCols]) -> list[ledger.LedgerFill]:
             cast(Side, f.side),
             f.qty,
             f.price,
-            f.day,
+            f.day if fresh_from is None or f.id >= fresh_from else date.min,
             f.charges,
             cast(Role, f.role),
         )
@@ -137,7 +143,7 @@ def ledger_fills(rows: list[FnoFillCols]) -> list[ledger.LedgerFill]:
 def build_book(
     db: Session, user_id: int, opening: Decimal, today: date, w: Wallet = PAPER
 ) -> ledger.Book:
-    rows = ledger_fills(fills(db, user_id, w))
+    rows = ledger_fills(fills(db, user_id, w), run_from(db, user_id, w))
     return ledger.build(rows, opening, rules.SELL_MARGIN_PCT.at(today), today)
 
 
@@ -211,7 +217,7 @@ def purge_orders(db: Session, today: date, w: Wallet = PAPER) -> int:
 
 
 def reconcile_check(db: Session, user_id: int, today: date, w: Wallet = PAPER) -> list[str]:
-    rows = ledger_fills(fills(db, user_id, w))
+    rows = ledger_fills(fills(db, user_id, w), run_from(db, user_id, w))
     opening = account(db, user_id, w).opening
     book = ledger.build(rows, opening, rules.SELL_MARGIN_PCT.at(today), today)
     return ledger.check(rows, book)

@@ -10,7 +10,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from backend.analytics.backtest.charges import Charges
-from backend.db.models import FnoOrderCols
+from backend.db.models import FnoAccountCols, FnoOrderCols
 from backend.fno.paper import ledger, service
 from backend.fno.paper.prices import OptionQuote
 from backend.fno.paper.trades import TradeFill, round_trips
@@ -181,14 +181,20 @@ def _positions(
     return out
 
 
+def order_from(acc: FnoAccountCols) -> int:
+    """Simulator: the first order id of the run in progress (0 for the paper wallet)."""
+    return int(getattr(acc, "order_from", 0) or 0)
+
+
 def snapshot(
     db: Session, user_id: int, quotes: dict[str, OptionQuote], now: int, w: Wallet = PAPER
 ) -> SnapshotOut:
     acc = service.account(db, user_id, w)
     today = service.view_day(now)
     all_fills = service.fills(db, user_id, w)
+    fresh = service.run_from(db, user_id, w)
     book = ledger.build(
-        service.ledger_fills(all_fills), acc.opening, rules.SELL_MARGIN_PCT.at(today), today
+        service.ledger_fills(all_fills, fresh), acc.opening, rules.SELL_MARGIN_PCT.at(today), today
     )
     live = service.live_orders(db, user_id, w)
     blocked = service.blocked(live, book)
@@ -202,6 +208,7 @@ def snapshot(
         select(o)
         .where(
             o.user_id == user_id,
+            o.id >= order_from(acc),
             or_(
                 o.status.in_(LIVE),
                 and_(o.placed_at >= start, o.placed_at < end),
@@ -253,7 +260,7 @@ def snapshot(
                 ts=f.ts,
             )
             for f in all_fills
-            if since <= f.ts <= now  # the simulator may hold fills of a later replayed day
+            if since <= f.ts <= now and (fresh is None or f.id >= fresh)
         ],
         market_open=clock.is_open(now),
         server_ts=now,
@@ -323,7 +330,12 @@ def trades(
     rows = list(
         db.scalars(
             select(f)
-            .where(f.user_id == user_id, f.token == token, f.product == product)
+            .where(
+                f.user_id == user_id,
+                f.token == token,
+                f.product == product,
+                f.id >= (service.run_from(db, user_id, w) or 0),
+            )
             .order_by(f.ts, f.id)
         )
     )

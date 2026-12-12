@@ -734,6 +734,10 @@ class FnoSimAccount(FnoAccountCols, Base):
 
     day: Mapped[date | None] = mapped_column(Date)  # the day being replayed
     clock_ts: Mapped[int | None] = mapped_column(BigInteger)  # newest simulated time seen
+    # first fill / order id of the run in progress: earlier runs replayed other days (or the
+    # same day before) and never count as "today"
+    fill_from: Mapped[int] = mapped_column(Integer, default=0)
+    order_from: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class FnoSimOrder(FnoOrderCols, Base):
@@ -753,6 +757,17 @@ class FnoSimDay(Base):
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     version: Mapped[int] = mapped_column(Integer)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)  # zlib-compressed JSON
+    built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FnoBhavDay(Base):
+    """One day of NSE's F&O bhavcopy, Nifty's nearest expiry only (see backend.fno.bhav):
+    real open / high / low / close and open interest per strike, and the lot size."""
+
+    __tablename__ = "fno_bhav_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
     payload: Mapped[bytes] = mapped_column(LargeBinary)  # zlib-compressed JSON
     built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

@@ -1,0 +1,45 @@
+name: F&O bhavcopy backfill
+
+# One-off: NSE's daily F&O files (Nifty, nearest expiry) for past days, so the simulator replays
+# them with real open / high / low / close per strike. The daily top-up runs in Delivery data.
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Backfill this many years"
+        required: false
+        default: "5"
+      start:
+        description: "Or start from this day (YYYY-MM-DD); stored days are skipped anyway"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fno-bhav
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/local-api
+      - name: Download, read and store
+        env:
+          YEARS: ${{ inputs.years }}
+          START: ${{ inputs.start }}
+        run: |
+          args="--years ${YEARS:-5}"
+          if [ -n "$START" ]; then args="--from $START"; fi
+          python scripts/sync_bhav.py --api "$API" $args

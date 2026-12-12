@@ -37,6 +37,7 @@ def test_estimated_day_packet(db: Session) -> None:
         50,
         True,
     )
+    assert p["source"] == "model"
     assert len(p["minutes"]) == 375 and p["future"] is None
     assert len(p["history"]) == 75  # the session before, 5m
     assert p["iv"][0] == 0.12 and set(p["iv"]) == {0.12}  # India VIX 12 -> 12%

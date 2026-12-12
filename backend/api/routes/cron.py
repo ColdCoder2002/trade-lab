@@ -19,6 +19,8 @@ from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.models import PaperAccount
 from backend.db.session import get_db
+from backend.fno.bhav import store as bhav_store
+from backend.fno.sim import day as sim_day
 from backend.integrations import github
 from backend.integrations.angel import AngelError, RateLimitedError, RejectedError
 from backend.services import (
@@ -478,3 +480,46 @@ def backup_reminder(body: BackupIn, db: Annotated[Session, Depends(get_db)]) -> 
     sent = alerts.notify_owner(db, "system", text)
     log.info("backup_reminder", extra={"sent": sent, "found": body.url is not None})
     return BackupOut(text=text, sent=sent)
+
+
+# ---------- NSE F&O bhavcopy (real daily premiums for the simulator) ----------
+
+
+class BhavRecord(BaseModel):
+    """One day as backend.fno.bhav.parse reads it (the runner downloads and parses NSE's file)."""
+
+    v: int = Field(ge=1, le=99)
+    day: date
+    expiry: date
+    lot: int = Field(ge=1, le=10_000)
+    fut: list[float] = Field(min_length=4, max_length=4)
+    # [strike, "C" | "P", open, high, low, close, oi, change in oi]
+    opts: list[tuple[int, Literal["C", "P"], float, float, float, float, int, int]] = Field(
+        max_length=400
+    )
+
+
+class BhavIn(BaseModel):
+    records: list[BhavRecord] = Field(default=[], max_length=40)
+    have_from: date | None = None  # also answer which days in [have_from, have_to] are stored
+    have_to: date | None = None
+
+
+class BhavOut(BaseModel):
+    saved: int
+    have: list[date]
+
+
+@router.post("/fno-bhav", response_model=BhavOut, dependencies=[Depends(require_cron)])
+def fno_bhav(body: BhavIn, db: Annotated[Session, Depends(get_db)]) -> BhavOut:
+    """Store bhavcopy days (resending a day replaces it) and say which days are stored."""
+    saved = bhav_store.save(db, [r.model_dump(mode="json") for r in body.records])
+    have = (
+        bhav_store.stored(db, body.have_from, body.have_to)
+        if body.have_from and body.have_to
+        else []
+    )
+    if saved:
+        sim_day.clear_memo()
+    log.info("fno_bhav", extra={"saved": saved})
+    return BhavOut(saved=saved, have=have)

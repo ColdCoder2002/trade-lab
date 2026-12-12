@@ -90,6 +90,7 @@ export function fnoSimMock(paper: () => Record<string, unknown>) {
     days: () => ({
       days: ["2026-01-02", "2026-01-05"],
       real_from: "2026-12-03",
+      bhav_from: null,
     }),
     day: payload,
     sync: (body: { ts?: number }) => {

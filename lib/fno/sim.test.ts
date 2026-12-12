@@ -105,6 +105,28 @@ function payload(): SimPayload {
 describe("SimDay", () => {
   const d = new SimDay(payload());
 
+  it("bhavcopy days: premiums stay inside the real low / high", () => {
+    const p = payload();
+    const ce = p.options.find((o) => o.token === "S260106C26000")!;
+    const free = premium(
+      spotAt(p.minutes[0], 0),
+      26000,
+      E,
+      OPEN,
+      0.12,
+      0.065,
+      true,
+    );
+    ce.hl = [Math.round((free + 20) * 100), Math.round((free + 40) * 100)];
+    const b = new SimDay(p);
+    expect(b.optionPrice(ce.token, OPEN)).toBe(free + 20);
+    const chart = b.optionChart(ce.token, OPEN + 3600)!;
+    for (const c of chart.candles) {
+      expect(Number(c.l)).toBeGreaterThanOrEqual(free + 20 - 1e-9);
+      expect(Number(c.h)).toBeLessThanOrEqual(free + 40 + 1e-9);
+    }
+  });
+
   it("prices an option at the replayed time", () => {
     const at = OPEN + 90; // 30 s into the second minute
     const spot = spotAt(payload().minutes[1], 30);

@@ -8,9 +8,10 @@ from datetime import date
 from decimal import Decimal
 from typing import cast
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.db.models import FnoSimAccount
+from backend.db.models import FnoSimAccount, FnoSimFill, FnoSimOrder
 from backend.fno.paper import service
 from backend.fno.paper.service import SyncResult
 from backend.fno.paper.types import Contract
@@ -74,6 +75,9 @@ def start(db: Session, user_id: int, day: date) -> FnoSimAccount:
         if acc.clock_ts is None or acc.clock_ts < end:
             service.sync(db, user_id, SimPrices(old, end), end, commit=False, w=SIM)
     acc.day, acc.clock_ts, acc.checked_until = day, sd.open_ts, sd.open_ts
+    # a new run: what earlier runs did (maybe on this same day) no longer shows as today
+    acc.fill_from = (db.scalar(select(func.max(FnoSimFill.id))) or 0) + 1
+    acc.order_from = (db.scalar(select(func.max(FnoSimOrder.id))) or 0) + 1
     db.commit()
     return acc
 

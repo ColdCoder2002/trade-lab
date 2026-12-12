@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.api.deps import Db, Found
 from backend.core.errors import ApiError
+from backend.fno.bhav import store as bhav_store
 from backend.fno.paper import orders, view
 from backend.fno.paper.orders import OrderError, OrderRequest
 from backend.fno.paper.service import now_ts
@@ -52,12 +53,17 @@ def _load(db: Session, day: date) -> SimDay:
 
 class DaysOut(BaseModel):
     days: list[date]
-    real_from: date | None  # recorded option prices from this day; older days are estimated
+    real_from: date | None  # recorded option prices from this day
+    bhav_from: date | None  # NSE daily prices (bhavcopy) stored from this day
 
 
 @router.get("/api/fno/sim/days", response_model=DaysOut)
 def days(found: Found, db: Db) -> DaysOut:
-    return DaysOut(days=sim_day.days(db, _today()), real_from=sim_day.real_from(db))
+    return DaysOut(
+        days=sim_day.days(db, _today()),
+        real_from=sim_day.real_from(db),
+        bhav_from=bhav_store.first(db),
+    )
 
 
 @router.get("/api/fno/sim/day")

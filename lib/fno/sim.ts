@@ -29,8 +29,10 @@ export type SimOption = {
   prev: number | null;
   /** volatility per minute (recorded days); null: the day's estimate from India VIX */
   iv: (number | null)[] | null;
-  /** open interest per 5-minute slot (recorded days) */
+  /** open interest per 5-minute slot (recorded days; bhavcopy days: eased) */
   oi: number[] | null;
+  /** the day's real low / high in paise (bhavcopy days): premiums stay inside */
+  hl?: [number, number] | null;
 };
 
 export type SimLevels = FnoLevels & { at: number };
@@ -50,6 +52,8 @@ export type SimPayload = {
   lot_size: number;
   step: number;
   estimated: boolean;
+  /** recorded: real 5-minute prices; bhav: NSE's daily open/close + model; model: estimated */
+  source?: "recorded" | "bhav" | "model";
   spot_prev: number | null;
   minutes: PaiseBar[];
   history: PaiseBar[];
@@ -67,7 +71,11 @@ export type SimPayload = {
   levels: SimLevels[];
 };
 
-export type SimDays = { days: string[]; real_from: string | null };
+export type SimDays = {
+  days: string[];
+  real_from: string | null;
+  bhav_from: string | null;
+};
 
 export const SPEEDS = [1, 5, 20, 60] as const;
 export type Speed = (typeof SPEEDS)[number];
@@ -105,6 +113,14 @@ export function premium(
   return tickRound(
     bsPrice(spot, strike, yearsTo(expiry, minuteTs * 1000), iv, rate, call),
   );
+}
+
+/** Kept inside the day's real low / high when known (rupees). */
+export function clamp(
+  p: number,
+  hl: [number, number] | null | undefined,
+): number {
+  return hl ? Math.min(Math.max(p, rs(hl[0])), rs(hl[1])) : p;
 }
 
 /** The index of the last element whose ts <= `ts` (0 before the first). */
@@ -185,14 +201,17 @@ export class SimDay {
     if (!o) return null;
     const i = this.minuteIndex(ts);
     const m = this.p.minutes[i];
-    return premium(
-      spotAt(m, ts - m[0]),
-      o.strike,
-      this.p.expiry,
-      m[0],
-      this.iv(o, i),
-      this.p.rate,
-      o.opt === "CE",
+    return clamp(
+      premium(
+        spotAt(m, ts - m[0]),
+        o.strike,
+        this.p.expiry,
+        m[0],
+        this.iv(o, i),
+        this.p.rate,
+        o.opt === "CE",
+      ),
+      o.hl,
     );
   }
 
@@ -203,14 +222,17 @@ export class SimDay {
     if (hit) return hit;
     const m = this.p.minutes[i];
     const [o_, a, b, c] = [m[1], m[2], m[3], m[4]].map((x) =>
-      premium(
-        rs(x),
-        o.strike,
-        this.p.expiry,
-        m[0],
-        this.iv(o, i),
-        this.p.rate,
-        o.opt === "CE",
+      clamp(
+        premium(
+          rs(x),
+          o.strike,
+          this.p.expiry,
+          m[0],
+          this.iv(o, i),
+          this.p.rate,
+          o.opt === "CE",
+        ),
+        o.hl,
       ),
     );
     const out = [m[0], o_, Math.max(a, b), Math.min(a, b), c].map((x, j) =>

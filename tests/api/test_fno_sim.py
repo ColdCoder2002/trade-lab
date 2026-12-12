@@ -45,6 +45,7 @@ def test_needs_login(client: TestClient) -> None:
 def test_days_and_day_packet(ready: TestClient) -> None:
     days = ready.get("/api/fno/sim/days").json()
     assert days["days"] == [PREV.isoformat(), DAY.isoformat()] and days["real_from"] is None
+    assert days["bhav_from"] is None
     r = ready.get("/api/fno/sim/day", params={"date": DAY.isoformat()})
     assert r.status_code == 200 and "max-age" in r.headers["cache-control"]
     assert r.json()["day"] == DAY.isoformat()
@@ -132,3 +133,20 @@ def test_wallets_are_per_user_and_never_the_paper_one(
         assert db.scalar(select(func.count()).select_from(FnoPaperOrder)) == 0
         assert db.scalar(select(func.count()).select_from(FnoPaperFill)) == 0
         assert db.scalar(select(func.count()).select_from(FnoSimFill)) == 0  # limit still pending
+
+
+def test_replaying_a_day_starts_clean(ready: TestClient) -> None:
+    """A day played again shows only the new run: earlier runs' orders and trades are history."""
+    ready.post("/api/fno/sim/start", json={"day": DAY.isoformat()})
+    ce = _token(ready, 26000, "CE")
+    ready.post("/api/fno/sim/orders", json=_buy(ce, T0))
+    first = ready.post("/api/fno/sim/sync", json={"ts": at(DAY, 11, 0)}).json()
+    assert len(first["orders"]) == 1 and len(first["marks"]) == 1
+    ready.post("/api/fno/sim/start", json={"day": PREV.isoformat()})
+    again = ready.post("/api/fno/sim/start", json={"day": DAY.isoformat()}).json()
+    assert again["orders"] == [] and again["marks"] == []
+    assert again["today"]["trades"] == 0 and again["today"]["realized"] == "0"
+    assert all(p["qty"] == 0 and p["charges_today"] == "0" for p in again["positions"])
+    trips = ready.get("/api/fno/sim/trades", params={"contract": ce, "ts": T0})
+    assert trips.status_code == 404
+    assert Decimal(again["wallet"]["cash"]) != Decimal(500000)  # cash carries over

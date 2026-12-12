@@ -43,6 +43,10 @@ jobs:
           if [ -n "$YEARS" ]; then args="--years $YEARS"; fi
           if [ -n "$START" ]; then args="--from $START"; fi
           python scripts/sync_delivery.py --api "$API" $args
+      - name: F&O bhavcopy (real daily option prices for the simulator, last 7 days)
+        if: inputs.years == '' && inputs.start == ''
+        continue-on-error: true # the simulator falls back to estimates; delivery still counts
+        run: python scripts/sync_bhav.py --api "$API"
       - name: Pattern checks of the newest scan day, now with delivery
         if: inputs.years == '' && inputs.start == ''
         run: |

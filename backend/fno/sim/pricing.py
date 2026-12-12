@@ -57,8 +57,23 @@ def premium(
     return tick_round(bs.price(spot, strike, years(expiry, minute_ts), iv, rate, call))
 
 
-def option_minute(m: Minute, strike: float, expiry: date, iv: float, rate: float, call: bool) -> Px:
+def clamp(p: Decimal, hl: tuple[Decimal, Decimal] | None) -> Decimal:
+    """Kept inside the day's real low / high when known (bhavcopy days)."""
+    return p if hl is None else min(max(p, hl[0]), hl[1])
+
+
+def option_minute(
+    m: Minute,
+    strike: float,
+    expiry: date,
+    iv: float,
+    rate: float,
+    call: bool,
+    hl: tuple[Decimal, Decimal] | None = None,
+) -> Px:
     """The option's 1-minute candle (what the engine replays)."""
-    vals = [premium(x, strike, expiry, m.ts, iv, rate, call) for x in (m.o, m.h, m.low, m.c)]
+    vals = [
+        clamp(premium(x, strike, expiry, m.ts, iv, rate, call), hl) for x in (m.o, m.h, m.low, m.c)
+    ]
     o, a, b, c = vals
     return Px(m.ts, m.ts + 60, o, max(a, b), min(a, b), c)

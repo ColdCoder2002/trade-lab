@@ -5,8 +5,10 @@ the browser, which replays it, and to SimPrices, which fills the simulator walle
 
 Options: days we recorded (since Dec 2026) use the real contracts; each premium follows the
 real 5-minute closes (the volatility that gives each close, eased minute by minute). Older
-days and strikes we did not record are estimated: Black-Scholes with India VIX as the
-volatility, labelled "estimated" on the page.
+days with an NSE bhavcopy stored use its real expiry, lot size and, per strike, the volatility
+that gives the real open at 09:15 and the real close at 15:29, eased between, kept inside the
+day's real high / low; open interest moves straight from yesterday's to today's. Anything
+else is estimated: Black-Scholes with India VIX as the volatility, labelled "estimated".
 """
 
 import json
@@ -20,22 +22,24 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.db.models import FnoContract, FnoSeries, FnoSimDay, utcnow
 from backend.fno import config
+from backend.fno.bhav import store as bhav_store
 from backend.fno.data import points
 from backend.fno.levels import levels as lv
 from backend.fno.paper.types import Opt, Px
 from backend.fno.pricing import bs
 from backend.fno.sim import contracts as sc
-from backend.fno.sim.pricing import Minute, option_minute, premium, spot_at
+from backend.fno.sim.pricing import Minute, clamp, option_minute, premium, spot_at, years
 from backend.paper import clock
 from backend.services import holidays, series
 from backend.services.series import Bar
 
-VERSION = 1
+VERSION = 2
+PACKETS_KEPT = 60  # packed days kept in fno_sim_days (rebuilt when asked again)
 MIN_MINUTES = 300  # a full session has 375; fewer = special / broken day
 STRIKES_AROUND = 10  # strikes beyond the day's low / high on each side
 HISTORY_SESSIONS = 2  # earlier sessions on the chart (and for the levels)
@@ -269,6 +273,40 @@ def _levels(
     return out
 
 
+def _bhav_step(rec: dict[str, Any]) -> int:
+    strikes = sorted({int(o[0]) for o in rec["opts"]})
+    gaps = [b - a for a, b in pairwise(strikes) if b > a]
+    return min(gaps) if gaps else 50
+
+
+def _bhav_option(
+    row: list[Any], minutes: list[Bar], expiry: date, rate: float, slots: int
+) -> dict[str, Any] | None:
+    """iv per minute, high / low clamp and open interest per 5-minute slot from one bhav row
+    [strike, C/P, open, high, low, close, oi, change in oi]; None when it did not trade."""
+    strike, cp, o, h, low, c, oi, doi = row
+    if min(o, h, low, c) <= 0:
+        return None
+    call = cp == "C"
+    first, last = minutes[0], minutes[-1]
+    iv_o = bs.implied_vol(o, _rs(first.o), strike, years(expiry, first.ts), rate, call)
+    iv_c = bs.implied_vol(c, _rs(last.c), strike, years(expiry, last.ts), rate, call)
+    iv_o = iv_o if iv_o is not None else iv_c
+    iv_c = iv_c if iv_c is not None else iv_o
+    n = len(minutes)
+    ivs = (
+        [round(iv_o + (iv_c - iv_o) * i / max(n - 1, 1), 4) for i in range(n)]
+        if iv_o is not None and iv_c is not None
+        else None
+    )
+    start = max(oi - doi, 0)
+    return {
+        "iv": ivs,
+        "hl": [round(low * 100), round(h * 100)],
+        "oi": [round(start + (oi - start) * (k + 1) / slots) for k in range(slots)],
+    }
+
+
 def build(db: Session, day: date) -> dict[str, Any]:
     """The day's packet (see the module note)."""
     s = clock.session(day)
@@ -292,8 +330,20 @@ def build(db: Session, day: date) -> dict[str, Any]:
     def trading(d: date) -> bool:
         return d in known if d <= last_known else holidays.is_trading_day(d)
 
-    expiry = real_expiry or sc.weekly_expiry(day, trading)
-    lot, step = _lot_and_step(db, real)
+    bh = None if real else bhav_store.get(db, day)
+    if bh is not None:
+        expiry, lot, step = date.fromisoformat(bh["expiry"]), int(bh["lot"]), _bhav_step(bh)
+    else:
+        expiry = real_expiry or sc.weekly_expiry(day, trading)
+        lot, step = _lot_and_step(db, real)
+    rows = {(int(x[0]), f"{x[1]}E"): x for x in bh["opts"]} if bh else {}
+    yday = bhav_store.before(db, day) if bh else None
+    yday_close = (
+        {(int(x[0]), f"{x[1]}E"): x[5] for x in yday["opts"] if x[5] > 0}
+        if yday and bh and yday["expiry"] == bh["expiry"]
+        else {}
+    )
+    n_slots = len(range(a, b, BAR_S))
     fallback = _rs(vix_prev) / 100 if vix_prev else DEFAULT_IV
     est_iv = [round(_vix_iv(vix, m.ts, fallback), 4) for m in minutes]
 
@@ -313,6 +363,9 @@ def build(db: Session, day: date) -> dict[str, Any]:
                 )
                 prev = int(p * 100)
             if r is None:
+                row = rows.get((strike, opt))
+                fit = _bhav_option(row, minutes, expiry, rate, n_slots) if row else None
+                y = yday_close.get((strike, opt))
                 options.append(
                     {
                         "token": sc.synth_token(expiry, strike, opt),
@@ -320,9 +373,10 @@ def build(db: Session, day: date) -> dict[str, Any]:
                         "strike": strike,
                         "opt": opt,
                         "real": False,
-                        "prev": prev,
+                        "prev": round(y * 100) if y is not None else prev,
                         "iv": None,
                         "oi": None,
+                        **(fit or {}),
                     }
                 )
                 continue
@@ -375,6 +429,7 @@ def build(db: Session, day: date) -> dict[str, Any]:
         "lot_size": lot,
         "step": step,
         "estimated": not real,
+        "source": "recorded" if real else "bhav" if bh else "model",
         "spot_prev": spot_prev,
         "minutes": _bars(minutes),
         "history": _bars(history, vol=True),
@@ -411,6 +466,7 @@ class SimOption:
     opt: Opt
     real: bool
     iv: list[float | None] | None
+    hl: tuple[Decimal, Decimal] | None = None  # the day's real low / high (bhavcopy days)
 
 
 class SimDay:
@@ -431,7 +487,13 @@ class SimDay:
         self.iv = [float(x) for x in payload["iv"]]
         self.options = {
             o["token"]: SimOption(
-                o["token"], o["symbol"], int(o["strike"]), o["opt"], bool(o["real"]), o["iv"]
+                o["token"],
+                o["symbol"],
+                int(o["strike"]),
+                o["opt"],
+                bool(o["real"]),
+                o["iv"],
+                (Decimal(o["hl"][0]) / 100, Decimal(o["hl"][1]) / 100) if o.get("hl") else None,
             )
             for o in payload["options"]
         }
@@ -451,7 +513,8 @@ class SimDay:
         i = self._minute(ts)
         m = self.minutes[i]
         spot = spot_at(m, ts - m.ts)
-        return premium(spot, o.strike, self.expiry, m.ts, self._iv(o, i), self.rate, o.opt == "CE")
+        p = premium(spot, o.strike, self.expiry, m.ts, self._iv(o, i), self.rate, o.opt == "CE")
+        return clamp(p, o.hl)
 
     def minute_bars(self, token: str, start: int, end: int) -> list[Px]:
         """The option's finished minutes that end in (start, end]."""
@@ -463,7 +526,7 @@ class SimDay:
             if start < m.ts + 60 <= end:
                 out.append(
                     option_minute(
-                        m, o.strike, self.expiry, self._iv(o, i), self.rate, o.opt == "CE"
+                        m, o.strike, self.expiry, self._iv(o, i), self.rate, o.opt == "CE", o.hl
                     )
                 )
         return out
@@ -497,6 +560,9 @@ def load(db: Session, day: date) -> SimDay:
             db.add(row)
         else:
             row.version, row.payload, row.built_at = VERSION, pack(payload), utcnow()
+        db.flush()
+        keep = select(FnoSimDay.day).order_by(FnoSimDay.built_at.desc()).limit(PACKETS_KEPT)
+        db.execute(delete(FnoSimDay).where(FnoSimDay.day.not_in(keep)))
         db.commit()
     sd = SimDay(payload)
     if len(_MEMO) >= MEMO_DAYS:

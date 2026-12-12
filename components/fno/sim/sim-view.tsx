@@ -30,6 +30,7 @@ import {
   SPEEDS,
   step,
   timeOnDay,
+  type SimDays,
   type Speed,
 } from "@/lib/fno/sim";
 
@@ -91,7 +92,7 @@ function Sim() {
     return (
       <DayPicker
         days={days.data.days}
-        realFrom={days.data.real_from}
+        realFrom={days.data}
         busy={busy}
         error={error}
         onStart={start}
@@ -105,7 +106,7 @@ function Sim() {
       day={s.sim_day}
       startTs={s.clock_ts}
       days={days.data.days}
-      realFrom={days.data.real_from}
+      realFrom={days.data}
       onStart={start}
       busy={busy}
       error={error}
@@ -119,10 +120,12 @@ function Spinner() {
   );
 }
 
-function priceNote(day: string, realFrom: string | null): string {
-  return realFrom && day >= realFrom
-    ? "Real option prices"
-    : "Estimated option prices";
+type PriceFrom = Pick<SimDays, "real_from" | "bhav_from">;
+
+function priceNote(day: string, f: PriceFrom): string {
+  if (f.real_from && day >= f.real_from) return "Real option prices";
+  if (f.bhav_from && day >= f.bhav_from) return "NSE daily prices + model";
+  return "Estimated option prices";
 }
 
 function DayPicker({
@@ -134,7 +137,7 @@ function DayPicker({
   desktop,
 }: {
   days: string[];
-  realFrom: string | null;
+  realFrom: PriceFrom;
   busy: boolean;
   error: string | null;
   onStart: (d: string) => void;
@@ -178,7 +181,7 @@ function DayForm({
   warn,
 }: {
   days: string[];
-  realFrom: string | null;
+  realFrom: PriceFrom;
   busy: boolean;
   error: string | null;
   onStart: (d: string) => void;
@@ -244,7 +247,7 @@ type RunningProps = {
   day: string;
   startTs: number;
   days: string[];
-  realFrom: string | null;
+  realFrom: PriceFrom;
   busy: boolean;
   error: string | null;
   onStart: (d: string) => void;
@@ -405,7 +408,7 @@ type BarProps = {
   onSpeed: (s: Speed) => void;
   onJump: (ts: number) => void;
   days: string[];
-  realFrom: string | null;
+  realFrom: PriceFrom;
   busy: boolean;
   error: string | null;
   onStart: (d: string) => void;
@@ -437,7 +440,7 @@ function SimBar({
         SIM
       </span>
       <b className="whitespace-nowrap">{dayLabel(p.day)}</b>
-      <PriceBadge sd={sd} realFrom={realFrom} />
+      <PriceBadge sd={sd} />
       <button
         type="button"
         onClick={onPlay}
@@ -483,18 +486,35 @@ function SimBar({
   );
 }
 
-function PriceBadge({ sd, realFrom }: { sd: SimDay; realFrom: string | null }) {
+const BADGE = {
+  recorded: {
+    label: "Real option prices",
+    tone: "border-f-up/50 text-f-up",
+    title: "Recorded 5-minute option prices",
+  },
+  bhav: {
+    label: "NSE open/close + model",
+    tone: "border-f-up/30 text-f-up/80",
+    title:
+      "Each strike opens and closes at NSE's real prices and stays inside the day's real high / low; the path between follows Nifty",
+  },
+  model: {
+    label: "Estimated premiums",
+    tone: "border-f-am/50 text-f-am",
+    title:
+      "Black-Scholes from Nifty and India VIX: no option prices were stored for that day",
+  },
+} as const;
+
+function PriceBadge({ sd }: { sd: SimDay }) {
   const p = sd.p;
+  const b = BADGE[p.source ?? (p.estimated ? "model" : "recorded")];
   return (
     <span
-      className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] ${p.estimated ? "border-f-am/50 text-f-am" : "border-f-up/50 text-f-up"}`}
-      title={
-        p.estimated
-          ? "Black-Scholes from Nifty and India VIX: no option prices were recorded that day"
-          : "Recorded 5-minute option prices"
-      }
+      className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] ${b.tone}`}
+      title={b.title}
     >
-      {p.estimated ? "Estimated premiums" : priceNote(p.day, realFrom)}
+      {b.label}
     </span>
   );
 }
@@ -583,7 +603,7 @@ function ChangeDay({
 }: {
   sd: SimDay;
   days: string[];
-  realFrom: string | null;
+  realFrom: PriceFrom;
   busy: boolean;
   error: string | null;
   onStart: (d: string) => void;
@@ -700,7 +720,7 @@ function PhoneSimBar(props: BarProps) {
         <div className="flex flex-col gap-4 text-f-tx">
           <div className="flex items-center justify-between gap-2">
             <b>{dayLabel(p.day)}</b>
-            <PriceBadge sd={sd} realFrom={props.realFrom} />
+            <PriceBadge sd={sd} />
           </div>
           <div>
             <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-f-z">
