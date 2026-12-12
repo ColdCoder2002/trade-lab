@@ -4,6 +4,7 @@ import hmac
 import logging
 import time
 from datetime import UTC, date, datetime
+from datetime import time as clock
 from decimal import Decimal
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -401,3 +402,40 @@ def usage_report(body: UsageIn, db: Annotated[Session, Depends(get_db)]) -> Usag
         },
     )
     return UsageOut(text=text, sent=sent, max_pct=max(pcts, default=0), alerts=len(crossed))
+
+
+# ---------- login reminder ----------
+
+SITE_URL = "https://trade-lab-nse.vercel.app"
+DATA_JOBS_UNTIL = clock(17, 30)  # the F&O data job runs at 16:10, its fallback at 17:10
+
+
+class ReminderOut(BaseModel):
+    status: Literal["reminded", "skipped"]
+    reason: str = ""
+    sent: bool = False
+
+
+@router.post("/login-reminder", response_model=ReminderOut, dependencies=[Depends(require_cron)])
+def login_reminder(db: Annotated[Session, Depends(get_db)]) -> ReminderOut:
+    """Trading days, 15:30: Telegram to the owner when no Angel session will last through the
+    evening data jobs (they record the day's option prices with the owner's session)."""
+    now = _now()
+    if not holidays.is_trading_day(now.date()):
+        return ReminderOut(status="skipped", reason="market holiday")
+    session = sessions.latest_for_client(db, config_or_503(config.owner_client_code))
+    need = datetime.combine(now.date(), DATA_JOBS_UNTIL, IST)
+    if session is not None:
+        expires = session.expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=UTC)
+        if expires >= need:
+            return ReminderOut(status="skipped", reason="logged in")
+    text = (
+        "🔑 <b>Angel login needed</b>\n"
+        "Today's option prices and OI are recorded at 4:10 PM with your login. "
+        f'Log in before then: <a href="{SITE_URL}">open Trade-Lab</a>'
+    )
+    sent = alerts.notify_owner(db, "system", text)
+    log.info("login_reminder", extra={"sent": sent})
+    return ReminderOut(status="reminded", sent=sent)

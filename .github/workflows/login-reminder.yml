@@ -1,0 +1,28 @@
+name: Login reminder
+
+on:
+  schedule:
+    - cron: "0 10 * * 1-5" # 15:30 IST, Mon-Fri; holidays are skipped by the API
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}
+      ALLOWED_CLIENT_CODES: ${{ secrets.ALLOWED_CLIENT_CODES }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_BOT_USERNAME: ${{ secrets.TELEGRAM_BOT_USERNAME }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/local-api
+      - name: Telegram the owner if no Angel session lasts the evening
+        run: |
+          curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" "$API"/api/cron/login-reminder
