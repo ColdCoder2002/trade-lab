@@ -1,4 +1,4 @@
-"""Login reminder: trading days at 15:30, Telegram when no owner session lasts the evening."""
+"""Owner reminders: Angel login at 15:30 on trading days, monthly backup copy on the 1st."""
 
 from datetime import UTC, datetime
 
@@ -57,3 +57,16 @@ def test_reminds_when_the_session_ends_before_the_data_jobs(
 def test_skips_holidays(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cron, "_now", lambda: datetime(2026, 12, 13, 15, 30, tzinfo=cron.IST))
     assert client.post(URL, headers=AUTH).json()["reason"] == "market holiday"  # Sunday
+
+
+def test_backup_reminder_links_the_newest_backup(client: TestClient) -> None:
+    url = "/api/cron/backup-reminder"
+    art = "https://github.com/o/trade-lab/actions/runs/1/artifacts/2"
+    body = {"url": art, "created": "2026-12-07T21:40:00Z", "size_mb": 2.25}
+    assert client.post(url, json=body).status_code == 401
+    res = client.post(url, json=body, headers=AUTH).json()
+    assert "Newest backup: 08 Dec 2026, 2.2 MB" in res["text"]
+    assert f'<a href="{art}">Download it</a>' in res["text"]
+    assert "No backup found" in client.post(url, json={}, headers=AUTH).json()["text"]
+    bad = {"url": "https://evil.example/x"}
+    assert client.post(url, json=bad, headers=AUTH).status_code == 422

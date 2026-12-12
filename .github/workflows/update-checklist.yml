@@ -2,12 +2,13 @@ name: Update checklist
 
 on:
   schedule:
-    - cron: "30 3 1 * *" # 09:00 IST on the 1st of every month
+    - cron: "30 3 1 * *" # 09:00 IST on the 1st of every month (also the backup-copy reminder)
   workflow_dispatch:
 
 permissions:
   contents: read
   issues: write
+  actions: read
 
 jobs:
   checklist:
@@ -41,3 +42,22 @@ jobs:
           fi
           echo "$resp" | jq -r .body > body.md
           gh issue create --title "$title" --body-file body.md --assignee "$OWNER"
+      - name: Telegram a link to the newest backup to keep a copy
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          art=$(gh api "repos/$REPO/actions/artifacts?name=db-backup&per_page=10" \
+            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last // empty')
+          if [ -n "$art" ]; then
+            body=$(echo "$art" | jq -c --arg r "$REPO" '{
+              url: "https://github.com/\($r)/actions/runs/\(.workflow_run.id)/artifacts/\(.id)",
+              created: .created_at,
+              size_mb: (.size_in_bytes / 1048576)}')
+          else
+            body='{}'
+          fi
+          curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+            --data "$body" "$API"/api/cron/backup-reminder | jq -r .text

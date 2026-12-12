@@ -439,3 +439,42 @@ def login_reminder(db: Annotated[Session, Depends(get_db)]) -> ReminderOut:
     sent = alerts.notify_owner(db, "system", text)
     log.info("login_reminder", extra={"sent": sent})
     return ReminderOut(status="reminded", sent=sent)
+
+
+# ---------- monthly backup copy ----------
+
+
+class BackupIn(BaseModel):
+    """The newest encrypted backup, found by the GitHub job; url None = none found."""
+
+    url: str | None = Field(default=None, pattern=r"^https://github\.com/[\w.-]+/[\w.-]+/actions/")
+    created: datetime | None = None
+    size_mb: float | None = Field(default=None, ge=0)
+
+
+class BackupOut(BaseModel):
+    text: str
+    sent: bool
+
+
+@router.post("/backup-reminder", response_model=BackupOut, dependencies=[Depends(require_cron)])
+def backup_reminder(body: BackupIn, db: Annotated[Session, Depends(get_db)]) -> BackupOut:
+    """1st of the month: Telegram the owner a link to the newest backup to keep a copy (GitHub
+    keeps each weekly backup only 30 days)."""
+    if body.url is None:
+        text = (
+            "📦 <b>Monthly backup copy</b>\n⚠️ No backup found. Check the Backup workflow on GitHub."
+        )
+    else:
+        when = body.created.astimezone(IST).strftime("%d %b %Y") if body.created else "?"
+        size = f", {body.size_mb:.1f} MB" if body.size_mb is not None else ""
+        text = (
+            "📦 <b>Monthly backup copy</b>\n"
+            f"Newest backup: {when}{size}, encrypted.\n"
+            f'1. <a href="{body.url}">Download it</a> (logged in to GitHub)\n'
+            "2. Put the zip in Google Drive → Trade-Lab backups\n"
+            "3. Restoring needs Bitwarden → TL · BACKUP_PASSPHRASE"
+        )
+    sent = alerts.notify_owner(db, "system", text)
+    log.info("backup_reminder", extra={"sent": sent, "found": body.url is not None})
+    return BackupOut(text=text, sent=sent)
