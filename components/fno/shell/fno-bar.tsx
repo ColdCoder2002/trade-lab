@@ -16,10 +16,10 @@ const NAV = [
 ];
 
 /** F&O top bar: own look, Equity | F&O switch and the F&O sections (later ones greyed out).
- * On phones the Live page draws its own header, so the bar is desktop-only there. */
+ * On phones the Live and Sim pages draw their own header, so the bar is desktop-only there. */
 export function FnoBar() {
   const pathname = usePathname();
-  const live = pathname === "/fno";
+  const live = pathname === "/fno" || pathname === "/fno/sim";
   return (
     <header
       className={`${live ? "hidden md:flex" : "flex"} sticky top-0 z-40 h-[46px] flex-none items-center gap-3 border-b border-f-ln bg-f-bar px-3 md:gap-4 md:px-3.5`}

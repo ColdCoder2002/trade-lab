@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Signed } from "@/components/fno/live/bits";
 import { ClosedRow, OrderTimeline, PendingRow, PositionCard } from "@/components/fno/phone/paper-cards";
 import { Cap, NUM, PnlBar, Spark, WinRing, pnlText, pnlTone } from "@/components/fno/phone/ui";
+import { useSim } from "@/components/fno/sim/sim-context";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f0, f2, pc, sg, type Bar, type LiveSnapshot, type Price } from "@/lib/fno/live";
 import { doneOrders, openPositions, pnlTitle, pendingOrders, type FnoPosition } from "@/lib/fno/paper";
@@ -30,6 +31,7 @@ export function PhoneHome({
   paper: FnoPaperApi;
   go: (v: PhoneView, replace?: boolean) => void;
 }) {
+  const sim = useSim() !== null;
   const pnl = paper.pnl;
   const open = openPositions(paper.paper);
   const closed = (paper.paper?.positions ?? []).filter((p) => p.qty === 0);
@@ -44,7 +46,7 @@ export function PhoneHome({
     { name: "INDIA VIX", p: snap.vix },
   ];
   return (
-    <div className="flex h-dvh flex-col overflow-hidden" data-testid="phone-home">
+    <div className="flex h-[calc(100dvh-var(--sim-top,0px))] flex-col overflow-hidden" data-testid="phone-home">
       <div className="flex h-[56px] flex-none items-center gap-2.5 px-4">
         <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-f-am text-xs font-extrabold text-f-on">TL</span>
         <b className="text-[19px]">F&amp;O</b>
@@ -184,7 +186,7 @@ export function PhoneHome({
       </div>
 
       {tab !== "positions" && <PnlBar pnl={pnl} open={open.length} onOpen={() => go({ name: "home", tab: "positions" }, true)} />}
-      <BottomNav />
+      <BottomNav active={sim ? "Sim" : "Live"} />
     </div>
   );
 }
@@ -208,6 +210,16 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
   { label: "Live", href: "/fno", icon: <path d="M3 17l5-6 4 3 8-9" /> },
+  {
+    label: "Sim",
+    href: "/fno/sim",
+    icon: (
+      <>
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+        <path d="M3 3v5h5M10 9l5 3-5 3z" />
+      </>
+    ),
+  },
   { label: "Calls", icon: <path d="M13 2L4 14h7l-1 8 9-12h-7z" /> },
   {
     label: "Paper",
@@ -240,7 +252,7 @@ const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
 ];
 
 /** F&O sections; the ones still to come are greyed out. */
-function BottomNav() {
+function BottomNav({ active }: { active: string }) {
   return (
     <nav className="flex flex-none border-t border-f-ln bg-f-bar pb-[env(safe-area-inset-bottom)]" aria-label="F&O sections">
       {NAV.map((n) => {
@@ -260,7 +272,7 @@ function BottomNav() {
             </span>
           );
         return (
-          <Link key={n.label} href={n.href} aria-current={n.label === "Live" ? "page" : undefined} className={`${cls} ${n.label === "Live" ? "text-f-tx" : "text-f-z"}`}>
+          <Link key={n.label} href={n.href} aria-current={n.label === active ? "page" : undefined} className={`${cls} ${n.label === active ? "text-f-tx" : "text-f-z"}`}>
             {inner}
           </Link>
         );

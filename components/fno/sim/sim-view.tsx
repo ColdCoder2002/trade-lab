@@ -1,10 +1,14 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { RequireLogin } from "@/components/auth/require-login";
 import { DeskLive } from "@/components/fno/desk/desk-live";
+import { PhoneLive } from "@/components/fno/phone/phone-live";
+import { Sheet } from "@/components/fno/phone/ui";
 import {
   SimContext,
   useSim,
@@ -18,6 +22,7 @@ import {
   simPaperClient,
   type FnoSimPaper,
 } from "@/lib/api";
+import { readView, viewQuery, type PhoneView } from "@/lib/fno/phone";
 import {
   clockLabel,
   dayLabel,
@@ -30,6 +35,9 @@ import {
 
 const STATE_KEY = ["fno-sim-state"] as const;
 const FRAME_MS = 250;
+const PHONE_BAR_PX = 44;
+const SWITCH_WARN =
+  "The current day plays out to its close first: open intraday positions square off at 15:15.";
 
 export function FnoSimView() {
   return (
@@ -54,6 +62,7 @@ function Sim() {
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [runs, setRuns] = useState(0); // a restart of the same day starts a fresh clock
 
   const start = async (day: string) => {
     setBusy(true);
@@ -62,6 +71,7 @@ function Sim() {
       const snap = await endpoints.fnoSimStart(day);
       qc.setQueryData(STATE_KEY, snap);
       qc.setQueryData(SIM_PAPER_KEY, snap);
+      setRuns((r) => r + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't start that day.");
     } finally {
@@ -69,13 +79,6 @@ function Sim() {
     }
   };
 
-  if (!desktop)
-    return (
-      <p className="mx-auto mt-24 max-w-xs px-6 text-center text-sm text-f-mu">
-        The market simulator opens on a computer for now. The phone version
-        comes next.
-      </p>
-    );
   if (state.error)
     return (
       <p className="mt-24 text-center text-sm text-f-dn">
@@ -92,11 +95,13 @@ function Sim() {
         busy={busy}
         error={error}
         onStart={start}
+        desktop={desktop}
       />
     );
   return (
     <Running
-      key={`${s.sim_day}`}
+      key={`${s.sim_day}-${runs}`}
+      desktop={desktop}
       day={s.sim_day}
       startTs={s.clock_ts}
       days={days.data.days}
@@ -126,26 +131,65 @@ function DayPicker({
   busy,
   error,
   onStart,
+  desktop,
 }: {
   days: string[];
   realFrom: string | null;
   busy: boolean;
   error: string | null;
   onStart: (d: string) => void;
+  desktop: boolean;
 }) {
-  const [day, setDay] = useState(days.at(-1) ?? "");
-  const known = useMemo(() => new Set(days), [days]);
-  const ok = known.has(day);
   return (
     <div
-      className="mx-auto mt-16 w-[420px] rounded-xl border border-f-ln2 bg-f-pn p-6 text-f-tx"
+      className={`mx-auto rounded-xl border border-f-ln2 bg-f-pn p-6 text-f-tx ${desktop ? "mt-16 w-[420px]" : "mx-4 mt-4"}`}
       data-testid="sim-picker"
     >
+      {!desktop && (
+        <Link href="/fno" className="mb-3 block text-sm text-f-mu">
+          ‹ Live
+        </Link>
+      )}
       <h1 className="text-lg font-bold">Market simulator</h1>
       <p className="mt-1 text-sm text-f-mu">
         Replay a past day with its chart, chain and levels. Trades go to a
         separate ₹5,00,000 simulator wallet (intraday).
       </p>
+      <DayForm
+        days={days}
+        realFrom={realFrom}
+        busy={busy}
+        error={error}
+        onStart={onStart}
+        initial={days.at(-1) ?? ""}
+      />
+    </div>
+  );
+}
+
+/** Day box + Random + what kind of prices that day has + Start. */
+function DayForm({
+  days,
+  realFrom,
+  busy,
+  error,
+  onStart,
+  initial,
+  warn,
+}: {
+  days: string[];
+  realFrom: string | null;
+  busy: boolean;
+  error: string | null;
+  onStart: (d: string) => void;
+  initial: string;
+  warn?: string;
+}) {
+  const [day, setDay] = useState(initial);
+  const known = useMemo(() => new Set(days), [days]);
+  const ok = known.has(day);
+  return (
+    <>
       <label
         className="mt-5 block text-xs font-bold uppercase tracking-wide text-f-z"
         htmlFor="sim-day"
@@ -160,7 +204,7 @@ function DayPicker({
           min={days[0]}
           max={days.at(-1)}
           onChange={(e) => setDay(e.target.value)}
-          className="flex-1 rounded-md border border-f-ln2 bg-f-bar px-2 py-1.5 font-fmono text-sm"
+          className="min-w-0 flex-1 rounded-md border border-f-ln2 bg-f-bar px-2 py-1.5 font-fmono text-sm"
         />
         <button
           type="button"
@@ -177,6 +221,7 @@ function DayPicker({
           ? `${dayLabel(day)} · ${priceNote(day, realFrom)}`
           : "No session stored that day (weekend or holiday)."}
       </p>
+      {warn && <p className="mt-3 text-xs text-f-am">{warn}</p>}
       {error && (
         <p role="alert" className="mt-3 text-sm text-f-dn">
           {error}
@@ -190,11 +235,12 @@ function DayPicker({
       >
         {busy ? "Loading the day…" : "Start at 09:15"}
       </button>
-    </div>
+    </>
   );
 }
 
 type RunningProps = {
+  desktop: boolean;
   day: string;
   startTs: number;
   days: string[];
@@ -221,6 +267,7 @@ function Running(props: RunningProps) {
 }
 
 function Clocked({
+  desktop,
   sd,
   startTs,
   days,
@@ -257,23 +304,33 @@ function Clocked({
   );
   const jump = (to: number) => setTs((t) => Math.min(close, Math.max(t, to)));
 
+  const bar: BarProps = {
+    sd,
+    ts: whole,
+    playing,
+    speed,
+    onPlay: () => setPlaying(!playing),
+    onSpeed: setSpeed,
+    onJump: jump,
+    days,
+    realFrom,
+    busy,
+    error,
+    onStart,
+  };
   return (
     <SimContext.Provider value={value}>
-      <SimBar
-        sd={sd}
-        ts={whole}
-        playing={playing}
-        speed={speed}
-        onPlay={() => setPlaying(!playing)}
-        onSpeed={setSpeed}
-        onJump={jump}
-        days={days}
-        realFrom={realFrom}
-        busy={busy}
-        error={error}
-        onStart={onStart}
-      />
-      <SimDesk />
+      {desktop ? (
+        <>
+          <SimBar {...bar} />
+          <SimDesk />
+        </>
+      ) : (
+        <div style={{ "--sim-top": `${PHONE_BAR_PX}px` } as CSSProperties}>
+          <PhoneSimBar {...bar} />
+          <SimPhone />
+        </div>
+      )}
     </SimContext.Provider>
   );
 }
@@ -297,6 +354,38 @@ function SimDesk() {
       onExpiry={() => {}}
       paper={paper}
       top={86}
+    />
+  );
+}
+
+/** The phone F&O screens fed by the replayed day; the URL holds the screen, as on /fno. */
+function SimPhone() {
+  const sim = useSimOrThrow();
+  const router = useRouter();
+  const pathname = usePathname();
+  const view = readView(useSearchParams());
+  const snap = useMemo(() => sim.day.snapshot(sim.ts), [sim.day, sim.ts]);
+  const live = sim.ts < sim.day.p.close_ts;
+  const paper = useFnoPaper(snap.rows, live);
+  const at = sim.ts * 1000;
+  return (
+    <PhoneLive
+      snap={snap}
+      prevOi={undefined}
+      updatedAt={at}
+      now={at}
+      live={live}
+      failed={false}
+      slowed={false}
+      onExpiry={() => {}}
+      paper={paper}
+      view={view}
+      go={(v: PhoneView, replace?: boolean) =>
+        router[replace ? "replace" : "push"](pathname + viewQuery(v), {
+          scroll: false,
+        })
+      }
+      back={() => router.back()}
     />
   );
 }
@@ -337,11 +426,7 @@ function SimBar({
   onStart,
 }: BarProps) {
   const p = sd.p;
-  const [hhmm, setHhmm] = useState("");
-  const [other, setOther] = useState(p.day);
-  const known = useMemo(() => new Set(days), [days]);
   const done = (ts - p.open_ts) / (p.close_ts - p.open_ts);
-  const to = timeOnDay(p, hhmm);
   const ended = ts >= p.close_ts;
   return (
     <div
@@ -352,16 +437,7 @@ function SimBar({
         SIM
       </span>
       <b className="whitespace-nowrap">{dayLabel(p.day)}</b>
-      <span
-        className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] ${p.estimated ? "border-f-am/50 text-f-am" : "border-f-up/50 text-f-up"}`}
-        title={
-          p.estimated
-            ? "Black-Scholes from Nifty and India VIX: no option prices were recorded that day"
-            : "Recorded 5-minute option prices"
-        }
-      >
-        {p.estimated ? "Estimated premiums" : priceNote(p.day, realFrom)}
-      </span>
+      <PriceBadge sd={sd} realFrom={realFrom} />
       <button
         type="button"
         onClick={onPlay}
@@ -371,23 +447,7 @@ function SimBar({
       >
         {playing ? "❚❚" : "▶"}
       </button>
-      <div
-        className="flex overflow-hidden rounded-md border border-f-ln2"
-        role="group"
-        aria-label="Speed"
-      >
-        {SPEEDS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={speed === s}
-            onClick={() => onSpeed(s)}
-            className={`px-2 py-1 text-xs font-bold ${speed === s ? "bg-f-pn2 text-f-tx" : "text-f-mu hover:text-f-tx"}`}
-          >
-            {s}x
-          </button>
-        ))}
-      </div>
+      <Speeds speed={speed} onSpeed={onSpeed} />
       <span
         className="font-fmono text-[15px] font-bold tabular-nums"
         data-testid="sim-clock"
@@ -403,61 +463,289 @@ function SimBar({
           style={{ width: `${Math.round(done * 100)}%` }}
         />
       </div>
-      <form
-        className="flex items-center gap-1"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (to !== null && to > ts) onJump(to);
-          setHhmm("");
-        }}
-      >
-        <input
-          value={hhmm}
-          onChange={(e) => setHhmm(e.target.value)}
-          placeholder="HH:MM"
-          aria-label="Jump to time"
-          className="w-16 rounded border border-f-ln2 bg-f-pn px-1.5 py-0.5 font-fmono text-xs"
-        />
-        <button
-          type="submit"
-          disabled={to === null || to <= ts}
-          className="rounded border border-f-ln2 px-2 py-0.5 text-xs text-f-mu hover:text-f-tx disabled:opacity-40"
-          title="Jump forward (the clock never goes back)"
-        >
-          Jump
-        </button>
-      </form>
+      <JumpForm sd={sd} ts={ts} onJump={onJump} />
       <div className="ml-auto flex items-center gap-1">
         {error && (
           <span role="alert" className="mr-2 text-xs text-f-dn">
             {error}
           </span>
         )}
-        <input
-          type="date"
-          value={other}
-          min={days[0]}
-          max={days.at(-1)}
-          onChange={(e) => setOther(e.target.value)}
-          aria-label="Another day"
-          className="rounded border border-f-ln2 bg-f-pn px-1.5 py-0.5 font-fmono text-xs"
+        <ChangeDay
+          sd={sd}
+          days={days}
+          realFrom={realFrom}
+          busy={busy}
+          error={error}
+          onStart={onStart}
         />
-        <button
-          type="button"
-          disabled={busy || !known.has(other)}
-          onClick={() => {
-            if (
-              window.confirm(
-                "Start this day at 09:15? The current day plays out to its close first (intraday positions square off at 15:15).",
-              )
-            )
-              onStart(other);
-          }}
-          className="rounded border border-f-ln2 px-2 py-0.5 text-xs text-f-mu hover:text-f-tx disabled:opacity-40"
-        >
-          {other === p.day ? "Restart" : "Load day"}
-        </button>
       </div>
     </div>
+  );
+}
+
+function PriceBadge({ sd, realFrom }: { sd: SimDay; realFrom: string | null }) {
+  const p = sd.p;
+  return (
+    <span
+      className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] ${p.estimated ? "border-f-am/50 text-f-am" : "border-f-up/50 text-f-up"}`}
+      title={
+        p.estimated
+          ? "Black-Scholes from Nifty and India VIX: no option prices were recorded that day"
+          : "Recorded 5-minute option prices"
+      }
+    >
+      {p.estimated ? "Estimated premiums" : priceNote(p.day, realFrom)}
+    </span>
+  );
+}
+
+function Speeds({
+  speed,
+  onSpeed,
+  big = false,
+}: {
+  speed: Speed;
+  onSpeed: (s: Speed) => void;
+  big?: boolean;
+}) {
+  return (
+    <div
+      className="flex overflow-hidden rounded-md border border-f-ln2"
+      role="group"
+      aria-label="Speed"
+    >
+      {SPEEDS.map((s) => (
+        <button
+          key={s}
+          type="button"
+          aria-pressed={speed === s}
+          onClick={() => onSpeed(s)}
+          className={`font-bold ${big ? "flex-1 py-2 text-sm" : "px-2 py-1 text-xs"} ${speed === s ? "bg-f-pn2 text-f-tx" : "text-f-mu hover:text-f-tx"}`}
+        >
+          {s}x
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function JumpForm({
+  sd,
+  ts,
+  onJump,
+  big = false,
+}: {
+  sd: SimDay;
+  ts: number;
+  onJump: (ts: number) => void;
+  big?: boolean;
+}) {
+  const [hhmm, setHhmm] = useState("");
+  const to = timeOnDay(sd.p, hhmm);
+  const field = big ? "px-2 py-2 text-sm" : "px-1.5 py-0.5 text-xs";
+  return (
+    <form
+      className="flex items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (to !== null && to > ts) onJump(to);
+        setHhmm("");
+      }}
+    >
+      <input
+        value={hhmm}
+        onChange={(e) => setHhmm(e.target.value)}
+        placeholder="HH:MM"
+        inputMode="numeric"
+        aria-label="Jump to time"
+        className={`rounded border border-f-ln2 bg-f-pn font-fmono ${field} ${big ? "flex-1" : "w-16"}`}
+      />
+      <button
+        type="submit"
+        disabled={to === null || to <= ts}
+        className={`rounded border border-f-ln2 text-f-mu hover:text-f-tx disabled:opacity-40 ${big ? "px-4 py-2 text-sm" : "px-2 py-0.5 text-xs"}`}
+        title="Jump forward (the clock never goes back)"
+      >
+        Jump
+      </button>
+    </form>
+  );
+}
+
+/** "Change day" in the desktop bar: the day form in a small dialog. */
+function ChangeDay({
+  sd,
+  days,
+  realFrom,
+  busy,
+  error,
+  onStart,
+}: {
+  sd: SimDay;
+  days: string[];
+  realFrom: string | null;
+  busy: boolean;
+  error: string | null;
+  onStart: (d: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="rounded-md border border-f-ln2 px-2.5 py-1 text-xs font-semibold text-f-tx hover:border-f-am"
+      >
+        📅 Change day
+      </button>
+      {open && (
+        <div
+          className="fixed inset-0 z-[70] grid place-items-center bg-black/60"
+          onClick={() => setOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-label="Change day"
+            onClick={(e) => e.stopPropagation()}
+            className="w-[400px] rounded-xl border border-f-ln2 bg-f-pn p-6 text-f-tx shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">Change day</h2>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+                className="text-f-mu hover:text-f-tx"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-f-mu">Now: {dayLabel(sd.p.day)}</p>
+            <DayForm
+              days={days}
+              realFrom={realFrom}
+              busy={busy}
+              error={error}
+              onStart={onStart}
+              initial={sd.p.day}
+              warn={SWITCH_WARN}
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Phone: one slim row (day, clock, play, speed); the rest sits in a sheet behind "⋯". */
+function PhoneSimBar(props: BarProps) {
+  const { sd, ts, playing, speed, onPlay, onSpeed, onJump } = props;
+  const [open, setOpen] = useState(false);
+  const p = sd.p;
+  const ended = ts >= p.close_ts;
+  const done = (ts - p.open_ts) / (p.close_ts - p.open_ts);
+  const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? speed;
+  return (
+    <>
+      <div
+        className="relative flex flex-none items-center gap-2 border-b border-f-ln bg-f-bar px-3 text-[13px]"
+        style={{ height: PHONE_BAR_PX }}
+        data-testid="sim-bar"
+      >
+        <span className="rounded bg-f-am px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-f-on">
+          SIM
+        </span>
+        <span className="min-w-0 truncate text-xs text-f-mu">
+          {dayLabel(p.day)}
+        </span>
+        <span
+          className="ml-auto font-fmono text-[15px] font-bold tabular-nums"
+          data-testid="sim-clock"
+        >
+          {clockLabel(ts)}
+        </span>
+        <button
+          type="button"
+          onClick={onPlay}
+          disabled={ended}
+          aria-label={playing ? "Pause" : "Play"}
+          className="grid h-8 w-9 place-items-center rounded-md bg-f-am font-bold text-f-on disabled:opacity-40"
+        >
+          {playing ? "❚❚" : "▶"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onSpeed(next)}
+          aria-label={`Speed ${speed}x, tap for ${next}x`}
+          className="h-8 w-10 rounded-md border border-f-ln2 text-xs font-bold"
+        >
+          {speed}x
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Simulator options"
+          className="h-8 w-8 rounded-md border border-f-ln2 font-bold text-f-mu"
+        >
+          ⋯
+        </button>
+        <div className="absolute inset-x-0 bottom-0 h-0.5 bg-f-ln2" aria-hidden>
+          <div
+            className="h-full bg-f-am"
+            style={{ width: `${Math.round(done * 100)}%` }}
+          />
+        </div>
+      </div>
+      <Sheet open={open} onClose={() => setOpen(false)} label="Simulator">
+        <div className="flex flex-col gap-4 text-f-tx">
+          <div className="flex items-center justify-between gap-2">
+            <b>{dayLabel(p.day)}</b>
+            <PriceBadge sd={sd} realFrom={props.realFrom} />
+          </div>
+          <div>
+            <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-f-z">
+              Speed
+            </p>
+            <Speeds speed={speed} onSpeed={onSpeed} big />
+          </div>
+          <div>
+            <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-f-z">
+              Jump forward
+            </p>
+            <JumpForm
+              sd={sd}
+              ts={ts}
+              onJump={(to) => {
+                onJump(to);
+                setOpen(false);
+              }}
+              big
+            />
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wide text-f-z">
+              Change day
+            </p>
+            <DayForm
+              days={props.days}
+              realFrom={props.realFrom}
+              busy={props.busy}
+              error={null}
+              onStart={props.onStart}
+              initial={p.day}
+              warn={SWITCH_WARN}
+            />
+          </div>
+          {props.error && (
+            <p role="alert" className="text-sm text-f-dn">
+              {props.error}
+            </p>
+          )}
+          <Link href="/fno" className="text-center text-sm text-f-mu">
+            Back to Live
+          </Link>
+        </div>
+      </Sheet>
+    </>
   );
 }

@@ -22,7 +22,7 @@ export function PhoneNifty({ snap, bars, paper, go, back }: { snap: LiveSnapshot
     ["Resistance", <span key="r" className="text-f-ce">{f0(snap.resistance)}</span>],
   ];
   return (
-    <div className="flex h-dvh flex-col overflow-hidden" data-testid="phone-nifty">
+    <div className="flex h-[calc(100dvh-var(--sim-top,0px))] flex-col overflow-hidden" data-testid="phone-nifty">
       <TopBar
         onBack={back}
         title={<b className="text-[15px]">NIFTY 50</b>}

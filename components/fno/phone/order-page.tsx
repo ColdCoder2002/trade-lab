@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Signed } from "@/components/fno/live/bits";
 import { Gone } from "@/components/fno/phone/charts";
 import { Cap, NUM, Pill, Sheet, TopBar, contractName } from "@/components/fno/phone/ui";
+import { useSim } from "@/components/fno/sim/sim-context";
 import { checkExits, clampLots, exitPnl, orderValue, trailOther, trailPoints, type TrailUnit } from "@/lib/fno/chain-view";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f0, f2, findSide, pc, type LiveSnapshot } from "@/lib/fno/live";
@@ -32,6 +33,7 @@ export function PhoneOrder({
 }) {
   const [action, setAction] = useState<Action>(start);
   const [product, setProduct] = useState<FnoProduct>("MIS");
+  const sim = useSim() !== null; // the simulator wallet is intraday only
   const placing = paper.place;
   const { reset } = placing;
   useEffect(() => reset(), [reset]);
@@ -64,7 +66,7 @@ export function PhoneOrder({
   const dp = snap.depth?.token === token ? snap.depth : null;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden" data-testid="phone-order">
+    <div className="flex h-[calc(100dvh-var(--sim-top,0px))] flex-col overflow-hidden" data-testid="phone-order">
       <TopBar
         onBack={back}
         title={
@@ -100,9 +102,11 @@ export function PhoneOrder({
             <Pill on={product === "MIS"} onClick={() => setProduct("MIS")}>
               Intraday
             </Pill>
-            <Pill on={product === "NRML"} onClick={() => setProduct("NRML")}>
-              Overnight
-            </Pill>
+            {!sim && (
+              <Pill on={product === "NRML"} onClick={() => setProduct("NRML")}>
+                Overnight
+              </Pill>
+            )}
           </div>
           <span className={`${NUM} text-xs text-f-z`}>Lot size {snap.lot_size}</span>
         </div>

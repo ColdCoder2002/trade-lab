@@ -22,7 +22,7 @@ export function PhoneNiftyChart({ snap, updatedAt, now, live, failed, slowed, pa
   const pnl = paper.pnl;
   const open = openPositions(paper.paper).length;
   return (
-    <div className="flex h-dvh flex-col overflow-hidden" data-testid="phone-nifty-chart">
+    <div className="flex h-[calc(100dvh-var(--sim-top,0px))] flex-col overflow-hidden" data-testid="phone-nifty-chart">
       <TopBar
         onBack={back}
         title={
@@ -65,7 +65,7 @@ export function PhoneOptionChart({ snap, prevOi, updatedAt, now, live, failed, s
   if (!found) return <Gone back={back} />;
   const { row, side, q } = found;
   return (
-    <div className="flex h-dvh flex-col overflow-hidden" data-testid="phone-option-chart">
+    <div className="flex h-[calc(100dvh-var(--sim-top,0px))] flex-col overflow-hidden" data-testid="phone-option-chart">
       <TopBar
         onBack={back}
         title={
@@ -105,7 +105,7 @@ export function PhoneOptionChart({ snap, prevOi, updatedAt, now, live, failed, s
 
 export function Gone({ back }: { back: () => void }) {
   return (
-    <div className="flex h-dvh flex-col items-center justify-center gap-4 px-6 text-center text-sm text-f-mu">
+    <div className="flex h-[calc(100dvh-var(--sim-top,0px))] flex-col items-center justify-center gap-4 px-6 text-center text-sm text-f-mu">
       This strike is no longer in the live window around the price.
       <button type="button" onClick={back} className="rounded-lg bg-f-am px-4 py-2 font-semibold text-f-on">
         Back

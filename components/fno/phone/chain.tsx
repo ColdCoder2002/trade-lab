@@ -172,7 +172,7 @@ export function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, slowed,
   const grid = { gridTemplateColumns: "minmax(0,1fr) 96px minmax(0,1fr)" };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden" data-testid="phone-chain">
+    <div className="flex h-[calc(100dvh-var(--sim-top,0px))] flex-col overflow-hidden" data-testid="phone-chain">
       <TopBar
         onBack={back}
         title={
