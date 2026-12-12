@@ -3,7 +3,7 @@
 /** One chart in the terminal: candles, indicators, drawings and its own header and scale bar. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createChart, createSeriesMarkers, HistogramSeries, LineStyle, PriceScaleMode, type IPriceLine, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type MouseEventParams, type SeriesType, type Time } from "lightweight-charts";
+import { createChart, createSeriesMarkers, HistogramSeries, LineStyle, PriceScaleMode, type IPriceLine, type IChartApi, type ISeriesApi, type ISeriesMarkersPluginApi, type MouseEventParams, type IRange, type SeriesType, type Time } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ChartHeader } from "@/components/chart/chart-header";
@@ -22,6 +22,7 @@ import { useChartStudies } from "@/components/chart/studies/use-chart-studies";
 import { SymbolSearch } from "@/components/chart/symbol-search";
 import { PatternLayer } from "@/components/chart/trading/pattern-marks";
 import { TradeLines } from "@/components/chart/trading/trade-lines";
+import { nextView, type ViewBefore } from "@/lib/chart-view";
 import type { ChartLine } from "@/lib/fno/levels";
 import { snapMarks, type TradeMark } from "@/lib/fno/marks";
 import { Change, LivePrice } from "@/components/common/price";
@@ -166,6 +167,8 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   const { studies, outputs, paneOf, counts, patch, addStudy, movePane } = useChartStudies(studyBars, group);
 
   const box = useRef<HTMLDivElement>(null);
+  // the view before the last data change: series key, candle count, time window, at the right edge
+  const view = useRef<ViewBefore & { time: IRange<Time> | null }>({ key: "", n: 0, from: null, to: null, time: null });
   const chart = useRef<IChartApi | null>(null);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const added = useRef<ISeriesApi<SeriesType>[]>([]);
@@ -336,6 +339,10 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     const c = chart.current;
     if (!c) return;
     const keep = c.timeScale().getVisibleLogicalRange(); // a rebuild keeps the view
+    // where the user was, by time, for the "new candle" case below
+    view.current.time = c.timeScale().getVisibleRange();
+    view.current.from = keep ? keep.from : null;
+    view.current.to = keep ? keep.to : null;
     for (const s of added.current) c.removeSeries(s);
     added.current = [];
     mainRef.current = null;
@@ -516,15 +523,27 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     };
   }, [paneOf, bars]);
 
-  // Keep the visible window when only drawings change; reset it when the data changes.
+  // A new symbol or timeframe opens on the latest candles. More candles of the same series
+  // (a new candle, a refetch) keep the user's view; it follows only when the last candle was
+  // in sight, as on TradingView.
   useEffect(() => {
     const c = chart.current;
     if (!c || !bars.length) return;
     const n = bars.length;
+    const key = `${symbol}|${interval}`;
+    const move = nextView(view.current, key, n);
+    const time = view.current.time;
+    view.current.key = key;
+    view.current.n = n;
+    if (move.kind === "follow") return c.timeScale().setVisibleLogicalRange({ from: move.from, to: move.to });
+    if (move.kind === "stay") {
+      if (time) c.timeScale().setVisibleRange(time);
+      return;
+    }
     const narrow = (box.current?.clientWidth ?? 1000) < 640;
     const show = narrow ? 60 : intraday ? 120 : 160;
     c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - show), to: n + 3 });
-  }, [bars, intraday]);
+  }, [bars, intraday, symbol, interval]);
 
   // Drawing engine: data, settings and theme.
   useEffect(() => {
