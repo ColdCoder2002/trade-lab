@@ -47,7 +47,7 @@ jobs:
             gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
             sleep 120
           fi
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/local-api
       - name: NSE holiday? Nothing to do
         id: day
