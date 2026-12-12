@@ -121,3 +121,25 @@ export function trailPoints(value: number, unit: TrailUnit, qty: number): number
 export function trailOther(value: number, unit: TrailUnit, qty: number): number {
   return unit === "pts" ? Math.round(value * qty * 100) / 100 : trailPoints(value, "rs", qty);
 }
+
+export type LevelUnit = "price" | "pts" | "rs";
+type LevelKind = "stop" | "target";
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** A stop / target typed as a price, as points from the entry or as rupees for the whole
+ * position, as its price level (on the 0.05 tick). A long stop sits below the entry, a short
+ * one above; targets the other way. */
+export function levelToPrice(value: number, unit: LevelUnit, kind: LevelKind, long: boolean, avg: number, qty: number): number {
+  if (unit === "price") return value;
+  const pts = unit === "pts" || qty <= 0 ? value : value / qty;
+  const away = (kind === "stop") === long ? -pts : pts;
+  return Math.round((avg + away) * 20) / 20;
+}
+
+/** A price level shown in another unit (points or rupees away from the entry). */
+export function levelFromPrice(price: number, unit: LevelUnit, kind: LevelKind, long: boolean, avg: number, qty: number): number {
+  if (unit === "price") return price;
+  const pts = (kind === "stop") === long ? avg - price : price - avg;
+  return unit === "pts" ? r2(pts) : r2(pts * qty);
+}

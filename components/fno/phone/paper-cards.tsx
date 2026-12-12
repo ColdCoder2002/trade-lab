@@ -6,7 +6,7 @@ import { ExitsForm, ModifyForm, PaperPopup, TradeDetails } from "@/components/fn
 import { NUM, pnlText, pnlTone } from "@/components/fno/phone/ui";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f2 } from "@/lib/fno/live";
-import { exitProgress, markPrice, openPnl, optionName, roleLabel, type FnoOrder, type FnoPosition } from "@/lib/fno/paper";
+import { exitProgress, levelDistance, markPrice, openPnl, optionName, roleLabel, type FnoOrder, type FnoPosition } from "@/lib/fno/paper";
 
 const hhmm = (ts: number) => new Date(ts * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
 const lotsText = (qty: number, size: number) => {
@@ -46,16 +46,26 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
           </div>
           <div className={`${NUM} mt-1.5 flex justify-between text-[11px] text-f-z`}>
             <span>
-              {p.trail !== null ? "Trail SL" : "SL"} {f2(p.stop)}
+              {p.trail !== null ? "Trail SL" : "SL"} {f2(p.stop)} <span className="text-f-dn">{levelDistance(p, p.stop)}</span>
             </span>
-            <span>Target {f2(p.target)}</span>
+            <span>
+              Target {f2(p.target)} <span className="text-f-up">{levelDistance(p, p.target)}</span>
+            </span>
           </div>
         </div>
       )}
       {at === null && (p.stop !== null || p.target !== null) && (
         <div className={`${NUM} mt-2 flex gap-3 text-[11px] text-f-z`}>
-          {p.stop !== null && <span>SL {f2(p.stop)}</span>}
-          {p.target !== null && <span>Target {f2(p.target)}</span>}
+          {p.stop !== null && (
+            <span>
+              SL {f2(p.stop)} <span className="text-f-dn">{levelDistance(p, p.stop)}</span>
+            </span>
+          )}
+          {p.target !== null && (
+            <span>
+              Target {f2(p.target)} <span className="text-f-up">{levelDistance(p, p.target)}</span>
+            </span>
+          )}
         </div>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2">

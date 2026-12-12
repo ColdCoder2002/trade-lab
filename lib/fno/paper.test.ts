@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { positionLevels } from "@/lib/fno/marks";
-import { closedByText, dayPnl, dayTitle, doneOrders, exitProgress, exitsProblem, needsWatch, orderRequest, pnlTitle, touched, type FnoOrder, type FnoPaper, type FnoPosition, type FnoTrip } from "@/lib/fno/paper";
+import { closedByText, dayPnl, levelDistance, openTotal, dayTitle, doneOrders, exitProgress, exitsProblem, needsWatch, orderRequest, pnlTitle, touched, type FnoOrder, type FnoPaper, type FnoPosition, type FnoTrip } from "@/lib/fno/paper";
 
 const pos = (over: Partial<FnoPosition> = {}): FnoPosition => ({
   token: "1010",
@@ -160,5 +160,21 @@ describe("dayTitle", () => {
     expect(dayTitle(undefined)).toBe("Today");
     expect(pnlTitle("Today")).toBe("Today's P&L");
     expect(pnlTitle("Fri 11 Dec")).toBe("P&L · Fri 11 Dec");
+  });
+});
+
+describe("levelDistance and openTotal", () => {
+  it("shows a stop / target as points and rupees from the entry", () => {
+    expect(levelDistance(pos(), "90.00")).toBe("−10.00 pts · −₹650");
+    expect(levelDistance(pos(), "130.00")).toBe("+30.00 pts · +₹1,950");
+    // a short position gains when the price falls
+    expect(levelDistance(pos({ qty: -130 }), "110.00")).toBe("−10.00 pts · −₹1,300");
+    expect(levelDistance(pos(), null)).toBeNull();
+    expect(levelDistance(pos({ qty: 0 }), "90.00")).toBeNull();
+  });
+  it("adds the open P&L of open positions at live prices", () => {
+    const paper = { positions: [pos(), pos({ token: "2", qty: 0 })] } as unknown as FnoPaper;
+    expect(openTotal(paper, new Map([["1010", 110]]))).toBe(650);
+    expect(openTotal(undefined, new Map())).toBe(0);
   });
 });

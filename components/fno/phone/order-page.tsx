@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 
 import { Signed } from "@/components/fno/live/bits";
 import { Gone } from "@/components/fno/phone/charts";
+import { LEVEL_UNITS, UnitSwitch } from "@/components/fno/live/unit-switch";
 import { Cap, NUM, Pill, Sheet, TopBar, contractName } from "@/components/fno/phone/ui";
 import { useSim } from "@/components/fno/sim/sim-context";
-import { checkExits, clampLots, exitPnl, orderValue, trailOther, trailPoints, type TrailUnit } from "@/lib/fno/chain-view";
+import { checkExits, clampLots, exitPnl, levelFromPrice, levelToPrice, orderValue, trailOther, trailPoints, type LevelUnit, type TrailUnit } from "@/lib/fno/chain-view";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f0, f2, findSide, pc, type LiveSnapshot } from "@/lib/fno/live";
 import { orderRequest, type FnoProduct } from "@/lib/fno/paper";
@@ -44,6 +45,8 @@ export function PhoneOrder({
   const [tp, setTp] = useState<string | null>(null);
   const [trail, setTrail] = useState<string | null>(null);
   const [unit, setUnit] = useState<TrailUnit>("pts");
+  const [slUnit, setSlUnit] = useState<LevelUnit>("price");
+  const [tpUnit, setTpUnit] = useState<LevelUnit>("price");
   const [depth, setDepth] = useState(false);
   const found = findSide(snap.rows, token);
   if (!found) return <Gone back={back} />;
@@ -56,7 +59,23 @@ export function PhoneOrder({
   const qty = lots * snap.lot_size;
   const value = orderValue(at, lots, snap.lot_size);
   const num = (v: string | null) => (v === null || v === "" ? null : Number(v));
-  const exits = { sl: num(sl), target: num(tp), trail: trail === null ? null : trailPoints(Number(trail), unit, qty) };
+  const level = (v: string | null, u: LevelUnit, kind: "stop" | "target") => {
+    const n = num(v);
+    return n === null ? null : levelToPrice(n, u, kind, buy, at, qty);
+  };
+  const exits = { sl: level(sl, slUnit, "stop"), target: level(tp, tpUnit, "target"), trail: trail === null ? null : trailPoints(Number(trail), unit, qty) };
+  const unitSwitch = (label: string, kind: "stop" | "target", v: string | null, lvl: number | null, u: LevelUnit, set: (v: string) => void, setU: (u: LevelUnit) => void) => (
+    <UnitSwitch
+      label={`${label} in`}
+      units={LEVEL_UNITS}
+      value={u}
+      disabled={v === null}
+      onChange={(next) => {
+        if (lvl !== null) set(levelFromPrice(lvl, next, kind, buy, at, qty).toFixed(2));
+        setU(next);
+      }}
+    />
+  );
   const problems = checkExits(action, at, exits);
   const start10 = (away: number) => Math.max(0.05, at * (1 + away)).toFixed(2);
   const slPnl = exits.sl !== null && exits.sl > 0 ? exitPnl(action, at, exits.sl, qty) : null;
@@ -180,13 +199,27 @@ export function PhoneOrder({
             label="Stop loss"
             value={sl}
             pnl={slPnl}
+            note={slUnit !== "price" && exits.sl !== null ? `at ₹${f2(exits.sl)}` : undefined}
             onToggle={() => {
+              setSlUnit("price");
               setSl(sl === null ? start10(buy ? -0.15 : 0.15) : null);
               if (sl !== null) setTrail(null);
             }}
             onChange={setSl}
+            extra={unitSwitch("Stop loss", "stop", sl, exits.sl, slUnit, setSl, setSlUnit)}
           />
-          <ExitRow label="Target" value={tp} pnl={tpPnl} onToggle={() => setTp(tp === null ? start10(buy ? 0.25 : -0.2) : null)} onChange={setTp} />
+          <ExitRow
+            label="Target"
+            value={tp}
+            pnl={tpPnl}
+            note={tpUnit !== "price" && exits.target !== null ? `at ₹${f2(exits.target)}` : undefined}
+            onToggle={() => {
+              setTpUnit("price");
+              setTp(tp === null ? start10(buy ? 0.25 : -0.2) : null);
+            }}
+            onChange={setTp}
+            extra={unitSwitch("Target", "target", tp, exits.target, tpUnit, setTp, setTpUnit)}
+          />
           <ExitRow
             label="Trailing SL"
             value={trail}
@@ -376,6 +409,7 @@ function ExitRow({
   value,
   pnl = null,
   hint,
+  note,
   onToggle,
   onChange,
   extra,
@@ -384,6 +418,7 @@ function ExitRow({
   value: string | null;
   pnl?: number | null;
   hint?: string;
+  note?: string;
   onToggle: () => void;
   onChange: (v: string) => void;
   extra?: React.ReactNode;
@@ -397,7 +432,7 @@ function ExitRow({
       <div className="min-w-0 flex-1">
         <b className="text-[13.5px]">{label}</b>
         <div className={`${NUM} text-[11.5px] font-semibold ${pnl === null ? "text-f-z" : pnl >= 0 ? "text-f-up" : "text-f-dn"}`}>
-          {pnl !== null ? `${pnl >= 0 ? "+" : "−"}₹${f0(Math.abs(pnl))}` : (hint ?? (on ? "" : "Off"))}
+          {pnl !== null ? `${pnl >= 0 ? "+" : "−"}₹${f0(Math.abs(pnl))}${note ? ` · ${note}` : ""}` : (hint ?? (on ? "" : "Off"))}
         </div>
       </div>
       {extra}

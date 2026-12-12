@@ -4,11 +4,14 @@ import { useEffect, useState } from "react";
 
 import { useSim } from "@/components/fno/sim/sim-context";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
-import { checkExits, clampLots, exitPnl, orderValue, trailOther, trailPoints, type TrailUnit } from "@/lib/fno/chain-view";
+import { LEVEL_UNITS, UnitSwitch } from "@/components/fno/live/unit-switch";
+import { checkExits, clampLots, exitPnl, levelFromPrice, levelToPrice, orderValue, trailOther, trailPoints, type LevelUnit, type TrailUnit } from "@/lib/fno/chain-view";
 import { expiryLong, f0, f2, findSide, sideLabel, type LiveSnapshot, type Side } from "@/lib/fno/live";
 import { orderRequest, type FnoProduct } from "@/lib/fno/paper";
 
 export type Action = "buy" | "sell";
+const UNIT_TAG: Record<LevelUnit, string | undefined> = { price: undefined, pts: "pts", rs: "₹" };
+
 export type OrderTarget = { token: string; strike: string; side: Side; expiry: string; action: Action };
 
 /** Paper order ticket for one option. */
@@ -23,6 +26,8 @@ export function OrderBox({ snap, target, paper, onClose }: { snap: LiveSnapshot;
   const [tp, setTp] = useState<string | null>(null);
   const [trail, setTrail] = useState<string | null>(null);
   const [trailUnit, setTrailUnit] = useState<TrailUnit>("pts");
+  const [slUnit, setSlUnit] = useState<LevelUnit>("price");
+  const [tpUnit, setTpUnit] = useState<LevelUnit>("price");
   const found = findSide(snap.rows, target.token);
   const ltp = found ? Number(found.q.ltp) : 0;
   const at = limit && Number(price) > 0 ? Number(price) : ltp;
@@ -36,8 +41,27 @@ export function OrderBox({ snap, target, paper, onClose }: { snap: LiveSnapshot;
 
   const buy = action === "buy";
   const qty = lots * snap.lot_size;
-  const num = (v: string | null) => (v === null ? null : Number(v));
-  const exits = { sl: num(sl), target: num(tp), trail: trail === null ? null : trailPoints(Number(trail), trailUnit, qty) };
+  const level = (v: string | null, unit: LevelUnit, kind: "stop" | "target") => (v === null ? null : levelToPrice(Number(v), unit, kind, buy, at, qty));
+  const exits = { sl: level(sl, slUnit, "stop"), target: level(tp, tpUnit, "target"), trail: trail === null ? null : trailPoints(Number(trail), trailUnit, qty) };
+  // the stop / target in the other units under its box
+  const unitRow = (label: string, kind: "stop" | "target", lvl: number | null, unit: LevelUnit, set: (v: string) => void, setUnit: (u: LevelUnit) => void) => (
+    <div className="flex items-center justify-end gap-2 text-[11px] text-f-z">
+      {lvl !== null && (
+        <span className="font-fmono tabular-nums">
+          at ₹{f2(lvl)} · {f2(levelFromPrice(lvl, "pts", kind, buy, at, qty))} pts
+        </span>
+      )}
+      <UnitSwitch
+        label={`${label} in`}
+        units={LEVEL_UNITS}
+        value={unit}
+        onChange={(u) => {
+          if (lvl !== null) set(levelFromPrice(lvl, u, kind, buy, at, qty).toFixed(2));
+          setUnit(u);
+        }}
+      />
+    </div>
+  );
   const problems = checkExits(action, at, exits);
   // a fresh stop / target starts 10% away from the price, on the right side
   const start = (away: number) => Math.max(0.05, at * (1 + away)).toFixed(2);
@@ -164,19 +188,27 @@ export function OrderBox({ snap, target, paper, onClose }: { snap: LiveSnapshot;
               label="Stop loss"
               value={sl}
               onToggle={() => {
+                setSlUnit("price");
                 setSl(sl === null ? start(buy ? -0.1 : 0.1) : null);
                 if (sl !== null) setTrail(null);
               }}
               onChange={setSl}
               pnl={exits.sl !== null && exits.sl > 0 ? exitPnl(action, at, exits.sl, qty) : null}
+              unit={UNIT_TAG[slUnit]}
             />
+            {sl !== null && unitRow("Stop loss", "stop", exits.sl, slUnit, setSl, setSlUnit)}
             <ExitRow
               label="Target"
               value={tp}
-              onToggle={() => setTp(tp === null ? start(buy ? 0.2 : -0.2) : null)}
+              onToggle={() => {
+                setTpUnit("price");
+                setTp(tp === null ? start(buy ? 0.2 : -0.2) : null);
+              }}
               onChange={setTp}
               pnl={exits.target !== null && exits.target > 0 ? exitPnl(action, at, exits.target, qty) : null}
+              unit={UNIT_TAG[tpUnit]}
             />
+            {tp !== null && unitRow("Target", "target", exits.target, tpUnit, setTp, setTpUnit)}
             <ExitRow
               label="Trailing SL"
               hint="moves the stop by this step each time the price moves that much your way"

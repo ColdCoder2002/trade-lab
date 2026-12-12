@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ExitsForm, ModifyForm, PaperPopup, TradeDetails } from "@/components/fno/live/paper-sheets";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f2 } from "@/lib/fno/live";
-import { doneOrders, markPrice, openPnl, optionName, pendingOrders, roleLabel, type FnoOrder, type FnoPosition } from "@/lib/fno/paper";
+import { doneOrders, levelDistance, markPrice, openPnl, openTotal, optionName, pendingOrders, roleLabel, type FnoOrder, type FnoPosition } from "@/lib/fno/paper";
 
 const NUM = "font-fmono tabular-nums";
 const inr = (v: number) => `${v < 0 ? "−" : v > 0 ? "+" : ""}₹${Math.abs(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -13,8 +13,21 @@ const tone = (v: number) => (v > 0 ? "text-f-up" : v < 0 ? "text-f-dn" : "text-f
 const hhmm = (ts: number) => new Date(ts * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
 const product = (p: string) => (p === "MIS" ? "Intraday" : "Overnight");
 
-/** Today's paper positions and orders next to the chain (desktop). Hidden until there is one. */
-export function PaperPanel({ paper, onOpen }: { paper: FnoPaperApi; onOpen: (p: FnoPosition) => void }) {
+/** Today's paper positions and orders next to the chain (desktop). Hidden until there is one.
+ * Folds to its tab row; takes the whole column when the chain is folded (`full`). */
+export function PaperPanel({
+  paper,
+  onOpen,
+  open: shown = true,
+  onToggle,
+  full = false,
+}: {
+  paper: FnoPaperApi;
+  onOpen: (p: FnoPosition) => void;
+  open?: boolean;
+  onToggle?: () => void;
+  full?: boolean;
+}) {
   const [tab, setTab] = useState<"positions" | "orders">("positions");
   const data = paper.paper;
   const positions = data?.positions ?? [];
@@ -22,11 +35,21 @@ export function PaperPanel({ paper, onOpen }: { paper: FnoPaperApi; onOpen: (p: 
   const done = doneOrders(data);
   if (!positions.length && !pending.length && !done.length) return null;
   const open = positions.filter((p) => p.qty !== 0).length;
+  const total = openTotal(data, paper.prices);
   const failed = paper.exit.error ?? paper.cancel.error;
 
   return (
-    <section className="flex max-h-[38%] min-h-0 flex-none flex-col border-t border-f-ln bg-f-pn" aria-label="Paper positions and orders" data-testid="paper-panel">
-      <div className="flex flex-none gap-1 px-3 pt-2" role="tablist">
+    <section
+      className={`flex min-h-0 flex-col border-t border-f-ln bg-f-pn ${shown && full ? "flex-1" : "max-h-[38%] flex-none"}`}
+      aria-label="Paper positions and orders"
+      data-testid="paper-panel"
+    >
+      <div className="flex flex-none items-center gap-2 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.06em]" role="tablist">
+        {onToggle && (
+          <button type="button" aria-expanded={shown} aria-label={shown ? "Fold positions and orders" : "Show positions and orders"} onClick={onToggle} className="text-f-mu hover:text-f-tx">
+            <span className={`inline-block transition-transform ${shown ? "rotate-90" : ""}`}>›</span>
+          </button>
+        )}
         {(
           [
             ["positions", `Positions ${open}`],
@@ -38,23 +61,29 @@ export function PaperPanel({ paper, onOpen }: { paper: FnoPaperApi; onOpen: (p: 
             type="button"
             role="tab"
             aria-selected={tab === k}
-            onClick={() => setTab(k)}
-            className={`rounded-md px-2.5 py-1 text-xs font-bold ${tab === k ? "bg-f-pn2 text-f-tx" : "text-f-mu hover:text-f-tx"}`}
+            onClick={() => {
+              setTab(k);
+              if (!shown) onToggle?.();
+            }}
+            className={`rounded px-1.5 py-0.5 uppercase ${tab === k ? "bg-f-pn2 text-f-tx" : "text-f-mu hover:text-f-tx"}`}
           >
             {label}
           </button>
         ))}
+        {open > 0 && <b className={`${NUM} ml-auto normal-case tracking-normal ${tone(total)}`} title="Open P&L of open positions">{inr(total)}</b>}
       </div>
       {failed && (
         <p className="px-3 pt-1 text-[11px] text-f-dn" role="alert">
           {failed.message}
         </p>
       )}
-      <div className="fno-noscroll min-h-0 flex-1 overflow-y-auto px-3 py-1.5">
-        {tab === "positions"
-          ? positions.map((p) => <PositionRow key={`${p.token}-${p.product}`} p={p} paper={paper} onOpen={() => onOpen(p)} />)
-          : [...pending, ...done].map((o) => <OrderRow key={o.id} o={o} paper={paper} />)}
-      </div>
+      {shown && (
+        <div className="fno-noscroll min-h-0 flex-1 overflow-y-auto px-3 py-1.5">
+          {tab === "positions"
+            ? positions.map((p) => <PositionRow key={`${p.token}-${p.product}`} p={p} paper={paper} onOpen={() => onOpen(p)} />)
+            : [...pending, ...done].map((o) => <OrderRow key={o.id} o={o} paper={paper} />)}
+        </div>
+      )}
     </section>
   );
 }
@@ -77,9 +106,22 @@ function PositionRow({ p, paper, onOpen }: { p: FnoPosition; paper: FnoPaperApi;
         <span className={`${NUM} text-[11px] text-f-z`}>
           {product(p.product)}
           {p.qty !== 0 && p.avg !== null && ` · ${f2(p.avg)} → ${price === null ? "—" : f2(price)}`}
-          {p.stop !== null && ` · SL ${f2(p.stop)}`}
-          {p.target !== null && ` · T ${f2(p.target)}`}
         </span>
+        {p.qty !== 0 && (p.stop !== null || p.target !== null) && (
+          <span className={`${NUM} block truncate text-[10.5px] text-f-z`}>
+            {p.stop !== null && (
+              <>
+                {p.trail !== null ? "Trail SL" : "SL"} {f2(p.stop)} <span className="text-f-dn">({levelDistance(p, p.stop)})</span>
+              </>
+            )}
+            {p.stop !== null && p.target !== null && " · "}
+            {p.target !== null && (
+              <>
+                T {f2(p.target)} <span className="text-f-up">({levelDistance(p, p.target)})</span>
+              </>
+            )}
+          </span>
+        )}
       </button>
       <b className={`${NUM} ${tone(pnl)}`}>{inr(pnl)}</b>
       {p.qty !== 0 ? (

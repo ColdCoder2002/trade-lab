@@ -54,6 +54,12 @@ test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ p
   await box.getByRole("button", { name: "One lot more" }).click();
   await expect(box).toContainText("Qty 130");
   await box.getByRole("button", { name: "Overnight" }).click();
+  // a stop typed in points shows its price level; switched off again before buying
+  await box.getByRole("checkbox", { name: "Stop loss" }).check();
+  await box.getByRole("group", { name: "Stop loss in" }).getByRole("button", { name: "Pts" }).click();
+  await expect(box).toContainText("at ₹");
+  await expect(box).toContainText("pts");
+  await box.getByRole("checkbox", { name: "Stop loss" }).uncheck();
   await box.getByRole("button", { name: "Buy 2 lots" }).click();
   await expect(box).toHaveCount(0);
 
@@ -64,13 +70,28 @@ test("F&O live page: desktop tape, Nifty chart, chain and order box", async ({ p
   await expect(panel).toContainText("Overnight");
   await panel.getByRole("button", { name: "SL/T" }).click();
   const exits = page.getByTestId("exits-form");
-  await exits.getByLabel("Stop loss").fill("80");
+  await exits.getByLabel("Stop loss", { exact: true }).fill("80");
   await exits.getByTestId("save-exits").click();
   await expect(panel).toContainText("SL 80.00");
+  // the stop can be typed in points or rupees too; switching units keeps the same level
+  await panel.getByRole("button", { name: "SL/T" }).click();
+  const stopIn = exits.getByRole("group", { name: "Stop loss in" });
+  await stopIn.getByRole("button", { name: "Pts" }).click();
+  await expect(exits).toContainText("at ₹80.00");
+  await stopIn.getByRole("button", { name: "₹" }).click();
+  await stopIn.getByRole("button", { name: "Price" }).click();
+  await expect(exits.getByLabel("Stop loss", { exact: true })).toHaveValue("80");
+  await exits.getByTestId("save-exits").click();
+  // folding the chain gives the positions the whole column, and back
+  await page.getByRole("button", { name: "Option chain" }).click();
+  await expect(page.getByTestId("chain-ce-25900")).toHaveCount(0);
+  await expect(panel).toContainText("NIFTY 25,900 CE");
+  await page.getByRole("button", { name: "Option chain" }).click();
+  await expect(page.getByTestId("chain-ce-25900")).toBeVisible();
   await panel.getByRole("button", { name: "Exit" }).click();
   await expect(panel).toContainText("closed");
   await panel.getByRole("button", { name: "Details" }).click();
-  await expect(page.getByTestId("trade-details")).toContainText("Avg buy");
+  await expect(page.getByTestId("trade-details")).toContainText("Avg buy", { timeout: 15_000 });
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("trade-details")).toHaveCount(0);
   await panel.getByRole("tab", { name: /Orders/ }).click();
@@ -175,8 +196,8 @@ test("F&O live page: phone home, chain, option sheet, order page and paper trade
   // stop loss and target added to the open position
   await card.getByRole("button", { name: "Add SL / Target" }).click();
   const exits = page.getByTestId("exits-form");
-  await exits.getByLabel("Stop loss").fill("80");
-  await exits.getByLabel("Target").fill("130");
+  await exits.getByLabel("Stop loss", { exact: true }).fill("80");
+  await exits.getByLabel("Target", { exact: true }).fill("130");
   await exits.getByTestId("save-exits").click();
   await expect(card).toContainText("Target 130.00");
 

@@ -118,6 +118,22 @@ export function openPnl(p: FnoPosition, price: number | null): number {
   return (price - Number(p.avg)) * p.qty;
 }
 
+/** How far a stop / target sits from the entry, as "−10.00 pts · −₹650": what the position
+ * makes or loses if it exits there. */
+export function levelDistance(p: FnoPosition, level: string | null): string | null {
+  if (level === null || !p.qty || p.avg === null) return null;
+  const pts = (Number(level) - Number(p.avg)) * Math.sign(p.qty);
+  const rs = pts * Math.abs(p.qty);
+  const sign = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "");
+  const money = Math.abs(rs).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+  return `${sign(pts)}${Math.abs(pts).toFixed(2)} pts · ${sign(rs)}₹${money}`;
+}
+
+/** Open P&L of all open positions at live prices (the Positions tab shows it). */
+export function openTotal(paper: FnoPaper | undefined, live: Map<string, number>): number {
+  return (paper?.positions ?? []).reduce((s, p) => s + openPnl(p, markPrice(p, live)), 0);
+}
+
 /** Today's P&L after charges: closed trades + open positions at live prices. */
 export function dayPnl(paper: FnoPaper | undefined, live: Map<string, number>): DayPnl {
   if (!paper) return NO_TRADES;
@@ -268,6 +284,8 @@ export function closedByText(t: FnoTrip): string {
 export function exitsProblem(long: boolean, ltp: number | null, stop: number | null, target: number | null, trail: number | null): string | null {
   if (trail !== null && stop === null) return "A trailing stop needs a stop loss.";
   if (trail !== null && !(trail > 0)) return "The trailing step must be above 0.";
+  if (stop !== null && !(stop > 0)) return "Stop loss must be above ₹0.";
+  if (target !== null && !(target > 0)) return "Target must be above ₹0.";
   if (ltp === null) return null;
   if (stop !== null && (long ? stop >= ltp : stop <= ltp)) return `Stop loss must be ${long ? "below" : "above"} the current price (${ltp.toFixed(2)}).`;
   if (target !== null && (long ? target <= ltp : target >= ltp)) return `Target must be ${long ? "above" : "below"} the current price (${ltp.toFixed(2)}).`;

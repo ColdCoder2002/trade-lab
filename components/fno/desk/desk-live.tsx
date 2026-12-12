@@ -34,6 +34,8 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
     setOrderState(o);
   };
   const [oiOpen, setOiOpen] = usePanelOpen();
+  const [chainOpen, setChainOpen] = usePanelOpen(CHAIN_PANEL_KEY);
+  const [paperOpen, setPaperOpen] = usePanelOpen(PAPER_PANEL_KEY);
   // the desk fills the window; no page scrollbar at the edge
   useEffect(() => {
     const el = document.documentElement;
@@ -120,21 +122,30 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
         />
         <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden">
           <SnapStats snap={snap} />
-          <div className="flex min-h-0 flex-1 flex-col [&>div]:rounded-none [&>div]:border-0">
-            <DeskChain
-              snap={snap}
-              prevOi={prevOi}
-              activeToken={tab.kind === "option" ? tab.token : null}
-              onExpiry={onExpiry}
-              onTrade={(side, strike, token, action) => setOrder({ token, strike, side, expiry: snap.expiry, action })}
-              onPick={(side, strike, token) => open({ kind: "option", token, strike, side, expiry: snap.expiry })}
-            />
-          </div>
+          <PanelHead label="Option chain" open={chainOpen} onToggle={() => setChainOpen(!chainOpen)} />
+          {chainOpen && (
+            <div className="flex min-h-0 flex-1 flex-col [&>div]:rounded-none [&>div]:border-0">
+              <DeskChain
+                snap={snap}
+                prevOi={prevOi}
+                activeToken={tab.kind === "option" ? tab.token : null}
+                onExpiry={onExpiry}
+                onTrade={(side, strike, token, action) => setOrder({ token, strike, side, expiry: snap.expiry, action })}
+                onPick={(side, strike, token) => open({ kind: "option", token, strike, side, expiry: snap.expiry })}
+              />
+            </div>
+          )}
           <PaperPanel
+            open={paperOpen}
+            onToggle={() => setPaperOpen(!paperOpen)}
+            full={!chainOpen}
             paper={paper}
             onOpen={(p) => open({ kind: "option", token: p.token, strike: p.strike, side: p.opt === "CE" ? "ce" : "pe", expiry: p.expiry })}
           />
-          <DayPnlCard pnl={pnl} />
+          {/* stays at the bottom when both panels are folded */}
+          <div className="mt-auto flex-none">
+            <DayPnlCard pnl={pnl} />
+          </div>
         </aside>
       </div>
       {order && <OrderBox snap={snap} target={order} paper={paper} onClose={() => setOrder(null)} />}
@@ -183,23 +194,40 @@ function TabButton({ t, snap, on, onClick, onClose }: { t: ChartTab; snap: LiveS
 }
 
 const OI_PANEL_KEY = "tl.fno.oipanel.v1";
+const CHAIN_PANEL_KEY = "tl.fno.chainpanel.v1";
+const PAPER_PANEL_KEY = "tl.fno.paperpanel.v1";
 
-/** Whether the OI chart under the price chart is open; kept between visits. */
-function usePanelOpen(): [boolean, (v: boolean) => void] {
+/** Whether a collapsible panel is open; kept between visits. */
+function usePanelOpen(key = OI_PANEL_KEY): [boolean, (v: boolean) => void] {
   const [open, setOpen] = useState(true);
   useEffect(() => {
     let saved = true;
     try {
-      saved = localStorage.getItem(OI_PANEL_KEY) !== "0";
+      saved = localStorage.getItem(key) !== "0";
     } catch {}
     const raf = requestAnimationFrame(() => setOpen(saved));
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [key]);
   const set = (v: boolean) => {
     setOpen(v);
     try {
-      localStorage.setItem(OI_PANEL_KEY, v ? "1" : "0");
+      localStorage.setItem(key, v ? "1" : "0");
     } catch {}
   };
   return [open, set];
+}
+
+/** Header of a side panel that folds away, so the other one gets the room. */
+function PanelHead({ label, open, onToggle }: { label: string; open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="flex w-full flex-none items-center gap-2 border-t border-f-ln bg-f-pn px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-[.06em] text-f-mu hover:text-f-tx"
+    >
+      <span className={`inline-block transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+      <span className="px-1.5 py-0.5">{label}</span>
+    </button>
+  );
 }

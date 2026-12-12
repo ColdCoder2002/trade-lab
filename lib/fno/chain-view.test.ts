@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkExits, clampLots, exitPnl, oiBar, oiMax, orderValue, parseColumns, strikePcr, toggleColumn, trailOther, trailPoints } from "./chain-view";
+import { checkExits, clampLots, exitPnl, levelFromPrice, levelToPrice, oiBar, oiMax, orderValue, parseColumns, strikePcr, toggleColumn, trailOther, trailPoints } from "./chain-view";
 import type { ChainRow, OptionSide } from "./live";
 
 const side = (token: string, oi: number): OptionSide => ({
@@ -103,5 +103,27 @@ describe("trailing step units", () => {
   it("shows the step in the other unit", () => {
     expect(trailOther(5, "pts", 65)).toBe(325);
     expect(trailOther(325, "rs", 65)).toBe(5);
+  });
+});
+
+describe("stop / target in price, points or rupees", () => {
+  // bought 4 lots of 65 (260) at 63.90
+  const long = { avg: 63.9, qty: 260 };
+  it("turns points and rupees into the price level", () => {
+    expect(levelToPrice(52, "price", "stop", true, long.avg, long.qty)).toBe(52);
+    expect(levelToPrice(10, "pts", "stop", true, long.avg, long.qty)).toBe(53.9);
+    expect(levelToPrice(2600, "rs", "stop", true, long.avg, long.qty)).toBe(53.9); // 2600 / 260 = 10 pts
+    expect(levelToPrice(20, "pts", "target", true, long.avg, long.qty)).toBe(83.9);
+    expect(levelToPrice(3, "pts", "stop", true, 63.92, 260)).toBe(60.9); // on the 0.05 tick
+  });
+  it("puts a short's stop above and its target below the entry", () => {
+    expect(levelToPrice(10, "pts", "stop", false, 100, 65)).toBe(110);
+    expect(levelToPrice(650, "rs", "target", false, 100, 65)).toBe(90);
+  });
+  it("shows a price level in the other units", () => {
+    expect(levelFromPrice(53.9, "pts", "stop", true, long.avg, long.qty)).toBe(10);
+    expect(levelFromPrice(53.9, "rs", "stop", true, long.avg, long.qty)).toBe(2600);
+    expect(levelFromPrice(83.9, "pts", "target", true, long.avg, long.qty)).toBe(20);
+    expect(levelFromPrice(110, "pts", "stop", false, 100, 65)).toBe(10);
   });
 });

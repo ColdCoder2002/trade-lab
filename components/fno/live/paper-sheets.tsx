@@ -4,11 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { LEVEL_UNITS, TRAIL_UNITS, UnitSwitch } from "@/components/fno/live/unit-switch";
 import { NUM, Sheet, pnlTone } from "@/components/fno/phone/ui";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { useSim } from "@/components/fno/sim/sim-context";
 import { PAPER_CLIENT } from "@/lib/api";
-import { exitPnl } from "@/lib/fno/chain-view";
+import { exitPnl, levelFromPrice, levelToPrice, trailOther, trailPoints, type LevelUnit, type TrailUnit } from "@/lib/fno/chain-view";
 import { f2 } from "@/lib/fno/live";
 import { CHARGE_NAMES, closedByText, exitsProblem, optionName, roleLabel, type FnoOrder, type FnoPosition, type FnoTrip } from "@/lib/fno/paper";
 import { stepPrice } from "@/lib/fno/phone";
@@ -137,43 +138,84 @@ function Trip({ t, lotSize, n }: { t: FnoTrip; lotSize: number; n: number | null
 
 const INPUT = `${NUM} h-9 w-28 rounded-[9px] border border-f-ln2 bg-f-pn2 px-2 text-right font-semibold outline-none focus:border-f-am`;
 
-/** Set, change or remove an open position's stop loss, target and trailing stop. */
+/** Set, change or remove an open position's stop loss, target and trailing stop. Each can be
+ * typed as a price, as points from the entry or as rupees for the whole position. */
 export function ExitsForm({ p, ltp, paper, onDone }: { p: FnoPosition; ltp: number | null; paper: FnoPaperApi; onDone: () => void }) {
   const [stop, setStop] = useState(p.stop ?? "");
   const [target, setTarget] = useState(p.target ?? "");
   const [trail, setTrail] = useState(p.trail ?? "");
+  const [stopUnit, setStopUnit] = useState<LevelUnit>("price");
+  const [targetUnit, setTargetUnit] = useState<LevelUnit>("price");
+  const [trailUnit, setTrailUnit] = useState<TrailUnit>("pts");
   const long = p.qty > 0;
   const qty = Math.abs(p.qty);
   const avg = Number(p.avg);
-  const [s, t, tr] = [num(stop), num(target), num(trail)];
+  const toPrice = (v: string, unit: LevelUnit, kind: "stop" | "target") => {
+    const n = num(v);
+    return n === null ? null : levelToPrice(n, unit, kind, long, avg, qty);
+  };
+  const s = toPrice(stop, stopUnit, "stop");
+  const t = toPrice(target, targetUnit, "target");
+  const trN = num(trail);
+  const tr = trN === null ? null : trailPoints(trN, trailUnit, qty);
   const problem = exitsProblem(long, ltp, s, t, tr);
   const at = (lvl: number | null) => (lvl === null || !p.avg ? null : exitPnl(long ? "buy" : "sell", avg, lvl, qty));
   const save = (body: { stop: string | null; target: string | null; trail: string | null }) =>
     paper.exits.mutate({ token: p.token, product: p.product, ...body }, { onSuccess: onDone });
-  const field = (label: string, value: string, set: (v: string) => void, pnl: number | null) => (
-    <label className="flex items-center gap-3 border-b border-f-ln py-2.5">
-      <span className="flex-1">
-        <b className="block text-[13.5px]">{label}</b>
-        <span className={`${NUM} text-[11.5px] ${pnl === null ? "text-f-z" : pnlTone(pnl)}`}>{pnl === null ? "None" : rs(pnl)}</span>
-      </span>
-      <input aria-label={label} inputMode="decimal" placeholder="None" value={value} onChange={(e) => set(clean(e.target.value))} className={INPUT} />
-    </label>
-  );
+  const field = (label: string, kind: "stop" | "target", value: string, set: (v: string) => void, unit: LevelUnit, setUnit: (u: LevelUnit) => void, level: number | null) => {
+    const pnl = at(level);
+    const pts = level === null || !p.avg ? null : levelFromPrice(level, "pts", kind, long, avg, qty);
+    return (
+      <div className="flex items-start gap-3 border-b border-f-ln py-2.5">
+        <span className="flex-1">
+          <b className="block text-[13.5px]">{label}</b>
+          <span className={`${NUM} block text-[11.5px] ${pnl === null ? "text-f-z" : pnlTone(pnl)}`}>
+            {level === null ? "None" : `at ₹${f2(level)} · ${f2(pts ?? 0)} pts · ${rs(pnl ?? 0)}`}
+          </span>
+        </span>
+        <span className="flex flex-col items-end gap-1">
+          <input aria-label={label} inputMode="decimal" placeholder="None" value={value} onChange={(e) => set(clean(e.target.value))} className={INPUT} />
+          <UnitSwitch
+            label={`${label} in`}
+            units={LEVEL_UNITS}
+            value={unit}
+            onChange={(u) => {
+              if (level !== null) set(String(levelFromPrice(level, u, kind, long, avg, qty)));
+              setUnit(u);
+            }}
+          />
+        </span>
+      </div>
+    );
+  };
   return (
     <div data-testid="exits-form">
       <b className="block text-[16px]">{optionName(p.strike, p.opt)}</b>
       <span className={`${NUM} text-xs text-f-z`}>
         {long ? "Bought" : "Sold"} {lotsOf(p.qty, p.lot_size)} @ {f2(p.avg)} · now {ltp === null ? "—" : ltp.toFixed(2)}
       </span>
-      {field("Stop loss", stop, setStop, at(s))}
-      {field("Target", target, setTarget, at(t))}
-      <label className="flex items-center gap-3 border-b border-f-ln py-2.5">
+      {field("Stop loss", "stop", stop, setStop, stopUnit, setStopUnit, s)}
+      {field("Target", "target", target, setTarget, targetUnit, setTargetUnit, t)}
+      <div className="flex items-start gap-3 border-b border-f-ln py-2.5">
         <span className="flex-1">
           <b className="block text-[13.5px]">Trailing step</b>
-          <span className="text-[11.5px] text-f-z">Points the stop stays behind the best price</span>
+          <span className={`${NUM} block text-[11.5px] text-f-z`}>
+            {trN === null ? "How far the stop stays behind the best price" : trailUnit === "pts" ? `= ₹${f2(trailOther(trN, "pts", qty))} for the position` : `= ${f2(trailOther(trN, "rs", qty))} pts`}
+          </span>
         </span>
-        <input aria-label="Trailing step" inputMode="decimal" placeholder="None" value={trail} onChange={(e) => setTrail(clean(e.target.value))} className={INPUT} />
-      </label>
+        <span className="flex flex-col items-end gap-1">
+          <input aria-label="Trailing step" inputMode="decimal" placeholder="None" value={trail} onChange={(e) => setTrail(clean(e.target.value))} className={INPUT} />
+          <UnitSwitch
+            label="Trailing step in"
+            units={TRAIL_UNITS}
+            value={trailUnit}
+            onChange={(u) => {
+              if (trN !== null) setTrail(String(trailOther(trN, trailUnit, qty)));
+              setTrailUnit(u);
+            }}
+          />
+        </span>
+      </div>
       {(problem ?? paper.exits.error) && (
         <p className="mt-2 text-xs text-f-dn" role="alert">
           {problem ?? paper.exits.error?.message}
@@ -188,7 +230,7 @@ export function ExitsForm({ p, ltp, paper, onDone }: { p: FnoPosition; ltp: numb
         <button
           type="button"
           disabled={paper.exits.isPending || problem !== null}
-          onClick={() => save({ stop: s === null ? null : String(s), target: t === null ? null : String(t), trail: tr === null ? null : String(tr) })}
+          onClick={() => save({ stop: s === null ? null : s.toFixed(2), target: t === null ? null : t.toFixed(2), trail: tr === null ? null : tr.toFixed(2) })}
           className="flex-1 rounded-[11px] bg-f-am py-2.5 text-[13px] font-bold text-f-on disabled:opacity-50"
           data-testid="save-exits"
         >
