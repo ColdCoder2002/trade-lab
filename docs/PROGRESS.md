@@ -12,7 +12,7 @@
 | Friend onboarding (per-user SmartAPI keys) | ✅ Done (2026-11-28) |
 | 4.5 Candlestick trading system + Journal | ✅ Done (2026-12-01) |
 | UI redesign: Paper section | ✅ Done (2026-12-01); rest of the web after Phase 5 |
-| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d F&O redesign done (desktop 2026-12-10, phone 2026-12-11), 2e F&O paper engine done (2026-12-11, live-market check Mon 14 Dec), step 3 levels + context + payoff math done (2026-12-11); next: step 4 |
+| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d F&O redesign done (desktop 2026-12-10, phone 2026-12-11), 2e F&O paper engine done (2026-12-11, live-market check Mon 14 Dec), step 3 levels + context + payoff math done (2026-12-11), step 4 backtest + 5 strategies + report cards + Replay done (2026-12-13, waiting for migration 0030 + first job run); next: discuss live calls (step 5) |
 | 5.2 F&O improvements (BTST / positional first) | — |
 | X TradeLab SaaS (new system) | — (earliest July 2027, after 7+ months live) |
 
@@ -70,6 +70,7 @@ Why: Vercel paused the app for CPU (browser polling was the big eater). Now live
   - Tests: pytest 757, vitest 453, Playwright F&O live green (the page-error check fails on the old code).
 - F&O levels + context (Phase 5.1 step 3, 2026-12-11). Details in PLAN step 3.
 - F&O market simulator, desktop (Phase 5.1 step 4a, 2026-12-12), checked by the owner on localhost: `/fno/sim` (nav: Live · Sim · Strategies · Paper · Journal · Data) replays any stored day from 2021 with play / 1x-60x / jump (forward only); real option prices from 2026-12-03, Black-Scholes estimates from Nifty + VIX before that; separate intraday-only sim wallet on the paper engine (`Wallet` in `backend/fno/paper/wallet.py`), day packet cached in `fno_sim_days`; no Angel calls. Migration `0027` (run by the owner). Phone sim next. Details in PLAN step 4. Tests: pytest 778, vitest 465.
+- F&O backtest (Phase 5.1 steps 4b-4d, 2026-12-13): plain engine (`backend/fno/backtest/`: strategy format shared with the future live calls, engine on simulator packets, report + pass rule), first 5 strategies (`backend/fno/strategies/first5.py`), job `fno-backtest.yml` (manual, GitHub only, packets in the Actions cache) writing `fno_backtests` (migration `0030`, run by the owner), page `/fno/strategies` (PASS / FAIL cards, train vs test, trades by year), Replay "Calls" in the Sim bar. VWAP pullback has no trades before futures volume was recorded (VWAP needs it). Details in PLAN step 4. Tests: pytest 828, vitest 478, Playwright +2.
   - Pure math: `backend/fno/levels/` (previous day H / L / C, opening range, CPR + pivots, VWAP weighted by the near future's volume, swings, round numbers, day type with reasons) and `backend/fno/pricing/payoff.py` (multi-leg P&L at expiry and today, breakevens, max profit / loss, net Greeks).
   - `GET /api/fno/levels` from closed 5m candles, sharing the chart's 60 s candle cache (one extra Angel call for the future's volume).
   - Nifty chart (desktop and phone): level lines, a "Levels" menu (groups on / off, remembered), a day type chip with its reasons; refreshed just after each 5m candle closes.

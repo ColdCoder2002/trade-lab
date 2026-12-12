@@ -622,12 +622,16 @@ class SimDay:
         return own if own is not None else self.iv[i]
 
     def price(self, token: str, ts: int) -> Decimal | None:
+        m = self.minutes[self._minute(ts)]
+        return self.premium_at(token, ts, spot_at(m, ts - m.ts))
+
+    def premium_at(self, token: str, ts: int, spot: float) -> Decimal | None:
+        """The option's premium had Nifty stood at `spot` in the minute holding `ts`."""
         o = self.options.get(token)
         if o is None:
             return None
         i = self._minute(ts)
         m = self.minutes[i]
-        spot = spot_at(m, ts - m.ts)
         return premium(spot, o.strike, self.expiry, m.ts, self._iv(o, i), self.rate, o.opt == "CE")
 
     def minute_bars(self, token: str, start: int, end: int) -> list[Px]:

@@ -1,0 +1,158 @@
+"""F&O strategy report cards (from the GitHub backtest job) and the calls they made on a past
+day (the simulator's Replay). Read-only; nothing is computed here."""
+
+import json
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from backend.api.deps import Db, Found
+from backend.core.errors import ApiError
+from backend.db.models import FnoBacktest
+from backend.fno.backtest import store
+from backend.fno.strategies import ALL, BY_KEY
+
+router = APIRouter()
+
+
+class SummaryOut(BaseModel):
+    trades: int
+    wins: int
+    win_rate: Decimal
+    avg_r: Decimal
+    profit_factor: Decimal | None
+    pnl: Decimal
+    charges: Decimal
+    max_dd_r: Decimal
+
+
+class CardOut(BaseModel):
+    key: str
+    name: str
+    idea: str
+    status: Literal["ok", "outdated", "not_run"]  # outdated: the rule changed since the run
+    ran_at: datetime | None = None
+    days: int = 0
+    first_day: date | None = None
+    last_day: date | None = None
+    passed: bool = False
+    reasons: list[str] = []
+    train: SummaryOut | None = None
+    test: SummaryOut | None = None
+    skipped: dict[str, int] = {}
+
+
+class CardsOut(BaseModel):
+    items: list[CardOut]
+
+
+class TradeOut(BaseModel):
+    day: date
+    side: Literal["CE", "PE"]
+    strike: int
+    reason: str
+    stop: Decimal
+    target: Decimal
+    entry_ts: int
+    entry: Decimal
+    exit_ts: int
+    exit: Decimal
+    exit_kind: Literal["STOP", "TARGET", "CLOSE"]
+    lots: int
+    qty: int
+    risk: Decimal
+    charges: Decimal
+    pnl: Decimal
+    r: Decimal
+    expiry_day: bool
+    source: str
+
+
+class TradesOut(BaseModel):
+    key: str
+    trades: list[TradeOut]
+
+
+class CallOut(TradeOut):
+    strategy: str
+    name: str
+
+
+class CallsOut(BaseModel):
+    day: date
+    calls: list[CallOut]
+
+
+_TRADES: dict[str, tuple[datetime, list[dict[str, Any]]]] = {}
+
+
+def _trades(row: FnoBacktest) -> list[dict[str, Any]]:
+    """Decompressed once per run (the job rewrites the row, which changes ran_at)."""
+    hit = _TRADES.get(row.strategy)
+    if hit is None or hit[0] != row.ran_at:
+        hit = (row.ran_at, store.trades_of(row))
+        _TRADES[row.strategy] = hit
+    return hit[1]
+
+
+def _rows(db: Session) -> dict[str, FnoBacktest]:
+    return {r.strategy: r for r in store.rows(db)}
+
+
+@router.get("/api/fno/strategies", response_model=CardsOut)
+def cards(found: Found, db: Db) -> CardsOut:
+    rows = _rows(db)
+    out: list[CardOut] = []
+    for s in ALL:
+        row = rows.get(s.key)
+        if row is None:
+            out.append(CardOut(key=s.key, name=s.name, idea=s.idea, status="not_run"))
+            continue
+        c = json.loads(row.card)
+        out.append(
+            CardOut(
+                key=s.key,
+                name=s.name,
+                idea=s.idea,
+                status="ok" if row.version == store.version(s) else "outdated",
+                ran_at=row.ran_at,
+                days=row.days,
+                first_day=row.first_day,
+                last_day=row.last_day,
+                passed=c["passed"],
+                reasons=c["reasons"],
+                train=SummaryOut(**c["train"]),
+                test=SummaryOut(**c["test"]),
+                skipped=json.loads(row.skipped),
+            )
+        )
+    return CardsOut(items=out)
+
+
+@router.get("/api/fno/strategies/{strategy}/trades", response_model=TradesOut)
+def trades(strategy: str, found: Found, db: Db) -> TradesOut:
+    if strategy not in BY_KEY:
+        raise ApiError(404, "strategy_unknown", "No such strategy.")
+    row = db.get(FnoBacktest, strategy)
+    items = _trades(row) if row is not None else []
+    return TradesOut(key=strategy, trades=[TradeOut(**t) for t in items])
+
+
+@router.get("/api/fno/sim/calls", response_model=CallsOut)
+def calls(found: Found, db: Db, date_: Annotated[date, Query(alias="date")]) -> CallsOut:
+    """Every strategy's trades on that past day, as the backtest made them (Replay)."""
+    day = date_.isoformat()
+    out: list[CallOut] = []
+    for key, row in _rows(db).items():
+        s = BY_KEY.get(key)
+        if s is None:
+            continue
+        for t in _trades(row):
+            if t["day"] == day:
+                out.append(CallOut(strategy=key, name=s.name, **t))
+    out.sort(key=lambda c: c.entry_ts)
+    return CallsOut(day=date_, calls=out)

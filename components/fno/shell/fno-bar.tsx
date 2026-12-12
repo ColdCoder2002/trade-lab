@@ -9,7 +9,7 @@ import { useMarketClock } from "@/hooks/use-market-clock";
 const NAV = [
   { href: "/fno", label: "Live" },
   { href: "/fno/sim", label: "Sim" },
-  { href: "", label: "Strategies" },
+  { href: "/fno/strategies", label: "Strategies" },
   { href: "", label: "Paper" },
   { href: "", label: "Journal" },
   { href: "/fno/data", label: "Data" },

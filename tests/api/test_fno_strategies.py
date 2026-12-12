@@ -1,0 +1,61 @@
+"""Strategy report cards and Replay calls: login required, read from fno_backtests only,
+"not run" / "outdated" status, trades of one day across strategies."""
+
+from collections import Counter
+from datetime import date
+
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
+
+from backend.db.models import FnoBacktest
+from backend.fno.backtest import store
+from backend.fno.strategies import BY_KEY
+from tests.fno.backtest.test_report import trade
+
+OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
+
+
+def _seed(session_factory: sessionmaker[Session]) -> None:
+    ts = [trade(date(2023, 2, 1), "1.5", 1), trade(date(2025, 3, 4), "-1", 2)]
+    ts += [trade(date(2025, 3, 4), "2", 3)]
+    with session_factory() as db:
+        store.save(db, BY_KEY["orb"], ts, Counter({"too_risky": 2}), [date(2023, 2, 1)])
+        store.save(db, BY_KEY["sweep"], ts[:1], Counter(), [date(2023, 2, 1)])
+        row = db.get(FnoBacktest, "sweep")
+        assert row is not None
+        row.version = 0  # an older rule
+        db.commit()
+
+
+def test_needs_login(client: TestClient) -> None:
+    assert client.get("/api/fno/strategies").status_code == 401
+    assert client.get("/api/fno/sim/calls", params={"date": "2025-03-04"}).status_code == 401
+
+
+def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> None:
+    _seed(session_factory)
+    client.post("/api/auth/login", json=OWNER)
+    items = {c["key"]: c for c in client.get("/api/fno/strategies").json()["items"]}
+    assert len(items) == 5
+    orb = items["orb"]
+    assert orb["status"] == "ok" and orb["passed"] is False
+    assert orb["train"]["trades"] == 1 and orb["test"]["trades"] == 2
+    assert orb["test"]["avg_r"] == "0.50" and orb["skipped"] == {"too_risky": 2}
+    assert "Only 2 test trades (need 40)" in orb["reasons"]
+    assert items["sweep"]["status"] == "outdated"
+    assert items["rejection"]["status"] == "not_run" and items["rejection"]["train"] is None
+
+
+def test_trades_and_replay_calls(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    _seed(session_factory)
+    client.post("/api/auth/login", json=OWNER)
+    got = client.get("/api/fno/strategies/orb/trades").json()["trades"]
+    assert [t["r"] for t in got] == ["1.5", "-1", "2"]
+    assert client.get("/api/fno/strategies/nope/trades").status_code == 404
+    calls = client.get("/api/fno/sim/calls", params={"date": "2025-03-04"}).json()["calls"]
+    assert [(c["strategy"], c["r"]) for c in calls] == [("orb", "-1"), ("orb", "2")]
+    assert calls[0]["name"] == "Opening range breakout"
+    none = client.get("/api/fno/sim/calls", params={"date": "2024-01-01"}).json()
+    assert none["calls"] == []

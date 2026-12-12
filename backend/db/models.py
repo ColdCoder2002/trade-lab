@@ -772,6 +772,24 @@ class FnoBhavDay(Base):
     built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class FnoBacktest(Base):
+    """One F&O strategy's latest backtest over every stored day (backend.fno.backtest):
+    report card (JSON), trades (zlib JSON, for the report and the simulator's Replay) and
+    skipped signals by reason (JSON). Written by the GitHub job, never by Vercel."""
+
+    __tablename__ = "fno_backtests"
+
+    strategy: Mapped[str] = mapped_column(String(40), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)  # strategy version + engine version
+    days: Mapped[int] = mapped_column(Integer)
+    first_day: Mapped[date] = mapped_column(Date)
+    last_day: Mapped[date] = mapped_column(Date)
+    card: Mapped[str] = mapped_column(Text)
+    trades: Mapped[bytes] = mapped_column(LargeBinary)
+    skipped: Mapped[str] = mapped_column(Text)
+    ran_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ApiUsage(Base):
     """Calls and CPU time the API spent per IST day: our own estimate of Vercel usage,
     since the Hobby plan has no usage API."""

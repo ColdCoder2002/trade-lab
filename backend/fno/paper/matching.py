@@ -24,7 +24,7 @@ def paise(v: Decimal) -> Decimal:
     return v.quantize(PAISA, ROUND_HALF_UP)
 
 
-def _slip(price: Decimal, buying: bool, slip: Decimal) -> Decimal:
+def slip_price(price: Decimal, buying: bool, slip: Decimal) -> Decimal:
     """Against us by `slip` (at least one tick when there is any), never below one tick."""
     if slip <= 0:
         return paise(price)
@@ -104,10 +104,10 @@ def match(o: Order, px: Px, slip: Decimal) -> tuple[Decimal, Edge] | None:
             if got is not None:
                 return got, edge
         level = px.open if edge == "open" else _need(o.trigger)
-        return _slip(level, buying, slip), edge
+        return slip_price(level, buying, slip), edge
     if px.is_quote and (px.offers if buying else px.bids):
         got = _book_fill(o, px)
         return (got, "open") if got is not None else None
     if o.kind == "MARKET":
-        return _slip(px.open, buying, slip), "open"
+        return slip_price(px.open, buying, slip), "open"
     return _limit(buying, px, _need(o.price))

@@ -109,3 +109,71 @@ export function fnoSimMock(paper: () => Record<string, unknown>) {
     },
   };
 }
+
+const CALL = {
+  day: "2026-01-05",
+  side: "CE",
+  strike: 26000,
+  reason: "Closed above the opening range high 26010",
+  stop: "25990",
+  target: "26070",
+  entry_ts: OPEN + 1800, // 09:45
+  entry: "120.50",
+  exit_ts: OPEN + 4500, // 10:30
+  exit: "160.00",
+  exit_kind: "TARGET",
+  lots: 2,
+  qty: 130,
+  risk: "4800.00",
+  charges: "75.00",
+  pnl: "5060.00",
+  r: "1.05",
+  expiry_day: false,
+  source: "model",
+};
+
+/** Replay calls of the mocked day and the strategy report cards. */
+export const fnoStrategiesMock = {
+  calls: () => ({
+    day: "2026-01-05",
+    calls: [{ ...CALL, strategy: "orb", name: "Opening range breakout" }],
+  }),
+  cards: () => {
+    const sum = (trades: number, avg: string, pnl: string) => ({
+      trades,
+      wins: Math.round(trades / 2),
+      win_rate: "48.00",
+      avg_r: avg,
+      profit_factor: "1.31",
+      pnl,
+      charges: "9000.00",
+      max_dd_r: "8.50",
+    });
+    const card = (key: string, name: string, passed: boolean) => ({
+      key,
+      name,
+      idea: "Idea",
+      status: "ok",
+      ran_at: "2026-12-13T20:00:00Z",
+      days: 1461,
+      first_day: "2021-01-01",
+      last_day: "2026-12-12",
+      passed,
+      reasons: passed ? [] : ["Test average 0.05R (need 0.15R)"],
+      train: sum(300, "0.22", "150000.00"),
+      test: sum(120, passed ? "0.25" : "0.05", passed ? "90000.00" : "-4000.00"),
+      skipped: passed ? {} : { too_risky: 3 },
+    });
+    return {
+      items: [
+        card("orb", "Opening range breakout", true),
+        card("sweep", "Liquidity sweep (fake breakout)", false),
+        { ...card("rejection", "Rejection wick at a level", false), status: "not_run", train: null, test: null },
+      ],
+    };
+  },
+  trades: () => ({
+    key: "orb",
+    trades: [CALL, { ...CALL, day: "2025-06-02", entry_ts: CALL.entry_ts - 86400 * 200, r: "-1.02", pnl: "-4900.00", exit_kind: "STOP" }],
+  }),
+};

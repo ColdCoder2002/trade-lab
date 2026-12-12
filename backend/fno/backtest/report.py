@@ -1,0 +1,89 @@
+"""A strategy's report card and the pass rule that decides whether it may send live calls.
+
+Rules are built on the train years (2021-2024) and judged on the test years (2025 on), which
+are never used for tuning. Pass (owner 2026-12-12): after charges, money made in both periods,
+and on the test years an average of at least +0.15R per trade, at least 40 trades, a profit
+factor of at least 1.2 and a worst drawdown of at most 12R. Win rate is shown, not a rule.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+
+from backend.fno.backtest.engine import Trade
+
+TRAIN_END = date(2024, 12, 31)
+MIN_AVG_R = Decimal("0.15")
+MIN_TRADES = 40
+MIN_PF = Decimal("1.2")
+MAX_DD_R = Decimal(12)
+TWO = Decimal("0.01")
+ZERO = Decimal(0)
+
+
+def _q(v: Decimal) -> Decimal:
+    return v.quantize(TWO, ROUND_HALF_UP)
+
+
+@dataclass(frozen=True)
+class Summary:
+    trades: int
+    wins: int
+    win_rate: Decimal  # %
+    avg_r: Decimal  # expectancy per trade
+    profit_factor: Decimal | None  # None: no losing trade
+    pnl: Decimal  # rupees after charges
+    charges: Decimal
+    max_dd_r: Decimal  # worst fall from a peak of the running R total
+
+
+def summarize(trades: Iterable[Trade]) -> Summary:
+    ts = sorted(trades, key=lambda t: t.entry_ts)
+    n = len(ts)
+    wins = [t for t in ts if t.pnl > 0]
+    won = sum((t.pnl for t in wins), ZERO)
+    lost = -sum((t.pnl for t in ts if t.pnl < 0), ZERO)
+    run = peak = dd = ZERO
+    for t in ts:
+        run += t.r
+        peak = max(peak, run)
+        dd = max(dd, peak - run)
+    return Summary(
+        trades=n,
+        wins=len(wins),
+        win_rate=_q(Decimal(len(wins) * 100) / n) if n else ZERO,
+        avg_r=_q(sum((t.r for t in ts), ZERO) / n) if n else ZERO,
+        profit_factor=_q(won / lost) if lost > 0 else None,
+        pnl=_q(won - lost),
+        charges=_q(sum((t.charges for t in ts), ZERO)),
+        max_dd_r=_q(dd),
+    )
+
+
+@dataclass(frozen=True)
+class Card:
+    train: Summary
+    test: Summary
+    passed: bool
+    reasons: tuple[str, ...]  # why it failed (empty when it passed)
+
+
+def card(trades: Iterable[Trade]) -> Card:
+    ts = list(trades)
+    train = summarize(t for t in ts if t.day <= TRAIN_END)
+    test = summarize(t for t in ts if t.day > TRAIN_END)
+    why: list[str] = []
+    if train.pnl <= 0:
+        why.append("Lost money in the train years")
+    if test.pnl <= 0:
+        why.append("Lost money in the test years")
+    if test.trades < MIN_TRADES:
+        why.append(f"Only {test.trades} test trades (need {MIN_TRADES})")
+    if test.avg_r < MIN_AVG_R:
+        why.append(f"Test average {test.avg_r}R (need {MIN_AVG_R}R)")
+    if test.profit_factor is not None and test.profit_factor < MIN_PF:
+        why.append(f"Test profit factor {test.profit_factor} (need {MIN_PF})")
+    if test.max_dd_r > MAX_DD_R:
+        why.append(f"Test drawdown {test.max_dd_r}R (max {MAX_DD_R}R)")
+    return Card(train, test, not why, tuple(why))

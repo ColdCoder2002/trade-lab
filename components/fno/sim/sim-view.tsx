@@ -9,6 +9,7 @@ import { RequireLogin } from "@/components/auth/require-login";
 import { DeskLive } from "@/components/fno/desk/desk-live";
 import { PhoneLive } from "@/components/fno/phone/phone-live";
 import { Sheet } from "@/components/fno/phone/ui";
+import { SimCalls } from "@/components/fno/sim/sim-calls";
 import {
   SimContext,
   useSim,
@@ -468,6 +469,7 @@ function SimBar({
       </div>
       <JumpForm sd={sd} ts={ts} onJump={onJump} />
       <div className="ml-auto flex items-center gap-1">
+        <SimCalls day={p.day} ts={ts} />
         {error && (
           <span role="alert" className="mr-2 text-xs text-f-dn">
             {error}
@@ -701,6 +703,7 @@ function PhoneSimBar(props: BarProps) {
         >
           {speed}x
         </button>
+        <SimCalls day={p.day} ts={ts} phone />
         <button
           type="button"
           onClick={() => setOpen(true)}

@@ -1,6 +1,6 @@
 import type { Page, Request } from "@playwright/test";
 import { fnoChart, fnoLevels, fnoLive, fnoPaperMock, fnoPrevOi } from "./fno-mock";
-import { fnoSimMock } from "./fno-sim-mock";
+import { fnoSimMock, fnoStrategiesMock } from "./fno-sim-mock";
 
 export type Me = { client_code: string; name: string };
 
@@ -827,6 +827,9 @@ export async function mockApi(
     if (path === "/api/fno/sim/sync") return json(200, fnoSim.sync(req.postDataJSON() ?? {}));
     if (path === "/api/fno/sim/start") return json(200, fnoSim.start(req.postDataJSON()));
     if (path === "/api/fno/sim/reset") return json(200, fnoSim.reset());
+    if (path === "/api/fno/sim/calls") return json(200, fnoStrategiesMock.calls());
+    if (path === "/api/fno/strategies") return json(200, fnoStrategiesMock.cards());
+    if (path.startsWith("/api/fno/strategies/")) return json(200, fnoStrategiesMock.trades());
     if (path === "/api/fno/paper/sync") return json(200, fnoPaper.sync());
     if (path === "/api/fno/paper/orders" && req.method() === "POST") return json(200, fnoPaper.place(req.postDataJSON()));
     if (path === "/api/fno/paper/exits") {

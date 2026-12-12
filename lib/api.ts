@@ -4,6 +4,7 @@ import type { FnoDataHealth } from "@/lib/fno/data";
 import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
 import type { FnoLevels } from "@/lib/fno/levels";
 import type { SimDays, SimPayload } from "@/lib/fno/sim";
+import type { BtTrade, SimCall, StrategyCard } from "@/lib/fno/strategies";
 import type {
   FnoExits,
   FnoOrderRequest,
@@ -297,6 +298,11 @@ export const endpoints = {
   fnoSimStart: (day: string) =>
     api<FnoSimPaper>("/api/fno/sim/start", json("POST", { day })),
   fnoSimReset: () => api<FnoSimPaper>("/api/fno/sim/reset", { method: "POST" }),
+  fnoSimCalls: (day: string) =>
+    api<{ day: string; calls: SimCall[] }>(`/api/fno/sim/calls?date=${q(day)}`),
+  fnoStrategies: () => api<{ items: StrategyCard[] }>("/api/fno/strategies"),
+  fnoStrategyTrades: (key: string) =>
+    api<{ key: string; trades: BtTrade[] }>(`/api/fno/strategies/${q(key)}/trades`),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
   indicators: () => api<IndicatorSpec[]>("/api/strategies/indicators"),
   runBacktest: (req: BacktestRequest) =>

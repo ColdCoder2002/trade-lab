@@ -1,0 +1,47 @@
+name: F&O backtest
+
+# Plays every F&O strategy over every stored day (2021 on) and saves the report cards
+# (fno_backtests). Manual only: run it after a strategy or the engine changes. The day packets
+# are kept in the Actions cache, so only new days are read from the database next time.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "One strategy key (blank = all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fno-backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install --quiet -r requirements.txt
+      - name: Day packets from earlier runs
+        uses: actions/cache@v4
+        with:
+          path: .cache/fno-days
+          key: fno-days-${{ github.run_id }}
+          restore-keys: fno-days-
+      - name: Backtest
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          args=""
+          if [ -n "$ONLY" ]; then args="--only $ONLY"; fi
+          python scripts/fno_backtest.py $args
