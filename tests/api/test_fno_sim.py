@@ -45,8 +45,8 @@ def test_needs_login(client: TestClient) -> None:
 def test_days_and_day_packet(ready: TestClient) -> None:
     days = ready.get("/api/fno/sim/days").json()
     assert days["days"] == [PREV.isoformat(), DAY.isoformat()] and days["real_from"] is None
-    assert days["bhav_from"] is None
-    r = ready.get("/api/fno/sim/day", params={"date": DAY.isoformat()})
+    assert days["bhav_from"] is None and days["packet"] == f"{sd.VERSION}.0"
+    r = ready.get("/api/fno/sim/day", params={"date": DAY.isoformat(), "v": days["packet"]})
     assert r.status_code == 200 and "max-age" in r.headers["cache-control"]
     assert r.json()["day"] == DAY.isoformat()
     missing = ready.get("/api/fno/sim/day", params={"date": "2025-12-31"})

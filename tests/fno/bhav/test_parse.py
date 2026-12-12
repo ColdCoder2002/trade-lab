@@ -65,7 +65,8 @@ def old_file() -> bytes:
         "fo23OCT2023bhav.csv",
         [
             OLD_HEAD,
-            # near future: 116098 contracts worth Rs 1126056.39 lakh at 19387 -> lot 50
+            # options: notional / (contracts x (strike + settle)) = 50; the future says 75
+            # (as a near future can, right after a lot change): the options win
             _old(
                 "FUTIDX",
                 "NIFTY",
@@ -77,15 +78,32 @@ def old_file() -> bytes:
                 19250,
                 19269.2,
                 19387.0,
-                116098,
-                1126056.39,
+                100,  # the near future still says lot 75 (as right after a lot change)
+                1454.025,
                 1000,
                 10,
             ),
             _old("FUTIDX", "NIFTY", "30-Nov-2023", 0, "XX", 1, 1, 1, 1, 1, 9, 9, 1, 1),
             _old("FUTIDX", "BANKNIFTY", x, 0, "XX", 1, 1, 1, 1, 1, 1, 1, 1, 1),
-            _old("OPTIDX", "NIFTY", x, 19300, "CE", 120, 150, 60, 75.5, 75.5, 5, 1, 250000, -5000),
-            _old("OPTIDX", "NIFTY", x, 19300, "PE", 90, 160, 70, 140.25, 1, 5, 1, 300000, 8000),
+            _old(
+                "OPTIDX",
+                "NIFTY",
+                x,
+                19300,
+                "CE",
+                120,
+                150,
+                60,
+                75.5,
+                75.5,
+                100,
+                968.775,
+                250000,
+                -5000,
+            ),
+            _old(
+                "OPTIDX", "NIFTY", x, 19300, "PE", 90, 160, 70, 140.25, 1, 100, 965.05, 300000, 8000
+            ),
             _old("OPTIDX", "NIFTY", x, 21000, "CE", 1, 1, 0.5, 0.6, 0.6, 1, 1, 500, 0),  # far
             _old("OPTIDX", "NIFTY", "02-Nov-2023", 19300, "CE", 2, 2, 1, 1, 1, 1, 1, 9, 1),
         ],
@@ -122,7 +140,7 @@ def new_file() -> bytes:
                 HghPric="26050",
                 LwPric="25900",
                 ClsPric="25976.90",
-                NewBrdLotQty="75",
+                NewBrdLotQty="25",  # an older contract: the options' own lot wins
             ),
             opt("PE", "80.05", "146.55", "54.00", "120.70", "6883650", "100"),
             opt("CE", "161.25", "237.35", "88.50", "102.50", "11452725", "-50"),
@@ -137,7 +155,7 @@ def test_urls_follow_the_format_change() -> None:
     )
 
 
-def test_old_format_nearest_expiry_and_lot_from_traded_value() -> None:
+def test_old_format_lot_from_the_options_notional() -> None:
     rec = bhav.parse(old_file(), date(2023, 10, 23))
     assert rec["expiry"] == "2023-10-26"
     assert rec["lot"] == 50
@@ -148,7 +166,7 @@ def test_old_format_nearest_expiry_and_lot_from_traded_value() -> None:
     ]
 
 
-def test_udiff_format_lot_printed() -> None:
+def test_udiff_lot_printed_on_the_options() -> None:
     rec = bhav.parse(new_file(), date(2025, 10, 23))
     assert rec["expiry"] == "2025-10-28" and rec["lot"] == 75
     assert rec["opts"][0] == [26000, "C", 161.25, 237.35, 88.5, 102.5, 11452725, -50]

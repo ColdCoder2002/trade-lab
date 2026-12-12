@@ -31,8 +31,6 @@ export type SimOption = {
   iv: (number | null)[] | null;
   /** open interest per 5-minute slot (recorded days; bhavcopy days: eased) */
   oi: number[] | null;
-  /** the day's real low / high in paise (bhavcopy days): premiums stay inside */
-  hl?: [number, number] | null;
 };
 
 export type SimLevels = FnoLevels & { at: number };
@@ -75,6 +73,8 @@ export type SimDays = {
   days: string[];
   real_from: string | null;
   bhav_from: string | null;
+  /** changes when packed days change: part of the day URL so the browser cache follows */
+  packet: string;
 };
 
 export const SPEEDS = [1, 5, 20, 60] as const;
@@ -113,14 +113,6 @@ export function premium(
   return tickRound(
     bsPrice(spot, strike, yearsTo(expiry, minuteTs * 1000), iv, rate, call),
   );
-}
-
-/** Kept inside the day's real low / high when known (rupees). */
-export function clamp(
-  p: number,
-  hl: [number, number] | null | undefined,
-): number {
-  return hl ? Math.min(Math.max(p, rs(hl[0])), rs(hl[1])) : p;
 }
 
 /** The index of the last element whose ts <= `ts` (0 before the first). */
@@ -201,17 +193,14 @@ export class SimDay {
     if (!o) return null;
     const i = this.minuteIndex(ts);
     const m = this.p.minutes[i];
-    return clamp(
-      premium(
-        spotAt(m, ts - m[0]),
-        o.strike,
-        this.p.expiry,
-        m[0],
-        this.iv(o, i),
-        this.p.rate,
-        o.opt === "CE",
-      ),
-      o.hl,
+    return premium(
+      spotAt(m, ts - m[0]),
+      o.strike,
+      this.p.expiry,
+      m[0],
+      this.iv(o, i),
+      this.p.rate,
+      o.opt === "CE",
     );
   }
 
@@ -222,17 +211,14 @@ export class SimDay {
     if (hit) return hit;
     const m = this.p.minutes[i];
     const [o_, a, b, c] = [m[1], m[2], m[3], m[4]].map((x) =>
-      clamp(
-        premium(
-          rs(x),
-          o.strike,
-          this.p.expiry,
-          m[0],
-          this.iv(o, i),
-          this.p.rate,
-          o.opt === "CE",
-        ),
-        o.hl,
+      premium(
+        rs(x),
+        o.strike,
+        this.p.expiry,
+        m[0],
+        this.iv(o, i),
+        this.p.rate,
+        o.opt === "CE",
       ),
     );
     const out = [m[0], o_, Math.max(a, b), Math.min(a, b), c].map((x, j) =>

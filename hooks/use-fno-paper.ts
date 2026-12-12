@@ -38,6 +38,11 @@ function fillText(o: FnoOrder): string {
 
 /** The F&O paper wallet. Fills happen on the server; it is asked when the page opens, when a
  * live price reaches a pending level, and once a minute while something is pending or open. */
+/** 0 before the 15:15 square-off, 1 after it, 2 at the close. */
+export function simStage(ts: number, squareOff: number, close: number): number {
+  return ts >= close ? 2 : ts >= squareOff ? 1 : 0;
+}
+
 export function useFnoPaper(rows: ChainRow[], live: boolean) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -47,7 +52,12 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
   const query = useQuery<FnoPaper>({
     queryKey: key,
     queryFn: client.sync,
-    refetchInterval: (q) => (live && needsWatch(q.state.data) ? (sim ? SIM_WATCH_MS : WATCH_MS) : false),
+    refetchInterval: (q) =>
+      live && needsWatch(q.state.data)
+        ? sim
+          ? SIM_WATCH_MS
+          : WATCH_MS
+        : false,
     staleTime: 5_000,
   });
   const paper = query.data;
@@ -55,6 +65,15 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
 
   const last = useRef(0);
   const { refetch, isFetching } = query;
+
+  // Simulator: its clock can run past 15:15 and the close between two watch refreshes (60x
+  // speed = 15 simulated minutes per refresh), so ask the server as each one is crossed.
+  const stage = sim
+    ? simStage(sim.ts, sim.day.p.square_off_ts, sim.day.p.close_ts)
+    : 0;
+  useEffect(() => {
+    if (stage > 0) void refetch();
+  }, [stage, refetch]);
   useEffect(() => {
     if (!live || !paper || isFetching) return;
     if (Date.now() - last.current < TOUCH_GAP_MS) return;
@@ -68,7 +87,12 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
     for (const o of paper.orders) {
       if (o.status !== "FILLED" || seen.has(o.id)) continue;
       seen.add(o.id);
-      if (primed) toast({ title: fillText(o), body: o.product === "MIS" ? "Intraday" : "Overnight", tone: o.side === "buy" ? "good" : "bad" });
+      if (primed)
+        toast({
+          title: fillText(o),
+          body: o.product === "MIS" ? "Intraday" : "Overnight",
+          tone: o.side === "buy" ? "good" : "bad",
+        });
     }
     primed = true;
   }, [paper, toast]);
@@ -80,23 +104,53 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
     onMutate: () => qc.cancelQueries({ queryKey: key }),
     onError: () => void qc.invalidateQueries({ queryKey: key }),
   };
-  const place = useMutation({ mutationFn: (req: FnoOrderRequest) => client.place(req), ...change, onSuccess: (r) => put(r.snapshot) });
-  const cancel = useMutation({ mutationFn: (id: number) => client.cancel(id), ...change, onSuccess: put });
-  const exit = useMutation({
-    mutationFn: ({ token, product }: { token: string; product: FnoProduct }) => client.exit(token, product),
+  const place = useMutation({
+    mutationFn: (req: FnoOrderRequest) => client.place(req),
     ...change,
     onSuccess: (r) => put(r.snapshot),
   });
-  const reset = useMutation({ mutationFn: () => client.reset(), ...change, onSuccess: put });
-  const exits = useMutation({ mutationFn: (body: FnoExits) => client.exits(body), ...change, onSuccess: put });
+  const cancel = useMutation({
+    mutationFn: (id: number) => client.cancel(id),
+    ...change,
+    onSuccess: put,
+  });
+  const exit = useMutation({
+    mutationFn: ({ token, product }: { token: string; product: FnoProduct }) =>
+      client.exit(token, product),
+    ...change,
+    onSuccess: (r) => put(r.snapshot),
+  });
+  const reset = useMutation({
+    mutationFn: () => client.reset(),
+    ...change,
+    onSuccess: put,
+  });
+  const exits = useMutation({
+    mutationFn: (body: FnoExits) => client.exits(body),
+    ...change,
+    onSuccess: put,
+  });
   const modify = useMutation({
-    mutationFn: ({ id, price }: { id: number; price: string | null }) => client.modify(id, price),
+    mutationFn: ({ id, price }: { id: number; price: string | null }) =>
+      client.modify(id, price),
     ...change,
     onSuccess: (r) => put(r.snapshot),
   });
 
   const pnl = useMemo(() => dayPnl(paper, prices), [paper, prices]);
-  return { query, paper, prices, pnl, place, cancel, exit, reset, exits, modify, client };
+  return {
+    query,
+    paper,
+    prices,
+    pnl,
+    place,
+    cancel,
+    exit,
+    reset,
+    exits,
+    modify,
+    client,
+  };
 }
 
 export type FnoPaperApi = ReturnType<typeof useFnoPaper>;

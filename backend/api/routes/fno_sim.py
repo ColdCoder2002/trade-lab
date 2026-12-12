@@ -55,6 +55,7 @@ class DaysOut(BaseModel):
     days: list[date]
     real_from: date | None  # recorded option prices from this day
     bhav_from: date | None  # NSE daily prices (bhavcopy) stored from this day
+    packet: str  # changes when packed days change: the page adds it to the day URL
 
 
 @router.get("/api/fno/sim/days", response_model=DaysOut)
@@ -63,12 +64,20 @@ def days(found: Found, db: Db) -> DaysOut:
         days=sim_day.days(db, _today()),
         real_from=sim_day.real_from(db),
         bhav_from=bhav_store.first(db),
+        packet=f"{sim_day.VERSION}.{bhav_store.stamp(db)}",
     )
 
 
 @router.get("/api/fno/sim/day")
-def day(found: Found, db: Db, date_: Annotated[date, Query(alias="date")]) -> Response:
-    """The packed day the page replays (a past day never changes: cached by the browser)."""
+def day(
+    found: Found,
+    db: Db,
+    date_: Annotated[date, Query(alias="date")],
+    v: Annotated[str, Query(max_length=40, pattern=r"^[\w.]*$")] = "",
+) -> Response:
+    """The packed day the page replays, cached by the browser; `v` (from /days) changes the
+    URL whenever packed days change, so a new model or new NSE data is never hidden."""
+    del v
     sd = _load(db, date_)
     return Response(
         json.dumps(sd.payload, separators=(",", ":")),

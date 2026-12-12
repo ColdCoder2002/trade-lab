@@ -27,18 +27,21 @@ from sqlalchemy.orm import Session
 
 from backend.db.models import FnoContract, FnoSeries, FnoSimDay, utcnow
 from backend.fno import config
+from backend.fno.bhav import smile
 from backend.fno.bhav import store as bhav_store
+from backend.fno.bhav.smile import Smile
 from backend.fno.data import points
 from backend.fno.levels import levels as lv
 from backend.fno.paper.types import Opt, Px
 from backend.fno.pricing import bs
 from backend.fno.sim import contracts as sc
-from backend.fno.sim.pricing import Minute, clamp, option_minute, premium, spot_at, years
+from backend.fno.sim.pricing import Minute, option_minute, premium, spot_at, years
 from backend.paper import clock
 from backend.services import holidays, series
 from backend.services.series import Bar
 
-VERSION = 2
+VERSION = 4
+CLOSE_WINDOW_S = 1800  # NSE's closing price: the average of the last 30 minutes
 PACKETS_KEPT = 60  # packed days kept in fno_sim_days (rebuilt when asked again)
 MIN_MINUTES = 300  # a full session has 375; fewer = special / broken day
 STRIKES_AROUND = 10  # strikes beyond the day's low / high on each side
@@ -78,6 +81,19 @@ _DAYS: tuple[float, list[date]] | None = None
 DAYS_CACHE_S = 600
 
 
+def _full_days(db: Session) -> set[date]:
+    """Days with a full index session in the 1-minute series (drops Muhurat, drill and
+    broken days)."""
+    row = _row(db, U.index_token, "1m")
+    if row is None:
+        return set()
+    count: dict[int, int] = {}
+    for ts in series.timestamps(row.data):
+        k = _ist_day(ts)
+        count[k] = count.get(k, 0) + 1
+    return {date(1970, 1, 1) + timedelta(days=k) for k, n in count.items() if n >= MIN_MINUTES}
+
+
 def days(db: Session, today: date) -> list[date]:
     """Days with a Nifty session stored, before today (oldest first): India VIX's daily
     candles (a tiny series, same sessions), then weekdays up to the newest index minute."""
@@ -98,6 +114,8 @@ def days(db: Session, today: date) -> list[date]:
                 if holidays.is_trading_day(d):
                     found.append(d)
                 d += timedelta(days=1)
+        full = _full_days(db)
+        found = [d for d in found if d in full]
         _DAYS = (time.monotonic(), found)
     return [d for d in found if d < today]
 
@@ -279,32 +297,112 @@ def _bhav_step(rec: dict[str, Any]) -> int:
     return min(gaps) if gaps else 50
 
 
-def _bhav_option(
-    row: list[Any], minutes: list[Bar], expiry: date, rate: float, slots: int
-) -> dict[str, Any] | None:
-    """iv per minute, high / low clamp and open interest per 5-minute slot from one bhav row
-    [strike, C/P, open, high, low, close, oi, change in oi]; None when it did not trade."""
-    strike, cp, o, h, low, c, oi, doi = row
-    if min(o, h, low, c) <= 0:
+@dataclass(frozen=True)
+class _DayFit:
+    """A bhav day's chain at 09:15 and at 15:15: one volatility curve each plus the forward
+    basis (backend.fno.bhav.smile), so every strike hangs together as in a real chain."""
+
+    open: Smile
+    close: Smile
+    basis_o: float  # forward minus spot, index points
+    basis_c: float
+    spot_o: float
+    spot_c: float
+    t_o: float
+    t_c: float
+    end: int  # index of the 15:15 minute
+
+
+def _tail(bars: list[Bar], bar_s: int) -> list[Bar]:
+    """The last half hour of a session: NSE's closing prices are its averages."""
+    return [x for x in bars if x.ts >= bars[-1].ts + bar_s - CLOSE_WINDOW_S]
+
+
+def _curve(
+    opts: list[Any], spot: float, t: float, rate: float, col: int
+) -> tuple[Smile | None, float]:
+    b = smile.basis(opts, spot, t, rate, col)
+    return smile.smile(opts, spot + b, t, rate, col), b
+
+
+def _day_fit(
+    bh: dict[str, Any],
+    yday: dict[str, Any] | None,
+    minutes: list[Bar],
+    history: list[Bar],
+    expiry: date,
+    rate: float,
+) -> _DayFit | None:
+    """Close: today's closing prices at 15:15 against Nifty's last-half-hour average. Open:
+    yesterday's closing curve (same expiry) moved to 09:15; NSE's open prints are the day's
+    first trades, often minutes late or stale, so they are only the fallback."""
+    tail = _tail(minutes, 60)
+    mid = tail[len(tail) // 2]
+    spot_c = sum(_rs(m.c) for m in tail) / len(tail)
+    t_c = years(expiry, mid.ts)
+    close, basis_c = _curve(bh["opts"], spot_c, t_c, rate, 5)
+    first = minutes[0]
+    spot_o, t_o = _rs(first.o), years(expiry, first.ts)
+    opened: Smile | None = None
+    basis_o = basis_c
+    if yday is not None and yday["expiry"] == bh["expiry"] and history:
+        ytail = _tail(history, BAR_S)
+        ymid = ytail[len(ytail) // 2]
+        y_spot = sum(_rs(x.c) for x in ytail) / len(ytail)
+        opened, basis_o = _curve(yday["opts"], y_spot, years(expiry, ymid.ts + 150), rate, 5)
+    if opened is None:
+        opened, basis_o = _curve(bh["opts"], spot_o, t_o, rate, 2)
+    opened, close = opened or close, close or opened
+    if opened is None or close is None:
         return None
-    call = cp == "C"
-    first, last = minutes[0], minutes[-1]
-    iv_o = bs.implied_vol(o, _rs(first.o), strike, years(expiry, first.ts), rate, call)
-    iv_c = bs.implied_vol(c, _rs(last.c), strike, years(expiry, last.ts), rate, call)
-    iv_o = iv_o if iv_o is not None else iv_c
-    iv_c = iv_c if iv_c is not None else iv_o
-    n = len(minutes)
-    ivs = (
-        [round(iv_o + (iv_c - iv_o) * i / max(n - 1, 1), 4) for i in range(n)]
-        if iv_o is not None and iv_c is not None
-        else None
-    )
-    start = max(oi - doi, 0)
-    return {
-        "iv": ivs,
-        "hl": [round(low * 100), round(h * 100)],
-        "oi": [round(start + (oi - start) * (k + 1) / slots) for k in range(slots)],
-    }
+    return _DayFit(opened, close, basis_o, basis_c, spot_o, spot_c, t_o, t_c, minutes.index(mid))
+
+
+def _anchor_ivs(
+    curve: Smile, basis: float, spot: float, t: float, rate: float, strikes: list[int]
+) -> dict[tuple[int, str], float]:
+    """Each side's volatility at one anchor, on plain spot (the basis folded in, so pricing
+    stays Black-Scholes on Nifty). Prices first, kept in chain order (a call never dearer than
+    the one below it, a put never dearer than the one above: steep wings on an expiry day can
+    break that), then turned back into volatilities."""
+    fwd = spot + basis
+    out: dict[tuple[int, str], float] = {}
+    for opt, order in (("CE", strikes), ("PE", strikes[::-1])):
+        call = opt == "CE"
+        cap = math.inf
+        for k in order:
+            vol = curve.iv(k, fwd)
+            cap = min(bs.price(fwd, k, t, vol, rate, call), cap)
+            got = bs.implied_vol(cap, spot, k, t, rate, call)
+            out[(k, opt)] = min(max(got if got is not None else vol, smile.IV_FLOOR), smile.IV_CAP)
+    return out
+
+
+def _traded(row: list[Any] | None) -> bool:
+    return row is not None and min(row[2:6]) > 0
+
+
+def _bhav_option(
+    row: list[Any] | None, iv_o: float, iv_c: float, ts: list[float], end: int, slots: int
+) -> dict[str, Any]:
+    """Volatility per minute from the day's two curves (eased 09:15 -> 15:15) and open interest
+    per 5-minute slot eased from yesterday's to today's. NSE's high / low are no bounds: their
+    times are unknown and holding a price at one froze it for hours (measured: no gain)."""
+    # total variance (vol^2 x time) moves in a straight line: easing the volatility itself
+    # blows up on an expiry day, where 15 minutes before the end wings need a huge volatility
+    w_o, w_c = iv_o * iv_o * ts[0], iv_c * iv_c * ts[end]
+    ivs = []
+    for i, t in enumerate(ts):
+        w = w_o + (w_c - w_o) * min(i / max(end, 1), 1)
+        ivs.append(
+            round(min(max(math.sqrt(max(w, 0) / max(t, 1e-9)), smile.IV_FLOOR), smile.IV_CAP), 4)
+        )
+    out: dict[str, Any] = {"iv": ivs}
+    if row is not None and _traded(row):
+        oi, doi = row[6], row[7]
+        start = max(oi - doi, 0)
+        out["oi"] = [round(start + (oi - start) * (k + 1) / slots) for k in range(slots)]
+    return out
 
 
 def build(db: Session, day: date) -> dict[str, Any]:
@@ -344,6 +442,7 @@ def build(db: Session, day: date) -> dict[str, Any]:
         else {}
     )
     n_slots = len(range(a, b, BAR_S))
+    day_fit = _day_fit(bh, yday, minutes, history, expiry, rate) if bh else None
     fallback = _rs(vix_prev) / 100 if vix_prev else DEFAULT_IV
     est_iv = [round(_vix_iv(vix, m.ts, fallback), 4) for m in minutes]
 
@@ -352,7 +451,14 @@ def build(db: Session, day: date) -> dict[str, Any]:
     by_key = {(r.strike, r.opt): r for r in real}
     prev_ts = history[-1].ts + BAR_S - 60 if history else None  # last minute of the day before
     options: list[dict[str, Any]] = []
-    for strike in range(lo, hi + 1, step):
+    ks = list(range(lo, hi + 1, step))
+    t_min = [years(expiry, m.ts) for m in minutes]
+    at_o = at_c = {}
+    if day_fit is not None:
+        f = day_fit
+        at_o = _anchor_ivs(f.open, f.basis_o, f.spot_o, f.t_o, rate, ks)
+        at_c = _anchor_ivs(f.close, f.basis_c, f.spot_c, f.t_c, rate, ks)
+    for strike in ks:
         for opt in ("CE", "PE"):
             call = opt == "CE"
             r = by_key.get((strike, opt))
@@ -364,7 +470,18 @@ def build(db: Session, day: date) -> dict[str, Any]:
                 prev = int(p * 100)
             if r is None:
                 row = rows.get((strike, opt))
-                fit = _bhav_option(row, minutes, expiry, rate, n_slots) if row else None
+                fit = (
+                    _bhav_option(
+                        row,
+                        at_o[(strike, opt)],
+                        at_c[(strike, opt)],
+                        t_min,
+                        day_fit.end,
+                        n_slots,
+                    )
+                    if day_fit is not None
+                    else None
+                )
                 y = yday_close.get((strike, opt))
                 options.append(
                     {
@@ -466,7 +583,6 @@ class SimOption:
     opt: Opt
     real: bool
     iv: list[float | None] | None
-    hl: tuple[Decimal, Decimal] | None = None  # the day's real low / high (bhavcopy days)
 
 
 class SimDay:
@@ -493,7 +609,6 @@ class SimDay:
                 o["opt"],
                 bool(o["real"]),
                 o["iv"],
-                (Decimal(o["hl"][0]) / 100, Decimal(o["hl"][1]) / 100) if o.get("hl") else None,
             )
             for o in payload["options"]
         }
@@ -513,8 +628,7 @@ class SimDay:
         i = self._minute(ts)
         m = self.minutes[i]
         spot = spot_at(m, ts - m.ts)
-        p = premium(spot, o.strike, self.expiry, m.ts, self._iv(o, i), self.rate, o.opt == "CE")
-        return clamp(p, o.hl)
+        return premium(spot, o.strike, self.expiry, m.ts, self._iv(o, i), self.rate, o.opt == "CE")
 
     def minute_bars(self, token: str, start: int, end: int) -> list[Px]:
         """The option's finished minutes that end in (start, end]."""
@@ -526,7 +640,7 @@ class SimDay:
             if start < m.ts + 60 <= end:
                 out.append(
                     option_minute(
-                        m, o.strike, self.expiry, self._iv(o, i), self.rate, o.opt == "CE", o.hl
+                        m, o.strike, self.expiry, self._iv(o, i), self.rate, o.opt == "CE"
                     )
                 )
         return out

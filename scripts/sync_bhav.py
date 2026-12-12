@@ -3,6 +3,7 @@ simulator.
 
 Daily: the last 7 days that are not stored yet (a missed run catches up by itself).
 Backfill: `--years 5` (or `--from`), oldest first, skipping stored days; safe to run again.
+`--redo` fetches stored days again (after a reader fix).
 
 Usage:
   python scripts/sync_bhav.py --dry-run --file fo23OCT2023bhav.csv.zip --day 2023-10-23
@@ -10,6 +11,7 @@ Usage:
 """
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -35,7 +37,7 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 def fetch(day: date) -> bytes | None:
     """The day's zip, or None on a holiday (404). Retries NSE's occasional refusals."""
     req = urllib.request.Request(url(day), headers={"User-Agent": UA})  # noqa: S310
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             with urllib.request.urlopen(req, timeout=60) as res:  # noqa: S310 (fixed NSE https URL)
                 return bytes(res.read())
@@ -43,7 +45,7 @@ def fetch(day: date) -> bytes | None:
             if e.code == 404:
                 return None
             time.sleep(5 * (attempt + 1))
-        except OSError:
+        except (OSError, http.client.HTTPException):  # also a cut-off download
             time.sleep(5 * (attempt + 1))
     raise SystemExit(f"NSE did not send the F&O bhavcopy for {day}")
 
@@ -71,6 +73,7 @@ def main() -> None:
     p.add_argument("--from", dest="start", type=date.fromisoformat)
     p.add_argument("--to", dest="end", type=date.fromisoformat)
     p.add_argument("--api", default="http://127.0.0.1:8000")
+    p.add_argument("--redo", action="store_true", help="fetch stored days again too")
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
 
@@ -84,7 +87,7 @@ def main() -> None:
     end = args.end or datetime.now(IST).date()
     start = args.start or end - timedelta(days=365 * args.years + 2 if args.years else 7)
     have: set[str] = set()
-    if not args.dry_run:
+    if not args.dry_run and not args.redo:
         have = set(call(args.api, {"have_from": str(start), "have_to": str(end)})["have"])
     todo = [
         start + timedelta(days=i)

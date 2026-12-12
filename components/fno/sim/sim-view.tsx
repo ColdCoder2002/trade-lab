@@ -120,7 +120,7 @@ function Spinner() {
   );
 }
 
-type PriceFrom = Pick<SimDays, "real_from" | "bhav_from">;
+type PriceFrom = Pick<SimDays, "real_from" | "bhav_from" | "packet">;
 
 function priceNote(day: string, f: PriceFrom): string {
   if (f.real_from && day >= f.real_from) return "Real option prices";
@@ -255,8 +255,8 @@ type RunningProps = {
 
 function Running(props: RunningProps) {
   const q = useQuery({
-    queryKey: ["fno-sim-day", props.day],
-    queryFn: () => endpoints.fnoSimDay(props.day),
+    queryKey: ["fno-sim-day", props.day, props.realFrom.packet],
+    queryFn: () => endpoints.fnoSimDay(props.day, props.realFrom.packet),
     staleTime: Infinity,
     gcTime: 30 * 60_000,
   });

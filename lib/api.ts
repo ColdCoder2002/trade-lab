@@ -4,7 +4,14 @@ import type { FnoDataHealth } from "@/lib/fno/data";
 import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
 import type { FnoLevels } from "@/lib/fno/levels";
 import type { SimDays, SimPayload } from "@/lib/fno/sim";
-import type { FnoExits, FnoOrderRequest, FnoPaper, FnoPlaced, FnoProduct, FnoTrades } from "@/lib/fno/paper";
+import type {
+  FnoExits,
+  FnoOrderRequest,
+  FnoPaper,
+  FnoPlaced,
+  FnoProduct,
+  FnoTrades,
+} from "@/lib/fno/paper";
 import type {
   BacktestOptions,
   BacktestRequest,
@@ -23,11 +30,36 @@ import type {
 } from "@/lib/backtest/types";
 import type { BoardResponse, BoardSide } from "@/lib/board/types";
 import type { Drawing } from "@/lib/drawings/types";
-import type { JournalChange, JournalEntry, PickRequest } from "@/lib/journal/types";
+import type {
+  JournalChange,
+  JournalEntry,
+  PickRequest,
+} from "@/lib/journal/types";
 import type { JDay, JWeek, PatternJournal } from "@/lib/journal/patterns";
-import type { LivePatterns, PatternInfo, PatternMark, PatternRun, PatternSetup, StockEdges } from "@/lib/patterns/types";
+import type {
+  LivePatterns,
+  PatternInfo,
+  PatternMark,
+  PatternRun,
+  PatternSetup,
+  StockEdges,
+} from "@/lib/patterns/types";
 import type { Movers, Universe } from "@/lib/movers";
-import type { AlertKind, Analysis, AutoSettings, MtfInfo, OrderChanges, TelegramLink, TelegramStatus, OrderRequest, PaperFill, PaperOrder, Preview, Product, Snapshot } from "@/lib/paper/types";
+import type {
+  AlertKind,
+  Analysis,
+  AutoSettings,
+  MtfInfo,
+  OrderChanges,
+  TelegramLink,
+  TelegramStatus,
+  OrderRequest,
+  PaperFill,
+  PaperOrder,
+  Preview,
+  Product,
+  Snapshot,
+} from "@/lib/paper/types";
 
 export class ApiError extends Error {
   constructor(
@@ -45,7 +77,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     let message = "Something went wrong. Please try again.";
     let code = "error";
     try {
-      const body = (await res.json()) as { error?: { message?: string; code?: string } };
+      const body = (await res.json()) as {
+        error?: { message?: string; code?: string };
+      };
       message = body.error?.message ?? message;
       code = body.error?.code ?? code;
     } catch {}
@@ -55,9 +89,22 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export type Kind = "EQ" | "INDEX";
-export type Instrument = { symbol: string; name: string; kind: Kind; industry: string };
-export type InstrumentDetail = Instrument & { indices: string[]; cached: boolean };
-export type IndexInfo = { symbol: string; name: string; kind: "broad" | "sector"; members: number };
+export type Instrument = {
+  symbol: string;
+  name: string;
+  kind: Kind;
+  industry: string;
+};
+export type InstrumentDetail = Instrument & {
+  indices: string[];
+  cached: boolean;
+};
+export type IndexInfo = {
+  symbol: string;
+  name: string;
+  kind: "broad" | "sector";
+  members: number;
+};
 
 export type Quote = Instrument & {
   /** Angel token on NSE (for live ticks) */
@@ -73,11 +120,28 @@ export type Quote = Instrument & {
 export type QuotesResponse = { quotes: Quote[]; time_ist: string };
 
 /** Every charge on one paper trade, as decimal strings. */
-export type ChargeParts = { brokerage: string; stt: string; exchange: string; sebi: string; stamp: string; dp: string; gst: string; total: string };
+export type ChargeParts = {
+  brokerage: string;
+  stt: string;
+  exchange: string;
+  sebi: string;
+  stamp: string;
+  dp: string;
+  gst: string;
+  total: string;
+};
 
 export type Interval = "5m" | "15m" | "1h" | "2h" | "4h" | "1d" | "1w" | "1mo";
-export type Range = "1d" | "1w" | "1m" | "3m" | "6m" | "1y" | "3y" | "5y" | "all";
-export type ApiCandle = { t: number; o: string; h: string; l: string; c: string; v: number };
+export type Range =
+  "1d" | "1w" | "1m" | "3m" | "6m" | "1y" | "3y" | "5y" | "all";
+export type ApiCandle = {
+  t: number;
+  o: string;
+  h: string;
+  l: string;
+  c: string;
+  v: number;
+};
 export type CandlesResponse = {
   symbol: string;
   name: string;
@@ -121,115 +185,217 @@ export type Watchlist = { id: number; name: string; symbols: string[] };
 const q = encodeURIComponent;
 
 function json(method: string, body: unknown): RequestInit {
-  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
 }
 
 export const endpoints = {
   search: (text: string) => api<Instrument[]>(`/api/search?q=${q(text)}`),
-  instrument: (symbol: string) => api<InstrumentDetail>(`/api/instruments/${q(symbol)}`),
+  instrument: (symbol: string) =>
+    api<InstrumentDetail>(`/api/instruments/${q(symbol)}`),
   indices: () => api<IndexInfo[]>("/api/indices"),
-  members: (index: string) => api<Instrument[]>(`/api/indices/${q(index)}/members`),
-  quotes: (symbols: string[]) => api<QuotesResponse>(`/api/quotes?symbols=${q(symbols.join(","))}`),
+  members: (index: string) =>
+    api<Instrument[]>(`/api/indices/${q(index)}/members`),
+  quotes: (symbols: string[]) =>
+    api<QuotesResponse>(`/api/quotes?symbols=${q(symbols.join(","))}`),
   candles: (symbol: string, interval: Interval, range: Range) =>
-    api<CandlesResponse>(`/api/candles?symbol=${q(symbol)}&interval=${interval}&range=${range}`),
-  delivery: (symbol: string) => api<DeliveryData>(`/api/delivery?symbol=${q(symbol)}`),
+    api<CandlesResponse>(
+      `/api/candles?symbol=${q(symbol)}&interval=${interval}&range=${range}`,
+    ),
+  delivery: (symbol: string) =>
+    api<DeliveryData>(`/api/delivery?symbol=${q(symbol)}`),
   overview: () => api<Overview>("/api/market/overview"),
-  heatmap: (index: string) => api<IndexHeatmap>(`/api/indices/${q(index)}/heatmap`),
+  heatmap: (index: string) =>
+    api<IndexHeatmap>(`/api/indices/${q(index)}/heatmap`),
   watchlists: () => api<Watchlist[]>("/api/watchlists"),
-  createWatchlist: (name: string) => api<Watchlist>("/api/watchlists", json("POST", { name })),
-  renameWatchlist: (id: number, name: string) => api<Watchlist>(`/api/watchlists/${id}`, json("PATCH", { name })),
+  createWatchlist: (name: string) =>
+    api<Watchlist>("/api/watchlists", json("POST", { name })),
+  renameWatchlist: (id: number, name: string) =>
+    api<Watchlist>(`/api/watchlists/${id}`, json("PATCH", { name })),
   deleteWatchlist: (id: number) =>
     fetch(`/api/watchlists/${id}`, { method: "DELETE" }).then((r) => {
-      if (!r.ok) throw new ApiError("Could not delete the watchlist.", r.status, "error");
+      if (!r.ok)
+        throw new ApiError(
+          "Could not delete the watchlist.",
+          r.status,
+          "error",
+        );
     }),
   addToWatchlist: (id: number, symbol: string) =>
     api<Watchlist>(`/api/watchlists/${id}/items`, json("POST", { symbol })),
   removeFromWatchlist: (id: number, symbol: string) =>
-    api<Watchlist>(`/api/watchlists/${id}/items/${q(symbol)}`, { method: "DELETE" }),
+    api<Watchlist>(`/api/watchlists/${id}/items/${q(symbol)}`, {
+      method: "DELETE",
+    }),
   reorderWatchlist: (id: number, symbols: string[]) =>
     api<Watchlist>(`/api/watchlists/${id}/items`, json("PUT", { symbols })),
-  drawings: (symbol: string) => api<{ items: Drawing[] }>(`/api/drawings/${q(symbol)}`),
+  drawings: (symbol: string) =>
+    api<{ items: Drawing[] }>(`/api/drawings/${q(symbol)}`),
   saveDrawings: (symbol: string, items: Drawing[]) =>
-    api<{ items: Drawing[] }>(`/api/drawings/${q(symbol)}`, json("PUT", { items })),
+    api<{ items: Drawing[] }>(
+      `/api/drawings/${q(symbol)}`,
+      json("PUT", { items }),
+    ),
   recent: () => api<string[]>("/api/recent"),
-  addRecent: (symbol: string) => api<string[]>("/api/recent", json("POST", { symbol })),
+  addRecent: (symbol: string) =>
+    api<string[]>("/api/recent", json("POST", { symbol })),
   strategies: () => api<Strategy[]>("/api/strategies/defaults"),
   system: () => api<SystemStatus>("/api/system/status"),
   fnoDataHealth: () => api<FnoDataHealth>("/api/fno/data-health"),
-  fnoLive: (p: { expiry?: string; around?: number; depth?: string }, signal?: AbortSignal) => {
+  fnoLive: (
+    p: { expiry?: string; around?: number; depth?: string },
+    signal?: AbortSignal,
+  ) => {
     const qs = new URLSearchParams();
     if (p.expiry) qs.set("expiry", p.expiry);
     if (p.around) qs.set("around", String(p.around));
     if (p.depth) qs.set("depth", p.depth);
     return api<LiveSnapshot>(`/api/fno/live?${qs}`, { signal });
   },
-  liveTicket: () => api<{ url: string; ticket: string; expires_at: string }>("/api/live/ticket", { method: "POST" }),
-  fnoPrevOi: (expiry: string) => api<PrevOi>(`/api/fno/oi-prev?expiry=${expiry}`),
-  fnoChart: (contract: string) => api<FnoChart>(`/api/fno/chart?contract=${q(contract)}`),
-  fnoLevels: (vix: string | null) => api<FnoLevels>(`/api/fno/levels${vix ? `?vix=${q(vix)}` : ""}`),
+  liveTicket: () =>
+    api<{ url: string; ticket: string; expires_at: string }>(
+      "/api/live/ticket",
+      { method: "POST" },
+    ),
+  fnoPrevOi: (expiry: string) =>
+    api<PrevOi>(`/api/fno/oi-prev?expiry=${expiry}`),
+  fnoChart: (contract: string) =>
+    api<FnoChart>(`/api/fno/chart?contract=${q(contract)}`),
+  fnoLevels: (vix: string | null) =>
+    api<FnoLevels>(`/api/fno/levels${vix ? `?vix=${q(vix)}` : ""}`),
   fnoPaperSync: () => api<FnoPaper>("/api/fno/paper/sync", { method: "POST" }),
-  fnoPaperPlace: (req: FnoOrderRequest) => api<FnoPlaced>("/api/fno/paper/orders", json("POST", req)),
-  fnoPaperCancel: (id: number) => api<FnoPaper>(`/api/fno/paper/orders/${id}`, { method: "DELETE" }),
-  fnoPaperExit: (token: string, product: FnoProduct) => api<FnoPlaced>("/api/fno/paper/exit", json("POST", { token, product })),
-  fnoPaperReset: () => api<FnoPaper>("/api/fno/paper/reset", { method: "POST" }),
-  fnoPaperTrades: (contract: string, product: FnoProduct) => api<FnoTrades>(`/api/fno/paper/trades?contract=${q(contract)}&product=${q(product)}`),
-  fnoPaperExits: (body: FnoExits) => api<FnoPaper>("/api/fno/paper/exits", json("POST", body)),
-  fnoPaperModify: (id: number, price: string | null) => api<FnoPlaced>(`/api/fno/paper/orders/${id}`, json("PATCH", price === null ? {} : { price })),
+  fnoPaperPlace: (req: FnoOrderRequest) =>
+    api<FnoPlaced>("/api/fno/paper/orders", json("POST", req)),
+  fnoPaperCancel: (id: number) =>
+    api<FnoPaper>(`/api/fno/paper/orders/${id}`, { method: "DELETE" }),
+  fnoPaperExit: (token: string, product: FnoProduct) =>
+    api<FnoPlaced>("/api/fno/paper/exit", json("POST", { token, product })),
+  fnoPaperReset: () =>
+    api<FnoPaper>("/api/fno/paper/reset", { method: "POST" }),
+  fnoPaperTrades: (contract: string, product: FnoProduct) =>
+    api<FnoTrades>(
+      `/api/fno/paper/trades?contract=${q(contract)}&product=${q(product)}`,
+    ),
+  fnoPaperExits: (body: FnoExits) =>
+    api<FnoPaper>("/api/fno/paper/exits", json("POST", body)),
+  fnoPaperModify: (id: number, price: string | null) =>
+    api<FnoPlaced>(
+      `/api/fno/paper/orders/${id}`,
+      json("PATCH", price === null ? {} : { price }),
+    ),
   fnoSimDays: () => api<SimDays>("/api/fno/sim/days"),
-  fnoSimDay: (day: string) => api<SimPayload>(`/api/fno/sim/day?date=${q(day)}`),
-  fnoSimSync: (ts: number | null) => api<FnoSimPaper>("/api/fno/sim/sync", json("POST", ts === null ? {} : { ts })),
-  fnoSimStart: (day: string) => api<FnoSimPaper>("/api/fno/sim/start", json("POST", { day })),
+  fnoSimDay: (day: string, v: string) =>
+    api<SimPayload>(`/api/fno/sim/day?date=${q(day)}&v=${q(v)}`),
+  fnoSimSync: (ts: number | null) =>
+    api<FnoSimPaper>(
+      "/api/fno/sim/sync",
+      json("POST", ts === null ? {} : { ts }),
+    ),
+  fnoSimStart: (day: string) =>
+    api<FnoSimPaper>("/api/fno/sim/start", json("POST", { day })),
   fnoSimReset: () => api<FnoSimPaper>("/api/fno/sim/reset", { method: "POST" }),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
   indicators: () => api<IndicatorSpec[]>("/api/strategies/indicators"),
-  runBacktest: (req: BacktestRequest) => api<BacktestResult>("/api/backtests", json("POST", req)),
-  scanBatch: (req: ScanRequest) => api<ScanResponse>("/api/backtests/scan", json("POST", req)),
-  membersAt: (index: string, day: string) => api<MembersAt>(`/api/indices/${q(index)}/members-at?day=${day}`),
+  runBacktest: (req: BacktestRequest) =>
+    api<BacktestResult>("/api/backtests", json("POST", req)),
+  scanBatch: (req: ScanRequest) =>
+    api<ScanResponse>("/api/backtests/scan", json("POST", req)),
+  membersAt: (index: string, day: string) =>
+    api<MembersAt>(`/api/indices/${q(index)}/members-at?day=${day}`),
   journal: () => api<JournalEntry[]>("/api/journal"),
-  addPick: (p: PickRequest) => api<JournalEntry>("/api/journal", json("POST", p)),
+  addPick: (p: PickRequest) =>
+    api<JournalEntry>("/api/journal", json("POST", p)),
   journalChanges: () => api<JournalChange[]>("/api/journal/changes"),
-  addJournalChange: (c: Omit<JournalChange, "id" | "created_at">) => api<JournalChange>("/api/journal/changes", json("POST", c)),
-  board: (side: BoardSide, day?: string) => api<BoardResponse>(`/api/board?side=${side}${day ? `&day=${day}` : ""}`),
-  multiBatch: (req: MultiRequest) => api<MultiResponse>("/api/backtests/multi", json("POST", req)),
-  runs: (saved: boolean) => api<RunItem[]>(`/api/backtests/runs?saved=${saved}`),
+  addJournalChange: (c: Omit<JournalChange, "id" | "created_at">) =>
+    api<JournalChange>("/api/journal/changes", json("POST", c)),
+  board: (side: BoardSide, day?: string) =>
+    api<BoardResponse>(`/api/board?side=${side}${day ? `&day=${day}` : ""}`),
+  multiBatch: (req: MultiRequest) =>
+    api<MultiResponse>("/api/backtests/multi", json("POST", req)),
+  runs: (saved: boolean) =>
+    api<RunItem[]>(`/api/backtests/runs?saved=${saved}`),
   run: (id: number) => api<RunDetail>(`/api/backtests/runs/${id}`),
-  patchRun: (id: number, patch: RunPatch) => api<RunItem>(`/api/backtests/runs/${id}`, json("PATCH", patch)),
+  patchRun: (id: number, patch: RunPatch) =>
+    api<RunItem>(`/api/backtests/runs/${id}`, json("PATCH", patch)),
   deleteRun: (id: number) =>
     fetch(`/api/backtests/runs/${id}`, { method: "DELETE" }).then((r) => {
-      if (!r.ok) throw new ApiError("Could not delete the run.", r.status, "error");
+      if (!r.ok)
+        throw new ApiError("Could not delete the run.", r.status, "error");
     }),
   paperSync: () => api<Snapshot>("/api/paper/sync", { method: "POST" }),
-  paperPreview: (req: OrderRequest) => api<Preview>("/api/paper/preview", json("POST", req)),
-  paperPlace: (req: OrderRequest) => api<PaperOrder>("/api/paper/orders", json("POST", req)),
-  paperModify: (id: number, ch: OrderChanges) => api<PaperOrder>(`/api/paper/orders/${id}`, json("PATCH", ch)),
-  paperCancel: (id: number) => api<PaperOrder>(`/api/paper/orders/${id}`, { method: "DELETE" }),
-  paperExit: (symbol: string, product: Product) => api<PaperOrder>("/api/paper/exit", json("POST", { symbol, product })),
-  paperReset: () => api<{ opening: string; resets: number }>("/api/paper/reset", { method: "POST" }),
+  paperPreview: (req: OrderRequest) =>
+    api<Preview>("/api/paper/preview", json("POST", req)),
+  paperPlace: (req: OrderRequest) =>
+    api<PaperOrder>("/api/paper/orders", json("POST", req)),
+  paperModify: (id: number, ch: OrderChanges) =>
+    api<PaperOrder>(`/api/paper/orders/${id}`, json("PATCH", ch)),
+  paperCancel: (id: number) =>
+    api<PaperOrder>(`/api/paper/orders/${id}`, { method: "DELETE" }),
+  paperExit: (symbol: string, product: Product) =>
+    api<PaperOrder>("/api/paper/exit", json("POST", { symbol, product })),
+  paperReset: () =>
+    api<{ opening: string; resets: number }>("/api/paper/reset", {
+      method: "POST",
+    }),
   paperAnalysis: () => api<Analysis>("/api/paper/analysis"),
-  paperCharges: (body: { product: Product; side: "buy" | "sell"; qty: number; price: string; day?: string }) => api<ChargeParts>("/api/paper/charges", json("POST", body)),
+  paperCharges: (body: {
+    product: Product;
+    side: "buy" | "sell";
+    qty: number;
+    price: string;
+    day?: string;
+  }) => api<ChargeParts>("/api/paper/charges", json("POST", body)),
   patterns: () => api<PatternInfo[]>("/api/patterns"),
   patternsLive: () => api<LivePatterns>("/api/patterns/live"),
-  movers: (universe: Universe) => api<Movers>(`/api/market/movers?universe=${universe}`),
+  movers: (universe: Universe) =>
+    api<Movers>(`/api/market/movers?universe=${universe}`),
   patternJournal: () => api<PatternJournal>("/api/journal/patterns"),
-  patternJournalWeek: (code: string, monday?: string | null) => api<JWeek>(`/api/journal/patterns/week?code=${q(code)}${monday ? `&monday=${q(monday)}` : ""}`),
-  patternJournalDays: (id: number, code: string) => api<JDay[]>(`/api/journal/patterns/${id}/days?code=${q(code)}`),
-  patternEdges: (symbol: string) => api<StockEdges>(`/api/patterns/edges?symbol=${q(symbol)}`),
-  patternMarks: (symbol: string, interval = "1d") => api<PatternMark[]>(`/api/patterns/marks?symbol=${q(symbol)}&interval=${q(interval)}`),
-  patternBacktest: (body: PatternSetup) => api<PatternRun>("/api/patterns/backtest", json("POST", body)),
+  patternJournalWeek: (code: string, monday?: string | null) =>
+    api<JWeek>(
+      `/api/journal/patterns/week?code=${q(code)}${monday ? `&monday=${q(monday)}` : ""}`,
+    ),
+  patternJournalDays: (id: number, code: string) =>
+    api<JDay[]>(`/api/journal/patterns/${id}/days?code=${q(code)}`),
+  patternEdges: (symbol: string) =>
+    api<StockEdges>(`/api/patterns/edges?symbol=${q(symbol)}`),
+  patternMarks: (symbol: string, interval = "1d") =>
+    api<PatternMark[]>(
+      `/api/patterns/marks?symbol=${q(symbol)}&interval=${q(interval)}`,
+    ),
+  patternBacktest: (body: PatternSetup) =>
+    api<PatternRun>("/api/patterns/backtest", json("POST", body)),
   telegram: () => api<TelegramStatus>("/api/telegram"),
-  telegramLink: () => api<TelegramLink>("/api/telegram/link", { method: "POST" }),
-  telegramAlerts: (alerts: AlertKind[]) => api<TelegramStatus>("/api/telegram", json("PATCH", { alerts })),
-  telegramUnlink: () => api<TelegramStatus>("/api/telegram", { method: "DELETE" }),
+  telegramLink: () =>
+    api<TelegramLink>("/api/telegram/link", { method: "POST" }),
+  telegramAlerts: (alerts: AlertKind[]) =>
+    api<TelegramStatus>("/api/telegram", json("PATCH", { alerts })),
+  telegramUnlink: () =>
+    api<TelegramStatus>("/api/telegram", { method: "DELETE" }),
   paperAuto: () => api<AutoSettings>("/api/paper/auto"),
-  paperAutoSave: (body: { enabled: boolean; strategies: string[]; universe: string; per_trade: string }) =>
-    api<AutoSettings>("/api/paper/auto", json("PUT", body)),
-  paperAutoKill: () => api<AutoSettings>("/api/paper/auto/kill", { method: "POST" }),
+  paperAutoSave: (body: {
+    enabled: boolean;
+    strategies: string[];
+    universe: string;
+    per_trade: string;
+  }) => api<AutoSettings>("/api/paper/auto", json("PUT", body)),
+  paperAutoKill: () =>
+    api<AutoSettings>("/api/paper/auto/kill", { method: "POST" }),
   paperMtf: (symbol: string) => api<MtfInfo>(`/api/paper/mtf/${q(symbol)}`),
-  paperTrades: (before?: number) => api<PaperFill[]>(`/api/paper/trades${before ? `?before=${before}` : ""}`),
-  saveBrokerProfile: (p: Omit<BrokerProfile, "id">) => api<BrokerProfile>("/api/backtests/broker-profile", json("PUT", p)),
+  paperTrades: (before?: number) =>
+    api<PaperFill[]>(`/api/paper/trades${before ? `?before=${before}` : ""}`),
+  saveBrokerProfile: (p: Omit<BrokerProfile, "id">) =>
+    api<BrokerProfile>("/api/backtests/broker-profile", json("PUT", p)),
   deleteBrokerProfile: () =>
     fetch("/api/backtests/broker-profile", { method: "DELETE" }).then((r) => {
-      if (!r.ok) throw new ApiError("Could not remove your broker charges.", r.status, "error");
+      if (!r.ok)
+        throw new ApiError(
+          "Could not remove your broker charges.",
+          r.status,
+          "error",
+        );
     }),
 };
 
@@ -243,7 +409,15 @@ export type SystemStatus = {
   cached_stocks: number;
   areas: { name: string; used_mb: number; budget_mb: number }[];
   datasets: { name: string; as_of: string; stale: boolean }[];
-  verified: { key: string; name: string; verified_on: string; days: number; max_age_days: number; due: boolean; check: string }[];
+  verified: {
+    key: string;
+    name: string;
+    verified_on: string;
+    days: number;
+    max_age_days: number;
+    due: boolean;
+    check: string;
+  }[];
 };
 
 /** Where a symbol lives in the app. */
@@ -253,7 +427,10 @@ export function hrefFor(i: { symbol: string; kind: Kind }): string {
 
 // ---------- F&O wallets: paper (live market) and simulator (a replayed day) ----------
 
-export type FnoSimPaper = FnoPaper & { sim_day: string | null; clock_ts: number | null };
+export type FnoSimPaper = FnoPaper & {
+  sim_day: string | null;
+  clock_ts: number | null;
+};
 
 /** What the F&O screens need from a wallet; the simulator one sends its clock with each call. */
 export type FnoPaperClient = {
@@ -287,12 +464,32 @@ export function simPaperClient(ts: () => number): FnoPaperClient {
   return {
     key: SIM_PAPER_KEY,
     sync: () => endpoints.fnoSimSync(ts()),
-    place: (req) => api<FnoPlaced>("/api/fno/sim/orders", json("POST", { ...req, product: "MIS", ts: ts() })),
-    cancel: (id) => api<FnoPaper>(`/api/fno/sim/orders/${id}?ts=${ts()}`, { method: "DELETE" }),
-    exit: (token) => api<FnoPlaced>("/api/fno/sim/exit", json("POST", { token, product: "MIS", ts: ts() })),
+    place: (req) =>
+      api<FnoPlaced>(
+        "/api/fno/sim/orders",
+        json("POST", { ...req, product: "MIS", ts: ts() }),
+      ),
+    cancel: (id) =>
+      api<FnoPaper>(`/api/fno/sim/orders/${id}?ts=${ts()}`, {
+        method: "DELETE",
+      }),
+    exit: (token) =>
+      api<FnoPlaced>(
+        "/api/fno/sim/exit",
+        json("POST", { token, product: "MIS", ts: ts() }),
+      ),
     reset: endpoints.fnoSimReset,
-    trades: (token) => api<FnoTrades>(`/api/fno/sim/trades?contract=${q(token)}&ts=${ts()}`),
-    exits: (body) => api<FnoPaper>("/api/fno/sim/exits", json("POST", { ...body, product: "MIS", ts: ts() })),
-    modify: (id, price) => api<FnoPlaced>(`/api/fno/sim/orders/${id}`, json("PATCH", price === null ? { ts: ts() } : { price, ts: ts() })),
+    trades: (token) =>
+      api<FnoTrades>(`/api/fno/sim/trades?contract=${q(token)}&ts=${ts()}`),
+    exits: (body) =>
+      api<FnoPaper>(
+        "/api/fno/sim/exits",
+        json("POST", { ...body, product: "MIS", ts: ts() }),
+      ),
+    modify: (id, price) =>
+      api<FnoPlaced>(
+        `/api/fno/sim/orders/${id}`,
+        json("PATCH", price === null ? { ts: ts() } : { price, ts: ts() }),
+      ),
   };
 }

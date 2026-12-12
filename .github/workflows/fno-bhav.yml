@@ -13,6 +13,14 @@ on:
         description: "Or start from this day (YYYY-MM-DD); stored days are skipped anyway"
         required: false
         default: ""
+      end:
+        description: "Up to this day (YYYY-MM-DD, blank = today)"
+        required: false
+        default: ""
+      redo:
+        description: "Fetch stored days again too (after a reader fix)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,7 +47,11 @@ jobs:
         env:
           YEARS: ${{ inputs.years }}
           START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          REDO: ${{ inputs.redo }}
         run: |
           args="--years ${YEARS:-5}"
           if [ -n "$START" ]; then args="--from $START"; fi
+          if [ -n "$END" ]; then args="$args --to $END"; fi
+          if [ "$REDO" = "true" ]; then args="$args --redo"; fi
           python scripts/sync_bhav.py --api "$API" $args

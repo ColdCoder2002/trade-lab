@@ -11,7 +11,8 @@ from backend.db.models import FnoSimDay
 from backend.fno.sim import day as sd
 from backend.fno.sim.prices import SimPrices
 from backend.fno.sim.pricing import premium, spot_at
-from tests.fno.sim.helpers import DAY, EXPIRY, PREV, at, seed
+from backend.services.series import Bar
+from tests.fno.sim.helpers import DAY, EXPIRY, NIFTY, PREV, _put, at, minutes, seed
 
 
 @pytest.fixture
@@ -27,6 +28,25 @@ def test_days_and_missing_day(db: Session) -> None:
     assert sd.days(db, DAY) == [PREV]  # never today or later
     with pytest.raises(sd.SimDayMissingError, match="No full Nifty session"):
         sd.build(db, date(2025, 12, 31))
+
+
+def test_days_skip_short_sessions(db: Session) -> None:
+    """A Muhurat-style hour (VIX candle, only 60 index minutes) is not offered."""
+    short = date(2026, 1, 1)
+    from backend.fno import config
+
+    _put(
+        db,
+        NIFTY,
+        "1m",
+        "NSE",
+        minutes(short, 25900)[:60] + minutes(PREV, 25950) + minutes(DAY, 26000),
+    )
+    daily = [Bar(at(d, 0, 0), 1000, 1000, 1000, 1000, 0) for d in (short, PREV, DAY)]
+    _put(db, config.VIX_TOKEN, "1d", "NSE", daily)
+    db.flush()
+    sd.clear_memo()
+    assert sd.days(db, date(2026, 1, 6)) == [PREV, DAY]
 
 
 def test_estimated_day_packet(db: Session) -> None:

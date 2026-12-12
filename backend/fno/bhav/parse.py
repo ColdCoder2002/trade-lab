@@ -6,14 +6,16 @@ on or after the day is kept, for strikes near the futures close."""
 
 import csv
 import io
+import statistics
 import zipfile
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
 UDIFF_FROM = date(2024, 7, 8)
 KEEP_POINTS = 1500  # strikes within this many points of the futures close
-VERSION = 1
+VERSION = 2  # 2: lot size of the nearest option expiry, not of the near future
 
 
 class BhavError(Exception):
@@ -35,7 +37,8 @@ class _Row:
     vol: int
     lot: int | None  # UDiFF only
     contracts: float
-    value: float  # rupees traded
+    value: float  # rupees traded (options: notional, strike + premium)
+    settle: float
 
 
 def url(day: date) -> str:
@@ -73,6 +76,7 @@ def _old(r: dict[str, str]) -> _Row | None:
         None,
         _f(r.get("CONTRACTS", "")),
         _f(r.get("VAL_INLAKH", "")) * 100_000,
+        _f(r.get("SETTLE_PR", "")),
     )
 
 
@@ -99,6 +103,7 @@ def _udiff(r: dict[str, str]) -> _Row | None:
         lot,
         vol / lot if lot else 0.0,
         _f(r.get("TtlTrfVal", "")),
+        _f(r.get("SttlmPric", "")),
     )
 
 
@@ -116,14 +121,25 @@ def _rows(blob: bytes) -> list[_Row]:
 
 
 def _lot(fut: _Row, opts: list[_Row]) -> int:
-    """The lot size: printed in UDiFF; in old files traded value / (contracts x price) of the
-    near future, rounded to 5 (gives 75 / 50 / 25 cleanly)."""
-    printed = fut.lot or next((r.lot for r in opts if r.lot), None)
+    """The lot size of these options (one expiry): printed in UDiFF; in old files the notional
+    traded / (contracts x (strike + settle price)), which NSE fixes per contract, so a lot
+    change shows up on the right expiry. Rounded to 5 (75 / 50 / 25 / 65). The near future
+    only as a last resort: it may still carry the lot size from before a change."""
+    printed = Counter(r.lot for r in opts if r.lot)
     if printed:
-        return printed
+        return printed.most_common(1)[0][0]
+    each = [
+        r.value / (r.contracts * (r.strike + r.settle))
+        for r in opts
+        if r.contracts >= 1 and r.strike + r.settle > 0 and r.value > 0
+    ]
+    if each:
+        return int(round(statistics.median(each) / 5) * 5)
+    if fut.lot:
+        return fut.lot
     price = fut.c or fut.o
     if fut.contracts <= 0 or price <= 0:
-        raise BhavError("no lot size: the near future did not trade")
+        raise BhavError("no lot size: nothing traded")
     return int(round(fut.value / (fut.contracts * price) / 5) * 5)
 
 
@@ -146,7 +162,7 @@ def parse(blob: bytes, day: date) -> dict[str, Any]:
         "v": VERSION,
         "day": day.isoformat(),
         "expiry": expiry.isoformat(),
-        "lot": _lot(fut, near or opts),
+        "lot": _lot(fut, [r for r in opts if r.expiry == expiry]),
         "fut": [fut.o, fut.h, fut.low, fut.c],
         "opts": [[int(r.strike), r.opt, r.o, r.h, r.low, r.c, r.oi, r.doi] for r in near],
     }
