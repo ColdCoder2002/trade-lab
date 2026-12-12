@@ -43,7 +43,7 @@ jobs:
             gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
             sleep 120
           fi
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/local-api
       - name: Contracts, then candles in batches until done
         run: python scripts/sync_fno.py --api "$API"
