@@ -50,7 +50,7 @@ describe("schedule", () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchFn);
     let job: Promise<unknown> = Promise.resolve();
-    await worker.scheduled({ cron: "40 10 * * 1-5" }, env, { waitUntil: (p) => (job = p) });
+    await worker.scheduled({ cron: "40 10 * * MON-FRI" }, env, { waitUntil: (p) => (job = p) });
     await job;
     expect(fetchFn.mock.calls[0][0]).toContain("/workflows/fno-data.yml/dispatches");
     vi.unstubAllGlobals();
@@ -60,7 +60,7 @@ describe("schedule", () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchFn);
     let job: Promise<unknown> = Promise.resolve();
-    await worker.scheduled({ cron: "30 0 * * 0" }, env, { waitUntil: (p) => (job = p) });
+    await worker.scheduled({ cron: "30 0 * * SUN" }, env, { waitUntil: (p) => (job = p) });
     await job;
     expect(fetchFn.mock.calls[0][0]).toContain("/workflows/proven-stats.yml/dispatches");
     vi.unstubAllGlobals();
