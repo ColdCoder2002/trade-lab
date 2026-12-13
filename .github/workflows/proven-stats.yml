@@ -1,8 +1,8 @@
 name: Proven stats
 
 on:
-  schedule:
-    - cron: "30 0 * * 0" # Sunday 06:00 IST
+  # Sunday 06:00 IST, started by the Cloudflare alarm (workers/alarm): GitHub's own Sunday
+  # schedules were skipped. Pattern edges and the weekly report follow this run.
   workflow_dispatch:
 
 permissions:

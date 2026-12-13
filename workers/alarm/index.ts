@@ -9,6 +9,7 @@ export const WORKFLOW = "daily-candles.yml";
 export const SCHEDULE: Record<string, string> = {
   "40 10 * * 1-5": "fno-data.yml", // 16:10 IST: options vanish from Angel after expiry
   "30 13 * * 1-5": WORKFLOW, // 19:00 IST
+  "30 0 * * 0": "proven-stats.yml", // Sunday 06:00 IST; Pattern edges and the weekly report follow
 };
 
 export interface Env {

@@ -54,6 +54,8 @@ class FakeAngel:
     # getOIData rows [timestamp, oi] per (token, angel_interval)
     oi: dict[tuple[str, str], list[tuple[str, int]]] = field(default_factory=dict)
     reject_candles: bool = False
+    # Angel logs the user in but refuses their key for market data ("Invalid API Key")
+    key_refused_for_data: bool = False
     quote: dict[str, object] = field(
         default_factory=lambda: {
             "ltp": 1450.5,
@@ -95,6 +97,8 @@ class FakeAngel:
             jwt = make_jwt(int(time.time()) + 3600, body["clientcode"])
             data = {"jwtToken": f"Bearer {jwt}", "refreshToken": "ref-1", "feedToken": "feed-1"}
             return httpx.Response(200, json={"status": True, "data": data})
+        if self.key_refused_for_data and req.url.path not in (angel.LOGIN, angel.PROFILE):
+            return httpx.Response(200, json={"status": False, "message": "Invalid API Key"})
         if req.url.path == angel.PROFILE:
             token = req.headers["Authorization"].removeprefix("Bearer ")
             payload = token.split(".")[1]

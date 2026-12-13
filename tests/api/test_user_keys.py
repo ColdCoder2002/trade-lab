@@ -89,6 +89,19 @@ def test_user_without_key_is_sent_back_to_login(
     assert res.json()["error"]["code"] == "angel_session_expired"
 
 
+def test_key_refused_for_data_says_so_and_is_not_a_session_expiry(
+    client: TestClient, fake_angel: FakeAngel
+) -> None:
+    client.post("/api/auth/login", json=FRIEND)
+    fake_angel.key_refused_for_data = True
+    res = client.get("/api/candles", params={"symbol": "RELIANCE"})
+    assert res.status_code == 403
+    err = res.json()["error"]
+    assert err["code"] == "api_key_invalid"
+    assert "Trading APIs" in err["message"]
+    assert client.get("/api/auth/me").status_code == 200  # still signed in
+
+
 def test_cron_uses_owners_stored_key_without_env(
     client: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
 ) -> None:

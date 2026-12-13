@@ -82,6 +82,17 @@ def angel_client(angel: AngelFactory, session: AuthSession) -> AngelClient:
     return angel(api_key, sessions.angel_jwt(session, key))
 
 
+KEY_REJECTED = (
+    "Angel does not accept your SmartAPI key for market data. Make a new key under "
+    '"Trading APIs" on smartapi.angelone.in, then log in again with that key.'
+)
+
+
+def key_rejected(exc: RejectedError) -> bool:
+    """Angel's answer when the SmartAPI key itself is refused (logging in can still work)."""
+    return str(exc).strip().lower() in {"invalid api key", "ag8004"}
+
+
 @contextmanager
 def angel_errors(user: User, what: str) -> Iterator[None]:
     """Map Angel failures to friendly API errors."""
@@ -93,6 +104,8 @@ def angel_errors(user: User, what: str) -> Iterator[None]:
         ) from exc
     except RejectedError as exc:
         log.warning("angel_rejected", extra={"user_id": user.id, "angel_code": str(exc)})
+        if key_rejected(exc):
+            raise ApiError(403, "api_key_invalid", KEY_REJECTED) from exc
         raise ApiError(
             401, "angel_session_expired", "Angel session expired. Please log in again."
         ) from exc

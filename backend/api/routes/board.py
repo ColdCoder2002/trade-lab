@@ -1,6 +1,7 @@
 """Signal Board: nightly / weekly jobs (cron secret) and the board for logged-in users."""
 
 import json
+import logging
 from collections import defaultdict
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -26,6 +27,7 @@ from backend.db.models import (
 )
 from backend.db.session import get_db
 from backend.services import (
+    alerts,
     board,
     delivery,
     pattern_alerts,
@@ -35,6 +37,7 @@ from backend.services import (
 )
 
 router = APIRouter()
+log = logging.getLogger("trade_lab.cron")
 IST = ZoneInfo("Asia/Kolkata")
 
 
@@ -86,7 +89,15 @@ class PatternJournalOut(JobOut):
 )
 def pattern_journal_run(body: JobIn, db: Annotated[Session, Depends(get_db)]) -> PatternJournalOut:
     """Nightly after the scan: new top-pattern signals, then their 4 paper trades updated
-    (resume with next_cursor)."""
+    (resume with next_cursor). The first call warns the owner when the stocks' pattern
+    records are missing or old, because then no top pattern and no alert can come."""
+    if not body.cursor and (why := pattern_edges.health(db)) is not None:
+        log.warning("pattern_edges_unhealthy", extra={"why": why})
+        alerts.notify_owner(
+            db,
+            "system",
+            f"⚠️ <b>No pattern alerts</b>\nTonight {why}. Run the Pattern edges workflow on GitHub.",
+        )
     res = pattern_journal.run(db, int(body.cursor) if body.cursor else None, body.budget_s)
     return PatternJournalOut(
         processed=res.processed,

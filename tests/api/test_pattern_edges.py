@@ -49,3 +49,33 @@ def test_pattern_journal_cron_needs_the_secret_and_resumes(
     auth = {"Authorization": f"Bearer {SECRET}"}
     res = client.post("/api/cron/pattern-journal", json={"budget_s": 50}, headers=auth).json()
     assert res["done"] and res["new_signals"] == 0 and res["changes"] == 0
+
+
+def test_empty_pattern_records_warn_the_owner_once_a_night(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CRON_SECRET", SECRET)
+    sent: list[str] = []
+    monkeypatch.setattr(
+        "backend.services.alerts.notify_owner", lambda db, kind, text: sent.append(text) or True
+    )
+    auth = {"Authorization": f"Bearer {SECRET}"}
+    client.post("/api/cron/pattern-journal", json={"budget_s": 50}, headers=auth)
+    client.post("/api/cron/pattern-journal", json={"cursor": "5", "budget_s": 50}, headers=auth)
+    assert len(sent) == 1 and "No pattern alerts" in sent[0] and "empty" in sent[0]
+
+
+def test_pattern_records_health(session_factory: sessionmaker[Session]) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from backend.db.models import PatternEdge
+    from backend.services import pattern_edges
+
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+    reliance = "2885"
+    with session_factory() as db:
+        assert "empty" in (pattern_edges.health(db, now) or "")
+        db.add(PatternEdge(token=reliance, data="{}", first_ts=0, last_ts=0, updated_at=now))
+        db.commit()
+        assert pattern_edges.health(db, now) is None
+        assert "9 days old" in (pattern_edges.health(db, now + timedelta(days=9)) or "")

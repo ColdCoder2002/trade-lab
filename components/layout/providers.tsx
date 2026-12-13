@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import { useState } from "react";
 
 import { ApiError } from "@/lib/api";
+import { KeyBanner } from "@/components/auth/key-banner";
 import { SessionProvider } from "@/components/auth/session";
 import { SearchProvider } from "@/components/layout/search-palette";
 import { ThemeProvider } from "@/components/layout/theme";
@@ -31,6 +32,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <MotionConfig reducedMotion="user">
         <ThemeProvider>
           <SessionProvider>
+            <KeyBanner />
             <SearchProvider>
               <ToastProvider>
                 <TicketProvider>{children}</TicketProvider>

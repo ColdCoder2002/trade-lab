@@ -1,8 +1,9 @@
 name: Pattern edges
 
 on:
-  schedule:
-    - cron: "30 2 * * 0" # Sunday 08:00 IST (after Proven stats)
+  workflow_run: # right after Proven stats (Sunday 06:00 IST, Cloudflare alarm)
+    workflows: ["Proven stats"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60 # ~880 stocks took over 30 min against Supabase (13 Dec)
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       SESSION_ENC_KEY: ${{ secrets.SESSION_ENC_KEY }}

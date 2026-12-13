@@ -1,8 +1,9 @@
 name: Pattern weekly report
 
 on:
-  schedule:
-    - cron: "30 3 * * 0" # Sunday 09:00 IST
+  workflow_run: # after Pattern edges, every Sunday morning
+    workflows: ["Pattern edges"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:

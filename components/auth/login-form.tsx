@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 
+import { ASK_KEY_FLAG } from "@/components/auth/key-banner";
 import { useSession, type Me } from "@/components/auth/session";
 
 async function readError(
@@ -21,12 +22,21 @@ async function readError(
 const inputCls =
   "mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900/60 px-3 py-2 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20";
 
+function askKeyFlag(): boolean {
+  try {
+    return typeof window !== "undefined" && sessionStorage.getItem(ASK_KEY_FLAG) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function LoginForm() {
   const { signedIn } = useSession();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // shown on the first login (server asks) or when the user wants to change it
-  const [askKey, setAskKey] = useState(false);
+  // "Change SmartAPI key" on the key banner sends the user here with the key field open
+  const [askKey, setAskKey] = useState(askKeyFlag);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -55,6 +65,9 @@ export function LoginForm() {
       }
       form.reset();
       setAskKey(false);
+      try {
+        sessionStorage.removeItem(ASK_KEY_FLAG);
+      } catch {}
       signedIn((await res.json()) as Me);
     } catch {
       setError("Network error. Please try again.");

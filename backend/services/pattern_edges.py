@@ -4,8 +4,9 @@ row per stock; read by the Pattern Lab, the patterns list and the alerts."""
 import json
 import time
 from collections.abc import Callable, Iterable
+from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.analytics.patterns.edge import EDGE_VERSION, Edge, EdgeSet, edges
@@ -124,3 +125,19 @@ def tops(db: Session, tokens: Iterable[str]) -> dict[str, dict[str, Edge]]:
         if e is not None:
             out[row.token] = {x.pattern: x for x in e.top}
     return out
+
+
+STALE_AFTER = timedelta(days=8)  # refreshed every Sunday; a missed week is a problem
+
+
+def health(db: Session, now: datetime | None = None) -> str | None:
+    """Why there can be no top patterns (and so no pattern alerts), or None when fine."""
+    n, newest = db.execute(select(func.count(), func.max(PatternEdge.updated_at))).one()
+    if not n:
+        return "no stock has its pattern record (the Pattern edges table is empty)"
+    now = now or utcnow()
+    if newest is not None and newest.tzinfo is None:
+        newest = newest.replace(tzinfo=now.tzinfo)
+    if newest is not None and now - newest > STALE_AFTER:
+        return f"the stocks' pattern records are {(now - newest).days} days old"
+    return None

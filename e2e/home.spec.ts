@@ -240,3 +240,24 @@ test("the key field can be opened to change the key", async ({ page }) => {
     .click();
   await expect(page.getByLabel("Your SmartAPI key")).toBeVisible();
 });
+
+test("a refused SmartAPI key shows a banner that leads to the key field", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.route("**/api/market/overview", (r) =>
+    r.fulfill({
+      status: 403,
+      json: {
+        error: {
+          code: "api_key_invalid",
+          message: 'Angel does not accept your SmartAPI key for market data. Make a new key under "Trading APIs" on smartapi.angelone.in, then log in again with that key.',
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  const banner = page.getByTestId("key-banner");
+  await expect(banner).toContainText("Trading APIs");
+  await banner.getByRole("button", { name: "Change SmartAPI key" }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(page.getByLabel("Your SmartAPI key")).toBeVisible();
+});

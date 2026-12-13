@@ -55,4 +55,14 @@ describe("schedule", () => {
     expect(fetchFn.mock.calls[0][0]).toContain("/workflows/fno-data.yml/dispatches");
     vi.unstubAllGlobals();
   });
+
+  it("starts the Sunday chain with Proven stats at 06:00 IST", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchFn);
+    let job: Promise<unknown> = Promise.resolve();
+    await worker.scheduled({ cron: "30 0 * * 0" }, env, { waitUntil: (p) => (job = p) });
+    await job;
+    expect(fetchFn.mock.calls[0][0]).toContain("/workflows/proven-stats.yml/dispatches");
+    vi.unstubAllGlobals();
+  });
 });

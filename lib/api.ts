@@ -72,6 +72,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired on window when Angel refuses the user's SmartAPI key; detail = the message. */
+export const KEY_REFUSED_EVENT = "tl:key-refused";
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
@@ -84,6 +87,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       message = body.error?.message ?? message;
       code = body.error?.code ?? code;
     } catch {}
+    if (code === "api_key_invalid" && typeof window !== "undefined")
+      window.dispatchEvent(new CustomEvent(KEY_REFUSED_EVENT, { detail: message }));
     throw new ApiError(message, res.status, code);
   }
   return (await res.json()) as T;
