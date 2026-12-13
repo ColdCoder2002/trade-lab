@@ -56,9 +56,12 @@ def test_empty_pattern_records_warn_the_owner_once_a_night(
 ) -> None:
     monkeypatch.setenv("CRON_SECRET", SECRET)
     sent: list[str] = []
-    monkeypatch.setattr(
-        "backend.services.alerts.notify_owner", lambda db, kind, text: sent.append(text) or True
-    )
+
+    def notify(db: object, kind: str, text: str) -> bool:
+        sent.append(text)
+        return True
+
+    monkeypatch.setattr("backend.services.alerts.notify_owner", notify)
     auth = {"Authorization": f"Bearer {SECRET}"}
     client.post("/api/cron/pattern-journal", json={"budget_s": 50}, headers=auth)
     client.post("/api/cron/pattern-journal", json={"cursor": "5", "budget_s": 50}, headers=auth)
