@@ -10,6 +10,7 @@ test("F&O strategies: report cards with PASS / FAIL, train vs test, trades by ye
   await expect(page.getByRole("heading", { name: "Strategies" })).toBeVisible();
   const orb = page.getByTestId("card-orb");
   await expect(orb).toContainText("PASS");
+  await expect(orb).toContainText("Watch only · no alerts");
   await expect(orb).toContainText("+0.25R");
   const sweep = page.getByTestId("card-sweep");
   await expect(sweep).toContainText("FAIL");

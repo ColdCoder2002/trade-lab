@@ -61,6 +61,7 @@ function Card({ c }: { c: StrategyCard }) {
         <div className="min-w-0">
           <h2 className="font-bold">{c.name}</h2>
           <p className="text-xs text-f-mu">{c.idea}</p>
+          {!c.alerts && <p className="mt-0.5 text-[11px] font-semibold text-f-z">Watch only · no alerts</p>}
         </div>
         <span className={`whitespace-nowrap rounded border px-2 py-0.5 text-xs font-extrabold ${TONE[v.tone]}`}>
           {v.label}

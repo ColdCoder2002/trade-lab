@@ -65,3 +65,4 @@ class Strategy:
     decide: Callable[[Context], Signal | None]
     idea: str = ""  # one line for the report card
     version: int = 1  # bump when the rule changes (its stored results are then redone)
+    alerts: bool = False  # live calls only when the owner switches it on (and it passes)

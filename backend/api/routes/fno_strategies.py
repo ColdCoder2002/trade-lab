@@ -35,6 +35,7 @@ class CardOut(BaseModel):
     name: str
     idea: str
     status: Literal["ok", "outdated", "not_run"]  # outdated: the rule changed since the run
+    alerts: bool  # False = watch only: shown here and in Replay, never sent live
     ran_at: datetime | None = None
     days: int = 0
     first_day: date | None = None
@@ -110,7 +111,9 @@ def cards(found: Found, db: Db) -> CardsOut:
     for s in ALL:
         row = rows.get(s.key)
         if row is None:
-            out.append(CardOut(key=s.key, name=s.name, idea=s.idea, status="not_run"))
+            out.append(
+                CardOut(key=s.key, name=s.name, idea=s.idea, status="not_run", alerts=s.alerts)
+            )
             continue
         c = json.loads(row.card)
         out.append(
@@ -118,6 +121,7 @@ def cards(found: Found, db: Db) -> CardsOut:
                 key=s.key,
                 name=s.name,
                 idea=s.idea,
+                alerts=s.alerts,
                 status="ok" if row.version == store.version(s) else "outdated",
                 ran_at=row.ran_at,
                 days=row.days,

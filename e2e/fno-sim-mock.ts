@@ -154,6 +154,7 @@ export const fnoStrategiesMock = {
       name,
       idea: "Idea",
       status: "ok",
+      alerts: false,
       ran_at: "2026-12-13T20:00:00Z",
       days: 1461,
       first_day: "2021-01-01",

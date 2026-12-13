@@ -1,6 +1,6 @@
 """The first five price-action strategies (owner 2026-12-12). Plain rules, first guesses: the
 backtest says which ones made money. Each takes at most one trade a day, from 09:30 to 14:30,
-risks 10-60 Nifty points and aims for 2R.
+risks 10-60 Nifty points and aims for 2R. Watch only (owner 2026-12-14): never live alerts.
 """
 
 from datetime import datetime, time

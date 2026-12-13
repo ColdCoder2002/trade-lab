@@ -16,6 +16,7 @@ export type StrategyCard = {
   name: string;
   idea: string;
   status: "ok" | "outdated" | "not_run";
+  alerts: boolean; // false = watch only, never sent live
   ran_at: string | null;
   days: number;
   first_day: string | null;

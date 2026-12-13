@@ -39,6 +39,7 @@ def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> No
     assert len(items) == 5
     orb = items["orb"]
     assert orb["status"] == "ok" and orb["passed"] is False
+    assert not any(c["alerts"] for c in items.values())  # the first five are watch only
     assert orb["train"]["trades"] == 1 and orb["test"]["trades"] == 2
     assert orb["test"]["avg_r"] == "0.50" and orb["skipped"] == {"too_risky": 2}
     assert "Only 2 test trades (need 40)" in orb["reasons"]
