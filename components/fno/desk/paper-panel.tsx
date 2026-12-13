@@ -78,7 +78,7 @@ export function PaperPanel({
         </p>
       )}
       {shown && (
-        <div className="fno-noscroll min-h-0 flex-1 overflow-y-auto px-3 py-1.5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-1.5">
           {tab === "positions"
             ? positions.map((p) => <PositionRow key={`${p.token}-${p.product}`} p={p} paper={paper} onOpen={() => onOpen(p)} />)
             : [...pending, ...done].map((o) => <OrderRow key={o.id} o={o} paper={paper} />)}

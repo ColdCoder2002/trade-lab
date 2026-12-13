@@ -58,7 +58,7 @@ export function OptionPane({
   const btn = (on: boolean) => `rounded-md px-2 py-1 text-[13px] transition-colors ${on ? "bg-f-pn2 font-semibold text-f-tx" : "text-f-mu hover:bg-f-pn2 hover:text-f-tx"}`;
   return (
     <div className={full ? "fixed inset-0 z-[80] flex flex-col bg-f-bg" : "flex h-full min-h-0 flex-col"} data-testid="option-pane">
-      <div className="fno-noscroll flex flex-none items-center gap-1 overflow-x-auto border-b border-f-ln px-3 py-1.5">
+      <div className="flex flex-none items-center gap-1 overflow-x-auto border-b border-f-ln px-3 py-1.5">
         <b className="mr-1 shrink-0 text-sm">
           NIFTY {f0(tab.strike)} <span className={tab.side === "ce" ? "text-f-ce" : "text-f-pe"}>{sideLabel(tab.side)}</span>
         </b>

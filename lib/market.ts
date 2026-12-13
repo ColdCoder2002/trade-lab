@@ -65,9 +65,20 @@ export function formatDuration(minutes: number): string {
   return `${m}m`;
 }
 
-export function greeting(now: Date = new Date()): string {
-  const h = new Date(now.getTime() + IST_OFFSET_MIN * 60_000).getUTCHours();
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  return "Good evening";
-}
+/** Sector indices shown on the Markets home and in the Daily. */
+export const SECTORS = new Set([
+  "BANKNIFTY",
+  "NIFTYIT",
+  "FINNIFTY",
+  "NIFTYPVTBANK",
+  "NIFTYPSUBANK",
+  "NIFTYAUTO",
+  "NIFTYPHARMA",
+  "NIFTYFMCG",
+  "NIFTYMETAL",
+  "NIFTYENERGY",
+  "NIFTYREALTY",
+  "NIFTYINFRA",
+  "NIFTYMEDIA",
+  "NIFTYCONSUMPTION",
+]);

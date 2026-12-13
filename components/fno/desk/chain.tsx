@@ -139,7 +139,7 @@ export function DeskChain({
         <ColumnPicker cols={cols} onToggle={toggle} />
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={panRef} onScroll={panUpdate} className="fno-noscroll min-h-0 flex-1 overflow-auto" onMouseLeave={() => setHover(null)}>
+      <div ref={panRef} onScroll={panUpdate} className="min-h-0 flex-1 overflow-auto" onMouseLeave={() => setHover(null)}>
         <table className="w-full table-fixed border-collapse" style={{ minWidth: minW }}>
           <colgroup>
             {ceCols.map((k) => (

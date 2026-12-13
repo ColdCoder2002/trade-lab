@@ -17,25 +17,6 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-export function SearchButton({ onOpen }: { onOpen: () => void }) {
-  return (
-    <button
-      onClick={onOpen}
-      aria-label="Search stocks"
-      className="flex h-9 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 text-sm text-zinc-500 transition-colors hover:border-zinc-700 hover:text-zinc-300"
-    >
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-      </svg>
-      <span className="hidden whitespace-nowrap xl:inline">Search…</span>
-      <kbd className="hidden whitespace-nowrap rounded border border-zinc-700 px-1.5 text-[10px] text-zinc-500 xl:inline">
-        Ctrl K
-      </kbd>
-    </button>
-  );
-}
-
 export function SearchPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const [text, setText] = useState("");

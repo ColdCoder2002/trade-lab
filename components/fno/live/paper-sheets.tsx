@@ -43,7 +43,7 @@ export function PaperPopup({ open, onClose, label, phone, children }: { open: bo
   // On body, so the chart canvas and the panel's stacking context cannot draw over it.
   return createPortal(
     <div className="fixed inset-0 z-[90] grid place-items-center bg-black/40" onClick={onClose}>
-      <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} className="fno-noscroll max-h-[calc(100dvh-24px)] w-[380px] overflow-y-auto rounded-xl border border-f-ln2 bg-f-pn p-4 text-f-tx shadow-2xl">
+      <div role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} className="max-h-[calc(100dvh-24px)] w-[380px] overflow-y-auto rounded-xl border border-f-ln2 bg-f-pn p-4 text-f-tx shadow-2xl">
         {children}
       </div>
     </div>,

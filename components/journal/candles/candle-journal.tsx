@@ -65,7 +65,7 @@ export function CandleJournal() {
           <WeekCard key={code} code={code} initial={week} />
           <SummaryCard s={sums[code]} color={APPROACH_COLOR[code]} firstDay={shortDay(q.data.started)} />
 
-          <div role="tablist" aria-label="Trade status" className="no-scrollbar flex gap-2 overflow-x-auto">
+          <div role="tablist" aria-label="Trade status" className="flex gap-2 overflow-x-auto">
             {(
               [
                 ["running", "Running"],

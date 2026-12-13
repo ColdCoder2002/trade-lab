@@ -26,8 +26,12 @@ test("stock price moves with relay ticks and our API is not polled meanwhile", a
   await page.goto("/stock/RELIANCE");
   await expect(page.getByRole("heading", { name: "Reliance Industries Ltd." })).toBeVisible();
   await expect.poll(() => wants.length).toBeGreaterThan(0);
-  // Angel's own subscribe request: RELIANCE's token on NSE (exchange 1), quote packets (mode 2)
-  expect(wants).toContainEqual({ correlationID: "tl", action: 1, params: { mode: 2, tokenList: [{ exchangeType: 1, tokens: ["1000"] }] } });
+  // Angel's own subscribe request: RELIANCE's token on NSE (exchange 1), quote packets (mode 2);
+  // the header strip may ask for more tokens in the same request
+  type Want = { correlationID: string; action: number; params: { mode: number; tokenList: { exchangeType: number; tokens: string[] }[] } };
+  await expect
+    .poll(() => (wants as Want[]).some((w) => w.correlationID === "tl" && w.action === 1 && w.params.mode === 2 && w.params.tokenList.some((t) => t.exchangeType === 1 && t.tokens.includes("1000"))))
+    .toBe(true);
 
   const tick = (ltp: number) =>
     relay!.send(Buffer.from(makePacket({ mode: 2, exchange: 1, token: "1000", ltp, ohlc: [1000, 1300, 990, 1000] })));
@@ -46,7 +50,7 @@ test("stock price moves with relay ticks and our API is not polled meanwhile", a
   await expect(page.getByText("1,238.00").first()).toBeVisible();
 });
 
-test("home heatmap and top movers move with ticks", async ({ page, isMobile }) => {
+test("home top movers move with ticks", async ({ page }) => {
   await page.clock.install({ time: MARKET_OPEN });
   await mockApi(page, { user: OWNER });
   await page.route("**/api/live/ticket", (r) =>
@@ -63,11 +67,11 @@ test("home heatmap and top movers move with ticks", async ({ page, isMobile }) =
   await expect(movers.getByRole("link", { name: /TCS Ltd\./ })).toHaveCount(0);
   await expect.poll(() => relay !== null).toBe(true);
 
-  // TCS (token 1001, previous close 1000) jumps 10%: it becomes a gainer and its tile turns green
+  // TCS (token 1001, previous close 1000) jumps 10%: it becomes a gainer
   relay!.send(Buffer.from(makePacket({ mode: 1, exchange: 1, token: "1001", ltp: 1100 })));
   await page.clock.runFor(500);
   await expect(movers.getByRole("link", { name: /TCS Ltd\./ })).toBeVisible();
-  if (!isMobile) await expect(page.getByText("+10.00%").first()).toBeVisible();
+  await expect(movers.getByRole("link", { name: /TCS Ltd\. 1,100\.00/ })).toBeVisible();
 });
 
 test("F&O page: index and option premiums move with ticks, snapshot polling stops", async ({ page, isMobile }) => {

@@ -32,7 +32,7 @@ export function PhoneNifty({ snap, bars, paper, go, back }: { snap: LiveSnapshot
           </IconButton>
         }
       />
-      <div className="fno-noscroll min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-4">
           <div className={`${NUM} text-[30px] font-extrabold tracking-tight`}>{f2(snap.spot.ltp)}</div>
           <Signed value={Number(snap.spot.change)} className="text-[13px] font-semibold">

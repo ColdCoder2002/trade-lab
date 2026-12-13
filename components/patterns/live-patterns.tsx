@@ -29,7 +29,7 @@ const STATE_VALUES: StateFilter[] = ["all", "forming", "confirmed"];
 const SIDE_VALUES: Side[] = ["all", "bull", "bear"];
 
 /** `/patterns` link that keeps the card's filters. */
-export function patternsHref(state: StateFilter, side: Side, universe: Universe = "n500", period: Period = "all"): string {
+function patternsHref(state: StateFilter, side: Side, universe: Universe = "n500", period: Period = "all"): string {
   const q = new URLSearchParams();
   if (period !== "all") q.set("when", period);
   if (state !== "all") q.set("state", state);
@@ -407,61 +407,6 @@ function WatchNote({ universe, outside }: { universe: Universe; outside?: number
     <p className="px-3 pt-2 text-xs text-zinc-500">
       {outside} watchlist stock{outside === 1 ? " is" : "s are"} outside the Nifty 500 and not scanned.
     </p>
-  );
-}
-
-/** Home page preview: the first stocks with the same filters, and a link to the full page. */
-export function LivePatternsCard() {
-  const { rows, info } = useLive();
-  const [state, setState] = useState<StateFilter>("all");
-  const [side, setSide] = useState<Side>("all");
-  const [universe, setUniverse] = useState<Universe>(storedUniverse);
-  const [cf, setCf] = useState<ConfirmFilter>(NO_FILTER);
-  const [period, setPeriod] = useState<Period>("all");
-  const groups = groupLive(inPeriod(rows.data?.rows ?? [], period, rows.data?.days[0]), state, side, universe, null, cf);
-  const forming = !!rows.data?.rows.some((r) => r.state === "forming");
-  const mini = (period === "weekly" ? rows.data?.mini_week : rows.data?.mini) ?? {};
-  return (
-    <section aria-label="Candlestick patterns">
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-          <div>
-            <h2 className="text-xl font-semibold">Candlestick patterns</h2>
-            <p className="text-sm text-zinc-500">Today&apos;s candle and the last 3 sessions</p>
-          </div>
-          <StatusKey forming={forming} />
-        </div>
-        <Filters
-          period={period}
-          setPeriod={setPeriod}
-          state={state}
-          side={side}
-          universe={universe}
-          cf={cf}
-          setCf={setCf}
-          setState={setState}
-          setSide={setSide}
-          setUniverse={(u) => {
-            setUniverse(u);
-            remember(u);
-          }}
-        />
-      </div>
-      <div className="mt-3 space-y-2.5">
-        <WatchNote universe={universe} outside={rows.data?.watch_outside} />
-        {rows.isLoading && <Skeleton className="h-40" />}
-        {rows.error && <p className="text-sm text-amber-300">{(rows.error as Error).message}</p>}
-        {!rows.isLoading && !rows.error && groups.length === 0 && <p className="rounded-2xl border border-zinc-800 p-6 text-center text-sm text-zinc-500">No patterns here right now.</p>}
-        <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2" aria-label="Stocks">
-          {groups.slice(0, 6).map((g) => (
-            <StockCard key={g.symbol} g={g} info={info} bars={mini[g.symbol] ?? []} limits={rows.data?.limits} />
-          ))}
-        </ul>
-        <Link href={patternsHref(state, side, universe, period)} className="block rounded-2xl border border-zinc-800 px-4 py-2.5 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
-          See all candlestick patterns{rows.data ? ` (${groups.length})` : ""} →
-        </Link>
-      </div>
-    </section>
   );
 }
 

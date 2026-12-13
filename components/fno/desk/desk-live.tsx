@@ -39,8 +39,8 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
   // the desk fills the window; no page scrollbar at the edge
   useEffect(() => {
     const el = document.documentElement;
-    el.classList.add("fno-noscroll", "overflow-hidden");
-    return () => el.classList.remove("fno-noscroll", "overflow-hidden");
+    el.classList.add("overflow-hidden");
+    return () => el.classList.remove("overflow-hidden");
   }, []);
 
   const open = (t: Extract<ChartTab, { kind: "option" }>) => {
@@ -57,7 +57,7 @@ export function DeskLive({ snap, prevOi, updatedAt, now, live, failed, slowed, o
       <div className="grid min-h-0 flex-1" style={{ gridTemplateColumns: `minmax(0,1fr) 6px ${side.width}px` }}>
         <section className="flex min-h-0 min-w-0 flex-col ">
           {tabs.length > 1 && (
-            <div className="flex flex-none items-center gap-1 overflow-x-auto border-b border-f-ln bg-f-bar px-2 py-1 fno-noscroll" role="tablist">
+            <div className="flex flex-none items-center gap-1 overflow-x-auto border-b border-f-ln bg-f-bar px-2 py-1" role="tablist">
               {tabs.map((t, i) => (
                 <TabButton
                   key={t.kind === "index" ? "index" : t.token}

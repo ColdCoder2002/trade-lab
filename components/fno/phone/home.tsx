@@ -53,7 +53,7 @@ export function PhoneHome({
       <PhoneTop />
       {simBar}
 
-      <div className="fno-noscroll flex flex-none gap-2 overflow-x-auto px-4 pb-3">
+      <div className="flex flex-none gap-2 overflow-x-auto px-4 pb-3">
         {cards.map((c) => (
           <button
             key={c.name}
@@ -94,7 +94,7 @@ export function PhoneHome({
         ))}
       </div>
 
-      <div className="fno-noscroll min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3.5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3.5">
         {failed && (
           <p className="mb-2.5 rounded-[10px] border border-f-dn/40 px-3 py-2 text-xs text-f-dn" role="alert">
             {failed.message}

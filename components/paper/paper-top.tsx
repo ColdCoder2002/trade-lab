@@ -107,7 +107,7 @@ export function SegmentSwitch<T extends string>({ value, options, onChange }: { 
 
 export function SectionTabs<T extends string>({ value, tabs, onChange }: { value: T; tabs: { id: T; label: string; n?: number | string }[]; onChange: (v: T) => void }) {
   return (
-    <nav aria-label="Paper sections" className="no-scrollbar sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-ink-line bg-ink-bg px-2 sm:static sm:mx-0 sm:px-0">
+    <nav aria-label="Paper sections" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-ink-line bg-ink-bg px-2 sm:static sm:mx-0 sm:px-0">
       {tabs.map((t) => (
         <button
           key={t.id}

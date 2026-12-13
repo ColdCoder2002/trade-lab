@@ -78,7 +78,7 @@ export function OrderBox({ snap, target, paper, onClose }: { snap: LiveSnapshot;
         aria-label="Order"
         data-testid="order-box"
         onClick={(e) => e.stopPropagation()}
-        className="fno-noscroll max-h-[calc(100dvh-24px)] w-[360px] overflow-y-auto rounded-xl border border-f-ln2 bg-f-pn text-f-tx shadow-2xl"
+        className="max-h-[calc(100dvh-24px)] w-[360px] overflow-y-auto rounded-xl border border-f-ln2 bg-f-pn text-f-tx shadow-2xl"
       >
         <div className="flex items-start justify-between border-b border-f-ln px-4 py-3">
           <div>

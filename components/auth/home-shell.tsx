@@ -89,12 +89,12 @@ function Landing() {
 
 export function HomeShell() {
   const { state } = useSession();
+  if (state.kind === "user") return <MarketsHome />;
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-center px-4 py-8 sm:py-10">
       {state.kind === "loading" && <div className="mt-20 h-8 w-8 animate-spin rounded-full border-2 border-zinc-700 border-t-emerald-400" />}
       {state.kind === "error" && <p className="text-sm text-red-400">Could not check login. Please refresh.</p>}
       {state.kind === "guest" && <Landing />}
-      {state.kind === "user" && <MarketsHome name={state.me.name || state.me.client_code} />}
     </div>
   );
 }

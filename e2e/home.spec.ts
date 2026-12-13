@@ -28,24 +28,18 @@ test("login shows the dashboard and logout returns to login", async ({
   const calls = await mockApi(page);
   await page.goto("/");
   await fillLogin(page);
-  await expect(page.getByRole("heading", { name: OWNER.name })).toBeVisible();
-  await expect(page.getByText("Nifty 50 heatmap")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Nifty 50/ })).toBeVisible();
 
   // MPIN and TOTP travel only in the POST body, never in a URL.
   const login = calls.find((c) => c.url().includes("/api/auth/login"));
   expect(login?.method()).toBe("POST");
   for (const c of calls) expect(c.url()).not.toMatch(/1111|123456/);
 
-  if (isMobile) {
-    await page.getByRole("button", { name: "Open menu" }).click();
-    await expect(
-      page.getByRole("button", { name: "Close menu" }),
-    ).toBeVisible();
-  }
+  await page.getByRole("button", { name: isMobile ? "More" : "Account", exact: true }).click();
   await page.getByRole("button", { name: "Logout" }).click();
   await expect(page.getByLabel("Angel client code")).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator("#mobile-menu")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "More" })).toHaveCount(0);
 });
 
 test("wrong credentials show the error and clear the TOTP", async ({
@@ -62,111 +56,55 @@ test("wrong credentials show the error and clear the TOTP", async ({
   await expect(page.getByLabel(/TOTP/)).toHaveValue("");
 });
 
-test("markets home: heatmap on top, movers by market cap, candle patterns, tools", async ({
-  page,
-}) => {
+test("markets home: Nifty pulse, rising / falling list, movers, ★ patterns", async ({ page, isMobile }) => {
   const calls = await mockApi(page, { user: OWNER });
   await page.goto("/");
-  await expect(
-    page.getByRole("link", { name: /Nifty 50/ }).first(),
-  ).toBeVisible();
-  await expect(page.getByText("Nifty 50 heatmap")).toBeVisible();
-  await expect(page.getByText("Sectors today")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Nifty 50/ })).toBeVisible();
+  await expect(page.getByRole("figure", { name: "Nifty 50 today" })).toBeVisible();
+  // numbered moments of the day under the chart: at least the open
+  await expect(page.getByRole("list", { name: "The day so far" }).getByText(/Opened/).first()).toBeVisible();
+  if (isMobile) {
+    await expect(page.getByRole("link", { name: /The TradeLab Daily.*Metals look ready · 1 post/ })).toHaveAttribute("href", "/daily");
+  }
+
+  // the breadth bar opens the stocks: a panel on desktop, a sheet on phones
+  await page.getByRole("button", { name: "1 rising, 1 falling: show the stocks" }).click();
+  if (isMobile) {
+    const sheet = page.getByRole("dialog", { name: "Rising and falling stocks" });
+    await expect(sheet.getByRole("link", { name: /RELIANCE/ })).toBeVisible();
+    await sheet.getByRole("button", { name: "1 falling" }).click();
+    await expect(sheet.getByRole("link", { name: /TCS/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+  } else {
+    const panel = page.getByRole("region", { name: "Rising and falling stocks" });
+    await expect(panel.getByRole("link", { name: /RELIANCE/ })).toBeVisible();
+    await expect(panel.getByRole("link", { name: /TCS/ })).toBeVisible();
+  }
+  await expect(page.getByRole("main").getByRole("link", { name: /Nifty Bank/ }).first()).toHaveAttribute("href", "/index/BANKNIFTY");
+  await expect(page.getByRole("region", { name: "Sectors" })).toBeVisible();
 
   const movers = page.getByRole("region", { name: "Top movers" });
-  await expect(
-    movers.getByRole("link", { name: /RELIANCE Ltd\./ }),
-  ).toBeVisible();
+  await expect(movers.getByRole("link", { name: /RELIANCE Ltd\./ })).toBeVisible();
   await expect(movers.getByRole("link", { name: /TCS Ltd\./ })).toHaveCount(0);
   await movers.getByRole("button", { name: "Losers" }).click();
   await expect(movers.getByRole("link", { name: /TCS Ltd\./ })).toBeVisible();
-  await expect(
-    movers.getByRole("link", { name: /RELIANCE Ltd\./ }),
-  ).toHaveCount(0);
+  await expect(movers.getByRole("link", { name: /RELIANCE Ltd\./ })).toHaveCount(0);
   await movers.getByLabel("Market cap").selectOption("mid");
   await expect(movers.getByRole("link", { name: /MIDB Ltd\./ })).toBeVisible();
-  expect(
-    calls.some((c) => c.url().includes("/api/market/movers?universe=mid")),
-  ).toBe(true);
+  expect(calls.some((c) => c.url().includes("/api/market/movers?universe=mid"))).toBe(true);
   const all = movers.getByRole("link", { name: /See all losers/ });
   await expect(all).toHaveAttribute("href", "/movers?u=mid&tab=losers");
   await expect(all).toHaveAttribute("target", "_blank");
 
-  const pats = page.getByRole("region", { name: "Candlestick patterns" });
-  const stock = (s: string) => pats.getByRole("listitem").filter({ hasText: s });
-  await expect(stock("TCS")).toContainText("◔ Forming · 27 Nov · live");
-  // one card per stock, broke out first, with its small chart
-  await expect(pats.getByRole("list", { name: "Stocks" }).getByRole("listitem").first()).toContainText("AAVAS");
-  await expect(stock("AAVAS")).toContainText("↗ Broke out · 25 → 26 Nov");
-  await expect(stock("AAVAS")).toContainText("Bullish ×2");
-  // best pattern on top, the other one in a dropdown
-  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
-  const more = stock("AAVAS").getByRole("button", { name: /1 more pattern/ });
-  await expect(more).toContainText("Best 3/7");
-  await more.click();
-  await expect(stock("AAVAS")).toContainText("Three Outside Up");
-  await expect(stock("AAVAS")).toContainText("✓ Confirmed · 26 Nov");
-  await stock("AAVAS").getByRole("button", { name: "Hide patterns" }).click();
-  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
-  await expect(stock("AAVAS").locator("svg rect")).not.toHaveCount(0);
-  // hover (or tap) explains the status
-  await stock("AAVAS").getByRole("button", { name: "↗ 25 → 26 Nov: what it means" }).click();
-  await expect(page.getByRole("tooltip")).toContainText("On 26 Nov the price closed above the pattern's high");
-  await pats.getByRole("button", { name: "Confirmed: what it means" }).click();
-  await expect(page.getByRole("tooltip")).toContainText("the pattern is complete");
-  // N/7 after each pattern: click for the 7 checks, checked on the day the pattern formed
-  await stock("AAVAS").getByRole("button", { name: "Strong: 5 of 7 confirmations for Bullish Engulfing" }).click();
-  const checks = page.getByRole("dialog", { name: "Bullish Engulfing: confirmations" });
-  await expect(checks).toContainText("Checked at the 25 Nov close");
-  await expect(checks).toContainText("2.4× avg");
-  await expect(checks).toContainText("₹1600.00 · 0.6% away");
-  await expect(checks).toContainText("High volume and delivery, uptrend, at support; but not oversold, market falling.");
-  await expect(checks).toContainText("↗ Broke out 26 Nov");
-  await page.keyboard.press("Escape");
-  await expect(checks).toHaveCount(0);
-  // forming patterns are checked after the close
-  await expect(stock("TCS")).toContainText("–/7");
-  // confirmation filters: a stock shows when any of its patterns passes
-  await pats.getByRole("button", { name: "⚙ Filters" }).click();
-  await pats.getByRole("group", { name: "Min confirmations" }).getByRole("button", { name: "4+" }).click();
-  await expect(pats.getByRole("button", { name: /⚙ Filters/ })).toContainText("1");
-  await expect(stock("AAVAS")).toContainText("Bullish Engulfing");
-  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
-  await expect(stock("TCS")).toHaveCount(0);
-  await expect(stock("SBIN")).toHaveCount(0);
-  await pats.getByRole("button", { name: "Clear filters" }).click();
-  await expect(stock("TCS")).toHaveCount(1);
-  // ★ Top patterns only: the stock's own top pattern (AAVAS Bullish Engulfing)
-  await pats.getByRole("button", { name: "★ Top patterns" }).click();
-  await expect(stock("AAVAS")).toContainText("Bullish Engulfing");
-  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
-  await expect(stock("TCS")).toHaveCount(0);
-  await pats.getByRole("button", { name: "Clear filters" }).click();
-  await expect(stock("TCS")).toHaveCount(1);
-  await pats.getByRole("button", { name: "⚙ Filters" }).click();
-  await pats
-    .getByRole("group", { name: "Pattern side" })
-    .getByRole("button", { name: "Bearish" })
-    .click();
-  await expect(stock("SBIN")).toContainText("✓");
-  await expect(stock("TCS")).toHaveCount(0);
-  // the count and the link follow the filters (1 bearish of 3)
-  const seeAll = pats.getByRole("link", { name: /See all candlestick patterns/ });
-  await expect(seeAll).toHaveText("See all candlestick patterns (1) →");
-  await expect(seeAll).toHaveAttribute("href", "/patterns?side=bear");
+  // the latest scan's ★ signals only (SBIN formed last)
+  const top = page.getByRole("region", { name: "Top patterns" });
+  await expect(top).toContainText("★ patterns · 3 Dec");
+  await expect(top.getByRole("link", { name: /SBIN Hammer/ })).toHaveAttribute("href", "/stock/SBIN");
+  await expect(top.getByRole("link")).toHaveCount(2); // the row and "All"
 
-  const tools = page.getByRole("region", { name: "Products and tools" });
-  await expect(
-    tools.getByRole("link", { name: "Candle backtest" }),
-  ).toHaveAttribute("href", "/backtest/patterns");
-  await expect(
-    page.getByRole("region", { name: "Your investments" }),
-  ).toBeVisible();
-  const overflow = await page.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth,
-  );
+  // investments and the watchlist have their own tabs on phones
+  await expect(page.getByRole("region", { name: "Your investments" })).toHaveCount(isMobile ? 0 : 1);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
 

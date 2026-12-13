@@ -57,7 +57,7 @@ export function ChartHeader({ symbol, kind, interval, delivery, onInterval, styl
   ];
   return (
         <div className="flex h-12 items-center border-b border-zinc-800">
-    <div className="fno-noscroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2">
+    <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2">
       {fixedSymbol ? (
         <span className="shrink-0 px-2 py-1 text-sm font-semibold text-zinc-100">{symbol === "NIFTY50" ? "NIFTY 50" : symbol}</span>
       ) : (

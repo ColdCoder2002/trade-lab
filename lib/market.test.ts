@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDuration, greeting, isMarketOpen, istToday, marketClock } from "@/lib/market";
+import { formatDuration, isMarketOpen, istToday, marketClock } from "@/lib/market";
 
 // Times are given in UTC; IST = UTC + 5:30.
 const utc = (s: string) => new Date(`${s}Z`);
@@ -55,14 +55,6 @@ describe("formatDuration", () => {
     expect(formatDuration(5)).toBe("5m");
     expect(formatDuration(135)).toBe("2h 15m");
     expect(formatDuration(3000)).toBe("2d 2h");
-  });
-});
-
-describe("greeting", () => {
-  it("uses IST hours", () => {
-    expect(greeting(utc("2026-11-23T02:00:00"))).toBe("Good morning"); // 07:30 IST
-    expect(greeting(utc("2026-11-23T08:00:00"))).toBe("Good afternoon"); // 13:30 IST
-    expect(greeting(utc("2026-11-23T13:00:00"))).toBe("Good evening"); // 18:30 IST
   });
 });
 

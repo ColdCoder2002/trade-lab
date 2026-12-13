@@ -94,6 +94,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export type PostTag = "Idea" | "Pattern" | "Note" | "Market";
+export const POST_TAGS: PostTag[] = ["Market", "Idea", "Pattern", "Note"];
+export type Post = { id: number; tag: PostTag; title: string; body: string; author: string; mine: boolean; created_at: string; edited: boolean };
+export type PostIn = { tag: PostTag; title: string; body: string };
+
 export type Kind = "EQ" | "INDEX";
 export type Instrument = {
   symbol: string;
@@ -216,6 +221,13 @@ export const endpoints = {
   overview: () => api<Overview>("/api/market/overview"),
   heatmap: (index: string) =>
     api<IndexHeatmap>(`/api/indices/${q(index)}/heatmap`),
+  posts: () => api<Post[]>("/api/posts"),
+  createPost: (body: PostIn) => api<Post>("/api/posts", json("POST", body)),
+  editPost: (id: number, body: PostIn) => api<Post>(`/api/posts/${id}`, json("PUT", body)),
+  deletePost: (id: number) =>
+    fetch(`/api/posts/${id}`, { method: "DELETE" }).then((r) => {
+      if (!r.ok) throw new ApiError("Could not delete the post.", r.status, "error");
+    }),
   watchlists: () => api<Watchlist[]>("/api/watchlists"),
   createWatchlist: (name: string) =>
     api<Watchlist>("/api/watchlists", json("POST", { name })),

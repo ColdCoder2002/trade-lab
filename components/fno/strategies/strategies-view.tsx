@@ -80,7 +80,7 @@ function Page({ items, desktop }: { items: StrategyCard[]; desktop: boolean }) {
           className="min-w-0"
         >
           <h1 className="text-xl font-bold">Strategies</h1>
-          <div className="fno-noscroll mt-3 overflow-x-auto">
+          <div className="mt-3 overflow-x-auto">
             <div className="flex w-max divide-x divide-f-ln overflow-hidden rounded-xl border border-f-ln bg-f-pn">
               {SETUP.map(([k, v], i) => (
                 <motion.div
@@ -118,7 +118,7 @@ function Summary({ items, desktop }: { items: StrategyCard[]; desktop: boolean }
       variants={list}
       initial="hidden"
       animate="show"
-      className={desktop ? "grid w-[640px] flex-none grid-cols-4 gap-2" : "fno-noscroll mt-4 flex gap-2 overflow-x-auto"}
+      className={desktop ? "grid w-[640px] flex-none grid-cols-4 gap-2" : "mt-4 flex gap-2 overflow-x-auto"}
       data-testid="strategies-summary"
     >
       <Tile desktop={desktop} label="Strategies" value={items.length} format={(n) => String(Math.round(n))} />

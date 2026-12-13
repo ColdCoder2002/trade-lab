@@ -33,7 +33,7 @@ export function FnoBar() {
         </Link>
         <span className="bg-f-am px-3 py-1.5 text-f-on">F&amp;O</span>
       </div>
-      <nav className="flex min-w-0 gap-0.5 overflow-x-auto fno-noscroll" aria-label="F&O">
+      <nav className="flex min-w-0 gap-0.5 overflow-x-auto" aria-label="F&O">
         {NAV.map((n) =>
           n.href ? (
             <Link

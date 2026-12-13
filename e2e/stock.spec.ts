@@ -6,19 +6,18 @@ test("slash key opens search", async ({ page, isMobile }) => {
   test.skip(isMobile, "keyboard only");
   await mockApi(page, { user: OWNER });
   await page.goto("/");
-  await expect(page.getByText("Nifty 50 heatmap")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Nifty 50/ })).toBeVisible();
   await page.locator("body").press("/");
   await expect(page.getByLabel("Search query")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByLabel("Search query")).toHaveCount(0);
 });
 
-test("search opens a stock page", async ({ page, isMobile }) => {
+test("search opens a stock page", async ({ page }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/");
-  await expect(page.getByText("Nifty 50 heatmap")).toBeVisible();
-  if (isMobile) await page.getByRole("navigation", { name: "Bottom navigation" }).getByRole("button", { name: "Search" }).click();
-  else await page.getByRole("button", { name: "Search stocks" }).click();
+  await expect(page.getByRole("heading", { name: /Nifty 50/ })).toBeVisible();
+  await page.getByRole("button", { name: "Search stocks" }).click();
   const box = page.getByLabel("Search query");
   await expect(box).toBeFocused();
   await box.fill("reli");
@@ -34,7 +33,7 @@ test("stock page: ranges, live price, advanced chart", async ({ page, isMobile }
   await page.goto("/stock/RELIANCE");
   await expect(page.getByRole("heading", { name: "Reliance Industries Ltd." })).toBeVisible();
   await expect(page.getByText("52W high")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Nifty 50" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Nifty 50" })).toBeVisible();
 
   await page.getByRole("tab", { name: "1Y" }).click();
   await expect(page.getByRole("tab", { name: "1Y" })).toHaveAttribute("aria-selected", "true");
@@ -136,9 +135,11 @@ test("watchlist page: add and remove", async ({ page }) => {
 
 test("heatmap tiles link to stocks", async ({ page }) => {
   await mockApi(page, { user: OWNER });
-  await page.goto("/");
+  await page.goto("/index/NIFTY50");
+  await page.getByRole("button", { name: "heatmap" }).click();
   const tile = page.getByRole("link", { name: "RELIANCE 2.10%" });
   await expect(tile).toBeVisible();
+  await tile.scrollIntoViewIfNeeded();
   // The tooltip shows the hovered tile's stock, next to the pointer (not in a fixed corner).
   const box = await tile.boundingBox();
   if (!box) throw new Error("no tile");

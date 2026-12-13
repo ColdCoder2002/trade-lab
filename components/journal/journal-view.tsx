@@ -343,7 +343,7 @@ function Journal() {
   return (
     <Page>
       <h1 className="mb-3 text-2xl font-semibold">Journal</h1>
-      <div role="tablist" aria-label="Journal sections" className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-0.5">
+      <div role="tablist" aria-label="Journal sections" className="mb-4 flex gap-1.5 overflow-x-auto pb-0.5">
         {TABS.map(([k, label, color]) => (
           <button
             key={k}

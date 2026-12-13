@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Caveat, Geist, Geist_Mono, IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Serif } from "next/font/google";
 import { Suspense } from "react";
 
 import "./globals.css";
@@ -33,6 +33,10 @@ const plexMono = IBM_Plex_Mono({
   weight: ["400", "500", "600"],
 });
 
+// Handwritten notes on the Markets home, and The TradeLab Daily's newspaper headings.
+const caveat = Caveat({ variable: "--font-caveat", subsets: ["latin"], weight: ["500", "700"] });
+const instrument = Instrument_Serif({ variable: "--font-instrument", subsets: ["latin"], weight: "400" });
+
 export const metadata: Metadata = {
   title: "Trade-Lab",
   description: "Private NSE trading lab (paper trading only)",
@@ -50,7 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${plexSans.variable} ${plexMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${plexSans.variable} ${plexMono.variable} ${caveat.variable} ${instrument.variable} h-full antialiased`}
       data-theme="dark"
       suppressHydrationWarning
     >
@@ -58,17 +62,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col">
-        <div aria-hidden className="aurora">
-          <span />
-          <span />
-          <span />
-        </div>
         <Providers>
           <Suspense fallback={<div className="h-16" />}>
             <Navbar />
           </Suspense>
           <main className="flex flex-1 flex-col">{children}</main>
-          <footer className="border-t border-zinc-900 py-6 pb-24 text-center text-xs text-zinc-600 md:pb-6">
+          <footer className="border-t border-ink-line py-6 pb-28 text-center font-plex text-xs text-ink-faint md:pb-6">
             Trade-Lab · paper trading only · market data from Angel One
           </footer>
           <Suspense fallback={null}>

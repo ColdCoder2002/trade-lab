@@ -185,8 +185,8 @@ test("patterns list: stock list dropdown, mixed badge, watchlist note, choice re
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("TCS");
   await expect(stocks.getByText("2 watchlist stocks are outside the Nifty 500 and not scanned.")).toBeVisible();
-  await page.goto("/");
-  await expect(page.getByRole("region", { name: "Candlestick patterns" }).getByRole("combobox", { name: "Stock list" })).toHaveValue("wl");
+  await page.goto("/patterns");
+  await expect(list).toHaveValue("wl");
 });
 
 test("patterns list: today's patterns and weekly-candle patterns, kept in the URL", async ({ page }) => {
@@ -206,4 +206,63 @@ test("patterns list: today's patterns and weekly-candle patterns, kept in the UR
   await page.goto("/patterns?when=weekly");
   await expect(when.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
   await expect(items).toHaveCount(1);
+});
+
+test("patterns page cards: status, more patterns, the 7 checks, filters", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/patterns");
+  const pats = page.getByRole("region", { name: "Stocks with patterns" });
+  const stock = (s: string) => pats.getByRole("listitem").filter({ hasText: s });
+  await expect(stock("TCS")).toContainText("◔ Forming · 27 Nov · live");
+  // one card per stock, broke out first, with its small chart
+  await expect(pats.getByRole("list", { name: "Stocks" }).getByRole("listitem").first()).toContainText("AAVAS");
+  await expect(stock("AAVAS")).toContainText("↗ Broke out · 25 → 26 Nov");
+  await expect(stock("AAVAS")).toContainText("Bullish ×2");
+  // best pattern on top, the other one in a dropdown
+  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
+  const more = stock("AAVAS").getByRole("button", { name: /1 more pattern/ });
+  await expect(more).toContainText("Best 3/7");
+  await more.click();
+  await expect(stock("AAVAS")).toContainText("Three Outside Up");
+  await expect(stock("AAVAS")).toContainText("✓ Confirmed · 26 Nov");
+  await stock("AAVAS").getByRole("button", { name: "Hide patterns" }).click();
+  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
+  await expect(stock("AAVAS").locator("svg rect")).not.toHaveCount(0);
+  // hover (or tap) explains the status
+  await stock("AAVAS").getByRole("button", { name: "↗ 25 → 26 Nov: what it means" }).click();
+  await expect(page.getByRole("tooltip")).toContainText("On 26 Nov the price closed above the pattern's high");
+  await page.getByRole("button", { name: "Confirmed: what it means" }).click();
+  await expect(page.getByRole("tooltip")).toContainText("the pattern is complete");
+  // N/7 after each pattern: click for the 7 checks, checked on the day the pattern formed
+  await stock("AAVAS").getByRole("button", { name: "Strong: 5 of 7 confirmations for Bullish Engulfing" }).click();
+  const checks = page.getByRole("dialog", { name: "Bullish Engulfing: confirmations" });
+  await expect(checks).toContainText("Checked at the 25 Nov close");
+  await expect(checks).toContainText("2.4× avg");
+  await expect(checks).toContainText("₹1600.00 · 0.6% away");
+  await expect(checks).toContainText("High volume and delivery, uptrend, at support; but not oversold, market falling.");
+  await expect(checks).toContainText("↗ Broke out 26 Nov");
+  await page.keyboard.press("Escape");
+  await expect(checks).toHaveCount(0);
+  // forming patterns are checked after the close
+  await expect(stock("TCS")).toContainText("–/7");
+  // confirmation filters: a stock shows when any of its patterns passes
+  await page.getByRole("button", { name: "⚙ Filters" }).click();
+  await page.getByRole("group", { name: "Min confirmations" }).getByRole("button", { name: "4+" }).click();
+  await expect(page.getByRole("button", { name: /⚙ Filters/ })).toContainText("1");
+  await expect(stock("AAVAS")).toContainText("Bullish Engulfing");
+  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
+  await expect(stock("TCS")).toHaveCount(0);
+  await expect(stock("SBIN")).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(stock("TCS")).toHaveCount(1);
+  // ★ Top patterns only: the stock's own top pattern (AAVAS Bullish Engulfing)
+  await page.getByRole("button", { name: "★ Top patterns" }).click();
+  await expect(stock("AAVAS")).toContainText("Bullish Engulfing");
+  await expect(stock("AAVAS")).not.toContainText("Three Outside Up");
+  await expect(stock("TCS")).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(stock("TCS")).toHaveCount(1);
+  await page.getByRole("group", { name: "Pattern side" }).getByRole("button", { name: "Bearish" }).click();
+  await expect(stock("SBIN")).toContainText("✓");
+  await expect(stock("TCS")).toHaveCount(0);
 });

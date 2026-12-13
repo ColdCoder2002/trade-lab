@@ -294,7 +294,7 @@ export function Orders({ rows, snap }: { rows: PaperOrder[]; snap: Snapshot }) {
   const cancel = (o: PaperOrder) => act(() => endpoints.paperCancel(o.id), (x) => `Cancelled ${x.symbol} order`);
   const isLive = (o: PaperOrder) => (o.status === "OPEN" || o.status === "TRIGGERED") && o.role !== "SQUAREOFF";
   const chips = (
-    <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+    <div className="flex gap-1.5 overflow-x-auto">
       {(["all", "open", "executed", "cancelled", "rejected"] as Filter[]).map((k) => (
         <button key={k} type="button" aria-pressed={f === k} onClick={() => setF(k)} className={chip(f === k)}>
           {k === "all" ? "All" : STATUS[k].label} <span className="ml-1 font-num opacity-70">{counts[k]}</span>
@@ -747,7 +747,7 @@ function SellCharges({ holdings }: { holdings: Holding[] }) {
         </div>
       </div>
       {view === "now" && (
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 pt-3">
+        <div className="flex gap-1.5 overflow-x-auto px-4 pt-3">
           {holdings.map((x) => (
             <button key={x.symbol} type="button" aria-pressed={pick === x.symbol} onClick={() => setPick(x.symbol)} className={chip(pick === x.symbol)}>
               {x.symbol}

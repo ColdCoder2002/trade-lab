@@ -79,7 +79,7 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
         role="dialog"
         aria-label={label}
         aria-hidden={!open}
-        className={`fno-noscroll fixed inset-x-0 bottom-0 z-[61] max-h-[88dvh] overflow-y-auto rounded-t-[22px] border-t border-f-ln2 bg-f-pn px-4 pb-5 pt-2 transition-transform duration-300 ${
+        className={`fixed inset-x-0 bottom-0 z-[61] max-h-[88dvh] overflow-y-auto rounded-t-[22px] border-t border-f-ln2 bg-f-pn px-4 pb-5 pt-2 transition-transform duration-300 ${
           open ? "translate-y-0" : "translate-y-[105%]"
         }`}
       >

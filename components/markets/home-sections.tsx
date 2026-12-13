@@ -1,157 +1,206 @@
 "use client";
 
-/** Home page sections under the heatmap: recently viewed, top movers (with a "see all" page),
- * products and tools, the paper portfolio and the first watchlist. */
+/** Markets home sections under the Nifty line: index strip, sectors, movers, the latest
+ * ★ patterns, and (desktop only) the paper portfolio and the first watchlist. */
 
 import { useQuery } from "@tanstack/react-query";
+import { motion } from "motion/react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-import { changeClass, Skeleton } from "@/components/common/price";
+import { LivePrice, Skeleton } from "@/components/common/price";
+import { Note } from "@/components/markets/home-pulse";
+import { pctText, tone } from "@/components/paper/ink";
 import { PAPER_KEY, useLivePaper } from "@/components/paper/use-paper";
 import { useActive, useLiveWindow, useQuotes } from "@/hooks/live";
-import { endpoints, type Quote } from "@/lib/api";
-import { money, rupees } from "@/lib/format";
-import { pick, UNIVERSES, type Mover, type Universe } from "@/lib/movers";
-import { MODE } from "@/lib/relay/packet";
 import { useLiveMovers } from "@/hooks/use-live-movers";
+import { endpoints, hrefFor, type Quote } from "@/lib/api";
+import { money, rupees } from "@/lib/format";
+import { pick, UNIVERSES, type MoverTab, type Universe } from "@/lib/movers";
+import { patternNote } from "@/lib/story";
+import { MODE } from "@/lib/relay/packet";
 
-const initials = (s: string) => s.replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase();
-const pctText = (v: string) => `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(2)}%`;
-
-function Logo({ symbol }: { symbol: string }) {
-  return <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-zinc-800 text-sm font-semibold text-emerald-300">{initials(symbol)}</span>;
-}
-
-export function RecentlyViewed() {
-  const recent = useQuery({ queryKey: ["recent"], queryFn: endpoints.recent, staleTime: 30_000 });
-  const symbols = (recent.data ?? []).slice(0, 10);
-  const quotes = useQuotes(symbols, 5000, symbols.length > 0);
-  const by = new Map((quotes.data?.quotes ?? []).map((q) => [q.symbol, q]));
-  if (!recent.isLoading && symbols.length === 0) return null;
-  return (
-    <section aria-label="Recently viewed">
-      <h2 className="text-xl font-semibold">Recently viewed</h2>
-      <div className="-mx-1 mt-3 flex gap-3 overflow-x-auto px-1 pb-2">
-        {recent.isLoading && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-36 w-44 shrink-0" />)}
-        {symbols.map((s) => {
-          const q = by.get(s);
-          return (
-            <Link key={s} href={`/stock/${encodeURIComponent(s)}`} className="w-44 shrink-0 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4 transition hover:-translate-y-0.5 hover:border-zinc-600">
-              <Logo symbol={s} />
-              <p className="mt-3 truncate font-semibold">{s}</p>
-              <p className="text-sm tabular-nums text-zinc-400">{q ? `₹${money(q.ltp)}` : "—"}</p>
-              <p className={`text-sm tabular-nums ${q ? changeClass(q.change_pct) : "text-zinc-500"}`}>{q ? pctText(q.change_pct) : ""}</p>
-            </Link>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function MoverCard({ m }: { m: Mover }) {
-  const up = Number(m.change_pct) >= 0;
-  return (
-    <Link href={`/stock/${encodeURIComponent(m.symbol)}`} className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4 transition hover:-translate-y-0.5 hover:border-zinc-600">
-      <span className="flex items-start gap-3">
-        <Logo symbol={m.symbol} />
-        <span className="min-w-0">
-          <span className="block truncate font-semibold">{m.name}</span>
-          <span className="block truncate text-xs text-zinc-500">
-            {m.symbol}
-            {m.industry ? ` · ${m.industry}` : ""}
-          </span>
-        </span>
-      </span>
-      <span className="flex items-baseline justify-between gap-2 tabular-nums">
-        <span className="font-semibold">₹{money(m.ltp)}</span>
-        <span className={`text-sm ${changeClass(m.change_pct)}`}>
-          {up ? "▲" : "▼"} {pctText(m.change_pct)}
-        </span>
-      </span>
-    </Link>
-  );
-}
-
-export function TopMovers() {
-  const [side, setSide] = useState<"gainers" | "losers">("gainers");
-  const [universe, setUniverse] = useState<Universe>("large");
-  const q = useLiveMovers(universe, side, MODE.ltp);
-  const rows = pick(q.rows, side).slice(0, 8);
-  const chip = (on: boolean) => `rounded-full border px-4 py-1.5 text-sm transition ${on ? "border-sky-500 bg-sky-600 text-white" : "border-zinc-700 text-zinc-300 hover:border-zinc-500"}`;
-  return (
-    <section aria-label="Top movers">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">Top movers</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" aria-pressed={side === "gainers"} onClick={() => setSide("gainers")} className={chip(side === "gainers")}>
-            Gainers
-          </button>
-          <button type="button" aria-pressed={side === "losers"} onClick={() => setSide("losers")} className={chip(side === "losers")}>
-            Losers
-          </button>
-          <select aria-label="Market cap" value={universe} onChange={(e) => setUniverse(e.target.value as Universe)} className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-200 outline-none focus:border-sky-500">
-            {UNIVERSES.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {q.isLoading && Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-32" />)}
-        {rows.map((m) => (
-          <MoverCard key={m.symbol} m={m} />
-        ))}
-      </div>
-      {!q.isLoading && rows.length === 0 && <p className="mt-3 rounded-2xl border border-zinc-800 p-6 text-center text-sm text-zinc-500">{q.error ? (q.error as Error).message : "Nothing here right now."}</p>}
-      <a href={`/movers?u=${universe}&tab=${side}`} target="_blank" rel="noopener" className="mt-3 block rounded-2xl border border-zinc-800 py-2.5 text-center text-sm font-medium text-sky-300 hover:bg-zinc-900/60">
-        See all {side === "gainers" ? "gainers" : "losers"} ↗
-      </a>
-    </section>
-  );
-}
-
-/** 24x24 line icons (stroke paths). */
-const ICON: Record<string, string> = {
-  candles: "M7 3v4M7 15v6M17 3v8M17 19v2M5 7h4v8H5zM15 11h4v8h-4z",
-  radar: "M12 12l6-6M21 12a9 9 0 1 1-9-9M16.5 12A4.5 4.5 0 1 1 12 7.5",
-  flask: "M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7 15h10",
-  bars: "M4 20V10M10 20V4M16 20v-7M22 20H2",
-  case: "M3 8h18v12H3zM8 8V5h8v3M3 13h18",
-  book: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11",
-  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
-  star: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z",
+export const rise = {
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.2, 0.7, 0.2, 1] as const } },
 };
 
-const TOOLS = [
-  { href: "/backtest/patterns", label: "Candle backtest", icon: "candles" },
-  { href: "/patterns", label: "Candle patterns", icon: "radar" },
-  { href: "/backtest", label: "Backtest", icon: "flask" },
-  { href: "/board", label: "Signals", icon: "bars" },
-  { href: "/paper", label: "Paper trading", icon: "case" },
-  { href: "/journal", label: "Journal", icon: "book" },
-  { href: "/sectors", label: "Sectors", icon: "grid" },
-  { href: "/watchlist", label: "Watchlist", icon: "star" },
+const head = "font-num text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted";
+const more = "border-b border-ink-bar text-xs text-ink-muted hover:text-ink-text";
+
+/** Titled card; `label` names the region for screen readers when the title has symbols. */
+export function Box({ title, label, link, children, className = "" }: { title: string; label?: string; link?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <motion.section variants={rise} aria-label={label ?? title} className={`rounded-[10px] border border-ink-line bg-ink-surface px-[18px] py-4 ${className}`}>
+      <div className="mb-2.5 flex items-baseline justify-between gap-3">
+        <h2 className={head}>{title}</h2>
+        {link}
+      </div>
+      {children}
+    </motion.section>
+  );
+}
+
+/** Desktop: six indices side by side, joined by hairlines. */
+export function IndexStrip({ list }: { list: Quote[] }) {
+  return (
+    <motion.div variants={rise} className="grid grid-cols-6 gap-px overflow-hidden rounded-[10px] border border-ink-line bg-ink-line">
+      {list.map((q) => (
+        <Link key={q.symbol} href={hrefFor(q)} className="bg-ink-surface px-3.5 py-3 hover:bg-ink-raised">
+          <span className="block truncate text-xs text-ink-muted">{q.name}</span>
+          <LivePrice value={q.ltp} className="-mx-1 my-0.5 block font-num text-[17px]" />
+          <span className={`font-num text-[13px] ${tone(q.change_pct)}`}>{pctText(q.change_pct)}</span>
+        </Link>
+      ))}
+    </motion.div>
+  );
+}
+
+/** Phone: the same indices as a sideways row. */
+export function IndexChips({ list }: { list: Quote[] }) {
+  return (
+    <motion.div variants={rise} className="-mx-4 flex gap-2 overflow-x-auto px-4">
+      {list.map((q) => (
+        <Link key={q.symbol} href={hrefFor(q)} className="min-w-[124px] shrink-0 rounded-md border border-ink-line bg-ink-surface px-2.5 py-2">
+          <span className="block truncate text-[11px] text-ink-muted">{q.name}</span>
+          <span className="block font-num text-sm">{money(q.ltp)}</span>
+          <span className={`font-num text-xs ${tone(q.change_pct)}`}>{pctText(q.change_pct)}</span>
+        </Link>
+      ))}
+    </motion.div>
+  );
+}
+
+/** Sector indices as bars growing left (down) or right (up) from a centre line. */
+export function SectorBars({ sectors, loading }: { sectors: Quote[]; loading: boolean }) {
+  if (loading) return <Skeleton className="h-64" />;
+  const max = Math.max(1, ...sectors.map((s) => Math.abs(Number(s.change_pct))));
+  return (
+    <ul>
+      {sectors.map((s, i) => {
+        const pct = Number(s.change_pct);
+        const w = `${(Math.abs(pct) / max) * 100}%`;
+        const bar = (side: "up" | "down") => (
+          <motion.span
+            className={`block h-full ${side === "up" ? "bg-ink-up" : "bg-ink-down"}`}
+            style={{ width: w, originX: side === "up" ? 0 : 1 }}
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: 0.8, delay: 0.3 + i * 0.045, ease: [0.2, 0.7, 0.2, 1] }}
+          />
+        );
+        return (
+          <li key={s.symbol}>
+            <Link href={`/index/${s.symbol}`} className="group grid grid-cols-[96px_1fr_62px] items-center gap-2.5 py-[5px] text-[13px]">
+              <span className="truncate text-ink-dim group-hover:text-ink-text">{s.name.replace(/^Nifty /, "")}</span>
+              <span className="grid h-2 grid-cols-2 overflow-hidden rounded-sm bg-ink-soft">
+                <span className="flex justify-end border-r border-ink-bar">{pct < 0 && bar("down")}</span>
+                <span>{pct >= 0 && bar("up")}</span>
+              </span>
+              <span className={`text-right font-num ${tone(pct)}`}>{pctText(pct)}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const MOVER_TABS: { id: MoverTab; label: string; all: string }[] = [
+  { id: "gainers", label: "Gainers", all: "gainers" },
+  { id: "losers", label: "Losers", all: "losers" },
+  { id: "volume", label: "Most active", all: "most active" },
 ];
 
-export function Tools() {
+export function TopMovers({ rows: count = 5 }: { rows?: number }) {
+  const [tab, setTab] = useState<MoverTab>("gainers");
+  const [universe, setUniverse] = useState<Universe>("large");
+  const q = useLiveMovers(universe, tab, MODE.ltp);
+  const rows = pick(q.rows, tab).slice(0, count);
+  const label = MOVER_TABS.find((t) => t.id === tab)?.all ?? tab;
   return (
-    <section aria-label="Products and tools">
-      <h2 className="text-xl font-semibold">Products and tools</h2>
-      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {TOOLS.map(({ href, label, icon }) => (
-          <Link key={href} href={href} className="flex flex-col items-center gap-2 rounded-2xl border border-zinc-800 bg-zinc-950/60 px-3 py-5 text-center transition hover:border-zinc-600">
-            <svg viewBox="0 0 24 24" className="h-6 w-6 text-sky-400" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d={ICON[icon]} />
-            </svg>
-            <span className="text-sm font-medium">{label}</span>
-          </Link>
+    <Box
+      title="Movers"
+      label="Top movers"
+      link={
+        <select aria-label="Market cap" value={universe} onChange={(e) => setUniverse(e.target.value as Universe)} className="bg-transparent text-xs text-ink-muted outline-none">
+          {UNIVERSES.map((u) => (
+            <option key={u.id} value={u.id} className="bg-ink-surface">
+              {u.label}
+            </option>
+          ))}
+        </select>
+      }
+    >
+      <div className="mb-1 flex gap-4 border-b border-ink-line text-[13px]">
+        {MOVER_TABS.map((t) => (
+          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)} className={`-mb-px border-b-2 py-2 ${tab === t.id ? "border-ink-text text-ink-text" : "border-transparent text-ink-muted hover:text-ink-text"}`}>
+            {t.label}
+          </button>
         ))}
       </div>
-    </section>
+      {q.isLoading && <Skeleton className="h-48" />}
+      {!q.isLoading && rows.length === 0 && <p className="py-6 text-center text-sm text-ink-muted">{q.error ? (q.error as Error).message : "Nothing here right now."}</p>}
+      <ul>
+        {rows.map((m) => (
+          <li key={m.symbol}>
+            <Link href={`/stock/${encodeURIComponent(m.symbol)}`} className="grid grid-cols-[1fr_auto_66px] items-baseline gap-2.5 border-b border-ink-line py-2 text-[13px] hover:bg-ink-raised">
+              <span className="min-w-0 truncate">
+                <span className="font-medium">{m.symbol}</span> <span className="text-xs text-ink-faint">{m.name}</span>
+              </span>
+              <LivePrice value={m.ltp} className="font-num" />
+              <span className={`text-right font-num ${tone(m.change_pct)}`}>{pctText(m.change_pct)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <a href={`/movers?u=${universe}&tab=${tab}`} target="_blank" rel="noopener" className={`mt-3 inline-block ${more}`}>
+        See all {label} ↗
+      </a>
+    </Box>
+  );
+}
+
+const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+/** The ★ signals from the latest scan, best rank first. */
+export function TopPatterns({ rows: count = 5 }: { rows?: number }) {
+  const q = useQuery({ queryKey: ["pattern-journal"], queryFn: endpoints.patternJournal, staleTime: 5 * 60_000 });
+  const signals = q.data?.signals ?? [];
+  const latest = signals.reduce((a, s) => (s.formed > a ? s.formed : a), "");
+  const rows = signals
+    .filter((s) => s.formed === latest)
+    .sort((a, b) => a.rank - b.rank || b.edge_win - a.edge_win)
+    .slice(0, count);
+  return (
+    <Box
+      title={latest ? `★ patterns · ${day(latest)}` : "★ patterns"}
+      label="Top patterns"
+      link={
+        <Link href="/patterns" className={more}>
+          All
+        </Link>
+      }
+    >
+      {q.isLoading && <Skeleton className="h-40" />}
+      {!q.isLoading && rows.length === 0 && <p className="py-4 text-sm text-ink-muted">No ★ patterns in the latest scan.</p>}
+      <ul>
+        {rows.map((s) => (
+          <li key={s.id}>
+            <Link href={`/stock/${encodeURIComponent(s.symbol)}`} className="grid grid-cols-[30px_1fr_auto] items-baseline gap-2.5 border-b border-ink-line py-2 text-[13px] hover:bg-ink-raised">
+              <span className="font-num text-[11px] font-semibold text-ink-warn">★{s.rank}</span>
+              <span className="min-w-0 truncate">
+                <span className="font-medium">{s.symbol}</span> <span className="text-ink-muted">{s.pattern_name}</span>
+              </span>
+              <span className="font-num text-ink-dim" title={`${s.edge_trades} past trades`}>
+                {s.edge_win.toFixed(0)}% won
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Note text={patternNote(rows)} size={20} tilt={-1.5} className="mt-2.5" />
+    </Box>
   );
 }
 
@@ -162,83 +211,76 @@ export function Investments() {
   const h = useLivePaper(q.data, live)?.holdings ?? [];
   const invested = h.reduce((a, x) => a + Number(x.invested), 0);
   const value = h.reduce((a, x) => a + Number(x.value ?? x.invested), 0);
-  const day = h.reduce((a, x) => a + Number(x.day_change), 0);
+  const today = h.reduce((a, x) => a + Number(x.day_change), 0);
   const total = value - invested;
-  const pct = (v: number, base: number) => (base ? ` (${v >= 0 ? "+" : ""}${((v / base) * 100).toFixed(2)}%)` : "");
+  const cell = (label: string, body: ReactNode) => (
+    <div>
+      <p className="text-[11px] text-ink-muted">{label}</p>
+      {body}
+    </div>
+  );
   return (
-    <section aria-label="Your investments" className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Your investments</h2>
-        <Link href="/paper" className="text-sm text-sky-300 hover:underline">
-          Holdings →
+    <Box
+      title="Your investments"
+      link={
+        <Link href="/paper" className={more}>
+          Paper
         </Link>
-      </div>
+      }
+    >
       {q.isLoading ? (
-        <Skeleton className="mt-4 h-32" />
+        <Skeleton className="h-24" />
       ) : h.length === 0 ? (
-        <p className="mt-4 text-sm text-zinc-500">No paper holdings yet.</p>
+        <p className="text-sm text-ink-muted">No paper holdings yet.</p>
       ) : (
-        <>
-          <p className="mt-3 text-3xl font-semibold tabular-nums">{rupees(value)}</p>
-          <dl className="mt-4 space-y-3 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-zinc-400">1D returns</dt>
-              <dd className={`tabular-nums ${changeClass(day)}`}>
-                {rupees(day, true)}
-                {pct(day, value - day)}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-zinc-400">Total returns</dt>
-              <dd className={`tabular-nums ${changeClass(total)}`}>
-                {rupees(total, true)}
-                {pct(total, invested)}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-zinc-400">Invested</dt>
-              <dd className="tabular-nums">{rupees(invested)}</dd>
-            </div>
-          </dl>
-        </>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3.5">
+          {cell("Current", <p className="font-num text-[17px]">{rupees(value)}</p>)}
+          {cell("Invested", <p className="font-num text-[17px]">{rupees(invested)}</p>)}
+          {cell(
+            "Total P&L",
+            <p className={`font-num text-[15px] ${tone(total)}`}>
+              {rupees(total, true)} {invested ? `(${pctText((total / invested) * 100)})` : ""}
+            </p>,
+          )}
+          {cell("Today", <p className={`font-num text-[15px] ${tone(today)}`}>{rupees(today, true)}</p>)}
+        </div>
       )}
-    </section>
+    </Box>
   );
 }
 
 export function WatchlistCard() {
   const lists = useQuery({ queryKey: ["watchlists"], queryFn: endpoints.watchlists, staleTime: 30_000 });
   const first = lists.data?.[0];
-  const symbols = (first?.symbols ?? []).slice(0, 8);
+  const symbols = (first?.symbols ?? []).slice(0, 6);
   const quotes = useQuotes(symbols, 5000, symbols.length > 0);
   const by = new Map<string, Quote>((quotes.data?.quotes ?? []).map((q) => [q.symbol, q]));
   return (
-    <section aria-label="Watchlist" className="rounded-2xl border border-zinc-800 bg-zinc-950/60">
-      <div className="flex items-center justify-between px-5 pt-5">
-        <h2 className="truncate text-lg font-semibold">{first?.name ?? "Watchlist"}</h2>
-        <Link href="/watchlist" className="text-sm text-sky-300 hover:underline">
-          See all
+    <Box
+      title={first?.name ?? "Watchlist"}
+      label="Watchlist"
+      link={
+        <Link href="/watchlist" className={more}>
+          Edit
         </Link>
-      </div>
-      {lists.isLoading && <Skeleton className="m-5 h-40" />}
-      {!lists.isLoading && symbols.length === 0 && <p className="px-5 py-4 text-sm text-zinc-500">Add stocks to a watchlist to see them here.</p>}
-      <ul className="mt-2 divide-y divide-zinc-800/80">
+      }
+    >
+      {lists.isLoading && <Skeleton className="h-40" />}
+      {!lists.isLoading && symbols.length === 0 && <p className="text-sm text-ink-muted">Add stocks to a watchlist to see them here.</p>}
+      <ul>
         {symbols.map((s) => {
           const q = by.get(s);
           return (
             <li key={s}>
-              <Link href={`/stock/${encodeURIComponent(s)}`} className="flex items-center gap-3 px-5 py-3 hover:bg-zinc-900/60">
-                <Logo symbol={s} />
-                <span className="min-w-0 flex-1 truncate font-medium">{s}</span>
-                <span className="text-right tabular-nums">
-                  <span className="block text-sm">{q ? `₹${money(q.ltp)}` : "—"}</span>
-                  <span className={`block text-xs ${q ? changeClass(q.change_pct) : ""}`}>{q ? pctText(q.change_pct) : ""}</span>
-                </span>
+              <Link href={`/stock/${encodeURIComponent(s)}`} className="grid grid-cols-[1fr_auto_64px] items-baseline gap-2 border-b border-ink-line py-2 text-[13px] hover:bg-ink-raised">
+                <span className="truncate font-medium">{s}</span>
+                {q ? <LivePrice value={q.ltp} className="font-num" /> : <span className="text-ink-faint">—</span>}
+                <span className={`text-right font-num ${q ? tone(q.change_pct) : ""}`}>{q ? pctText(q.change_pct) : ""}</span>
               </Link>
             </li>
           );
         })}
       </ul>
-    </section>
+    </Box>
   );
 }

@@ -228,9 +228,9 @@ export function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, slowed,
         </div>
       </div>
 
-      <div ref={body} className="fno-noscroll relative min-h-0 flex-1 overflow-y-auto">
+      <div ref={body} className="relative min-h-0 flex-1 overflow-y-auto">
         <div className="relative grid" style={grid}>
-          <div ref={bL} onScroll={onL} className="fno-noscroll overflow-x-auto" data-testid="calls-scroll">
+          <div ref={bL} onScroll={onL} className="overflow-x-auto" data-testid="calls-scroll">
             <div className="w-max min-w-full">
               {snap.rows.map((r) => (
                 <div key={r.strike} className="flex justify-end">
@@ -260,7 +260,7 @@ export function PhoneChain({ snap, prevOi, updatedAt, now, live, failed, slowed,
               );
             })}
           </div>
-          <div ref={bR} onScroll={onR} className="fno-noscroll overflow-x-auto" data-testid="puts-scroll">
+          <div ref={bR} onScroll={onR} className="overflow-x-auto" data-testid="puts-scroll">
             <div className="w-max min-w-full">
               {snap.rows.map((r) => (
                 <div key={r.strike} className="flex">

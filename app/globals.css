@@ -14,6 +14,8 @@
   --font-mono: var(--font-geist-mono);
   --font-plex: var(--font-plex-sans), system-ui, sans-serif;
   --font-num: var(--font-plex-mono), ui-monospace, monospace;
+  --font-hand: var(--font-caveat), cursive;
+  --font-paper: var(--font-instrument), Georgia, serif;
   --font-fsans: var(--font-fno-sans), system-ui, sans-serif;
   /* numbers use Inter with tabular figures, like a trading terminal */
   --font-fmono: var(--font-fno-sans), system-ui, sans-serif;
@@ -86,59 +88,11 @@
 body:has(.ink-page) {
   background: var(--ink-bg);
 }
-body:has(.ink-page) .aurora {
-  display: none;
-}
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
-}
-
-/* Soft moving glow behind every page. */
-.aurora {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-}
-.aurora span {
-  position: absolute;
-  width: 45vmax;
-  height: 45vmax;
-  border-radius: 9999px;
-  filter: blur(90px);
-  opacity: 0.16;
-  animation: drift 22s ease-in-out infinite alternate;
-}
-.aurora span:nth-child(1) {
-  background: #10b981;
-  top: -20vmax;
-  left: -10vmax;
-}
-.aurora span:nth-child(2) {
-  background: #0ea5e9;
-  top: -15vmax;
-  right: -15vmax;
-  animation-delay: -7s;
-}
-.aurora span:nth-child(3) {
-  background: #8b5cf6;
-  bottom: -25vmax;
-  left: 30vw;
-  opacity: 0.1;
-  animation-delay: -14s;
-}
-
-@keyframes drift {
-  from {
-    transform: translate(0, 0) scale(1);
-  }
-  to {
-    transform: translate(6vmax, 4vmax) scale(1.15);
-  }
 }
 
 .animate-gradient {
@@ -151,7 +105,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora span,
   .animate-gradient {
     animation: none;
   }
@@ -161,7 +114,8 @@ body {
 .ticker-track {
   animation: ticker 40s linear infinite;
 }
-.ticker:hover .ticker-track {
+.ticker:hover .ticker-track,
+.ticker:active .ticker-track {
   animation-play-state: paused;
 }
 @keyframes ticker {
@@ -246,9 +200,6 @@ body {
   --color-teal-300: #0f766e;
   --color-pink-300: #be185d;
 }
-:root[data-theme="light"] .aurora span {
-  opacity: 0.07;
-}
 /* Text on solid accent backgrounds stays white in both themes. */
 .on-accent {
   color: #fff;
@@ -259,22 +210,17 @@ body {
   overflow-y: hidden;
 }
 
-/* Rows that scroll sideways on a phone (tabs, chips) scroll without a visible bar. */
-.no-scrollbar {
+/* No visible scrollbars anywhere (owner's choice); scrolling still works. */
+* {
   scrollbar-width: none;
 }
-.no-scrollbar::-webkit-scrollbar {
+*::-webkit-scrollbar {
   display: none;
 }
 
 /* F&O pages have their own shell: hide the equity footer and background */
-body:has(.fno-root) footer,
-body:has(.fno-root) .aurora {
+body:has(.fno-root) footer {
   display: none;
-}
-.fno-root {
-  scrollbar-width: thin;
-  scrollbar-color: #24304a transparent;
 }
 .fno-flash-up {
   animation: fno-up 0.45s;
@@ -289,12 +235,6 @@ body:has(.fno-root) .aurora {
 @keyframes fno-dn {
   from { background: rgba(239, 68, 68, 0.18); }
   to { background: transparent; }
-}
-.fno-noscroll {
-  scrollbar-width: none;
-}
-.fno-noscroll::-webkit-scrollbar {
-  display: none;
 }
 .idle-in {
   animation: idle-in 0.3s ease-out;

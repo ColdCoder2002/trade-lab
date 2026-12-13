@@ -14,33 +14,32 @@ test("desktop nav marks the current page", async ({ page, isMobile }) => {
   await expect(page.getByText("Login required")).toBeVisible();
 });
 
-test("mobile menu opens, navigates and closes", async ({ page, isMobile }) => {
+test("phone More sheet opens, navigates and closes", async ({ page, isMobile }) => {
   test.skip(!isMobile, "mobile only");
   await mockApi(page);
   await page.goto("/");
-  const toggle = page.getByRole("button", { name: "Open menu" });
-  await expect(toggle).toBeVisible();
-  await toggle.click();
-  await expect(page.getByRole("button", { name: "Close menu" })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
-  await page.getByRole("link", { name: "Sectors" }).click();
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await expect(sheet.getByTitle(/NSE cash market is (open|closed)/)).toContainText(/Open|Closed/);
+  await sheet.getByRole("link", { name: "Sectors" }).click();
   await expect(page).toHaveURL(/\/sectors$/);
-  await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
-  await expect(page.locator("#mobile-menu")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "More" })).toHaveCount(0);
   await expect(page.getByText("Login required")).toBeVisible();
 });
 
-test("market pill shows open or closed", async ({ page }) => {
+test("market status shows open or closed", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phone shows it in the More sheet");
   await mockApi(page);
   await page.goto("/");
   await expect(page.getByTitle(/NSE cash market is (open|closed)/)).toContainText(/Open|Closed/);
 });
 
-test("theme toggle switches and remembers", async ({ page }) => {
+test("theme toggle switches and remembers", async ({ page, isMobile }) => {
   await mockApi(page);
   await page.goto("/");
+  if (isMobile) await page.getByRole("button", { name: "More", exact: true }).click();
   const html = page.locator("html");
   const before = await html.getAttribute("data-theme");
   const next = before === "light" ? "dark" : "light";
@@ -58,8 +57,8 @@ test("mobile bottom tabs navigate", async ({ page, isMobile }) => {
   await tabs.getByRole("link", { name: "Watchlist" }).click();
   await expect(page).toHaveURL(/\/watchlist$/);
   await expect(tabs.getByRole("link", { name: "Watchlist" })).toHaveAttribute("aria-current", "page");
-  await expect(tabs.getByRole("link")).toHaveText(["Markets", "Backtest", "Watchlist", "Paper"]);
-  await expect(tabs.getByRole("button", { name: "Search" })).toBeVisible();
+  await expect(tabs.getByRole("link")).toHaveText(["Markets", "Backtest", "F&O", "Watchlist", "Paper"]);
+  await expect(page.getByRole("button", { name: "Search stocks" })).toBeVisible();
   await tabs.getByRole("link", { name: "Backtest" }).click();
   await expect(page).toHaveURL(/\/backtest$/);
 });

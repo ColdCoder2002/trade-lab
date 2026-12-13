@@ -43,7 +43,7 @@ export function Sheet({ open, onClose, label, children }: { open: boolean; onClo
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: "tween", duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }}
-            className="no-scrollbar absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto rounded-t-2xl border-t border-ink-line bg-ink-raised px-[18px] pb-[calc(env(safe-area-inset-bottom)+24px)] pt-3"
+            className="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto rounded-t-2xl border-t border-ink-line bg-ink-raised px-[18px] pb-[calc(env(safe-area-inset-bottom)+24px)] pt-3"
           >
             <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-ink-bar" />
             {children}

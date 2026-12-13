@@ -476,6 +476,10 @@ export async function mockApi(
   let lists = [{ id: 1, name: "My watchlist", symbols: [] as string[] }];
   let drawings: unknown[] = [];
   let myBroker: Record<string, unknown> | null = null;
+  type MockPost = { id: number; tag: string; title: string; body: string; author: string; mine: boolean; created_at: string; edited: boolean };
+  let posts: MockPost[] = [
+    { id: 1, tag: "Idea", title: "Metals look ready", body: "Hindalco and Tata Steel both held the 20-day line.", author: "Friend", mine: false, created_at: "2026-11-23T04:00:00Z", edited: false },
+  ];
   const fnoPaper = fnoPaperMock();
   const fnoSim = fnoSimMock(() => fnoPaper.sync() as Record<string, unknown>);
   type Run = {
@@ -1899,6 +1903,24 @@ export async function mockApi(
         return json(201, e);
       }
       return json(200, journal);
+    }
+    if (path === "/api/posts") {
+      if (req.method() === "POST") {
+        const p: MockPost = { ...(req.postDataJSON() as Pick<MockPost, "tag" | "title" | "body">), id: posts.length + 10, author: user?.name ?? "", mine: true, created_at: "2026-11-23T05:00:00Z", edited: false };
+        posts = [p, ...posts];
+        return json(201, p);
+      }
+      return json(200, posts);
+    }
+    const postId = /^\/api\/posts\/(\d+)$/.exec(path)?.[1];
+    if (postId) {
+      const id = Number(postId);
+      if (req.method() === "DELETE") {
+        posts = posts.filter((p) => p.id !== id);
+        return route.fulfill({ status: 204 });
+      }
+      posts = posts.map((p) => (p.id === id ? { ...p, ...(req.postDataJSON() as object), edited: true } : p));
+      return json(200, posts.find((p) => p.id === id));
     }
     if (path === "/api/journal/changes") {
       if (req.method() === "POST") {

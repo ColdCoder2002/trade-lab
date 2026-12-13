@@ -53,14 +53,13 @@ test("scans all strategies on a stock, ranks, filters and links to the full repo
   expect(sent[0].capital).toBe("100000");
 });
 
-test("backtest it from another stock shows that stock, not the last one", async ({ page, isMobile }) => {
+test("backtest it from another stock shows that stock, not the last one", async ({ page }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/stock/RELIANCE");
   await page.getByRole("link", { name: "Backtest it" }).click();
   await expect(page.getByLabel("Stock", { exact: true })).toHaveValue("RELIANCE");
   // move to TCS inside the app (no reload), then back to the backtest
-  if (isMobile) await page.getByRole("navigation", { name: "Bottom navigation" }).getByRole("button", { name: "Search" }).click();
-  else await page.getByRole("button", { name: "Search stocks" }).click();
+  await page.getByRole("button", { name: "Search stocks" }).click();
   const box = page.getByLabel("Search query");
   await box.fill("tcs");
   await expect(page.getByRole("option", { name: /TCS/ })).toBeVisible();

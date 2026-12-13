@@ -84,7 +84,7 @@ function AutoForm({ a }: { a: AutoSettings }) {
         <span className="flex-1" />
         <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search" aria-label="Search strategies" className="min-h-9 w-40 rounded-md border border-ink-line bg-ink-bg px-3 text-[13px] outline-none focus:border-ink-muted" />
       </div>
-      <ul className="no-scrollbar grid max-h-[420px] overflow-y-auto md:grid-cols-2">
+      <ul className="grid max-h-[420px] overflow-y-auto md:grid-cols-2">
         {shown.map((st) => {
           const on = picked.includes(st.id);
           return (
