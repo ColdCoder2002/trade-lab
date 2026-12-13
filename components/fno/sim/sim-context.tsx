@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
 import type { FnoPaperClient } from "@/lib/api";
 import type { SimDay } from "@/lib/fno/sim";
@@ -14,3 +14,6 @@ export const SimContext = createContext<SimState | null>(null);
 export function useSim(): SimState | null {
   return useContext(SimContext);
 }
+
+/** The phone SIM bar, handed to the home screen so it sits under the TradeLab header. */
+export const PhoneBarSlot = createContext<ReactNode>(null);

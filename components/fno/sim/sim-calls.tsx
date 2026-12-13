@@ -20,7 +20,24 @@ export function SimCalls({ day, ts, phone = false }: { day: string; ts: number; 
   const calls = useMemo(() => revealed(q.data?.calls ?? [], ts), [q.data, ts]);
   const [open, setOpen] = useState(false);
   const live = calls.filter((c) => !c.done).length;
-  const button = (
+  const button = phone ? (
+    <button
+      type="button"
+      onClick={() => setOpen(!open)}
+      aria-label={`System calls: ${calls.length}`}
+      className={`relative grid h-8 w-8 flex-none place-items-center rounded-md border ${live ? "border-f-am text-f-am" : "border-f-ln2 text-f-mu"}`}
+      data-testid="sim-calls"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+        <path d="M13 2L4 14h7l-1 8 9-12h-7z" />
+      </svg>
+      {calls.length > 0 && (
+        <span className="absolute -right-1.5 -top-1.5 h-4 min-w-4 rounded-full bg-f-am px-1 text-center text-[9px] font-bold leading-4 text-f-on">
+          {calls.length}
+        </span>
+      )}
+    </button>
+  ) : (
     <button
       type="button"
       onClick={() => setOpen(!open)}

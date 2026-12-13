@@ -11,6 +11,7 @@ import { PhoneLive } from "@/components/fno/phone/phone-live";
 import { Sheet } from "@/components/fno/phone/ui";
 import { SimCalls } from "@/components/fno/sim/sim-calls";
 import {
+  PhoneBarSlot,
   SimContext,
   useSim,
   type SimState,
@@ -330,10 +331,7 @@ function Clocked({
           <SimDesk />
         </>
       ) : (
-        <div style={{ "--sim-top": `${PHONE_BAR_PX}px` } as CSSProperties}>
-          <PhoneSimBar {...bar} />
-          <SimPhone />
-        </div>
+        <PhoneSim bar={bar} />
       )}
     </SimContext.Provider>
   );
@@ -363,6 +361,20 @@ function SimDesk() {
 }
 
 /** The phone F&O screens fed by the replayed day; the URL holds the screen, as on /fno. */
+/** Phone: on the home screen the SIM bar sits under the TradeLab header; elsewhere on top. */
+function PhoneSim({ bar }: { bar: BarProps }) {
+  const home = readView(useSearchParams()).name === "home";
+  const node = <PhoneSimBar {...bar} />;
+  return (
+    <div style={{ "--sim-top": home ? "0px" : `${PHONE_BAR_PX}px` } as CSSProperties}>
+      {!home && node}
+      <PhoneBarSlot.Provider value={home ? node : null}>
+        <SimPhone />
+      </PhoneBarSlot.Provider>
+    </div>
+  );
+}
+
 function SimPhone() {
   const sim = useSimOrThrow();
   const router = useRouter();

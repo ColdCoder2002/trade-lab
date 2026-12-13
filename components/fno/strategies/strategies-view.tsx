@@ -6,6 +6,7 @@ import { useId, useMemo, useState } from "react";
 
 import { RequireLogin } from "@/components/auth/require-login";
 import { CountUp } from "@/components/common/count-up";
+import { BottomNav, PhoneTop } from "@/components/fno/phone/home";
 import { useDesktop } from "@/hooks/use-desktop";
 import { endpoints } from "@/lib/api";
 import { rupees } from "@/lib/format";
@@ -35,7 +36,15 @@ const item: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" } },
 };
 
-const CHIPS = ["Since 2021", "ATM option", "1% risk of ₹5L", "After charges + slippage", "Train 2021–24 · Test 2025 →"];
+/** How every strategy is tested, shown under the page title. */
+const SETUP: [string, string][] = [
+  ["Data", "Since 2021"],
+  ["Option", "ATM"],
+  ["Risk", "1% of ₹5L"],
+  ["Costs", "Charges + slippage"],
+  ["Train", "2021–24"],
+  ["Test", "Since 2025"],
+];
 
 function Strategies() {
   const desktop = useDesktop();
@@ -43,23 +52,59 @@ function Strategies() {
   if (q.error) return <p className="mt-20 text-center text-sm text-f-dn">{q.error.message}</p>;
   if (!q.data) return <p className="mt-20 text-center text-sm text-f-mu">Loading…</p>;
   const items = q.data.items;
+  if (!desktop)
+    return (
+      <div className="flex h-dvh flex-col overflow-hidden text-f-tx">
+        <PhoneTop />
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-5">
+          <Page items={items} desktop={false} />
+        </div>
+        <BottomNav active="Strategies" />
+      </div>
+    );
   return (
-    <div className={`py-5 text-f-tx ${desktop ? "px-5" : "px-3"}`}>
+    <div className="px-5 py-5 text-f-tx">
+      <Page items={items} desktop />
+    </div>
+  );
+}
+
+function Page({ items, desktop }: { items: StrategyCard[]; desktop: boolean }) {
+  return (
+    <>
       <div className={desktop ? "flex items-end justify-between gap-6" : ""}>
-        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
+          className="min-w-0"
+        >
           <h1 className="text-xl font-bold">Strategies</h1>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {CHIPS.map((c) => (
-              <span key={c} className="rounded-full border border-f-ln2 bg-f-pn px-2.5 py-0.5 text-[11px] text-f-mu">
-                {c}
-              </span>
-            ))}
+          <div className="fno-noscroll mt-3 overflow-x-auto">
+            <div className="flex w-max divide-x divide-f-ln overflow-hidden rounded-xl border border-f-ln bg-f-pn">
+              {SETUP.map(([k, v], i) => (
+                <motion.div
+                  key={k}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.05 * i }}
+                  className={desktop ? "px-4 py-2" : "px-3 py-1.5"}
+                >
+                  <p className="text-[10px] uppercase tracking-wide text-f-z">{k}</p>
+                  <p
+                    className={`whitespace-nowrap font-semibold ${desktop ? "text-[13px]" : "text-xs"} ${k === "Test" ? "text-f-am" : "text-f-tx"}`}
+                  >
+                    {v}
+                  </p>
+                </motion.div>
+              ))}
+            </div>
           </div>
         </motion.div>
         <Summary items={items} desktop={desktop} />
       </div>
       {desktop ? <Board items={items} /> : <PhoneList items={items} />}
-    </div>
+    </>
   );
 }
 
@@ -73,13 +118,14 @@ function Summary({ items, desktop }: { items: StrategyCard[]; desktop: boolean }
       variants={list}
       initial="hidden"
       animate="show"
-      className={`grid gap-2 ${desktop ? "w-[640px] flex-none grid-cols-4" : "mt-4 grid-cols-2"}`}
+      className={desktop ? "grid w-[640px] flex-none grid-cols-4 gap-2" : "fno-noscroll mt-4 flex gap-2 overflow-x-auto"}
       data-testid="strategies-summary"
     >
-      <Tile label="Strategies" value={items.length} format={(n) => String(Math.round(n))} />
-      <Tile label="Days tested" value={days} format={(n) => Math.round(n).toLocaleString("en-IN")} />
-      <Tile label="Trades tested" value={trades} format={(n) => Math.round(n).toLocaleString("en-IN")} />
+      <Tile desktop={desktop} label="Strategies" value={items.length} format={(n) => String(Math.round(n))} />
+      <Tile desktop={desktop} label="Days tested" value={days} format={(n) => Math.round(n).toLocaleString("en-IN")} />
+      <Tile desktop={desktop} label="Trades tested" value={trades} format={(n) => Math.round(n).toLocaleString("en-IN")} />
       <Tile
+        desktop={desktop}
         label="Best test average"
         value={tested.length ? best : 0}
         format={(n) => (tested.length ? fmtR(n) : "—")}
@@ -90,11 +136,13 @@ function Summary({ items, desktop }: { items: StrategyCard[]; desktop: boolean }
 }
 
 function Tile({
+  desktop,
   label,
   value,
   format,
   tone,
 }: {
+  desktop: boolean;
   label: string;
   value: number;
   format: (n: number) => string;
@@ -102,8 +150,11 @@ function Tile({
 }) {
   const color = tone === "up" ? "text-f-up" : tone === "dn" ? "text-f-dn" : "text-f-tx";
   return (
-    <motion.div variants={item} className="rounded-xl border border-f-ln bg-f-pn px-3 py-2.5">
-      <p className="text-[11px] uppercase tracking-wide text-f-z">{label}</p>
+    <motion.div
+      variants={item}
+      className={`rounded-xl border border-f-ln bg-f-pn px-3 py-2.5 ${desktop ? "" : "w-[132px] flex-none"}`}
+    >
+      <p className="whitespace-nowrap text-[11px] uppercase tracking-wide text-f-z">{label}</p>
       <p className={`font-fmono text-2xl font-bold tabular-nums ${color}`}>
         <CountUp value={value} format={format} />
       </p>
@@ -128,7 +179,7 @@ function Gist({ c, compact = false }: { c: StrategyCard; compact?: boolean }) {
         <p className={`font-fmono text-[11px] tabular-nums ${pnl > 0 ? "text-f-up" : pnl < 0 ? "text-f-dn" : "text-f-z"}`}>
           {rupees(t.pnl, true).replace(/\.\d\d$/, "")}
         </p>
-        <p className="text-[10px] text-f-z">test 2025 →</p>
+        <p className="text-[10px] text-f-z">test since 2025</p>
       </div>
     </>
   );
@@ -187,7 +238,7 @@ function Board({ items }: { items: StrategyCard[] }) {
                 <Curve curve={c.curve} split={c.split} up={Number(c.test.pnl) > 0} tall />
                 <div className="mt-3 grid grid-cols-3 gap-3">
                   <Period title="Train 2021–24" s={c.train} />
-                  <Period title="Test 2025 →" s={c.test} strong />
+                  <Period title="Test since 2025" s={c.test} strong />
                   <div className="rounded-lg border border-f-ln p-2.5">
                     <p className="text-[10px] uppercase tracking-wide text-f-z">Rule for live alerts</p>
                     <Checks c={c} single />
@@ -272,7 +323,7 @@ function Card({ c }: { c: StrategyCard }) {
                   <Curve curve={c.curve} split={c.split} up={Number(c.test.pnl) > 0} />
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <Period title="Train 2021–24" s={c.train} />
-                    <Period title="Test 2025 →" s={c.test} strong />
+                    <Period title="Test since 2025" s={c.test} strong />
                   </div>
                   <p className="mt-4 text-[10px] uppercase tracking-wide text-f-z">Rule for live alerts</p>
                   <Checks c={c} />

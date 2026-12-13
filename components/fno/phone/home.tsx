@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useContext } from "react";
 
 import { Signed } from "@/components/fno/live/bits";
+import { LogoMark } from "@/components/layout/logo-mark";
 import { ClosedRow, OrderTimeline, PendingRow, PositionCard } from "@/components/fno/phone/paper-cards";
 import { Cap, NUM, PnlBar, Spark, WinRing, pnlText, pnlTone } from "@/components/fno/phone/ui";
-import { useSim } from "@/components/fno/sim/sim-context";
+import { PhoneBarSlot, useSim } from "@/components/fno/sim/sim-context";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
-import { f0, f2, pc, sg, type Bar, type LiveSnapshot, type Price } from "@/lib/fno/live";
+import { f2, pc, sg, type Bar, type LiveSnapshot, type Price } from "@/lib/fno/live";
 import { doneOrders, openPositions, pnlTitle, pendingOrders, type FnoPosition } from "@/lib/fno/paper";
 import type { HomeTab, PhoneView } from "@/lib/fno/phone";
 
@@ -32,6 +34,7 @@ export function PhoneHome({
   go: (v: PhoneView, replace?: boolean) => void;
 }) {
   const sim = useSim() !== null;
+  const simBar = useContext(PhoneBarSlot);
   const pnl = paper.pnl;
   const open = openPositions(paper.paper);
   const closed = (paper.paper?.positions ?? []).filter((p) => p.qty === 0);
@@ -47,16 +50,8 @@ export function PhoneHome({
   ];
   return (
     <div className="flex h-[calc(100dvh-var(--sim-top,0px))] flex-col overflow-hidden" data-testid="phone-home">
-      <div className="flex h-[56px] flex-none items-center gap-2.5 px-4">
-        <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-f-am text-xs font-extrabold text-f-on">TL</span>
-        <b className="text-[19px]">F&amp;O</b>
-        <div className="ml-auto flex overflow-hidden rounded-lg border border-f-ln text-xs font-bold">
-          <Link href="/" className="px-3 py-1.5 text-f-z">
-            Equity
-          </Link>
-          <span className="bg-f-am px-3 py-1.5 text-f-on">F&amp;O</span>
-        </div>
-      </div>
+      <PhoneTop />
+      {simBar}
 
       <div className="fno-noscroll flex flex-none gap-2 overflow-x-auto px-4 pb-3">
         {cards.map((c) => (
@@ -123,13 +118,6 @@ export function PhoneHome({
                   <Spark bars={bars} base={Number(snap.spot.prev)} w={130} h={44} />
                 </div>
               </div>
-              <Minis
-                items={[
-                  ["PCR", snap.pcr ?? "—"],
-                  ["Max pain", f0(snap.max_pain)],
-                  ["VIX", f2(snap.vix?.ltp)],
-                ]}
-              />
               <div className="mt-3 grid grid-cols-2 gap-2.5">
                 <button type="button" onClick={() => go({ name: "chart", token: null })} className="rounded-[13px] border border-f-ln2 bg-f-pn py-3 font-extrabold">
                   Chart
@@ -208,6 +196,24 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <div className="rounded-[14px] border border-dashed border-f-ln2 px-4 py-5 text-center text-[13px] text-f-z">{children}</div>;
 }
 
+/** Phone F&O header: logo, TradeLab, Equity | F&O switch. */
+export function PhoneTop() {
+  return (
+    <div className="flex h-[56px] flex-none items-center gap-2.5 px-4" data-testid="phone-top">
+      <LogoMark className="h-8 w-8" />
+      <b className="text-[18px] tracking-tight">
+        Trade<span className="text-f-mu">Lab</span>
+      </b>
+      <div className="ml-auto flex overflow-hidden rounded-lg border border-f-ln text-xs font-bold">
+        <Link href="/" className="px-3 py-1.5 text-f-z">
+          Equity
+        </Link>
+        <span className="bg-f-am px-3 py-1.5 text-f-on">F&amp;O</span>
+      </div>
+    </div>
+  );
+}
+
 const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
   { label: "Live", href: "/fno", icon: <path d="M3 17l5-6 4 3 8-9" /> },
   {
@@ -220,7 +226,16 @@ const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
       </>
     ),
   },
-  { label: "Calls", icon: <path d="M13 2L4 14h7l-1 8 9-12h-7z" /> },
+  {
+    label: "Strategies",
+    href: "/fno/strategies",
+    icon: (
+      <>
+        <path d="M9 3h6M10 3v6L5 19a1 1 0 0 0 .9 1.5h12.2A1 1 0 0 0 19 19l-5-10V3" />
+        <path d="M7.5 14h9" />
+      </>
+    ),
+  },
   {
     label: "Paper",
     icon: (
@@ -252,7 +267,7 @@ const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
 ];
 
 /** F&O sections; the ones still to come are greyed out. */
-function BottomNav({ active }: { active: string }) {
+export function BottomNav({ active }: { active: string }) {
   return (
     <nav className="flex flex-none border-t border-f-ln bg-f-bar pb-[env(safe-area-inset-bottom)]" aria-label="F&O sections">
       {NAV.map((n) => {
