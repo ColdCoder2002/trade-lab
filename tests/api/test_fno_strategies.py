@@ -43,6 +43,10 @@ def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> No
     assert orb["train"]["trades"] == 1 and orb["test"]["trades"] == 2
     assert orb["test"]["avg_r"] == "0.50" and orb["skipped"] == {"too_risky": 2}
     assert "Only 2 test trades (need 40)" in orb["reasons"]
+    ticks = {k["label"]: k["ok"] for k in orb["checks"]}
+    assert ticks["Profit in 2021-24"] and ticks["Profit in 2025 on"]
+    assert not ticks["Test trades"] and len(ticks) == 6
+    assert orb["curve"] == [0.0, 1.5, 0.5, 2.5] and orb["split"] == 1
     assert items["sweep"]["status"] == "outdated"
     assert items["rejection"]["status"] == "not_run" and items["rejection"]["train"] is None
 

@@ -26,7 +26,12 @@ export type StrategyCard = {
   train: BtSummary | null;
   test: BtSummary | null;
   skipped: Record<string, number>;
+  checks: PassCheck[];
+  curve: number[]; // running R total, thinned
+  split: number | null; // curve index where the test years start
 };
+
+export type PassCheck = { label: string; ok: boolean; value: string; need: string };
 
 export type BtTrade = {
   day: string;
@@ -98,4 +103,24 @@ export function verdict(c: StrategyCard): {
   if (c.status === "not_run") return { label: "Not tested yet", tone: "idle" };
   if (c.status === "outdated") return { label: "Rule changed, test again", tone: "idle" };
   return c.passed ? { label: "PASS", tone: "pass" } : { label: "FAIL", tone: "fail" };
+}
+
+/** A check's value for display: "Rs 1234.5" becomes "+₹1,234.50". */
+export function checkValue(v: string): string {
+  if (!v.startsWith("Rs ")) return v;
+  const n = Number(v.slice(3));
+  const abs = Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+  return `${n < 0 ? "-" : "+"}₹${abs}`;
+}
+
+/** SVG path points for the R curve in a w x h box (y grows down), and the zero line's y. */
+export function curvePath(curve: number[], w: number, h: number, pad = 4): { d: string; zero: number; xs: number[] } {
+  if (curve.length < 2) return { d: "", zero: h / 2, xs: [] };
+  const lo = Math.min(0, ...curve);
+  const hi = Math.max(0, ...curve);
+  const span = hi - lo || 1;
+  const y = (v: number) => pad + (h - 2 * pad) * (1 - (v - lo) / span);
+  const xs = curve.map((_, i) => (i / (curve.length - 1)) * w);
+  const d = curve.map((v, i) => `${i ? "L" : "M"}${xs[i]!.toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  return { d, zero: y(0), xs };
 }

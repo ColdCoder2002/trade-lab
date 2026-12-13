@@ -14,6 +14,7 @@ from backend.api.deps import Db, Found
 from backend.core.errors import ApiError
 from backend.db.models import FnoBacktest
 from backend.fno.backtest import store
+from backend.fno.backtest.report import TRAIN_END, Summary, checks
 from backend.fno.strategies import ALL, BY_KEY
 
 router = APIRouter()
@@ -28,6 +29,33 @@ class SummaryOut(BaseModel):
     pnl: Decimal
     charges: Decimal
     max_dd_r: Decimal
+
+
+class CheckOut(BaseModel):
+    label: str
+    ok: bool
+    value: str
+    need: str
+
+
+CURVE_POINTS = 80
+
+
+def _curve(trades: list[dict[str, Any]]) -> tuple[list[float], int | None]:
+    """Running R total after each trade, thinned to about 80 points, and the point where the
+    test years start (None: no test trade)."""
+    run, pts, split = 0.0, [0.0], None
+    end = TRAIN_END.isoformat()
+    for i, t in enumerate(trades):
+        run += float(t["r"])
+        pts.append(round(run, 2))
+        if split is None and t["day"] > end:
+            split = i
+    step = max(1, len(pts) // CURVE_POINTS)
+    keep = pts[::step]
+    if keep[-1] != pts[-1]:
+        keep.append(pts[-1])
+    return keep, None if split is None else split // step
 
 
 class CardOut(BaseModel):
@@ -45,6 +73,9 @@ class CardOut(BaseModel):
     train: SummaryOut | None = None
     test: SummaryOut | None = None
     skipped: dict[str, int] = {}
+    checks: list[CheckOut] = []
+    curve: list[float] = []  # running R total (thinned)
+    split: int | None = None  # curve index where the test years start
 
 
 class CardsOut(BaseModel):
@@ -100,6 +131,10 @@ def _trades(row: FnoBacktest) -> list[dict[str, Any]]:
     return hit[1]
 
 
+def _summary(s: SummaryOut) -> Summary:
+    return Summary(**s.model_dump())
+
+
 def _rows(db: Session) -> dict[str, FnoBacktest]:
     return {r.strategy: r for r in store.rows(db)}
 
@@ -116,6 +151,8 @@ def cards(found: Found, db: Db) -> CardsOut:
             )
             continue
         c = json.loads(row.card)
+        train, test = SummaryOut(**c["train"]), SummaryOut(**c["test"])
+        curve, split = _curve(_trades(row))
         out.append(
             CardOut(
                 key=s.key,
@@ -129,9 +166,15 @@ def cards(found: Found, db: Db) -> CardsOut:
                 last_day=row.last_day,
                 passed=c["passed"],
                 reasons=c["reasons"],
-                train=SummaryOut(**c["train"]),
-                test=SummaryOut(**c["test"]),
+                train=train,
+                test=test,
                 skipped=json.loads(row.skipped),
+                checks=[
+                    CheckOut(label=k.label, ok=k.ok, value=k.value, need=k.need)
+                    for k in checks(_summary(train), _summary(test))
+                ],
+                curve=curve,
+                split=split,
             )
         )
     return CardsOut(items=out)

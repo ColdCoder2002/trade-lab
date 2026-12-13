@@ -164,6 +164,12 @@ export const fnoStrategiesMock = {
       train: sum(300, "0.22", "150000.00"),
       test: sum(120, passed ? "0.25" : "0.05", passed ? "90000.00" : "-4000.00"),
       skipped: passed ? {} : { too_risky: 3 },
+      checks: [
+        { label: "Profit in 2021-24", ok: true, value: "Rs 150000.00", need: "> 0" },
+        { label: "Test average", ok: passed, value: passed ? "0.25R" : "0.05R", need: ">= 0.15R" },
+      ],
+      curve: [0, 3, 1, 6, 9, passed ? 14 : 7],
+      split: 3,
     });
     return {
       items: [

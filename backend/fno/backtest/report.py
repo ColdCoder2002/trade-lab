@@ -62,6 +62,34 @@ def summarize(trades: Iterable[Trade]) -> Summary:
 
 
 @dataclass(frozen=True)
+class Check:
+    label: str
+    ok: bool
+    value: str  # what the strategy did
+    need: str  # what the rule asks
+
+
+def checks(train: Summary, test: Summary) -> list[Check]:
+    """The pass rule, one line per condition (the report card shows them as ticks)."""
+    pf = test.profit_factor
+    return [
+        Check("Profit in 2021-24", train.pnl > 0, f"Rs {train.pnl}", "> 0"),
+        Check("Profit in 2025 on", test.pnl > 0, f"Rs {test.pnl}", "> 0"),
+        Check("Test trades", test.trades >= MIN_TRADES, str(test.trades), f">= {MIN_TRADES}"),
+        Check("Test average", test.avg_r >= MIN_AVG_R, f"{test.avg_r}R", f">= {MIN_AVG_R}R"),
+        Check(
+            "Test profit factor",
+            pf is None or pf >= MIN_PF,
+            "no loss" if pf is None else str(pf),
+            f">= {MIN_PF}",
+        ),
+        Check(
+            "Test worst drawdown", test.max_dd_r <= MAX_DD_R, f"{test.max_dd_r}R", f"<= {MAX_DD_R}R"
+        ),
+    ]
+
+
+@dataclass(frozen=True)
 class Card:
     train: Summary
     test: Summary

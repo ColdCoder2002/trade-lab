@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  checkValue,
+  curvePath,
   fmtR,
   revealed,
   skipLabel,
@@ -67,5 +69,15 @@ describe("strategies", () => {
     expect(verdict({ ...base, passed: false }).label).toBe("FAIL");
     expect(verdict({ ...base, status: "not_run" }).tone).toBe("idle");
     expect(verdict({ ...base, status: "outdated" }).label).toContain("test again");
+  });
+
+  it("formats check values and draws the curve", () => {
+    expect(checkValue("Rs 281510.47")).toBe("+₹2,81,510");
+    expect(checkValue("Rs -4000")).toBe("-₹4,000");
+    expect(checkValue("0.15R")).toBe("0.15R");
+    const c = curvePath([0, 2, -2], 100, 40, 0);
+    expect(c.d).toBe("M0.0,20.0 L50.0,0.0 L100.0,40.0");
+    expect(c.zero).toBe(20);
+    expect(curvePath([0], 100, 40).d).toBe("");
   });
 });

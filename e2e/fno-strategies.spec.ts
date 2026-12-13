@@ -11,12 +11,16 @@ test("F&O strategies: report cards with PASS / FAIL, train vs test, trades by ye
   const orb = page.getByTestId("card-orb");
   await expect(orb).toContainText("PASS");
   await expect(orb).toContainText("Watch only · no alerts");
+  await expect(page.getByTestId("strategies-summary")).toContainText("Passed");
+  await expect(orb.getByTestId("r-curve")).toBeVisible();
+  await expect(orb.getByTestId("pass-checks")).toContainText("+₹1,50,000");
   await expect(orb).toContainText("+0.25R");
   const sweep = page.getByTestId("card-sweep");
   await expect(sweep).toContainText("FAIL");
-  await expect(sweep).toContainText("Test average 0.05R (need 0.15R)");
+  await expect(sweep.getByTestId("pass-checks")).toContainText("✕Test average0.05R");
   await expect(sweep).toContainText("3 × one lot risked more than 1.5%");
   await expect(page.getByTestId("card-rejection")).toContainText("Not tested yet");
+  await expect(page.getByTestId("card-rejection")).toContainText("Results appear after the backtest job runs.");
 
   await orb.getByRole("button", { name: /Trades/ }).click();
   await expect(orb).toContainText("26000 CE");
