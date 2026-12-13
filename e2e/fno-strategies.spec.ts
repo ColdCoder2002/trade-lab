@@ -2,31 +2,38 @@ import { expect, test } from "@playwright/test";
 
 import { mockApi, OWNER } from "./mock-api";
 
-test("F&O strategies: report cards with PASS / FAIL, train vs test, trades by year", async ({ page }) => {
+test("F&O strategies: dropdown rows, train vs test, live-alert checks, trades by year", async ({ page }) => {
   const crashes: string[] = [];
   page.on("pageerror", (e) => crashes.push(e.message));
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/strategies");
   await expect(page.getByRole("heading", { name: "Strategies" })).toBeVisible();
+  const summary = page.getByTestId("strategies-summary");
+  await expect(summary).toContainText("Trades tested");
+  await expect(summary).not.toContainText("Passed");
+
   const orb = page.getByTestId("card-orb");
-  await expect(orb).toContainText("PASS");
   await expect(orb).toContainText("Watch only · no alerts");
-  await expect(page.getByTestId("strategies-summary")).toContainText("Passed");
+  await expect(orb).toContainText("+0.25R"); // test average in the closed row
+  await expect(orb).not.toContainText("PASS");
+  await expect(orb.getByTestId("r-curve")).toBeHidden();
+  await expect(page.getByTestId("card-rejection")).toContainText("Not tested yet");
+
+  await orb.getByRole("button", { name: /Opening range breakout/ }).click();
   await expect(orb.getByTestId("r-curve")).toBeVisible();
   await expect(orb.getByTestId("pass-checks")).toContainText("+₹1,50,000");
-  await expect(orb).toContainText("+0.25R");
   const sweep = page.getByTestId("card-sweep");
-  await expect(sweep).toContainText("FAIL");
+  await sweep.getByRole("button", { name: /Liquidity sweep/ }).click();
   await expect(sweep.getByTestId("pass-checks")).toContainText("✕Test average0.05R");
   await expect(sweep).toContainText("3 × one lot risked more than 1.5%");
-  await expect(page.getByTestId("card-rejection")).toContainText("Not tested yet");
-  await expect(page.getByTestId("card-rejection")).toContainText("Results appear after the backtest job runs.");
 
-  await orb.getByRole("button", { name: /Trades/ }).click();
+  await orb.getByRole("button", { name: /^Trades/ }).click();
   await expect(orb).toContainText("26000 CE");
   await expect(orb).toContainText("+1.05R");
-  await orb.getByRole("button", { name: "2025" }).click();
+  await orb.getByRole("button", { name: "2025", exact: true }).click();
   await expect(orb).toContainText("-1.02R");
+  await orb.getByRole("button", { name: /Opening range breakout/ }).click();
+  await expect(orb.getByTestId("r-curve")).toBeHidden();
   const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(scroll).toBeLessThanOrEqual(inner);
   expect(crashes).toEqual([]);

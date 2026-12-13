@@ -6,11 +6,9 @@ import {
   fmtR,
   revealed,
   skipLabel,
-  verdict,
   years,
   type BtTrade,
   type SimCall,
-  type StrategyCard,
 } from "./strategies";
 
 const trade = (over: Partial<BtTrade> = {}): BtTrade => ({
@@ -61,14 +59,9 @@ describe("strategies", () => {
     ]);
   });
 
-  it("labels skips and verdicts", () => {
+  it("labels skips", () => {
     expect(skipLabel("too_risky")).toContain("1.5%");
     expect(skipLabel("other")).toBe("other");
-    const base = { status: "ok", passed: true } as StrategyCard;
-    expect(verdict(base).tone).toBe("pass");
-    expect(verdict({ ...base, passed: false }).label).toBe("FAIL");
-    expect(verdict({ ...base, status: "not_run" }).tone).toBe("idle");
-    expect(verdict({ ...base, status: "outdated" }).label).toContain("test again");
   });
 
   it("formats check values and draws the curve", () => {

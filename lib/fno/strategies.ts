@@ -95,15 +95,6 @@ export function years(trades: BtTrade[]): string[] {
   return [...new Set(trades.map((t) => t.day.slice(0, 4)))].sort().reverse();
 }
 
-/** The verdict shown on a card. */
-export function verdict(c: StrategyCard): {
-  label: string;
-  tone: "pass" | "fail" | "idle";
-} {
-  if (c.status === "not_run") return { label: "Not tested yet", tone: "idle" };
-  if (c.status === "outdated") return { label: "Rule changed, test again", tone: "idle" };
-  return c.passed ? { label: "PASS", tone: "pass" } : { label: "FAIL", tone: "fail" };
-}
 
 /** A check's value for display: "Rs 1234.5" becomes "+₹1,234.50". */
 export function checkValue(v: string): string {
