@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, endpoints } from "@/lib/api";
 import { centre, nearAtmTokens, toBars, withLive, type Bar, type LiveSnapshot } from "@/lib/fno/live";
-import { unlessStreaming, useLiveWindow } from "@/hooks/live";
+import { unlessStreaming, useLiveWindow, useStreamWindow } from "@/hooks/live";
 import { useTicks } from "@/hooks/use-relay";
 import { useSim } from "@/components/fno/sim/sim-context";
 import { liveSnapshot, snapshotTokens } from "@/lib/fno/tick-chain";
@@ -30,6 +30,7 @@ const SAFETY_MS = 5 * 60_000;
  * tab is in use. The strike window follows the ATM strike. */
 export function useFnoLive(expiry: string | undefined, depth: string | undefined) {
   const live = useLiveWindow();
+  const stream = useStreamWindow();
   const [around, setAround] = useState<number | undefined>(undefined);
   const streaming = useRef(false);
   const base0 = useRef(false);
@@ -54,7 +55,7 @@ export function useFnoLive(expiry: string | undefined, depth: string | undefined
     base0.current = !!base;
   }, [base]);
   const keys = useMemo(() => (base ? snapshotTokens(base).map(([ex, t]) => keyOf(ex, t)) : []), [base]);
-  const t = useTicks(keys, MODE.snap, live, REPAINT_MS);
+  const t = useTicks(keys, MODE.snap, stream, REPAINT_MS);
   useEffect(() => {
     streaming.current = t.streaming;
   }, [t.streaming]);

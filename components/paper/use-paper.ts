@@ -8,7 +8,7 @@ import { rupees } from "@/lib/format";
 import { liveSnapshot, liveTokens } from "@/lib/paper/live";
 import type { PaperFill, Snapshot } from "@/lib/paper/types";
 import { EXCHANGE, keyOf, MODE } from "@/lib/relay/packet";
-import { useActive, useLiveWindow } from "@/hooks/live";
+import { useActive, useLiveWindow, useStreamWindow } from "@/hooks/live";
 import { useTicks } from "@/hooks/use-relay";
 import { useToast } from "@/components/paper/toasts";
 
@@ -25,6 +25,7 @@ export function fillText(f: PaperFill): string {
  * polls every 3s while the market is open and the tab is in use, else every minute (never when idle). */
 export function usePaper(enabled = true) {
   const live = useLiveWindow();
+  const stream = useStreamWindow();
   const active = useActive();
   const toast = useToast();
   const query = useQuery<Snapshot>({
@@ -42,7 +43,7 @@ export function usePaper(enabled = true) {
       toast({ title: fillText(f), body: `${f.product === "MIS" ? "Intraday" : f.product === "MTF" ? "MTF" : "Delivery"} · charges ${rupees(f.charges)}`, tone: f.side === "buy" ? "good" : "bad" });
     }
   }, [fills, toast]);
-  const data = useLivePaper(query.data, live);
+  const data = useLivePaper(query.data, stream);
   return { ...query, data };
 }
 

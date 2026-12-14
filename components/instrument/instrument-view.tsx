@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { money } from "@/lib/format";
 import { endpoints, type Instrument, type Kind } from "@/lib/api";
 import { Heatmap } from "@/components/markets/heatmap";
-import { unlessStreaming, useLiveWindow, useQuotes, useTicked } from "@/hooks/live";
+import { unlessStreaming, useLiveWindow, useQuotes, useStreamWindow, useTicked } from "@/hooks/live";
 import { MODE } from "@/lib/relay/packet";
 import { WatchButton } from "@/components/watchlist/watch-button";
 import { TradeButtons } from "@/components/paper/ticket-provider";
@@ -247,6 +247,7 @@ export function Constituents({ index }: { index: string }) {
   const [sort, setSort] = useState<"symbol" | "gain" | "loss">("symbol");
   const [view, setView] = useState<"list" | "heatmap">("list");
   const live = useLiveWindow();
+  const stream = useStreamWindow();
   const canHeat = (members.data?.length ?? 0) > 0 && (members.data?.length ?? 0) <= 100;
   const heatStreaming = useRef(false);
   const heat = useQuery({
@@ -256,7 +257,7 @@ export function Constituents({ index }: { index: string }) {
     enabled: canHeat && view === "heatmap",
     refetchInterval: live ? 5000 : false,
   });
-  const heatLive = useTicked(heat.data?.cells, live && view === "heatmap", MODE.ltp);
+  const heatLive = useTicked(heat.data?.cells, stream && view === "heatmap", MODE.ltp);
   useEffect(() => {
     heatStreaming.current = heatLive.streaming;
   }, [heatLive.streaming]);

@@ -29,7 +29,7 @@ import { Change, LivePrice } from "@/components/common/price";
 import { TradeButtons } from "@/components/paper/ticket-provider";
 import type { CellApi, GlobalDraw, Meta } from "@/components/chart/types";
 import { useTheme } from "@/components/layout/theme";
-import { useLiveWindow, useQuotes } from "@/hooks/live";
+import { useLiveWindow, useQuotes, useStreamWindow } from "@/hooks/live";
 import { endpoints, type ApiCandle, type Interval, type Kind } from "@/lib/api";
 import { align, byDay, perCandle, PREFS_KEY, readPrefs, spikes, stripColor, zones, type DeliveryPrefs } from "@/lib/delivery";
 import { lastStyle, rememberStyle } from "@/lib/drawings/style-memory";
@@ -100,6 +100,7 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   const [placed, setPlaced] = useState(0);
   const [hist, setHist] = useState<{ past: Drawing[][]; future: Drawing[][] }>({ past: [], future: [] });
   const live = useLiveWindow();
+  const stream = useStreamWindow();
   // Name and live price: from the stock page for its own symbol, fetched for others.
   const instQ = useQuery({ queryKey: ["instrument", symbol], queryFn: () => endpoints.instrument(symbol), enabled: !meta });
   const quoteQ = useQuotes([symbol], 5000, !meta);
@@ -116,6 +117,8 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     queryKey: ["candles", symbol, interval, range],
     queryFn: () => endpoints.candles(symbol, interval, range),
     refetchInterval: live ? (intraday ? 30_000 : 60_000) : false,
+    // back on the tab: fill in the candles made meanwhile at once
+    refetchOnWindowFocus: "always",
     enabled: !candles,
   });
   const given = !!candles;
@@ -483,19 +486,21 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     };
   }, [bars, style, studies, outputs, paneOf, intraday, dl, dZones, dViews, linesKey]);
 
-  // Live ticks move the last candle without rebuilding the chart.
+  // Live ticks move the last candle without rebuilding the chart. Without a `tick` from the
+  // page (stock and index pages), the cell's own live price does it while the market is open.
+  const liveTick = tick ?? (stream && !candles && ltp ? Number(ltp) : undefined);
   const lastBar = useRef<Ohlcv | undefined>(undefined);
   useEffect(() => {
     lastBar.current = bars.at(-1);
   }, [bars]);
   useEffect(() => {
     const s = mainRef.current;
-    if (!s || tick === undefined) return;
-    const next = foldTick(lastBar.current, tick, tickAt ?? Date.now() / 1000, interval);
+    if (!s || liveTick === undefined) return;
+    const next = foldTick(lastBar.current, liveTick, tickAt ?? Date.now() / 1000, interval);
     if (!next) return;
     lastBar.current = next;
     s.update(style === "candles" ? next : { time: next.time, value: next.close });
-  }, [tick, tickAt, interval, style]);
+  }, [liveTick, tickAt, interval, style]);
 
   // Where each pane starts, so pane legends sit at the top-left of their pane.
   useEffect(() => {

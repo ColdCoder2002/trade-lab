@@ -61,6 +61,29 @@ export function useLiveWindow(): boolean {
   return open && active;
 }
 
+/** A hidden tab keeps its live line this long, so coming back shows live prices at once. */
+export const HIDDEN_HOLD_MS = 10 * 60_000;
+
+/** When live ticks stream: the market is open and the tab is visible or was hidden only
+ * recently. Unlike `useLiveWindow` it ignores idleness: ticks cost nothing (they pass through
+ * Cloudflare), so a chart watched without touching keeps moving. API polling stays on
+ * `useLiveWindow`. */
+export function useStreamWindow(): boolean {
+  const open = useMarketOpen();
+  const visible = useVisible();
+  const [held, setHeld] = useState(true);
+  useEffect(() => {
+    const hold = (on: boolean) => setHeld(on);
+    if (visible) {
+      hold(true);
+      return;
+    }
+    const id = setTimeout(() => hold(false), HIDDEN_HOLD_MS);
+    return () => clearTimeout(id);
+  }, [visible]);
+  return open && (visible || held);
+}
+
 const nseKey = (x: Priced) => keyOf(EXCHANGE.nse_cm, x.token ?? "");
 
 /** NSE rows (quotes, heatmap cells, movers) with live ticks laid over them while `enabled` and
@@ -92,6 +115,7 @@ export function unlessStreaming<T>(
  * first fetch, or polling every `ms` when the relay is not streaming. */
 export function useQuotes(symbols: string[], ms = 3000, enabled = true) {
   const live = useLiveWindow();
+  const stream = useStreamWindow();
   const ref = useRef(false);
   const q = useQuery({
     queryKey: ["quotes", symbols.join(",")],
@@ -100,7 +124,7 @@ export function useQuotes(symbols: string[], ms = 3000, enabled = true) {
     refetchInterval: live ? ms : false,
     staleTime: live ? 0 : 60_000,
   });
-  const t = useTicked(q.data?.quotes, enabled && live);
+  const t = useTicked(q.data?.quotes, enabled && stream);
   useEffect(() => {
     ref.current = t.streaming;
   }, [t.streaming]);

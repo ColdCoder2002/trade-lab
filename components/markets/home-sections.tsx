@@ -12,7 +12,7 @@ import { LivePrice, Skeleton } from "@/components/common/price";
 import { Note } from "@/components/markets/home-pulse";
 import { pctText, tone } from "@/components/paper/ink";
 import { PAPER_KEY, useLivePaper } from "@/components/paper/use-paper";
-import { useActive, useLiveWindow, useQuotes } from "@/hooks/live";
+import { useActive, useQuotes, useStreamWindow } from "@/hooks/live";
 import { useLiveMovers } from "@/hooks/use-live-movers";
 import { endpoints, hrefFor, type Quote } from "@/lib/api";
 import { money, rupees } from "@/lib/format";
@@ -206,9 +206,9 @@ export function TopPatterns({ rows: count = 5 }: { rows?: number }) {
 
 export function Investments() {
   const active = useActive();
-  const live = useLiveWindow();
+  const stream = useStreamWindow();
   const q = useQuery({ queryKey: PAPER_KEY, queryFn: endpoints.paperSync, refetchInterval: active ? 60_000 : false });
-  const h = useLivePaper(q.data, live)?.holdings ?? [];
+  const h = useLivePaper(q.data, stream)?.holdings ?? [];
   const invested = h.reduce((a, x) => a + Number(x.invested), 0);
   const value = h.reduce((a, x) => a + Number(x.value ?? x.invested), 0);
   const today = h.reduce((a, x) => a + Number(x.day_change), 0);

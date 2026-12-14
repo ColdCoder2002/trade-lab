@@ -9,7 +9,7 @@ import { Box, IndexChips, IndexStrip, Investments, SectorBars, TopMovers, TopPat
 import { Breadth, BreadthPanel, BreadthSheet, DayChange, DayEvents, HeroNumber, NiftyLine, Note } from "@/components/markets/home-pulse";
 import { useDesktop } from "@/hooks/use-desktop";
 import { useMarketClock } from "@/hooks/use-market-clock";
-import { unlessStreaming, useLiveWindow, useTicked } from "@/hooks/live";
+import { unlessStreaming, useLiveWindow, useStreamWindow, useTicked } from "@/hooks/live";
 import { endpoints, type Quote } from "@/lib/api";
 import { SECTORS } from "@/lib/market";
 import { MODE } from "@/lib/relay/packet";
@@ -26,6 +26,7 @@ function sessionLabel(open: boolean | undefined, lastBar: number | undefined): s
 
 export function MarketsHome() {
   const live = useLiveWindow();
+  const stream = useStreamWindow();
   const clock = useMarketClock();
   const desktop = useDesktop();
   const streaming = useRef(false);
@@ -43,8 +44,8 @@ export function MarketsHome() {
     staleTime: 60_000,
   });
   const candles = useMemo(() => line.data?.candles ?? [], [line.data]);
-  const ticked = useTicked(data?.indices, live);
-  const heat = useTicked(data?.heatmap, live, MODE.ltp);
+  const ticked = useTicked(data?.indices, stream);
+  const heat = useTicked(data?.heatmap, stream, MODE.ltp);
   useEffect(() => {
     streaming.current = ticked.streaming && heat.streaming;
   }, [ticked.streaming, heat.streaming]);

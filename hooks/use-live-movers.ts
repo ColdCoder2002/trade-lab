@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { endpoints } from "@/lib/api";
 import { pick, type Mover, type MoverTab, type Universe } from "@/lib/movers";
 import type { Mode } from "@/lib/relay/client";
-import { unlessStreaming, useLiveWindow, useTicked } from "@/hooks/live";
+import { unlessStreaming, useLiveWindow, useStreamWindow, useTicked } from "@/hooks/live";
 
 /** Lists up to this size get every row live and are ranked in the browser. */
 export const ALL_LIVE_MAX = 100;
@@ -19,6 +19,7 @@ const SAFETY_MS = 5 * 60_000;
  * big ones keep the 15 s server ranking. */
 export function useLiveMovers(universe: Universe, tab: MoverTab, mode: Mode) {
   const live = useLiveWindow();
+  const stream = useStreamWindow();
   const streaming = useRef(false);
   const q = useQuery({
     queryKey: ["movers", universe],
@@ -30,7 +31,7 @@ export function useLiveMovers(universe: Universe, tab: MoverTab, mode: Mode) {
   const small = (rows?.length ?? 0) <= ALL_LIVE_MAX;
   const top = useMemo(() => new Set(small ? [] : pick(rows ?? [], tab).slice(0, TOP_LIVE).map((r) => r.symbol)), [rows, tab, small]);
   const watch = useCallback((r: Mover) => small || top.has(r.symbol), [small, top]);
-  const t = useTicked(rows, live, mode, watch);
+  const t = useTicked(rows, stream, mode, watch);
   useEffect(() => {
     streaming.current = small && t.streaming;
   }, [small, t.streaming]);
