@@ -299,6 +299,7 @@ export const endpoints = {
     api<FnoPlaced>("/api/fno/paper/orders", json("POST", req)),
   fnoPaperCancel: (id: number) =>
     api<FnoPaper>(`/api/fno/paper/orders/${id}`, { method: "DELETE" }),
+  fnoPaperConvert: (token: string) => api<FnoPaper>("/api/fno/paper/convert", json("POST", { token })),
   fnoPaperExit: (token: string, product: FnoProduct) =>
     api<FnoPlaced>("/api/fno/paper/exit", json("POST", { token, product })),
   fnoPaperReset: () =>
@@ -476,6 +477,8 @@ export type FnoPaperClient = {
   trades: (token: string, product: FnoProduct) => Promise<FnoTrades>;
   exits: (body: FnoExits) => Promise<FnoPaper>;
   modify: (id: number, price: string | null) => Promise<FnoPlaced>;
+  /** Hold an intraday position overnight (not in the simulator: one day only). */
+  convert?: (token: string) => Promise<FnoPaper>;
 };
 
 export const PAPER_CLIENT: FnoPaperClient = {
@@ -488,6 +491,7 @@ export const PAPER_CLIENT: FnoPaperClient = {
   trades: endpoints.fnoPaperTrades,
   exits: endpoints.fnoPaperExits,
   modify: endpoints.fnoPaperModify,
+  convert: endpoints.fnoPaperConvert,
 };
 
 export const SIM_PAPER_KEY = ["fno-sim-paper"] as const;

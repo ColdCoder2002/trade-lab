@@ -156,6 +156,13 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
     onSuccess: (r) => put(r.snapshot),
   });
 
+  const convert = useMutation({
+    mutationFn: (token: string) =>
+      client.convert ? client.convert(token) : Promise.reject(new Error("Not available here.")),
+    ...change,
+    onSuccess: put,
+  });
+
   const pnl = useMemo(() => dayPnl(paper, prices), [paper, prices]);
   return {
     query,
@@ -167,6 +174,8 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
     exit,
     reset,
     exits,
+    convert,
+    canConvert: !!client.convert,
     modify,
     client,
   };

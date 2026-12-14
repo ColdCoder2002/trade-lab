@@ -840,6 +840,10 @@ export async function mockApi(
       const out = fnoPaper.exits(req.postDataJSON());
       return out ? json(200, out) : json(400, { error: { code: "order_rejected", message: "No open position in this option." } });
     }
+    if (path === "/api/fno/paper/convert") {
+      const out = fnoPaper.convert(req.postDataJSON());
+      return out ? json(200, out) : json(400, { error: { code: "order_rejected", message: "No open intraday position in this option." } });
+    }
     if (path === "/api/fno/paper/trades") return json(200, fnoPaper.trades(url.searchParams.get("contract") ?? "", url.searchParams.get("product") ?? "MIS"));
     const modify = path.match(/^\/api\/fno\/paper\/orders\/(\d+)$/);
     if (modify && req.method() === "PATCH") {

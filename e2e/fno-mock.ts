@@ -209,6 +209,12 @@ export function fnoPaperMock() {
       p.target = body.target === null ? null : Number(body.target).toFixed(2);
       return snapshot();
     },
+    convert(body: { token: string }) {
+      const p = positions.find((x) => x.token === body.token && x.product === "MIS" && x.qty);
+      if (!p) return null;
+      p.product = "NRML";
+      return snapshot();
+    },
     modify(orderId: number, body: { price?: string }) {
       const o = orders.find((x) => x.id === orderId && x.status === "OPEN");
       if (!o) return null;

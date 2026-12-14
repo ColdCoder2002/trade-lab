@@ -186,6 +186,26 @@ def set_exits(body: ExitsIn, found: Found, db: Db, angel: Angel) -> SnapshotOut:
         raise _rejected(exc) from exc
 
 
+class ConvertIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=16, pattern=r"^\d+$")
+
+
+@router.post("/api/fno/paper/convert", response_model=SnapshotOut)
+def convert(body: ConvertIn, found: Found, db: Db, angel: Angel) -> SnapshotOut:
+    """Hold an intraday position overnight (MIS -> NRML), before 15:15."""
+    user, session = found
+    prices = _prices(angel_client(angel, session))
+    try:
+        with angel_errors(user, "fno_paper_convert"):
+            orders.convert(db, user.id, body.token, prices, service.now_ts())
+            return _after(db, user.id, prices)
+    except OrderError as exc:
+        db.commit()  # keep what the sync before the check filled
+        raise _rejected(exc) from exc
+
+
 class ModifyIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

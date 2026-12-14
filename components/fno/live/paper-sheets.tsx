@@ -194,6 +194,23 @@ export function ExitsForm({ p, ltp, paper, onDone }: { p: FnoPosition; ltp: numb
       <span className={`${NUM} text-xs text-f-z`}>
         {long ? "Bought" : "Sold"} {lotsOf(p.qty, p.lot_size)} @ {f2(p.avg)} · now {ltp === null ? "—" : ltp.toFixed(2)}
       </span>
+      {p.product === "MIS" && paper.canConvert && (
+        <div className="flex items-center gap-3 border-b border-f-ln py-2.5" data-testid="hold-overnight">
+          <span className="flex-1">
+            <b className="block text-[13.5px]">Intraday</b>
+            <span className="block text-[11.5px] text-f-z">Closes by itself at 3:15 PM</span>
+            {paper.convert.error && <span className="block text-[11.5px] text-f-dn">{paper.convert.error.message}</span>}
+          </span>
+          <button
+            type="button"
+            disabled={paper.convert.isPending}
+            onClick={() => paper.convert.mutate(p.token)}
+            className="rounded-md border border-f-ln2 px-3 py-1.5 text-xs font-bold text-f-tx hover:border-f-am hover:text-f-am disabled:opacity-50"
+          >
+            {paper.convert.isPending ? "…" : "Hold overnight"}
+          </button>
+        </div>
+      )}
       {field("Stop loss", "stop", stop, setStop, stopUnit, setStopUnit, s)}
       {field("Target", "target", target, setTarget, targetUnit, setTargetUnit, t)}
       <div className="flex items-start gap-3 border-b border-f-ln py-2.5">

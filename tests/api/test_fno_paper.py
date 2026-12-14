@@ -180,6 +180,43 @@ def test_set_change_and_remove_exits(
     assert "No open position" in none["error"]["message"]
 
 
+def test_hold_an_intraday_position_overnight(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = "/api/fno/paper/convert"
+    assert (
+        "No open intraday position"
+        in ready.post(url, json={"token": CE}).json()["error"]["message"]
+    )
+    before = ready.post("/api/fno/paper/orders", json=BUY | {"stop": "80", "target": "130"}).json()
+
+    snap = ready.post(url, json={"token": CE}).json()
+    pos = snap["positions"][0]
+    assert (pos["product"], pos["qty"], pos["avg"]) == ("NRML", 65, "100.50")
+    assert (pos["stop"], pos["target"]) == ("80.00", "130.00")  # the exits came along
+    live = [o for o in snap["orders"] if o["status"] == "OPEN"]
+    assert {o["product"] for o in live} == {"NRML"} and len(live) == 2
+    assert {o["product"] for o in snap["orders"] if o["role"] == "ENTRY"} == {"NRML"}
+    assert snap["wallet"] == before["snapshot"]["wallet"]  # same money: no charges, same margin
+
+    # nothing intraday is left, and a second intraday buy can't be merged into it
+    again = ready.post(url, json={"token": CE}).json()
+    assert "No open intraday position" in again["error"]["message"]
+    ready.post("/api/fno/paper/orders", json=BUY)
+    both = ready.post(url, json={"token": CE}).json()
+    assert "already hold this option overnight" in both["error"]["message"]
+
+
+def test_hold_overnight_only_before_the_square_off(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post("/api/fno/paper/orders", json=BUY)
+    monkeypatch.setattr(service, "now_ts", lambda: at(15, 16))
+    late = ready.post("/api/fno/paper/convert", json={"token": CE}).json()
+    # the sync before the check already squared it off at 15:15
+    assert "No open intraday position" in late["error"]["message"]
+
+
 def test_modify_pending_order(ready: TestClient) -> None:
     limit = ready.post("/api/fno/paper/orders", json=BUY | {"kind": "LIMIT", "price": "60"}).json()
     oid = limit["order"]["id"]

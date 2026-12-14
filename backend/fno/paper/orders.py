@@ -240,6 +240,44 @@ def exit_position(
     return row
 
 
+def convert(
+    db: Session,
+    user_id: int,
+    token: str,
+    prices: FnoPrices,
+    now: int,
+    w: Wallet = PAPER,
+) -> None:
+    """Hold an intraday (MIS) position overnight: its fills of today, and its stop loss /
+    target, become NRML, so the 15:15 square-off leaves it open. Same margin, no charges."""
+    service.sync(db, user_id, prices, now, extra=(token,), commit=False, w=w)
+    acc = service.account(db, user_id, w)
+    today = clock.ist_day(now)
+    book = service.build_book(db, user_id, acc.opening, today, w)
+    pos = book.positions.get((token, "MIS"))
+    if pos is None or pos.qty == 0:
+        raise OrderError("No open intraday position in this option.")
+    if book.qty(token, "NRML"):
+        raise OrderError("You already hold this option overnight. Exit one of the two first.")
+    day, after_hours = clock.order_window(now)
+    if after_hours or now >= day.square_off:
+        raise OrderError("Intraday positions can be held overnight only before 15:15.")
+    stamp = w.stamp(now)
+    for f in service.fills(db, user_id, w):
+        if f.token == token and f.product == "MIS" and f.day == today:
+            f.product = "NRML"
+            parent = db.get(w.order, f.order_id)
+            if parent is not None:
+                parent.product = "NRML"
+    for r in service.live_orders(db, user_id, w):
+        if r.token == token and r.product == "MIS" and r.role in CLOSING_ROLES:
+            r.product, r.updated_at = "NRML", stamp
+            if r.role in ("STOP", "TARGET"):
+                r.valid_day = None  # good till the position closes, like other overnight exits
+    db.flush()
+    service.sync(db, user_id, prices, now, w=w)
+
+
 def set_exits(
     db: Session,
     user_id: int,
