@@ -62,6 +62,8 @@ import type {
   Snapshot,
 } from "@/lib/paper/types";
 
+export const NETWORK_MESSAGE = "Could not reach Trade-Lab, so nothing was sent. Check your internet and try again.";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -76,7 +78,15 @@ export class ApiError extends Error {
 export const KEY_REFUSED_EVENT = "tl:key-refused";
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch (e) {
+    // the browser could not reach the server at all (Safari says "Load failed", Chrome
+    // "Failed to fetch"): nothing was done there
+    if (e instanceof TypeError) throw new ApiError(NETWORK_MESSAGE, 0, "network");
+    throw e;
+  }
   if (!res.ok) {
     let message = "Something went wrong. Please try again.";
     let code = "error";

@@ -17,7 +17,7 @@ export function relay(): RelayClient {
       return await endpoints.liveTicket();
     } catch (e) {
       // not set up (503), not logged in or no key (4xx): stay on polling; others retry
-      if (e instanceof ApiError && e.status !== 429 && (e.status < 500 || e.status === 503)) return null;
+      if (e instanceof ApiError && e.status !== 0 && e.status !== 429 && (e.status < 500 || e.status === 503)) return null;
       throw e;
     }
   });

@@ -31,7 +31,11 @@ export function HeroNumber({ value }: { value: string }) {
       if (k < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    // a live tick during the count-up ends it: show the live price, never a value in between
+    return () => {
+      cancelAnimationFrame(raf);
+      setShown(null);
+    };
   }, [target]);
   if (shown !== null) return <span className="font-num">{money(shown)}</span>;
   return <LivePrice value={value} className="-mx-1 font-num" />;

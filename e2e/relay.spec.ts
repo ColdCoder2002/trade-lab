@@ -123,6 +123,45 @@ test("F&O page: index and option premiums move with ticks, snapshot polling stop
   await expect(strip).toContainText("25,950.25");
 });
 
+test("F&O: a position of another expiry (not in the chain) moves with its own ticks", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop positions panel");
+  await page.clock.install({ time: MARKET_OPEN });
+  await mockApi(page, { user: OWNER });
+  const position = {
+    token: "77777", symbol: "NIFTY29DEC2626000PE", opt: "PE", strike: "26000.00", expiry: "2026-12-29", lot_size: 65,
+    product: "NRML", qty: 65, avg: "340.00", ltp: "341.00", realized_today: "0", charges_today: "0",
+    stop: null, target: null, trail: null, opened_ts: 1765185600,
+  };
+  await page.route("**/api/fno/paper/sync", (r) =>
+    r.fulfill({
+      json: {
+        day: "2026-12-09", is_today: true,
+        wallet: { opening: "500000.00", cash: "477900.00", premium_held: "22100.00", margin_held: "0.00", blocked: "0.00", realized: "0.00", charges: "0.00", resets: 0 },
+        today: { realized: "0", charges: "0", trades: 0, wins: 0, stops: 0 },
+        positions: [position], orders: [], marks: [], market_open: true,
+      },
+    }),
+  );
+  await page.route("**/api/live/ticket", (r) =>
+    r.fulfill({ json: { url: RELAY, ticket: "T", expires_at: "2026-12-09T05:01:00Z" } }),
+  );
+  let relay: WebSocketRoute | null = null;
+  const wants: { params: { mode: number; tokenList: { exchangeType: number; tokens: string[] }[] } }[] = [];
+  await page.routeWebSocket(RELAY, (ws) => {
+    relay = ws;
+    ws.onMessage((m) => (m === "ping" ? ws.send("pong") : wants.push(JSON.parse(String(m)))));
+  });
+  await page.goto("/fno");
+  await expect(page.getByText("340.00 → 341.00")).toBeVisible();
+  // LTP packets for the option outside the chain window
+  await expect
+    .poll(() => wants.some((w) => w.params.mode === 1 && w.params.tokenList.some((t) => t.exchangeType === 2 && t.tokens.includes("77777"))))
+    .toBe(true);
+  relay!.send(Buffer.from(makePacket({ mode: 1, exchange: 2, token: "77777", ltp: 357.75 })));
+  await page.clock.runFor(600);
+  await expect(page.getByText("340.00 → 357.75")).toBeVisible();
+});
+
 test("without a relay the page keeps polling as before", async ({ page }) => {
   await page.clock.install({ time: MARKET_OPEN });
   const calls = await mockApi(page, { user: OWNER }); // ticket route not mocked: 404
