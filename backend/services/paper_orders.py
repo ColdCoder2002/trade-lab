@@ -239,6 +239,7 @@ def own(db: Session, user_id: int, order_id: int) -> PaperOrder:
 @dataclass(frozen=True)
 class Changes:
     qty: int | None = None
+    kind: Kind | None = None  # Market / Limit / SL / SL-M; None keeps it
     price: Decimal | None = None
     trigger: Decimal | None = None
     target: Decimal | None = None
@@ -262,13 +263,15 @@ def modify(
     leg = row.role in ("TARGET", "STOP")
     if leg and ch.qty is not None and ch.qty != row.qty:
         raise OrderError("A bracket leg always covers the whole position.")
+    if leg and ch.kind is not None and ch.kind != row.kind:
+        raise OrderError("A target or stop-loss keeps its order type.")
     target = None if ch.clear_target else (ch.target if ch.target is not None else row.target)
     stop = None if ch.clear_stop else (ch.stop if ch.stop is not None else row.stop)
     req = _shape(
         OrderRequest(
             side=row.side,  # type: ignore[arg-type]
             product=row.product,  # type: ignore[arg-type]
-            kind=row.kind,  # type: ignore[arg-type]
+            kind=ch.kind or row.kind,  # type: ignore[arg-type]
             qty=ch.qty or row.qty,
             price=ch.price if ch.price is not None else row.price,
             trigger=ch.trigger if ch.trigger is not None else row.trigger,
@@ -287,7 +290,7 @@ def modify(
         pv = _evaluate(db, user_id, inst, req, quote, now, skip=row.id)
         if pv.margin + pv.charges > pv.available:
             raise OrderError(f"Not enough funds: available {_rs(pv.available)}.")
-    row.qty, row.price, row.trigger = req.qty, req.price, req.trigger
+    row.kind, row.qty, row.price, row.trigger = req.kind, req.qty, req.price, req.trigger
     row.target, row.stop = req.target, req.stop
     row.updated_at = datetime.now(UTC)
     db.commit()

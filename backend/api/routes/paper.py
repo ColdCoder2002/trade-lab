@@ -173,6 +173,7 @@ class ChangesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     qty: int | None = Field(default=None, ge=1, le=1_000_000)
+    kind: Literal["MARKET", "LIMIT", "SL", "SLM"] | None = None
     price: Price | None = None
     trigger: Price | None = None
     target: Price | None = None

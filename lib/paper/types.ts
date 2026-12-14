@@ -149,6 +149,7 @@ export type OrderRequest = {
 
 export type OrderChanges = {
   qty?: number;
+  kind?: OrderKind;
   price?: string;
   trigger?: string;
   target?: string;

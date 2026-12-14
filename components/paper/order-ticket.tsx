@@ -177,6 +177,8 @@ export function OrderTicket({ initial, name, editing, source = "manual", journal
       if (editing) {
         return endpoints.paperModify(editing.id, {
           qty: req.qty,
+          // Limit -> Market (or any other type) changes the order type too
+          kind: editing.role === "ENTRY" ? req.kind : undefined,
           price: req.price,
           trigger: req.trigger,
           target: req.target,

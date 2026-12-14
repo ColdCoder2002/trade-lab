@@ -170,6 +170,24 @@ def test_after_market_order_and_modify_then_fill(db: Session) -> None:
     assert o.status == "FILLED" and o.fill_price == D(97)
 
 
+def test_modify_a_limit_order_to_market_fills_it(db: Session) -> None:
+    prices = FakePrices()
+    prices.set("2885", 100, ask=100.2)
+    o = paper_orders.place(db, 1, rel(db), req(kind="LIMIT", price=95, qty=20), prices, at(10, 0))
+    assert o.status == "OPEN"
+    o = paper_orders.modify(db, 1, o.id, Changes(kind="MARKET"), rel(db), prices, at(10, 1))
+    assert (o.kind, o.price, o.status, o.fill_price) == ("MARKET", None, "FILLED", D("100.2"))
+
+
+def test_a_bracket_leg_keeps_its_type(db: Session) -> None:
+    prices = FakePrices()
+    prices.set("2885", 100, ask=100)
+    paper_orders.place(db, 1, rel(db), req(qty=1, stop=90), prices, at(10, 0))
+    leg = db.scalars(select(PaperOrder).where(PaperOrder.role == "STOP")).one()
+    with pytest.raises(OrderError, match="keeps its order type"):
+        paper_orders.modify(db, 1, leg.id, Changes(kind="MARKET"), rel(db), prices, at(10, 1))
+
+
 def test_users_are_isolated_and_reset_clears(db: Session) -> None:
     prices = FakePrices()
     prices.set("2885", 100)
