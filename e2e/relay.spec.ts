@@ -111,6 +111,16 @@ test("F&O page: index and option premiums move with ticks, snapshot polling stop
     await page.clock.runFor(2000);
   }
   expect(snaps()).toBe(before);
+
+  // nobody touches the tab for 2+ min: ticks keep moving the page and nothing says "paused"
+  for (let i = 0; i < 8; i++) {
+    relay!.send(Buffer.from(makePacket({ mode: 3, exchange: 1, token: "99926000", ltp: 25920 + i })));
+    await page.clock.runFor(20_000);
+  }
+  await expect(page.getByTestId("idle-banner")).toHaveCount(0);
+  relay!.send(Buffer.from(makePacket({ mode: 3, exchange: 1, token: "99926000", ltp: 25950.25 })));
+  await page.clock.runFor(600);
+  await expect(strip).toContainText("25,950.25");
 });
 
 test("without a relay the page keeps polling as before", async ({ page }) => {

@@ -28,22 +28,30 @@ export function periodOf(t: number, interval: Interval): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Today's session so far, from the live quote (open, high and low since 09:15). */
+export type DayRange = { open: number; high: number; low: number };
+
 /** The last candle moved by a live price: updated in place, or a new candle once its time came.
  * Daily and longer candles move their close / high / low; while the market is open, a tick in a
- * new day / week / month (stored candles end yesterday) starts that candle. Null when nothing
- * changes. */
-export function foldTick(last: Ohlcv | undefined, price: number, now: number, interval: Interval): Ohlcv | null {
+ * new day / week / month (stored candles end yesterday) starts that candle with today's open,
+ * high and low from `day` (the price alone when there is none). Null when nothing changes. */
+export function foldTick(last: Ohlcv | undefined, price: number, now: number, interval: Interval, day?: DayRange): Ohlcv | null {
   if (!last || !(price > 0)) return null;
   const start = bucketStart(now, interval);
   if (start !== null && start > last.raw) {
     return { time: chartTime(start), raw: start, open: price, high: price, low: price, close: price, volume: 0 };
   }
   if (start === null && SECONDS[interval]) return null; // before the open
+  const d = !SECONDS[interval] && day && day.open > 0 && day.high > 0 && day.low > 0 ? day : null;
   if (!SECONDS[interval] && periodOf(now, interval) > periodOf(last.raw, interval)) {
     if (!isMarketOpen(new Date(now * 1000))) return null; // a holiday or after hours: nothing traded yet
     // same time of day as the stored candles, on today's date
     const raw = last.raw + Math.round((Date.parse(istDate(now)) - Date.parse(istDate(last.raw))) / 1000);
-    return { time: chartTime(raw), raw, open: price, high: price, low: price, close: price, volume: 0 };
+    const open = d?.open ?? price;
+    return { time: chartTime(raw), raw, open, high: Math.max(d?.high ?? price, price), low: Math.min(d?.low ?? price, price), close: price, volume: 0 };
   }
-  return { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) };
+  // a weekly / monthly candle also takes in today's range seen before the first tick
+  const high = Math.max(last.high, price, interval === "1d" ? 0 : (d?.high ?? 0));
+  const low = Math.min(last.low, price, interval === "1d" ? Infinity : (d?.low ?? Infinity));
+  return { ...last, close: price, high, low };
 }

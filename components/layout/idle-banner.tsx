@@ -2,12 +2,15 @@
 
 import { idleStore } from "@/lib/idle";
 import { useIdle, useMarketOpen } from "@/hooks/live";
+import { useRelayStatus } from "@/hooks/use-relay";
 
-/** Shown while live updates are paused because nobody touched the tab for 2 min. */
+/** Shown while live updates are paused because nobody touched the tab for 2 min. Only without
+ * the live line: its ticks keep flowing while idle, so then nothing is paused. */
 export function IdleBanner() {
   const idle = useIdle();
   const open = useMarketOpen();
-  if (!idle || !open) return null;
+  const streaming = useRelayStatus() === "up";
+  if (!idle || !open || streaming) return null;
   return (
     <button
       type="button"

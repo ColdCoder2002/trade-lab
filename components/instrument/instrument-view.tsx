@@ -204,6 +204,7 @@ function InstrumentView({ symbol, kind }: { symbol: string; kind: Kind }) {
             ltp={q?.ltp}
             change={q?.change}
             pct={q?.change_pct}
+            day={q && { open: q.open, high: q.high, low: q.low }}
             onClose={closePro}
           />
         )}

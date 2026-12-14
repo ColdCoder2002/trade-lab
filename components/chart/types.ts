@@ -24,4 +24,5 @@ export type GlobalDraw = {
 /** What the shell (left rail, object tree) can do with the active chart. */
 export type CellApi = TreeApi & { count: number; removeAll: () => void; zoomOut: () => void };
 
-export type Meta = { name: string; kind: Kind; ltp?: string; change?: string; pct?: string };
+/** `open` / `high` / `low`: today's session so far (live quote), for today's daily candle. */
+export type Meta = { name: string; kind: Kind; ltp?: string; change?: string; pct?: string; open?: string; high?: string; low?: string };

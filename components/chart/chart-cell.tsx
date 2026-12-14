@@ -489,6 +489,9 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   // Live ticks move the last candle without rebuilding the chart. Without a `tick` from the
   // page (stock and index pages), the cell's own live price does it while the market is open.
   const liveTick = tick ?? (stream && !candles && ltp ? Number(ltp) : undefined);
+  const dayO = meta ? meta.open : q0?.open;
+  const dayH = meta ? meta.high : q0?.high;
+  const dayL = meta ? meta.low : q0?.low;
   const lastBar = useRef<Ohlcv | undefined>(undefined);
   useEffect(() => {
     lastBar.current = bars.at(-1);
@@ -496,11 +499,12 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
   useEffect(() => {
     const s = mainRef.current;
     if (!s || liveTick === undefined) return;
-    const next = foldTick(lastBar.current, liveTick, tickAt ?? Date.now() / 1000, interval);
+    const day = dayO && dayH && dayL ? { open: Number(dayO), high: Number(dayH), low: Number(dayL) } : undefined;
+    const next = foldTick(lastBar.current, liveTick, tickAt ?? Date.now() / 1000, interval, day);
     if (!next) return;
     lastBar.current = next;
     s.update(style === "candles" ? next : { time: next.time, value: next.close });
-  }, [liveTick, tickAt, interval, style]);
+  }, [liveTick, tickAt, interval, style, dayO, dayH, dayL]);
 
   // Where each pane starts, so pane legends sit at the top-left of their pane.
   useEffect(() => {

@@ -17,13 +17,15 @@ type Props = {
   ltp?: string;
   change?: string;
   pct?: string;
+  /** Today's open / high / low so far (live quote). */
+  day?: { open?: string; high?: string; low?: string };
   onClose: () => void;
 };
 
 const LAYOUT_KEY = "tl.chart.layout.v1";
 
 /** Full-screen chart terminal: drawing rail, one to four charts, watchlist / object tree panels. */
-export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Props) {
+export function ProChart({ symbol, name, kind, ltp, change, pct, day, onClose }: Props) {
   const [tool, setTool] = useState<ToolKind | null>(null);
   const [cursor, setCursor] = useState<CursorMode>("cross");
   const [magnet, setMagnet] = useState<Magnet>("off");
@@ -90,7 +92,7 @@ export function ProChart({ symbol, name, kind, ltp, change, pct, onClose }: Prop
             <ChartCell
               key={`${i}:${c.symbol}`}
               symbol={c.symbol}
-              meta={c.symbol === symbol ? { name, kind, ltp, change, pct } : undefined}
+              meta={c.symbol === symbol ? { name, kind, ltp, change, pct, ...day } : undefined}
               interval={c.interval}
               setTf={(iv) => patchCell(i, { interval: iv })}
               active={i === activeIdx}

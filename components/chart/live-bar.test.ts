@@ -36,6 +36,15 @@ describe("foldTick", () => {
     expect(foldTick(bar(at(0, 0) - day), 103, at(16, 0), "1d")).toBeNull();
   });
 
+  it("takes today's open, high and low from the live quote", () => {
+    const day = 86400;
+    const b = foldTick(bar(at(0, 0) - day), 103, at(11, 47), "1d", { open: 110, high: 112, low: 101 });
+    expect(b).toMatchObject({ raw: at(0, 0), open: 110, high: 112, low: 101, close: 103 });
+    // a weekly candle keeps its own open and widens to today's range
+    const w = foldTick(bar(at(0, 0) - 3 * day), 103, at(11, 47), "1w", { open: 110, high: 112, low: 95 });
+    expect(w).toMatchObject({ open: 100, high: 112, low: 95, close: 103 });
+  });
+
   it("starts a weekly candle only in a new week", () => {
     const day = 86400;
     const monday = at(0, 0) - 3 * day; // 7 Dec
