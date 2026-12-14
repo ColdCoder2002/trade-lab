@@ -106,6 +106,16 @@ export function chainPrices(rows: ChainRow[]): Map<string, number> {
   return out;
 }
 
+/** Options with an open position or a live order that the chain window does not price (another
+ * expiry, a far strike): they get their own live ticks. */
+export function outsideTokens(paper: FnoPaper | undefined, chain: Map<string, number>): string[] {
+  if (!paper) return [];
+  const want = new Set<string>();
+  for (const p of paper.positions) if (p.qty !== 0) want.add(p.token);
+  for (const o of paper.orders) if (isLive(o)) want.add(o.token);
+  return [...want].filter((t) => !chain.has(t)).sort();
+}
+
 /** A position's price now: the live tick when the chain has it, else the server's quote. */
 export function markPrice(p: FnoPosition, live: Map<string, number>): number | null {
   const v = live.get(p.token) ?? (p.ltp === null ? null : Number(p.ltp));

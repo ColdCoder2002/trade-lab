@@ -5,6 +5,9 @@ import { useEffect, useMemo, useRef } from "react";
 
 import { useToast } from "@/components/paper/toasts";
 import { useSim } from "@/components/fno/sim/sim-context";
+import { useStreamWindow } from "@/hooks/live";
+import { useTicks } from "@/hooks/use-relay";
+import { EXCHANGE, keyOf, MODE } from "@/lib/relay/packet";
 import { PAPER_CLIENT } from "@/lib/api";
 import type { ChainRow } from "@/lib/fno/live";
 import {
@@ -12,6 +15,7 @@ import {
   dayPnl,
   needsWatch,
   optionName,
+  outsideTokens,
   roleLabel,
   touched,
   type FnoExits,
@@ -25,6 +29,7 @@ export const FNO_PAPER_KEY = ["fno-paper"] as const;
 const WATCH_MS = 60_000; // something pending: the server replays the last minutes
 const SIM_WATCH_MS = 15_000; // the simulator clock runs fast: replay more often
 const TOUCH_GAP_MS = 5_000; // at most one "a level was reached" check per 5 s
+const OUTSIDE_REPAINT_MS = 250; // same pace as the chain
 
 // Shared by every useFnoPaper() on screen so a fill is announced once.
 const seen = new Set<number>();
@@ -61,7 +66,21 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
     staleTime: 5_000,
   });
   const paper = query.data;
-  const prices = useMemo(() => chainPrices(rows), [rows]);
+  const chain = useMemo(() => chainPrices(rows), [rows]);
+  // positions / orders outside the chain window (e.g. another expiry): their own LTP ticks
+  const stream = useStreamWindow();
+  const outside = useMemo(() => outsideTokens(paper, chain), [paper, chain]);
+  const keys = useMemo(() => outside.map((t) => keyOf(EXCHANGE.nse_fo, t)), [outside]);
+  const t = useTicks(keys, MODE.ltp, stream && !sim && keys.length > 0, OUTSIDE_REPAINT_MS);
+  const prices = useMemo(() => {
+    if (t.ticks.size === 0) return chain;
+    const out = new Map(chain);
+    for (const tok of outside) {
+      const ltp = t.ticks.get(keyOf(EXCHANGE.nse_fo, tok))?.ltp;
+      if (ltp !== undefined && ltp > 0) out.set(tok, ltp);
+    }
+    return out;
+  }, [chain, outside, t.ticks]);
 
   const last = useRef(0);
   const { refetch, isFetching } = query;

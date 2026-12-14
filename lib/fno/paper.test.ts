@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { positionLevels } from "@/lib/fno/marks";
-import { closedByText, dayPnl, levelDistance, openTotal, dayTitle, doneOrders, exitProgress, exitsProblem, needsWatch, orderRequest, pnlTitle, touched, type FnoOrder, type FnoPaper, type FnoPosition, type FnoTrip } from "@/lib/fno/paper";
+import { closedByText, dayPnl, levelDistance, openTotal, dayTitle, doneOrders, exitProgress, exitsProblem, needsWatch, orderRequest, outsideTokens, pnlTitle, touched, type FnoOrder, type FnoPaper, type FnoPosition, type FnoTrip } from "@/lib/fno/paper";
 
 const pos = (over: Partial<FnoPosition> = {}): FnoPosition => ({
   token: "1010",
@@ -176,5 +176,17 @@ describe("levelDistance and openTotal", () => {
     const paper = { positions: [pos(), pos({ token: "2", qty: 0 })] } as unknown as FnoPaper;
     expect(openTotal(paper, new Map([["1010", 110]]))).toBe(650);
     expect(openTotal(undefined, new Map())).toBe(0);
+  });
+});
+
+describe("outsideTokens", () => {
+  it("lists open positions and live orders the chain does not price", () => {
+    const chain = new Map([["1010", 104]]);
+    const p = paper(
+      [pos(), pos({ token: "2020", expiry: "2026-12-29" }), pos({ token: "3030", qty: 0 })],
+      [ord({ token: "4040" }), ord({ token: "5050", status: "FILLED" }), ord({ token: "2020" })],
+    );
+    expect(outsideTokens(p, chain)).toEqual(["2020", "4040"]);
+    expect(outsideTokens(undefined, chain)).toEqual([]);
   });
 });
