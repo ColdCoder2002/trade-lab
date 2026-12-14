@@ -117,8 +117,9 @@ export function ChartCell({ symbol, meta, interval, setTf, active, onActivate, c
     queryKey: ["candles", symbol, interval, range],
     queryFn: () => endpoints.candles(symbol, interval, range),
     refetchInterval: live ? (intraday ? 30_000 : 60_000) : false,
-    // back on the tab: fill in the candles made meanwhile at once
-    refetchOnWindowFocus: "always",
+    // back on the tab after 20 s or more: fill in the candles made meanwhile at once
+    staleTime: 20_000,
+    refetchOnWindowFocus: true,
     enabled: !candles,
   });
   const given = !!candles;

@@ -35,6 +35,7 @@ from backend.fno.paper.types import (
     Side,
 )
 from backend.fno.paper.wallet import PAPER, Wallet
+from backend.integrations.angel import RateLimitedError
 from backend.paper import clock
 from backend.reference import fno as rules
 from backend.services import holidays
@@ -360,14 +361,22 @@ def sync(
     done_to = minute_floor(now)  # the last finished minute ends here
     replay = done_to - start > REPLAY_S and clock.session_minutes(start, done_to)
     open_now = clock.is_open(now)
+    minutes: dict[str, list[Px]] = {}
+    if replay:
+        try:  # Angel serves nothing for an expired contract
+            minutes = {
+                t: prices.minutes(t, start, done_to)
+                for t in sorted(active)
+                if contracts[t].expiry >= today
+            }
+        except RateLimitedError:
+            # Angel busy: the live quote only, and the mark stays, so the next sync replays
+            minutes, replay = {}, False
     books: list[ContractBook] = []
     for token in sorted(active):
         c = contracts[token]
         q = quotes.get(token)
-        # Angel serves nothing for an expired contract
-        bars: list[Px] = (
-            prices.minutes(token, start, done_to) if replay and c.expiry >= today else []
-        )
+        bars = list(minutes.get(token, []))
         if q is not None and open_now:
             bars.append(q.px(now))
         cb = ContractBook(

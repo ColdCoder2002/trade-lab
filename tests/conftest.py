@@ -46,6 +46,7 @@ class FakeAngel:
     )
     down: bool = False
     busy: bool = False  # answer every call with AB1021 "Too many requests"
+    busy_candles: bool = False  # the same, for getCandleData only
     # rows returned by getCandleData, filtered by the requested date range;
     # by_series[(token, angel_interval)] wins over the shared `candles` list
     candles: list[list[object]] = field(default_factory=list)
@@ -83,7 +84,7 @@ class FakeAngel:
                 assert req.headers["X-PrivateKey"] in self.keys.values()
         if self.down:
             return httpx.Response(503)
-        if self.busy:
+        if self.busy or (self.busy_candles and req.url.path == angel.CANDLES):
             return httpx.Response(
                 200, json={"status": False, "errorcode": "AB1021", "message": "Too many requests"}
             )

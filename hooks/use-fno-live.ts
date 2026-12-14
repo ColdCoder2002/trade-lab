@@ -134,7 +134,9 @@ export function usePrefetchCharts(snap: LiveSnapshot | undefined, live: boolean)
         await client.prefetchQuery({
           queryKey: chartKey(token),
           queryFn: () => endpoints.fnoChart(token),
-          staleTime: 60_000,
+          // not again for 10 min: coming back to the tab or a new ATM does not reload all ten
+          // (a chart that is opened still refreshes itself after a minute)
+          staleTime: CHART_KEEP_MS,
           gcTime: CHART_KEEP_MS,
         });
       }
