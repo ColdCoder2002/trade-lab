@@ -56,8 +56,15 @@ def sync(found: Found, db: Db, angel: Angel) -> SnapshotOut:
     """Apply prices since the last check (replaying finished 1-minute candles), then report."""
     user, session = found
     now = service.now_ts()
-    with angel_errors(user, "fno_paper_sync"):
-        result = service.sync(db, user.id, _prices(angel_client(angel, session)), now)
+    try:
+        with angel_errors(user, "fno_paper_sync"):
+            result = service.sync(db, user.id, _prices(angel_client(angel, session)), now)
+    except ApiError as exc:
+        if exc.status not in (429, 502):
+            raise
+        # Angel busy: still show the saved orders and positions; the next sync catches up
+        db.rollback()
+        return view.snapshot(db, user.id, {}, now)
     return view.snapshot(db, user.id, result.quotes, now)
 
 

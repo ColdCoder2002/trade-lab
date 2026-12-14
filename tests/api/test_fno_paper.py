@@ -97,6 +97,19 @@ def test_order_flow(
     assert out["order"]["role"] == "EXIT" and out["order"]["fill_price"] == "78.50"
 
 
+def test_angel_busy_still_shows_orders_and_positions(
+    ready: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post("/api/fno/paper/orders", json=BUY | {"stop": "80"})
+    fake_angel.busy = True
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 5))
+    r = ready.post("/api/fno/paper/sync")
+    assert r.status_code == 200
+    snap = r.json()
+    assert snap["positions"][0]["qty"] == 65 and snap["positions"][0]["ltp"] is None
+    assert any(o["role"] == "STOP" and o["status"] == "OPEN" for o in snap["orders"])
+
+
 def test_second_exit_tap_is_refused(ready: TestClient) -> None:
     """A double tap on Exit (owner 2026-12-11) must not sell twice and buy back."""
     ready.post("/api/fno/paper/orders", json=BUY)
