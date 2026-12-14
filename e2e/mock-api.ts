@@ -575,6 +575,7 @@ export async function mockApi(
   };
   const paperOrders: PaperOrder[] = [];
   let paperQty = 0;
+  let tcsHeld = 5;
   let mtfQty = 0;
   let auto = {
     enabled: false,
@@ -982,7 +983,7 @@ export async function mockApi(
               },
             ]
           : [],
-        holdings: [
+        holdings: tcsHeld ? [
           {
             symbol: "TCS",
             qty: 5,
@@ -995,7 +996,7 @@ export async function mockApi(
             pnl_pct: "9.67",
             day_change: "-65.00",
           },
-        ],
+        ] : [],
         mtf: mtfQty
           ? [
               {
@@ -1088,6 +1089,12 @@ export async function mockApi(
       if (ch.clear_stop) o.stop = null;
       for (const k of ["qty", "price", "trigger", "target", "stop"])
         if (ch[k] !== undefined) o[k] = ch[k];
+      if (ch.kind === "MARKET") {
+        o.kind = "MARKET";
+        o.status = "FILLED";
+        o.fill_price = "1021.51";
+        if (o.product !== "MTF") paperQty += o.side === "buy" ? o.qty : -o.qty;
+      }
       return json(200, o);
     }
     if (paperOrder && req.method() === "DELETE") {
@@ -1101,6 +1108,17 @@ export async function mockApi(
       return json(200, o);
     }
     if (path === "/api/paper/exit") {
+      const ex = req.postDataJSON() as { symbol: string; product: string };
+      if (ex.product === "CNC") {
+        const sold: PaperOrder = {
+          id: paperOrders.length + 1, symbol: ex.symbol, side: "sell", product: "CNC", kind: "MARKET",
+          role: "EXIT", qty: tcsHeld, status: "FILLED", fill_price: "987.00", reason: "", amo: false,
+          parent_id: null, placed_at: "", source: "manual",
+        };
+        paperOrders.unshift(sold);
+        tcsHeld = 0;
+        return json(200, sold);
+      }
       const o: PaperOrder = {
         id: paperOrders.length + 1,
         symbol: "RELIANCE",

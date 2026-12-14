@@ -52,7 +52,7 @@ export function EmptyState({ title, text }: { title: string; text?: string }) {
   );
 }
 
-function useAction() {
+export function useAction() {
   const toast = useToast();
   const refresh = useRefreshPaper();
   return (fn: () => Promise<PaperOrder>, done: (o: PaperOrder) => string) =>
@@ -267,7 +267,13 @@ const STATUS: Record<Exclude<Filter, "all">, { label: string; cls: string; dot: 
   cancelled: { label: "Cancelled", cls: "text-ink-muted", dot: "bg-ink-muted" },
   rejected: { label: "Rejected", cls: "text-ink-down", dot: "bg-ink-down" },
 };
-const ORD_COLS = "grid grid-cols-[56px_44px_minmax(0,1.5fr)_70px_minmax(0,1fr)_minmax(0,1.3fr)_128px] items-center gap-3";
+const ORD_COLS = "grid grid-cols-[56px_44px_minmax(0,1.5fr)_70px_minmax(0,1fr)_minmax(0,1.3fr)_260px] items-center gap-3";
+
+/** A pending entry that is not at market yet can be sent at market in one tap. */
+const canMarket = (o: PaperOrder) => (o.status === "OPEN" || o.status === "TRIGGERED") && o.role === "ENTRY" && o.kind !== "MARKET";
+const marketLabel = (o: PaperOrder) => `${o.side === "buy" ? "Buy" : "Sell"} at market`;
+const marketDone = (o: PaperOrder) =>
+  o.status === "FILLED" ? `${o.side === "buy" ? "Bought" : "Sold"} ${o.qty} ${o.symbol} @ ${rupees(o.fill_price ?? "0")}` : `${o.symbol}: sent at market (${o.amo ? "next open" : "waiting"})`;
 
 function priceOf(o: PaperOrder): { main: string; note: string } {
   if (o.status === "FILLED" && o.fill_price) return { main: money(o.fill_price), note: "avg fill" };
@@ -292,6 +298,7 @@ export function Orders({ rows, snap }: { rows: PaperOrder[]; snap: Snapshot }) {
   groups.forEach(({ order }) => (counts[kindOf(order)] += 1));
   const shown = f === "all" ? groups : groups.filter(({ order }) => kindOf(order) === f);
   const cancel = (o: PaperOrder) => act(() => endpoints.paperCancel(o.id), (x) => `Cancelled ${x.symbol} order`);
+  const toMarket = (o: PaperOrder) => act(() => endpoints.paperModify(o.id, { kind: "MARKET" }), marketDone);
   const isLive = (o: PaperOrder) => (o.status === "OPEN" || o.status === "TRIGGERED") && o.role !== "SQUAREOFF";
   const chips = (
     <div className="flex gap-1.5 overflow-x-auto">
@@ -350,8 +357,20 @@ export function Orders({ rows, snap }: { rows: PaperOrder[]; snap: Snapshot }) {
                 <Stat k="Time" v={time(s)} />
               </dl>
               {s.reason && <p className="mt-3 text-[13px] text-ink-muted">{s.reason}</p>}
+              {canMarket(s) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toMarket(s);
+                    setSel(null);
+                  }}
+                  className={`${btnSolid} mt-4 min-h-12 w-full`}
+                >
+                  {marketLabel(s)}
+                </button>
+              )}
               {isLive(s) && (
-                <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className={`${canMarket(s) ? "mt-2" : "mt-4"} grid grid-cols-2 gap-2`}>
                   <button
                     type="button"
                     onClick={() => {
@@ -424,6 +443,11 @@ export function Orders({ rows, snap }: { rows: PaperOrder[]; snap: Snapshot }) {
                     {x.reason && <span className="block truncate text-[11.5px] text-ink-faint" title={x.reason}>{x.reason}</span>}
                   </span>
                   <span className="flex justify-end gap-1.5">
+                    {canMarket(x) && (
+                      <button type="button" onClick={() => toMarket(x)} className={`${btnSolid} min-h-8 whitespace-nowrap px-2.5 text-xs`}>
+                        {marketLabel(x)}
+                      </button>
+                    )}
                     {isLive(x) && (
                       <>
                         <button type="button" onClick={() => modify(x)} className={`${btn} min-h-8 px-2.5 text-xs`}>

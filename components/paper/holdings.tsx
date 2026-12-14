@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 
 import { useDesktop } from "@/hooks/use-desktop";
 import { btn, btnDanger, btnSolid, card, chip, pctText, Sheet, tone } from "@/components/paper/ink";
+import { useAction } from "@/components/paper/sections";
 import { useTicket } from "@/components/paper/ticket-provider";
 import { MASK } from "@/components/paper/use-hide";
 import { endpoints, type Interval, type Range } from "@/lib/api";
@@ -29,7 +30,7 @@ export function Holdings(props: Props) {
 
 /* ---------- desktop ---------- */
 
-const COLS = "grid grid-cols-[minmax(0,2fr)_120px_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_120px] items-center gap-3";
+const COLS = "grid grid-cols-[minmax(0,2fr)_120px_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_228px] items-center gap-3";
 
 function DesktopHoldings({ rows, hidden, onHide }: Props) {
   const [sort, setSort] = useState<SortKey>("value");
@@ -132,8 +133,25 @@ function Weight({ label, pct, max, dim }: { label: string; pct: string; max: str
   );
 }
 
+const btnSell = "inline-flex min-h-9 items-center justify-center rounded-md bg-ink-down px-3 text-[13px] font-semibold text-[#fff] hover:opacity-90";
+
+/** The whole holding sold at market (after hours: at the next open), after a Yes. */
+function useSellAll(h: Holding) {
+  const act = useAction();
+  const [ask, setAsk] = useState(false);
+  const sell = () => {
+    setAsk(false);
+    act(
+      () => endpoints.paperExit(h.symbol, "CNC"),
+      (o) => (o.status === "FILLED" ? `Sold ${o.qty} ${o.symbol} @ ${rupees(o.fill_price ?? "0")}` : `${o.symbol}: sell queued for the next open`),
+    );
+  };
+  return { ask, setAsk, sell };
+}
+
 function DesktopRow({ h, hidden, maxPct }: { h: Holding; hidden: boolean; maxPct: number }) {
   const ticket = useTicket();
+  const sellAll = useSellAll(h);
   const d = dayPct(h);
   const amt = (v: string, signed = false) => (hidden ? MASK : rupees(v, signed));
   return (
@@ -162,6 +180,17 @@ function DesktopRow({ h, hidden, maxPct }: { h: Holding; hidden: boolean; maxPct
           <span className={`font-num text-xs ${tone(h.pnl)}`}>{pctText(h.pnl_pct)}</span>
         </span>
       </span>
+      {sellAll.ask ? (
+        <span className="flex items-center justify-end gap-1.5">
+          <span className="whitespace-nowrap text-xs text-ink-dim">Sell all {h.qty}?</span>
+          <button type="button" onClick={sellAll.sell} className={`${btnSell} min-h-8 whitespace-nowrap px-2.5 text-xs`}>
+            Yes, sell
+          </button>
+          <button type="button" onClick={() => sellAll.setAsk(false)} className={`${btn} min-h-8 px-2.5 text-xs`}>
+            No
+          </button>
+        </span>
+      ) : (
       <span className="flex justify-end gap-1.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
         <button type="button" onClick={() => ticket.open({ symbol: h.symbol, side: "buy", product: "CNC", name: h.name })} className={`${btnSolid} min-h-8 px-2.5 text-xs`}>
           Buy
@@ -169,7 +198,11 @@ function DesktopRow({ h, hidden, maxPct }: { h: Holding; hidden: boolean; maxPct
         <button type="button" onClick={() => ticket.open({ symbol: h.symbol, side: "sell", product: "CNC", qty: h.qty, name: h.name })} className={`${btnDanger} min-h-8 px-2.5 text-xs`}>
           Sell
         </button>
+        <button type="button" onClick={() => sellAll.setAsk(true)} className={`${btn} min-h-8 whitespace-nowrap px-2.5 text-xs`}>
+          Sell at market
+        </button>
       </span>
+      )}
     </div>
   );
 }
@@ -345,6 +378,7 @@ export function PriceChart({ symbol, avg, up }: { symbol: string; avg: string; u
 
 function StockSheet({ h, hidden, total }: { h: Holding; hidden: boolean; total: string }) {
   const ticket = useTicket();
+  const sellAll = useSellAll(h);
   const d = dayPct(h);
   const amt = (v: string) => (hidden ? MASK : money(v));
   return (
@@ -377,6 +411,20 @@ function StockSheet({ h, hidden, total }: { h: Holding; hidden: boolean; total: 
           Buy more
         </button>
       </div>
+      {sellAll.ask ? (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => sellAll.setAsk(false)} className={`${btn} min-h-12 text-sm`}>
+            No
+          </button>
+          <button type="button" onClick={sellAll.sell} className={`${btnSell} min-h-12 text-sm`}>
+            Yes, sell all {h.qty}
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => sellAll.setAsk(true)} className={`${btnDanger} mt-2 min-h-12 w-full text-sm`}>
+          Sell all {h.qty} at market
+        </button>
+      )}
       <Link href={`/stock/${h.symbol}`} className="mt-3 block text-center text-[13px] text-ink-dim">
         Open full chart ›
       </Link>
