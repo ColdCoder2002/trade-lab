@@ -243,3 +243,10 @@ body:has(.fno-root) footer {
   from { opacity: 0; transform: translate(-50%, 12px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+
+/* Phone: a small link or chip keeps its look but gets a finger-sized tap area
+   (44 wide, --tap-h tall: lower where other controls sit right above or below). */
+@media (pointer: coarse) {
+  .tap { position: relative; }
+  .tap::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, var(--tap-h, 34px)); transform: translate(-50%, -50%); }
+}

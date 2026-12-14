@@ -241,7 +241,7 @@ function StatusKey({ forming }: { forming: boolean }) {
               <span className={ICON_STYLE[k]}>{label.slice(0, 1)}</span> {label.slice(2)} <span className="text-[10px] opacity-60">ⓘ</span>
             </>
           }
-          className={`rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-[11px] hover:no-underline ${k === "broke" ? "text-amber-300" : "text-zinc-400"}`}
+          className={`tap rounded-full border border-dashed border-zinc-700 px-2.5 py-0.5 text-[11px] hover:no-underline ${k === "broke" ? "text-amber-300" : "text-zinc-400"}`}
         />
       ))}
     </div>
@@ -277,7 +277,7 @@ function Star({ r, symbol }: { r: LiveRow; symbol: string }) {
       title={<span className="text-amber-300">★ Top #{r.edge.rank} for {symbol}</span>}
       tip={`On ${symbol} this pattern made ${r.edge.avg > 0 ? "+" : ""}${r.edge.avg.toFixed(2)}% per trade after charges over ${r.edge.trades} trades (${r.edge.win_rate.toFixed(0)}% won), with the B1 rule: buy above the pattern's high, SL under its low, target 2R.`}
       label={<>★{r.edge.rank}</>}
-      className="shrink-0 rounded-full bg-amber-400/15 px-1.5 text-[10.5px] font-semibold text-amber-300"
+      className="tap shrink-0 rounded-full bg-amber-400/15 px-1.5 text-[10.5px] font-semibold text-amber-300"
     />
   );
 }

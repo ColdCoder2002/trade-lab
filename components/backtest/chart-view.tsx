@@ -32,7 +32,7 @@ function Chart() {
     return (
       <div className="mx-auto mt-20 max-w-sm text-center text-sm text-zinc-400">
         <p>No backtest to show yet.</p>
-        <Link href="/backtest" className="mt-3 inline-block text-sky-400 hover:underline">
+        <Link href="/backtest" className="tap mt-3 inline-block text-sky-400 hover:underline">
           Run a backtest first →
         </Link>
       </div>

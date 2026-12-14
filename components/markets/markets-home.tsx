@@ -62,7 +62,7 @@ export function MarketsHome() {
   const posts = useQuery({ queryKey: ["posts"], queryFn: () => endpoints.posts(), enabled: !desktop, staleTime: 60_000 });
 
   const allSectors = (
-    <Link href="/sectors" className="border-b border-ink-bar text-xs text-ink-muted hover:text-ink-text">
+    <Link href="/sectors" className="tap border-b border-ink-bar text-xs text-ink-muted hover:text-ink-text">
       All sectors
     </Link>
   );

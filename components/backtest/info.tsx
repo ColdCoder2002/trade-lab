@@ -54,7 +54,7 @@ export function Info({ term, label }: { term: Term; label?: string }) {
         onClick={toggle}
         aria-label={`What is ${label ?? term}?`}
         aria-expanded={!!pos}
-        className="inline-grid h-4 w-4 shrink-0 place-items-center rounded-full border border-zinc-600 text-[10px] leading-none text-zinc-400 hover:border-emerald-500 hover:text-emerald-400"
+        className="tap inline-grid h-4 w-4 [--tap-h:26px] shrink-0 place-items-center rounded-full border border-zinc-600 text-[10px] leading-none text-zinc-400 hover:border-emerald-500 hover:text-emerald-400"
       >
         i
       </button>

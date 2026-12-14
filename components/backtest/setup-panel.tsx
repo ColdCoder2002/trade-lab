@@ -108,7 +108,7 @@ export function BrokerPicker({ value, onChange, options }: { value: string; onCh
   return (
     <div className="space-y-1">
       <Select label="Broker" value={value} onChange={onChange} options={list} />
-      <button type="button" onClick={() => setEditing(true)} className="text-[11px] text-sky-400 hover:underline">
+      <button type="button" onClick={() => setEditing(true)} className="tap text-[11px] text-sky-400 hover:underline">
         {mine ? "Edit my charges" : "+ Add my own broker charges"}
       </button>
       {editing && (

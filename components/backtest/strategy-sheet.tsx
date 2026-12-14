@@ -122,7 +122,7 @@ export function StrategySheet({
               </button>
             </div>
             <div className="mt-2 flex gap-3 text-xs">
-              <button type="button" onClick={() => setOpen(open === s.id ? null : s.id)} className="text-sky-400 hover:underline" aria-expanded={open === s.id}>
+              <button type="button" onClick={() => setOpen(open === s.id ? null : s.id)} className="tap text-sky-400 hover:underline" aria-expanded={open === s.id}>
                 {open === s.id ? "Hide how it works" : "Show how it works"}
               </button>
             </div>

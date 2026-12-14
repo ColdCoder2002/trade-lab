@@ -57,7 +57,7 @@ export function ChecksChip({ checks, side, name, formed, brokeOut, live, limits 
         title="Confirmations"
         tip={live ? "Checked after the 3:30 PM close, when the day's volume and delivery are final." : "Not checked: this pattern was found before confirmations were added."}
         label="–/7"
-        className="rounded-full border border-dashed border-zinc-700 px-1.5 py-px text-[10.5px] font-semibold text-zinc-500 hover:no-underline"
+        className="tap rounded-full border border-dashed border-zinc-700 px-1.5 py-px text-[10.5px] font-semibold text-zinc-500 hover:no-underline"
       />
     );
 
@@ -83,7 +83,7 @@ export function ChecksChip({ checks, side, name, formed, brokeOut, live, limits 
         aria-label={`${word(n)}: ${n} of 7 confirmations for ${name}`}
         aria-expanded={!!at}
         onClick={toggle}
-        className={`pointer-events-auto relative whitespace-nowrap rounded-full border bg-zinc-950 px-1.5 py-px text-[10.5px] font-semibold tabular-nums hover:bg-zinc-900 ${CHIP[t]}`}
+        className={`tap pointer-events-auto relative whitespace-nowrap rounded-full border bg-zinc-950 px-1.5 py-px text-[10.5px] font-semibold tabular-nums hover:bg-zinc-900 ${CHIP[t]}`}
       >
         {n}/7
       </button>

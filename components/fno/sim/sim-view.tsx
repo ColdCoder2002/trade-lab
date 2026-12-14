@@ -151,7 +151,7 @@ function DayPicker({
       data-testid="sim-picker"
     >
       {!desktop && (
-        <Link href="/fno" className="mb-3 block text-sm text-f-mu">
+        <Link href="/fno" className="tap mb-3 block text-sm text-f-mu">
           ‹ Live
         </Link>
       )}

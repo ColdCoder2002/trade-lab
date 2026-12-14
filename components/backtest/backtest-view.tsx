@@ -95,7 +95,7 @@ function StrategyButton({ s, onOpen, labels }: { s: Strategy | undefined; onOpen
       </button>
       {s && (
         <>
-          <button type="button" onClick={() => setShow(!show)} className="mt-1 text-xs text-sky-400 hover:underline" aria-expanded={show}>
+          <button type="button" onClick={() => setShow(!show)} className="tap mt-1 text-xs text-sky-400 hover:underline" aria-expanded={show}>
             {show ? "Hide how it works" : "Show how it works"}
           </button>
           {show && <StrategyDetails s={s} labels={labels} />}

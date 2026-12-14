@@ -72,7 +72,7 @@ function Status() {
         <Card>
           <div className="mb-3 flex items-baseline justify-between gap-2">
             <h2 className="font-semibold">Reference data</h2>
-            <Link href="/fno/data" className="text-sm text-sky-400 hover:underline">
+            <Link href="/fno/data" className="tap text-sm text-sky-400 hover:underline">
               F&amp;O data →
             </Link>
           </div>

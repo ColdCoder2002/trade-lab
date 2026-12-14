@@ -26,7 +26,7 @@ export const rise = {
 };
 
 const head = "font-num text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted";
-const more = "border-b border-ink-bar text-xs text-ink-muted hover:text-ink-text";
+const more = "tap border-b border-ink-bar text-xs text-ink-muted hover:text-ink-text";
 
 /** Titled card; `label` names the region for screen readers when the title has symbols. */
 export function Box({ title, label, link, children, className = "" }: { title: string; label?: string; link?: ReactNode; children: ReactNode; className?: string }) {
