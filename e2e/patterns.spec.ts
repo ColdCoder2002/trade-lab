@@ -97,6 +97,9 @@ test("patterns page: which stock has which pattern, filter by pattern; board bad
   await page.goto("/board");
   await expect(page.getByText("🕯 Hammer (triggered)")).toBeVisible();
 
+  // after the close: in market hours the live price adds today's candle and the marks move left
+  const evening = new Date(`${new Date(Date.now() + 19800_000).toISOString().slice(0, 10)}T20:00:00+05:30`);
+  await page.clock.setFixedTime(evening);
   await page.goto("/stock/RELIANCE?chart=pro");
   const pro = page.getByRole("dialog", { name: /advanced chart/ });
   const toggle = pro.getByRole("button", { name: /🕯 Patterns/ });
