@@ -7,6 +7,7 @@ export const WORKFLOW = "daily-candles.yml";
 
 // Cron (UTC, as in wrangler.toml) -> workflow it starts.
 export const SCHEDULE: Record<string, string> = {
+  "0 3 * * MON-FRI": "login-reminder.yml", // 08:30 IST; the API skips NSE holidays
   "40 10 * * MON-FRI": "fno-data.yml", // 16:10 IST: options vanish from Angel after expiry
   "30 13 * * MON-FRI": WORKFLOW, // 19:00 IST
   "30 0 * * SUN": "proven-stats.yml", // Sunday 06:00 IST; Pattern edges and the weekly report follow

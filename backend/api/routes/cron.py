@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from backend.api.deps import AngelFactory, config_or_503, get_angel_factory
 from backend.core import config
 from backend.core.errors import ApiError
-from backend.db.models import PaperAccount
+from backend.db.models import AuthSession, PaperAccount, User
 from backend.db.session import get_db
 from backend.fno.bhav import store as bhav_store
 from backend.fno.sim import day as sim_day
@@ -413,34 +413,53 @@ DATA_JOBS_UNTIL = clock(17, 30)  # the F&O data job runs at 16:10, its fallback 
 
 
 class ReminderOut(BaseModel):
-    status: Literal["reminded", "skipped"]
+    status: Literal["done", "skipped"]
     reason: str = ""
-    sent: bool = False
+    reminded: int = 0  # users without a session that lasts the day
+    sent: int = 0  # of those, Telegram messages delivered
+
+
+def _lasts_until(session: AuthSession | None, need: datetime) -> bool:
+    if session is None:
+        return False
+    expires = session.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=UTC)
+    return expires >= need
+
+
+def _login_text(owner: bool) -> str:
+    why = (
+        "Today's option prices and OI are recorded at 4:10 PM with your login."
+        if owner
+        else "Live prices and your paper orders use your login."
+    )
+    return (
+        f"🔑 <b>Angel login needed</b>\n{why} "
+        f'Log in this morning: <a href="{SITE_URL}">open Trade-Lab</a>'
+    )
 
 
 @router.post("/login-reminder", response_model=ReminderOut, dependencies=[Depends(require_cron)])
 def login_reminder(db: Annotated[Session, Depends(get_db)]) -> ReminderOut:
-    """Trading days, 15:30: Telegram to the owner when no Angel session will last through the
-    evening data jobs (they record the day's option prices with the owner's session)."""
+    """Trading days, 08:30 (started by the Cloudflare alarm): Telegram to each user whose own
+    Angel session will not last through the evening jobs."""
     now = _now()
     if not holidays.is_trading_day(now.date()):
         return ReminderOut(status="skipped", reason="market holiday")
-    session = sessions.latest_for_client(db, config_or_503(config.owner_client_code))
+    owner = config_or_503(config.owner_client_code)
+    allowed = config_or_503(config.allowed_client_codes)
     need = datetime.combine(now.date(), DATA_JOBS_UNTIL, IST)
-    if session is not None:
-        expires = session.expires_at
-        if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=UTC)
-        if expires >= need:
-            return ReminderOut(status="skipped", reason="logged in")
-    text = (
-        "🔑 <b>Angel login needed</b>\n"
-        "Today's option prices and OI are recorded at 4:10 PM with your login. "
-        f'Log in before then: <a href="{SITE_URL}">open Trade-Lab</a>'
-    )
-    sent = alerts.notify_owner(db, "system", text)
-    log.info("login_reminder", extra={"sent": sent})
-    return ReminderOut(status="reminded", sent=sent)
+    reminded = sent = 0
+    for user in db.scalars(select(User).order_by(User.id)):
+        if user.client_code not in allowed:
+            continue
+        if _lasts_until(sessions.latest_for_client(db, user.client_code), need):
+            continue
+        reminded += 1
+        sent += alerts.notify_login(db, user.id, _login_text(user.client_code == owner))
+    log.info("login_reminder", extra={"reminded": reminded, "sent": sent})
+    return ReminderOut(status="done", reminded=reminded, sent=sent)
 
 
 # ---------- monthly backup copy ----------

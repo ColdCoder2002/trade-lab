@@ -46,6 +46,16 @@ describe("schedule", () => {
     expect(crons.sort()).toEqual(Object.keys(SCHEDULE).sort());
   });
 
+  it("starts the login reminder at 08:30 IST on weekdays", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchFn);
+    let job: Promise<unknown> = Promise.resolve();
+    await worker.scheduled({ cron: "0 3 * * MON-FRI" }, env, { waitUntil: (p) => (job = p) });
+    await job;
+    expect(fetchFn.mock.calls[0][0]).toContain("/workflows/login-reminder.yml/dispatches");
+    vi.unstubAllGlobals();
+  });
+
   it("starts F&O data at 16:10 IST", async () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchFn);

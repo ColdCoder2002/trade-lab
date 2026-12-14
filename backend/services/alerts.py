@@ -124,6 +124,14 @@ def notify(db: Session, user_id: int, kind: str, text: str) -> bool:
     return telegram.send(row.chat_id, text)
 
 
+def notify_login(db: Session, user_id: int, text: str) -> bool:
+    """The morning login reminder goes to every linked chat: without a login nothing else works."""
+    if not enabled():
+        return False
+    row = link_of(db, user_id)
+    return row is not None and row.chat_id is not None and telegram.send(row.chat_id, text)
+
+
 def notify_owner(db: Session, kind: str, text: str) -> bool:
     owner = db.scalar(select(User).where(User.client_code == config.owner_client_code()))
     return notify(db, owner.id, kind, text) if owner is not None else False
