@@ -49,6 +49,8 @@ def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> No
     assert orb["curve"] == [0.0, 1.5, 0.5, 2.5] and orb["split"] == 1
     assert items["sweep"]["status"] == "outdated"
     assert items["rejection"]["status"] == "not_run" and items["rejection"]["train"] is None
+    assert set(orb["by_trend"]) == {"with", "against", "range", "forming"}
+    assert orb["by_trend"]["forming"]["test"]["trades"] == 2  # the test trades carry no day type
 
 
 def test_trades_and_replay_calls(

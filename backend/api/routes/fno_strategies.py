@@ -60,6 +60,13 @@ def _curve(trades: list[dict[str, Any]]) -> tuple[list[float], int | None]:
     return keep, None if split is None else split // step
 
 
+class TrendPartOut(BaseModel):
+    train: SummaryOut
+    test: SummaryOut
+    passed: bool
+    reasons: list[str]
+
+
 class CardOut(BaseModel):
     key: str
     name: str
@@ -78,6 +85,7 @@ class CardOut(BaseModel):
     checks: list[CheckOut] = []
     curve: list[float] = []  # running R total (thinned)
     split: int | None = None  # curve index where the test years start
+    by_trend: dict[str, TrendPartOut] = {}  # with / against the day's trend, range, forming
 
 
 class CardsOut(BaseModel):
@@ -105,6 +113,7 @@ class TradeOut(BaseModel):
     r: Decimal
     expiry_day: bool
     source: str
+    day_type: str = ""
 
 
 class TradesOut(BaseModel):
@@ -186,6 +195,7 @@ def cards(found: Found, db: Db) -> CardsOut:
                 ],
                 curve=curve,
                 split=split,
+                by_trend={k: TrendPartOut(**v) for k, v in c.get("by_trend", {}).items()},
             )
         )
     return CardsOut(items=out, owner=found[0].client_code == config.owner_client_code())

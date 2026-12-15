@@ -68,6 +68,7 @@ def test_target_hit_buys_atm_call_at_next_open() -> None:
     assert raw is not None and t.entry > raw  # paid slippage
     assert t.pnl > 0 and t.r > 0
     assert t.pnl == ((t.exit - t.entry) * t.qty - t.charges).quantize(D("0.01"))
+    assert t.day_type == "Forming"  # no level snapshot in this packet: the day type is unknown
 
 
 def test_stop_loses_about_one_r() -> None:

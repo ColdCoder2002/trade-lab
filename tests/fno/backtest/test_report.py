@@ -71,3 +71,21 @@ def test_weak_test_years_fail() -> None:
     deep = [trade(date(2025, 6, 2), "-1", i) for i in range(13)]
     deep += [trade(date(2025, 7, 1), "3", 100 + i) for i in range(40)]
     assert "Test drawdown 13.00R (max 12R)" in card(train + deep).reasons
+
+
+def test_trend_groups_and_split() -> None:
+    from dataclasses import replace
+
+    from backend.fno.backtest.report import card, trend_group
+
+    d = date(2025, 3, 3)
+    up = replace(trade(d, "2", 0), day_type="TREND_UP")
+    assert trend_group(up) == "with"
+    assert trend_group(replace(up, side="PE")) == "against"
+    assert trend_group(replace(up, day_type="TREND_DOWN", side="PE")) == "with"
+    assert trend_group(replace(up, day_type="RANGE")) == "range"
+    assert trend_group(replace(up, day_type="FORMING")) == "forming"
+    c = card([up, replace(trade(d, "-1", 1), day_type="RANGE")])
+    assert c.by_trend["with"].test.trades == 1 and c.by_trend["with"].test.avg_r == D(2)
+    assert c.by_trend["range"].test.pnl < 0 and not c.by_trend["range"].passed
+    assert c.by_trend["against"].test.trades == 0

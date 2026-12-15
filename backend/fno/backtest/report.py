@@ -7,7 +7,7 @@ factor of at least 1.2 and a worst drawdown of at most 12R. Win rate is shown, n
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -89,18 +89,22 @@ def checks(train: Summary, test: Summary) -> list[Check]:
     ]
 
 
-@dataclass(frozen=True)
-class Card:
-    train: Summary
-    test: Summary
-    passed: bool
-    reasons: tuple[str, ...]  # why it failed (empty when it passed)
+TREND_GROUPS = ("with", "against", "range", "forming")
 
 
-def card(trades: Iterable[Trade]) -> Card:
-    ts = list(trades)
-    train = summarize(t for t in ts if t.day <= TRAIN_END)
-    test = summarize(t for t in ts if t.day > TRAIN_END)
+def trend_group(t: Trade) -> str:
+    """With the day's trend (CE on a trend-up day, PE on a trend-down day), against it, on a
+    range day, or before the day type is known (until 09:30)."""
+    if t.day_type == "RANGE":
+        return "range"
+    if t.day_type in ("TREND_UP", "TREND_DOWN"):
+        up = t.day_type == "TREND_UP"
+        return "with" if (t.side == "CE") == up else "against"
+    return "forming"
+
+
+def _judge(train: Summary, test: Summary) -> tuple[str, ...]:
+    """Why the pass rule fails (empty = passed)."""
     why: list[str] = []
     if train.pnl <= 0:
         why.append("Lost money in the train years")
@@ -114,4 +118,37 @@ def card(trades: Iterable[Trade]) -> Card:
         why.append(f"Test profit factor {test.profit_factor} (need {MIN_PF})")
     if test.max_dd_r > MAX_DD_R:
         why.append(f"Test drawdown {test.max_dd_r}R (max {MAX_DD_R}R)")
-    return Card(train, test, not why, tuple(why))
+    return tuple(why)
+
+
+@dataclass(frozen=True)
+class Part:
+    """The trades of one day-type group, judged by the same pass rule."""
+
+    train: Summary
+    test: Summary
+    passed: bool
+    reasons: tuple[str, ...]
+
+
+def _part(ts: list[Trade]) -> Part:
+    train = summarize(t for t in ts if t.day <= TRAIN_END)
+    test = summarize(t for t in ts if t.day > TRAIN_END)
+    why = _judge(train, test)
+    return Part(train, test, not why, why)
+
+
+@dataclass(frozen=True)
+class Card:
+    train: Summary
+    test: Summary
+    passed: bool
+    reasons: tuple[str, ...]  # why it failed (empty when it passed)
+    by_trend: dict[str, Part] = field(default_factory=dict)  # with / against / range / forming
+
+
+def card(trades: Iterable[Trade]) -> Card:
+    ts = list(trades)
+    whole = _part(ts)
+    groups = {g: _part([t for t in ts if trend_group(t) == g]) for g in TREND_GROUPS}
+    return Card(whole.train, whole.test, whole.passed, whole.reasons, groups)

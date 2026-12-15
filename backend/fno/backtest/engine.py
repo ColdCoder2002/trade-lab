@@ -14,7 +14,7 @@ One fixed rule set for every strategy:
 """
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
@@ -65,6 +65,7 @@ class Trade:
     r: Decimal
     expiry_day: bool
     source: str  # recorded / bhav / model (the packet's option prices)
+    day_type: str = "FORMING"  # the day type when the signal came: TREND_UP, TREND_DOWN, RANGE
 
 
 @dataclass
@@ -83,6 +84,7 @@ class _Open:
     lots: int
     qty: int
     risk: Decimal
+    day_type: str = "FORMING"
 
 
 def _rs(paise: int) -> Decimal:
@@ -199,6 +201,7 @@ def _close(
         r=(pnl / pos.risk).quantize(R_PLACES, ROUND_HALF_UP),
         expiry_day=sd.day == sd.expiry,
         source=source,
+        day_type=pos.day_type,
     )
 
 
@@ -235,7 +238,7 @@ def run_day(sd: SimDay, strategy: Strategy, rules: Rules | None = None) -> DayRe
                 if isinstance(got, str):
                     out.skipped[got] += 1
                 else:
-                    pos = got
+                    pos = replace(got, day_type=day_type)
         if pos is not None:
             hit = _hit(m, pos, square_off)
             if hit is not None:
