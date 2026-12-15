@@ -13,8 +13,8 @@ test("F&O strategies on desktop: list on the left, the picked strategy in full o
   await page.goto("/fno/strategies");
   await expect(page.getByRole("heading", { name: "Strategies" })).toBeVisible();
   const summary = page.getByTestId("strategies-summary");
-  await expect(summary).toContainText("Trades tested");
-  await expect(summary).not.toContainText("Passed");
+  await expect(summary).toContainText("3 strategies");
+  await expect(summary).toContainText("test since 2025");
   await expect(page.getByTestId("card-orb")).toContainText("+0.25R");
   await expect(page.getByTestId("card-rejection")).toContainText("Not tested yet");
   await expect(page.locator("body")).not.toContainText("PASS");
@@ -132,4 +132,19 @@ test("F&O simulator Replay: a call shows only once the clock reaches it", async 
   await page.getByLabel("Jump to time").fill("10:45");
   await page.getByRole("button", { name: "Jump" }).click();
   await expect(page.getByText(/Target hit 10:30/)).toBeVisible();
+});
+
+test("F&O strategies leaderboard: the table never cuts, even on a small PC screen", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop table");
+  await mockApi(page, { user: OWNER });
+  for (const width of [1100, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/fno/strategies");
+    const list = page.getByTestId("strategy-list");
+    await expect(list.getByTestId("card-orb")).toBeVisible();
+    const [scroll, client] = await list.evaluate((e) => [e.scrollWidth, e.clientWidth]);
+    expect(scroll, `table width at ${width}px`).toBeLessThanOrEqual(client);
+    const name = await list.getByRole("button", { name: "Opening range breakout" }).boundingBox();
+    expect(name?.width ?? 0, `name column at ${width}px`).toBeGreaterThan(80);
+  }
 });

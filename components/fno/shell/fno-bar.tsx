@@ -13,8 +13,6 @@ const NAV = [
   { href: "/fno/sim", label: "Sim" },
   { href: "/fno/strategies", label: "Strategies" },
   { href: "/fno/paper", label: "Paper" },
-  { href: "/fno/journal", label: "Journal" },
-  { href: "/fno/data", label: "Data" },
 ];
 
 const PHONE_OWN_HEADER = new Set(["/fno", "/fno/sim", "/fno/strategies", "/fno/calls", "/fno/paper", "/fno/journal"]);
@@ -24,6 +22,7 @@ const PHONE_OWN_HEADER = new Set(["/fno", "/fno/sim", "/fno/strategies", "/fno/c
 export function FnoBar() {
   const pathname = usePathname();
   const live = PHONE_OWN_HEADER.has(pathname);
+  const here = pathname === "/fno/journal" ? "/fno/paper" : pathname; // Journal is a tab of Paper
   return (
     <header
       className={`${live ? "hidden md:flex" : "flex"} sticky top-0 z-40 h-[46px] flex-none items-center gap-3 border-b border-f-ln bg-f-bar px-3 md:gap-4 md:px-3.5`}
@@ -43,9 +42,9 @@ export function FnoBar() {
             <Link
               key={n.label}
               href={n.href}
-              aria-current={pathname === n.href ? "page" : undefined}
+              aria-current={here === n.href ? "page" : undefined}
               className={`rounded-md px-3 py-1.5 text-[13px] ${
-                pathname === n.href ? "bg-f-pn2 font-semibold text-f-tx" : "font-medium text-f-mu hover:text-f-tx"
+                here === n.href ? "bg-f-pn2 font-semibold text-f-tx" : "font-medium text-f-mu hover:text-f-tx"
               }`}
             >
               {n.label}

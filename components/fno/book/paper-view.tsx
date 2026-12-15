@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { CountUp } from "@/components/common/count-up";
 import { OpenNow } from "@/components/fno/book/open-now";
-import { BookShell, Loading, money, Panel, tone } from "@/components/fno/book/shell";
+import { BookShell, Loading, money, Panel, PaperTabs, tone } from "@/components/fno/book/shell";
 import { endpoints } from "@/lib/api";
 import { capitalPct, HEAT_RANGES, heatmap, inRange, limitUsed, monthLabels, rangeStart, type Cell, type FnoSummary, type HeatRange } from "@/lib/fno/book";
 import { dayLabel } from "@/lib/fno/sim";
@@ -23,7 +23,7 @@ function Paper({ desktop }: { desktop: boolean }) {
   if (!desktop)
     return (
       <div className="flex flex-col gap-3 pt-1">
-        <h1 className="text-xl font-bold">Paper</h1>
+        <PaperTabs on="Paper" />
         <Funds s={s} desktop={false} />
         <OpenNow capital={s.funds.capital} desktop={false} />
         <Heat s={s} desktop={false} />
@@ -33,20 +33,17 @@ function Paper({ desktop }: { desktop: boolean }) {
     );
   return (
     <>
-      <div className="flex items-end justify-between gap-6">
-        <h1 className="text-xl font-bold">Paper</h1>
-        <Link href="/fno/journal" className="text-sm font-semibold text-f-mu hover:text-f-tx">
-          Journal →
-        </Link>
-      </div>
+      <PaperTabs on="Paper" />
       <Funds s={s} desktop />
-      <div className="mt-4 grid grid-cols-[1fr_360px] items-start gap-4">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div className="mt-4 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(300px,360px)] grid-rows-1 gap-4">
+        <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain">
           <OpenNow capital={s.funds.capital} desktop />
           <Heat s={s} desktop />
           <Totals s={s} desktop />
         </div>
-        <Rules s={s} />
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
+          <Rules s={s} />
+        </div>
       </div>
     </>
   );

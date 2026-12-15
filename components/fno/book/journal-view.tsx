@@ -6,13 +6,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { BookShell, Loading, money, Panel, tone } from "@/components/fno/book/shell";
+import { BookShell, Loading, money, Panel, PaperTabs, tone } from "@/components/fno/book/shell";
 import { endpoints } from "@/lib/api";
 import { capitalPct, capitalUsed, CLOSED_BY, TRADING_CAPITAL, type FnoNote, type FnoTrip } from "@/lib/fno/book";
 import { dayLabel } from "@/lib/fno/sim";
 
 export function FnoJournalView() {
-  return <BookShell tab="Journal">{(desktop) => <Journal desktop={desktop} />}</BookShell>;
+  return <BookShell tab="Paper">{(desktop) => <Journal desktop={desktop} />}</BookShell>;
 }
 
 function istDay(ts: number): string {
@@ -50,7 +50,7 @@ function Journal({ desktop }: { desktop: boolean }) {
     });
   const head = (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      <h1 className="mr-auto text-xl font-bold">Journal</h1>
+      <PaperTabs on="Journal" />
       {only && (
         <Link href="/fno/journal" className="rounded-full border border-f-ln2 px-3 py-1 text-xs font-semibold text-f-mu hover:text-f-tx">
           {dayLabel(only)} ✕
@@ -88,8 +88,8 @@ function Journal({ desktop }: { desktop: boolean }) {
   return (
     <>
       {head}
-      <div className="mt-4 grid grid-cols-[minmax(420px,1fr)_minmax(420px,560px)] items-start gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
+      <div className="mt-4 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(360px,560px)] grid-rows-1 gap-4">
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
           {days.map(([d, list]) => (
             <Day key={d} day={d} list={list} open={opened.has(d)} flip={() => flip(d)}>
               <div className="mt-2 overflow-hidden rounded-xl border border-f-ln bg-f-pn">
@@ -100,7 +100,7 @@ function Journal({ desktop }: { desktop: boolean }) {
             </Day>
           ))}
         </div>
-        <div className="sticky top-[62px]">
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
           {sel ? (
             <Detail key={sel.order_id} t={sel} />
           ) : (

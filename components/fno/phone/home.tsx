@@ -260,26 +260,6 @@ const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
       </>
     ),
   },
-  {
-    label: "Journal",
-    href: "/fno/journal",
-    icon: (
-      <>
-        <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
-        <path d="M9 9h6M9 13h6" />
-      </>
-    ),
-  },
-  {
-    label: "Data",
-    href: "/fno/data",
-    icon: (
-      <>
-        <ellipse cx="12" cy="6" rx="7" ry="3" />
-        <path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" />
-      </>
-    ),
-  },
 ];
 
 /** F&O sections; the ones still to come are greyed out. */

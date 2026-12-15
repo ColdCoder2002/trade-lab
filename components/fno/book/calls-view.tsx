@@ -48,21 +48,20 @@ function Calls({ desktop }: { desktop: boolean }) {
   const past = d.calls.filter((c) => c.day !== d.today);
   const on = d.switches.filter((s) => s.alerts);
   const head = (
-    <div className={desktop ? "flex items-end justify-between gap-6" : "flex flex-col gap-3 pt-1"}>
-      <div>
+    <div className={desktop ? "flex flex-wrap items-end justify-between gap-x-6 gap-y-3" : "flex flex-col gap-3 pt-1"}>
+      <div className="min-w-0">
         <h1 className="text-xl font-bold">Calls</h1>
         <p className="mt-1 text-xs text-f-mu" data-testid="calls-on">
-          Telegram: <b className="text-f-tx">{on.length ? on.map((s) => s.name).join(", ") : "off"}</b> · other strategies show here as
-          Watch ·{" "}
-          <Link href="/fno/strategies" className="underline decoration-f-ln2 underline-offset-2 hover:text-f-tx">
-            Strategies
-          </Link>
+          Telegram: <b className="text-f-tx">{on.length ? on.map((s) => s.name).join(", ") : "off"}</b> · others show here as Watch
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
+        <Score d={d} />
+        <div className="flex flex-wrap items-center gap-2">
         <Toggle label="Pause today" on={d.paused} onChange={(v) => pause.mutate(v)} busy={pause.isPending} />
         {d.owner && <Toggle label="Test mode (owner only)" on={d.shadow} onChange={(v) => shadow.mutate(v)} busy={shadow.isPending} />}
         {!d.owner && d.shadow && <span className="rounded-full border border-f-ln2 px-3 py-1.5 text-xs text-f-mu">Owner is testing calls</span>}
+        </div>
       </div>
     </div>
   );
@@ -78,10 +77,9 @@ function Calls({ desktop }: { desktop: boolean }) {
   return (
     <>
       {head}
-      <Score d={d} desktop={desktop} />
       <Auto d={d} desktop={desktop} onChange={put} />
-      <div className={desktop ? "mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-4" : "mt-3 flex flex-col gap-3"}>
-        <Panel title={`Today · ${dayLabel(d.today)}`}>
+      <div className={desktop ? "mt-4 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] grid-rows-1 gap-4" : "mt-3 flex flex-col gap-3"}>
+        <Panel title={`Today · ${dayLabel(d.today)}`} className={desktop ? COLUMN : ""}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex gap-3 text-[10px] text-f-z">
               {LEGEND.map(([k, c]) => (
@@ -105,13 +103,16 @@ function Calls({ desktop }: { desktop: boolean }) {
             </div>
           )}
         </Panel>
-        <Panel title="Last 30 days">
+        <Panel title="Last 30 days" className={desktop ? `${COLUMN} self-start max-h-full` : ""}>
           {past.length === 0 ? <p className="py-6 text-center text-sm text-f-mu">No earlier calls.</p> : <History calls={past} />}
         </Panel>
       </div>
     </>
   );
 }
+
+/** Desktop: a column that scrolls on its own while the page stays put. */
+const COLUMN = "min-h-0 overflow-y-auto overscroll-contain";
 
 const LEGEND: [string, string][] = [
   ["Live", "bg-f-up"],
@@ -185,7 +186,8 @@ function Auto({ d, desktop, onChange }: { d: FnoCalls; desktop: boolean; onChang
   );
 }
 
-function Score({ d, desktop }: { d: FnoCalls; desktop: boolean }) {
+/** Closed calls in one small row: count, win rate, average and total R. */
+function Score({ d }: { d: FnoCalls }) {
   const s = d.score;
   const items: [string, string, string?][] = [
     ["Calls closed", String(s.calls)],
@@ -194,11 +196,11 @@ function Score({ d, desktop }: { d: FnoCalls; desktop: boolean }) {
     ["Total", s.calls ? fmtR(s.total_r) : "—", tone(s.total_r)],
   ];
   return (
-    <div className={`mt-3 grid gap-2 ${desktop ? "grid-cols-4" : "grid-cols-2"}`} data-testid="calls-score">
+    <div className="flex gap-5 whitespace-nowrap" data-testid="calls-score">
       {items.map(([k, v, c]) => (
-        <div key={k} className="rounded-xl border border-f-ln bg-f-pn px-3 py-2.5">
-          <p className="text-[10px] uppercase tracking-wide text-f-z">{k}</p>
-          <p className={`font-fmono text-lg font-bold tabular-nums ${c ?? "text-f-tx"}`}>{v}</p>
+        <div key={k}>
+          <p className={`font-fmono text-base font-bold tabular-nums ${c ?? "text-f-tx"}`}>{v}</p>
+          <p className="text-[10px] text-f-z">{k}</p>
         </div>
       ))}
     </div>

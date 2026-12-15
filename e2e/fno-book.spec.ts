@@ -66,6 +66,12 @@ test("F&O journal: write why a trade was taken", async ({ page, isMobile }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/journal");
   await expect(page.getByRole("heading", { name: "Journal" })).toBeVisible();
+  // Journal is a tab of Paper: the menu has no Journal or Data, Paper stays marked
+  await expect(page.getByTestId("paper-tabs").getByRole("link", { name: "Paper" })).toBeVisible();
+  const menu = page.locator('nav[aria-label="F&O"]:visible, nav[aria-label="F&O sections"]:visible');
+  await expect(menu.getByRole("link", { name: "Journal" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Data" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Paper" })).toBeVisible();
   await expect(page.getByTestId("trip-899")).toHaveCount(0);
   const day = page.getByTestId("day-2026-12-14");
   await expect(day).toHaveAttribute("aria-expanded", "false");

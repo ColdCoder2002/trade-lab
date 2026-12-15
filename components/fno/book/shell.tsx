@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
+
 import { RequireLogin } from "@/components/auth/require-login";
 import { BottomNav, PhoneTop } from "@/components/fno/phone/home";
 import { useDesktop } from "@/hooks/use-desktop";
 
-/** Desktop: under the F&O bar; phone: own header and the bottom tabs. */
+/** Desktop: fills the screen under the F&O bar (pages scroll their own columns, so any
+ * PC / laptop size works); phone: own header and the bottom tabs. */
 export function BookShell({ tab, children }: { tab: string; children: (desktop: boolean) => React.ReactNode }) {
   return (
     <RequireLogin>
@@ -23,7 +26,30 @@ function Frame({ tab, children }: { tab: string; children: (desktop: boolean) =>
         <BottomNav active={tab} />
       </div>
     );
-  return <div className="w-full px-5 py-5 text-f-tx">{children(true)}</div>;
+  return <div className="flex h-[calc(100dvh-46px)] w-full flex-col overflow-hidden px-5 pt-5 pb-4 text-f-tx">{children(true)}</div>;
+}
+
+/** Paper and Journal are one section: two tabs at the top, the open one is the page title. */
+export function PaperTabs({ on }: { on: "Paper" | "Journal" }) {
+  const tabs = [
+    ["Paper", "/fno/paper"],
+    ["Journal", "/fno/journal"],
+  ] as const;
+  return (
+    <div className="mr-auto flex items-baseline gap-5" data-testid="paper-tabs">
+      {tabs.map(([label, href]) =>
+        label === on ? (
+          <h1 key={label} className="border-b-2 border-f-tx pb-0.5 text-xl font-bold">
+            {label}
+          </h1>
+        ) : (
+          <Link key={label} href={href} className="border-b-2 border-transparent pb-0.5 text-xl font-bold text-f-z hover:text-f-mu">
+            {label}
+          </Link>
+        ),
+      )}
+    </div>
+  );
 }
 
 export function Loading({ error }: { error?: Error | null }) {

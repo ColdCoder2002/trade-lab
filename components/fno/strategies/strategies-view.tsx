@@ -50,16 +50,6 @@ const item: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" } },
 };
 
-/** How every strategy is tested, shown under the page title. */
-const SETUP: [string, string][] = [
-  ["Data", "Since 2021"],
-  ["Option", "ATM"],
-  ["Risk", "1% of ₹5L"],
-  ["Costs", "Charges + slippage"],
-  ["Train", "2021–24"],
-  ["Test", "Since 2025"],
-];
-
 function Strategies() {
   const desktop = useDesktop();
   const pick = useSearchParams().get("s") ?? undefined; // ?s=<key>: that strategy (phone: its own page)
@@ -86,95 +76,18 @@ function Strategies() {
 }
 
 function Page({ items, desktop, owner, pick }: { items: StrategyCard[]; desktop: boolean; owner: boolean; pick?: string }) {
+  const days = Math.max(0, ...items.map((c) => c.days));
   return (
     <>
-      <div className={desktop ? "flex items-end justify-between gap-6" : ""}>
-        <motion.div
-          initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}
-          className="min-w-0"
-        >
-          <h1 className="text-xl font-bold">Strategies</h1>
-          <div className="mt-3 overflow-x-auto">
-            <div className="flex w-max divide-x divide-f-ln overflow-hidden rounded-xl border border-f-ln bg-f-pn">
-              {SETUP.map(([k, v], i) => (
-                <motion.div
-                  key={k}
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.05 * i }}
-                  className={desktop ? "px-4 py-2" : "px-3 py-1.5"}
-                >
-                  <p className="text-[10px] uppercase tracking-wide text-f-z">{k}</p>
-                  <p
-                    className={`whitespace-nowrap font-semibold ${desktop ? "text-[13px]" : "text-xs"} ${k === "Test" ? "text-f-am" : "text-f-tx"}`}
-                  >
-                    {v}
-                  </p>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </motion.div>
-        <Summary items={items} desktop={desktop} />
-      </div>
+      <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="min-w-0">
+        <h1 className="text-xl font-bold">Strategies</h1>
+        <p className="mt-1 text-xs text-f-mu sm:text-[13px]" data-testid="strategies-summary">
+          <b className="font-semibold text-f-tx">{items.length} strategies</b> · {days.toLocaleString("en-IN")} days since 2021 · train
+          2021–24, <span className="text-f-am">test since 2025</span> · risk 1%, ATM, costs included
+        </p>
+      </motion.div>
       {desktop ? <Board items={items} owner={owner} pick={pick} /> : <PhoneList items={items} />}
     </>
-  );
-}
-
-function Summary({ items, desktop }: { items: StrategyCard[]; desktop: boolean }) {
-  const tested = items.filter((c) => c.test);
-  const days = Math.max(0, ...items.map((c) => c.days));
-  const trades = tested.reduce((n, c) => n + (c.train?.trades ?? 0) + (c.test?.trades ?? 0), 0);
-  const best = Math.max(...tested.map((c) => Number(c.test?.avg_r ?? -99)), -99);
-  return (
-    <motion.div
-      variants={list}
-      initial="hidden"
-      animate="show"
-      className={desktop ? "grid w-[640px] flex-none grid-cols-4 gap-2" : "mt-4 flex gap-2 overflow-x-auto"}
-      data-testid="strategies-summary"
-    >
-      <Tile desktop={desktop} label="Strategies" value={items.length} format={(n) => String(Math.round(n))} />
-      <Tile desktop={desktop} label="Days tested" value={days} format={(n) => Math.round(n).toLocaleString("en-IN")} />
-      <Tile desktop={desktop} label="Trades tested" value={trades} format={(n) => Math.round(n).toLocaleString("en-IN")} />
-      <Tile
-        desktop={desktop}
-        label="Best test average"
-        value={tested.length ? best : 0}
-        format={(n) => (tested.length ? fmtR(n) : "—")}
-        tone={best > 0 ? "up" : best < 0 && tested.length ? "dn" : undefined}
-      />
-    </motion.div>
-  );
-}
-
-function Tile({
-  desktop,
-  label,
-  value,
-  format,
-  tone,
-}: {
-  desktop: boolean;
-  label: string;
-  value: number;
-  format: (n: number) => string;
-  tone?: "up" | "dn";
-}) {
-  const color = tone === "up" ? "text-f-up" : tone === "dn" ? "text-f-dn" : "text-f-tx";
-  return (
-    <motion.div
-      variants={item}
-      className={`rounded-xl border border-f-ln bg-f-pn px-3 py-2.5 ${desktop ? "" : "w-[132px] flex-none"}`}
-    >
-      <p className="whitespace-nowrap text-[11px] uppercase tracking-wide text-f-z">{label}</p>
-      <p className={`font-fmono text-2xl font-bold tabular-nums ${color}`}>
-        <CountUp value={value} format={format} />
-      </p>
-    </motion.div>
   );
 }
 
@@ -265,6 +178,11 @@ function useBoard(items: StrategyCard[]) {
   return { f, setF, k, setK, rows };
 }
 
+// less room: Worst DD hides first, then Win, then Trades (all still in the detail pane)
+const DD = "@max-[760px]:hidden";
+const WIN = "@max-[640px]:hidden";
+const TRADES = "@max-[540px]:hidden";
+
 const RANK_TONE = ["", "text-yellow-400", "text-zinc-300", "text-amber-600"];
 
 function Rank({ n }: { n: number | null }) {
@@ -274,7 +192,7 @@ function Rank({ n }: { n: number | null }) {
 function AvgBar({ v }: { v: number }) {
   const w = Math.min(Math.abs(v) / 0.6, 1) * 28;
   return (
-    <span className="relative ml-2 inline-block h-1.5 w-14 overflow-hidden rounded-full bg-f-ln align-middle">
+    <span className="relative ml-2 inline-block h-1.5 w-14 @max-[640px]:hidden overflow-hidden rounded-full bg-f-ln align-middle">
       <i className={`absolute inset-y-0 ${v >= 0 ? "bg-f-up" : "bg-f-dn"}`} style={{ left: v >= 0 ? 28 : 28 - w, width: w }} />
     </span>
   );
@@ -293,8 +211,8 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
       <Controls items={items} {...b} />
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(460px,560px)] grid-rows-1 gap-4">
-        <div className="min-h-0 overflow-auto overscroll-contain rounded-xl border border-f-ln bg-f-pn" data-testid="strategy-list">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(340px,1fr)] grid-rows-1 gap-4">
+        <div className="@container min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-f-ln bg-f-pn" data-testid="strategy-list">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="text-right">
@@ -302,13 +220,10 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
                 <th className={`${th} text-left`}>Strategy</th>
                 <th className={`${th} text-left`}>Status</th>
                 <th className={th}>Test avg</th>
-                <th className={th}>PF</th>
-                <th className={th}>Win</th>
-                <th className={th}>Trades</th>
-                <th className={th}>Worst DD</th>
+                <th className={`${th} ${WIN}`}>Win</th>
+                <th className={`${th} ${TRADES}`}>Trades</th>
+                <th className={`${th} ${DD}`}>Worst DD</th>
                 <th className={th}>Test P&amp;L</th>
-                <th className={th}>Train avg</th>
-                <th className={`${th} text-left`}>Pass rule</th>
               </tr>
             </thead>
             <tbody>
@@ -318,7 +233,7 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
                 const head =
                   x.key === firstUnranked ? (
                     <tr key={`sep-${x.key}`}>
-                      <td colSpan={11} className="border-t border-f-ln bg-f-bg px-2.5 py-1.5 text-[10px] uppercase tracking-wide text-f-z">
+                      <td colSpan={8} className="border-t border-f-ln bg-f-bg px-2.5 py-1.5 text-[10px] uppercase tracking-wide text-f-z">
                         Under 40 test trades or not tested · not ranked
                       </td>
                     </tr>
@@ -335,11 +250,11 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
                     <td className={`${td} text-left ${on ? "shadow-[inset_3px_0_0_var(--f-tx)]" : ""}`}>
                       <Rank n={rank} />
                     </td>
-                    <td className={`${td} max-w-[220px] text-left`}>
+                    <td className={`${td} w-full max-w-0 text-left`}>
                       <button type="button" aria-pressed={on} onClick={() => setPicked(x.key)} className="block max-w-full truncate text-left font-semibold">
                         {x.name}
                       </button>
-                      {x.group && <span className="text-[10px] text-f-z">{x.group}</span>}
+                      {x.group && <span className="block truncate text-[10px] text-f-z">{x.group}</span>}
                     </td>
                     <td className={`${td} text-left`}>
                       <TierChip c={x} />
@@ -350,22 +265,13 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
                           {fmtR(t.avg_r)}
                           <AvgBar v={Number(t.avg_r)} />
                         </td>
-                        <td className={`${td} font-fmono tabular-nums`}>{t.profit_factor ?? "—"}</td>
-                        <td className={`${td} font-fmono tabular-nums`}>{Math.round(Number(t.win_rate))}%</td>
-                        <td className={`${td} font-fmono tabular-nums`}>{t.trades}</td>
-                        <td className={`${td} font-fmono tabular-nums`}>{Number(t.max_dd_r).toFixed(1)}R</td>
+                        <td className={`${td} font-fmono tabular-nums ${WIN}`}>{Math.round(Number(t.win_rate))}%</td>
+                        <td className={`${td} font-fmono tabular-nums ${TRADES}`}>{t.trades}</td>
+                        <td className={`${td} font-fmono tabular-nums ${DD}`}>{Number(t.max_dd_r).toFixed(1)}R</td>
                         <td className={`${td} font-fmono tabular-nums ${rTone(Number(t.pnl))}`}>{short(t.pnl)}</td>
-                        <td className={`${td} font-fmono tabular-nums ${x.train ? rTone(Number(x.train.avg_r)) : ""}`}>{x.train ? fmtR(x.train.avg_r) : "—"}</td>
-                        <td className={`${td} text-left font-fmono tracking-wider`}>
-                          {x.checks.map((k) => (
-                            <span key={k.label} title={k.label} className={k.ok ? "text-f-up" : "text-f-dn/75"}>
-                              {k.ok ? "✓" : "✗"}
-                            </span>
-                          ))}
-                        </td>
                       </>
                     ) : (
-                      <td colSpan={8} className={`${td} text-left text-xs text-f-z`}>
+                      <td colSpan={5} className={`${td} text-left text-xs text-f-z`}>
                         {x.status === "outdated" ? "Rule changed" : "Not tested yet"}
                       </td>
                     )}
