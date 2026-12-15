@@ -3,6 +3,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from backend.db.models import (
     FnoAccountCols,
@@ -15,6 +16,7 @@ from backend.db.models import (
     FnoSimFill,
     FnoSimOrder,
 )
+from backend.reference import fno as rules
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,8 @@ class Wallet:
     order: type[FnoOrderCols]
     fill: type[FnoFillCols]
     sim: bool = False
+    opening: Decimal = rules.OPENING_BALANCE
+    locked: Decimal = Decimal(0)  # part of the opening balance that can never be used
 
     def stamp(self, now: int) -> datetime:
         """Time written on orders: the wall clock, or in the simulator the simulated time
@@ -30,5 +34,11 @@ class Wallet:
         return datetime.fromtimestamp(now, UTC) if self.sim else datetime.now(UTC)
 
 
-PAPER = Wallet(FnoPaperAccount, FnoPaperOrder, FnoPaperFill)
+PAPER = Wallet(
+    FnoPaperAccount,
+    FnoPaperOrder,
+    FnoPaperFill,
+    opening=rules.PAPER_OPENING,
+    locked=rules.PAPER_LOCKED,
+)
 SIM = Wallet(FnoSimAccount, FnoSimOrder, FnoSimFill, sim=True)

@@ -1,0 +1,269 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { motion } from "motion/react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { CountUp } from "@/components/common/count-up";
+import { BookShell, Loading, money, Panel, tone } from "@/components/fno/book/shell";
+import { endpoints } from "@/lib/api";
+import { heatmap, limitUsed, monthLabels, type Cell, type FnoSummary } from "@/lib/fno/book";
+import { dayLabel } from "@/lib/fno/sim";
+
+export function FnoPaperView() {
+  return <BookShell tab="Paper">{(desktop) => <Paper desktop={desktop} />}</BookShell>;
+}
+
+function Paper({ desktop }: { desktop: boolean }) {
+  const q = useQuery({ queryKey: ["fno-paper-summary"], queryFn: endpoints.fnoPaperSummary, refetchInterval: 60_000 });
+  if (!q.data) return <Loading error={q.error} />;
+  const s = q.data;
+  if (!desktop)
+    return (
+      <div className="flex flex-col gap-3 pt-1">
+        <h1 className="text-xl font-bold">Paper</h1>
+        <Funds s={s} desktop={false} />
+        <Heat s={s} desktop={false} />
+        <Rules s={s} />
+        <Totals s={s} desktop={false} />
+      </div>
+    );
+  return (
+    <>
+      <div className="flex items-end justify-between gap-6">
+        <h1 className="text-xl font-bold">Paper</h1>
+        <Link href="/fno/journal" className="text-sm font-semibold text-f-mu hover:text-f-tx">
+          Journal →
+        </Link>
+      </div>
+      <Funds s={s} desktop />
+      <div className="mt-4 grid grid-cols-[1fr_360px] items-start gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Heat s={s} desktop />
+          <Totals s={s} desktop />
+        </div>
+        <Rules s={s} />
+      </div>
+    </>
+  );
+}
+
+/** ₹10 lakh wallet: ₹5 lakh locked, ₹5 lakh trades. The total shows only here. */
+function Funds({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
+  const f = s.funds;
+  const net = Number(s.totals.net);
+  const items: [string, string, string?][] = [
+    ["Wallet", money(f.total)],
+    ["Locked", money(f.locked)],
+    ["Trading capital", money(f.capital)],
+    ["Now", money(f.equity), tone(net)],
+    ["Available", money(f.available)],
+    ["In trades", money(f.in_use)],
+  ];
+  return (
+    <div
+      className={`mt-3 overflow-hidden rounded-xl border border-f-ln bg-f-pn ${desktop ? "grid grid-cols-6 divide-x divide-f-ln" : "grid grid-cols-2 divide-f-ln [&>*]:border-f-ln [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+4)]:border-b"}`}
+      data-testid="fno-funds"
+    >
+      {items.map(([k, v, c], i) => (
+        <motion.div
+          key={k}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.04 * i }}
+          className={desktop ? "px-4 py-3" : "px-3 py-2.5"}
+        >
+          <p className="text-[10px] uppercase tracking-wide text-f-z">
+            {k}
+            {k === "Locked" && <span className="ml-1 normal-case text-f-z">· never used</span>}
+          </p>
+          <p className={`font-fmono font-bold tabular-nums ${desktop ? "text-lg" : "text-base"} ${c ?? "text-f-tx"}`}>{v}</p>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+const CELL: Record<number, string> = {
+  0: "bg-f-pn2",
+  1: "bg-f-up/25",
+  2: "bg-f-up/45",
+  3: "bg-f-up/70",
+  4: "bg-f-up",
+  [-1]: "bg-f-dn/25",
+  [-2]: "bg-f-dn/45",
+  [-3]: "bg-f-dn/70",
+  [-4]: "bg-f-dn",
+};
+const ROWS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+/** GitHub-style: one square per trading day; greener = bigger profit, redder = bigger loss. */
+function Heat({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
+  const from = s.totals.first_day ?? s.today;
+  const back = minus(s.today, desktop ? 26 * 7 : 120); // PC: half a year, squares fill the width
+  const weeks = heatmap(s.days, from < back ? from : back, s.today);
+  const labels = monthLabels(weeks);
+  const [hover, setHover] = useState<Cell | null>(null);
+  const t = s.totals;
+  return (
+    <Panel
+      title="Daily P&L"
+      right={
+        <span className="text-[11px] text-f-z">
+          {t.first_day ? `Since ${dayLabel(t.first_day)}` : "No trades yet"} · <span className="text-f-up">{t.green_days} green</span> ·{" "}
+          <span className="text-f-dn">{t.red_days} red</span>
+        </span>
+      }
+    >
+      <div className={desktop ? "" : "overflow-x-auto pb-1"} data-testid="fno-heatmap">
+        <div
+          className={desktop ? "grid gap-[4px]" : "grid w-max gap-[3px]"}
+          style={{
+            gridTemplateColumns: desktop ? `28px repeat(${weeks.length}, minmax(0, 1fr))` : `28px repeat(${weeks.length}, 14px)`,
+            gridTemplateRows: desktop ? "14px repeat(5, auto)" : "13px repeat(5, 14px)",
+            gridAutoFlow: "column",
+          }}
+        >
+          <span />
+          {ROWS.map((r) => (
+            <span key={r} className="self-center text-[9px] text-f-z">
+              {r}
+            </span>
+          ))}
+          {weeks.map((col, i) => [
+            <span key={`m${col[0].day}`} className="whitespace-nowrap text-[9px] text-f-z">
+              {labels[i] ?? ""}
+            </span>,
+            ...col.map((c) =>
+              c.future ? (
+                <span key={c.day} className={desktop ? "aspect-square" : ""} />
+              ) : (
+                <Link
+                  key={c.day}
+                  href={c.trades || c.net ? `/fno/journal?day=${c.day}` : "#"}
+                  onMouseEnter={() => setHover(c)}
+                  onFocus={() => setHover(c)}
+                  onMouseLeave={() => setHover(null)}
+                  aria-label={`${c.day}: ${c.net === null ? "no trades" : money(c.net, true)}`}
+                  className={`block ${desktop ? "aspect-square w-full rounded-[4px]" : "h-[14px] w-[14px] rounded-[3px]"} ${CELL[c.level]} ${c.day === s.today ? "ring-1 ring-f-tx/60" : ""}`}
+                />
+              ),
+            ),
+          ])}
+        </div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-f-mu">
+        <span className="min-h-[16px]">
+          {hover ? (
+            <>
+              {dayLabel(hover.day)} ·{" "}
+              {hover.net === null ? (
+                "no trades"
+              ) : (
+                <>
+                  <b className={tone(hover.net)}>{money(hover.net, true)}</b> · {hover.trades} trade{hover.trades === 1 ? "" : "s"}, {hover.wins} won
+                </>
+              )}
+            </>
+          ) : (
+            "Tap a day to open its trades"
+          )}
+        </span>
+        <span className="flex items-center gap-1">
+          Loss
+          {[-4, -3, -2, -1, 0, 1, 2, 3, 4].map((l) => (
+            <span key={l} className={`h-[10px] w-[10px] rounded-[2px] ${CELL[l]}`} />
+          ))}
+          Profit
+        </span>
+      </div>
+    </Panel>
+  );
+}
+
+function minus(day: string, days: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+function Totals({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
+  const t = s.totals;
+  const tiles: [string, number | null, (n: number) => string, string?][] = [
+    ["Net P&L", Number(t.net), (n) => money(Math.round(n), true), tone(t.net)],
+    ["Trades", t.trades, (n) => String(Math.round(n))],
+    ["Win rate", t.win_rate === null ? null : Number(t.win_rate), (n) => `${n.toFixed(1)}%`],
+    ["Charges", Number(t.charges), (n) => money(Math.round(n))],
+    ["Avg win", t.avg_win === null ? null : Number(t.avg_win), (n) => money(Math.round(n), true), "text-f-up"],
+    ["Avg loss", t.avg_loss === null ? null : Number(t.avg_loss), (n) => money(Math.round(n), true), "text-f-dn"],
+    ["Best day", t.best_day === null ? null : Number(t.best_day), (n) => money(Math.round(n), true), tone(t.best_day)],
+    ["Worst day", t.worst_day === null ? null : Number(t.worst_day), (n) => money(Math.round(n), true), tone(t.worst_day)],
+  ];
+  return (
+    <div className={`grid gap-2 ${desktop ? "grid-cols-4" : "grid-cols-2"}`} data-testid="fno-totals">
+      {tiles.map(([k, v, f, c]) => (
+        <div key={k} className="rounded-xl border border-f-ln bg-f-pn px-3 py-2.5">
+          <p className="text-[10px] uppercase tracking-wide text-f-z">{k}</p>
+          <p className={`font-fmono text-lg font-bold tabular-nums ${c ?? "text-f-tx"}`}>{v === null ? "—" : <CountUp value={v} format={f} />}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Bar({ label, pnl, limit }: { label: string; pnl: string; limit: string }) {
+  const used = limitUsed(pnl, limit);
+  const color = used >= 100 ? "bg-f-dn" : used >= 70 ? "bg-f-am" : "bg-f-mu";
+  return (
+    <div>
+      <div className="flex justify-between text-xs">
+        <span className="text-f-mu">{label}</span>
+        <span className="font-fmono tabular-nums">
+          <span className={tone(pnl)}>{money(pnl, true)}</span>
+          <span className="text-f-z"> / -{money(limit)}</span>
+        </span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-f-pn2">
+        <motion.div className={`h-full ${color}`} initial={{ width: 0 }} animate={{ width: `${used}%` }} transition={{ duration: 0.6 }} />
+      </div>
+    </div>
+  );
+}
+
+/** 1% risk per trade, loss limits, stop-loss streak; why new trades are stopped. */
+function Rules({ s }: { s: FnoSummary }) {
+  const r = s.rules;
+  return (
+    <Panel title="Capital rules">
+      {r.blocked ? (
+        <p className="mb-3 rounded-lg border border-f-dn/40 bg-f-dn/10 px-3 py-2 text-xs font-semibold text-f-dn" data-testid="fno-blocked">
+          {r.blocked}
+          {r.until ? ` Until ${new Date(r.until * 1000).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })}.` : ""}
+        </p>
+      ) : (
+        <p className="mb-3 rounded-lg border border-f-up/30 bg-f-up/10 px-3 py-2 text-xs font-semibold text-f-up">New trades allowed</p>
+      )}
+      <div className="mb-3 flex items-baseline justify-between">
+        <span className="text-xs text-f-mu">Risk per trade</span>
+        <span className="font-fmono text-base font-bold tabular-nums">
+          {money(r.risk_rs)} <span className="text-xs font-normal text-f-z">({Number(r.risk_pct)}%)</span>
+        </span>
+      </div>
+      <div className="flex flex-col gap-3">
+        <Bar label="Today (2%)" pnl={r.day_pnl} limit={r.day_limit} />
+        <Bar label="This week (4%)" pnl={r.week_pnl} limit={r.week_limit} />
+        <Bar label="This month (8%)" pnl={r.month_pnl} limit={r.month_limit} />
+      </div>
+      <div className="mt-3 flex items-center justify-between text-xs">
+        <span className="text-f-mu">Stop-losses in a row today</span>
+        <span className="flex gap-1">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className={`h-2.5 w-6 rounded-full ${i < r.stops_in_a_row ? "bg-f-dn" : "bg-f-pn2"}`} />
+          ))}
+        </span>
+      </div>
+      <p className="mt-3 text-[11px] leading-relaxed text-f-z">15-min cool-off after a stop-loss · risk halves to 0.5% when 5% below the peak ({money(r.peak)})</p>
+    </Panel>
+  );
+}

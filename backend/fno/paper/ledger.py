@@ -189,3 +189,19 @@ def check(fills: Iterable[LedgerFill], book: Book) -> list[str]:
                 f"{key[0]}/{key[1]} P&L {paise(pos.realized)} != cash {paise(flow[key])}"
             )
     return problems
+
+
+def closed_by_fill(fills: Iterable[LedgerFill]) -> list[Decimal]:
+    """The profit or loss each fill booked by closing earlier lots (before charges), in the
+    order given; zero for a fill that only opened or added."""
+    positions: dict[tuple[str, Product], Position] = {}
+    out: list[Decimal] = []
+    for f in fills:
+        key = (f.contract.token, f.product)
+        pos = positions.get(key)
+        if pos is None:
+            pos = positions[key] = Position(f.contract, f.product)
+        before = pos.realized
+        _apply(pos, f, date.min)
+        out.append(pos.realized - before)
+    return out

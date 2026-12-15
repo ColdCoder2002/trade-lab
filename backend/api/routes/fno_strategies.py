@@ -11,10 +11,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from backend.api.deps import Db, Found
+from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.models import FnoBacktest
 from backend.fno.backtest import store
 from backend.fno.backtest.report import TRAIN_END, Summary, checks
+from backend.fno.calls import service as live_calls
 from backend.fno.strategies import ALL, BY_KEY
 
 router = APIRouter()
@@ -80,6 +82,7 @@ class CardOut(BaseModel):
 
 class CardsOut(BaseModel):
     items: list[CardOut]
+    owner: bool = False  # the owner may switch live calls on
 
 
 class TradeOut(BaseModel):
@@ -141,13 +144,21 @@ def _rows(db: Session) -> dict[str, FnoBacktest]:
 
 @router.get("/api/fno/strategies", response_model=CardsOut)
 def cards(found: Found, db: Db) -> CardsOut:
+    """`alerts`: the owner's live-call switch for each strategy (off unless switched on)."""
     rows = _rows(db)
+    switches = live_calls.alert_switches(db)
     out: list[CardOut] = []
     for s in ALL:
         row = rows.get(s.key)
         if row is None:
             out.append(
-                CardOut(key=s.key, name=s.name, idea=s.idea, status="not_run", alerts=s.alerts)
+                CardOut(
+                    key=s.key,
+                    name=s.name,
+                    idea=s.idea,
+                    status="not_run",
+                    alerts=switches.get(s.key, False),
+                )
             )
             continue
         c = json.loads(row.card)
@@ -177,7 +188,7 @@ def cards(found: Found, db: Db) -> CardsOut:
                 split=split,
             )
         )
-    return CardsOut(items=out)
+    return CardsOut(items=out, owner=found[0].client_code == config.owner_client_code())
 
 
 @router.get("/api/fno/strategies/{strategy}/trades", response_model=TradesOut)

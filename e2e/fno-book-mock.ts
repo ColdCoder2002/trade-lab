@@ -1,0 +1,220 @@
+// F&O paper history (funds, P&L per day, rules, journal) and live calls for the mocked API.
+// Sample: trades since Tue 1 Dec 2026, today Tue 15 Dec 2026.
+
+const TODAY = "2026-12-15";
+const ist = (day: string, h: number, m: number) => Date.parse(`${day}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+05:30`) / 1000;
+
+// day, net P&L, trades, wins
+const DAYS: [string, number, number, number][] = [
+  ["2026-12-01", 2140, 2, 2],
+  ["2026-12-02", -860, 1, 0],
+  ["2026-12-03", 5480, 3, 2],
+  ["2026-12-04", -3120, 2, 0],
+  ["2026-12-07", 980, 1, 1],
+  ["2026-12-08", 7260, 2, 2],
+  ["2026-12-09", -1490, 2, 1],
+  ["2026-12-11", 3310, 2, 1],
+  ["2026-12-14", -4870, 3, 0],
+  ["2026-12-15", 1650, 1, 1],
+];
+
+type Trip = Record<string, unknown> & { order_id: number; note: { why: string; review: string } | null };
+
+function trips(): Trip[] {
+  const rows: [string, number, number, string, number, number, string, number, string | null, string | null][] = [
+    // day, opened h, m, side, strike, entry, closed_by, exit, call, why
+    ["2026-12-15", 10, 2, "CE", 26200, 118.4, "TARGET", 143.8, "Opening range breakout", "ORB call, Nifty closed above 26,180 with volume."],
+    ["2026-12-14", 9, 41, "PE", 26150, 96.2, "STOP", 78.5, null, "Gap down, thought it would break PDL."],
+    ["2026-12-14", 11, 5, "PE", 26100, 88.0, "STOP", 74.1, null, null],
+    ["2026-12-14", 13, 22, "CE", 26100, 101.5, "SQUAREOFF", 92.3, null, null],
+    ["2026-12-11", 10, 15, "CE", 26050, 110.0, "TARGET", 136.2, null, "Retest of yesterday's high held."],
+    ["2026-12-11", 14, 2, "PE", 26100, 84.6, "STOP", 76.0, null, null],
+    ["2026-12-09", 9, 50, "CE", 25950, 121.0, "EXIT", 119.2, null, null],
+  ];
+  return rows.map(([day, h, m, opt, strike, entry, by, exit, call, why], i) => {
+    const qty = 65 * (i % 3 === 0 ? 2 : 1);
+    const gross = Math.round((exit - entry) * qty * 100) / 100;
+    const charges = 62.4;
+    return {
+      order_id: 900 - i,
+      symbol: `NIFTY22DEC26${strike}${opt}`,
+      opt,
+      strike: String(strike),
+      expiry: "2026-12-22",
+      product: "MIS",
+      direction: "long",
+      qty,
+      lots: qty / 65,
+      opened_ts: ist(day, h, m),
+      closed_ts: ist(day, h + 1, m),
+      avg_entry: entry.toFixed(2),
+      avg_exit: exit.toFixed(2),
+      closed_by: by,
+      gross: gross.toFixed(2),
+      charges: charges.toFixed(2),
+      net: (gross - charges).toFixed(2),
+      call,
+      note: why ? { why, review: i === 1 ? "Entered against the trend. Wait for the 09:30 range next time." : "" } : null,
+    };
+  });
+}
+
+function summary(blocked: boolean) {
+  const net = DAYS.reduce((n, d) => n + d[1], 0);
+  const trades = DAYS.reduce((n, d) => n + d[2], 0);
+  const wins = DAYS.reduce((n, d) => n + d[3], 0);
+  return {
+    funds: {
+      total: "1000000.00",
+      locked: "500000.00",
+      capital: "500000.00",
+      equity: (500000 + net).toFixed(2),
+      available: (500000 + net - 15392).toFixed(2),
+      in_use: "15392.00",
+    },
+    totals: {
+      net: net.toFixed(2),
+      gross: (net + 1310).toFixed(2),
+      charges: "1310.00",
+      trades,
+      wins,
+      win_rate: ((wins * 100) / trades).toFixed(1),
+      avg_win: "2318.40",
+      avg_loss: "-1514.20",
+      best_day: "7260.00",
+      worst_day: "-4870.00",
+      green_days: DAYS.filter((d) => d[1] > 0).length,
+      red_days: DAYS.filter((d) => d[1] < 0).length,
+      first_day: DAYS[0][0],
+    },
+    days: DAYS.map(([day, n, t, w]) => ({ day, net: n.toFixed(2), trades: t, wins: w })),
+    rules: {
+      blocked: blocked ? "Cooling off for 15 minutes after a stop-loss." : null,
+      until: blocked ? ist(TODAY, 11, 20) : null,
+      risk_pct: "1",
+      risk_rs: "5000",
+      day_pnl: "1650.00",
+      week_pnl: "-3220.00",
+      month_pnl: net.toFixed(2),
+      day_limit: "10000.00",
+      week_limit: "20000.00",
+      month_limit: "40000.00",
+      stops_in_a_row: 0,
+      peak: "513990.00",
+    },
+    today: TODAY,
+  };
+}
+
+function call(id: number, over: Record<string, unknown>) {
+  return {
+    id,
+    day: TODAY,
+    strategy: "orb",
+    strategy_name: "Opening range breakout",
+    side: "CE",
+    symbol: "NIFTY22DEC2626200CE",
+    label: "NIFTY 22 DEC 26200 CE",
+    strike: "26200",
+    expiry: "2026-12-22",
+    reason: "Closed above the opening range high 26182",
+    at_ts: ist(TODAY, 9, 55),
+    valid_till: ist(TODAY, 10, 10),
+    spot: "26188.40",
+    stop_level: "26158.00",
+    target_level: "26249.00",
+    entry: "118.40",
+    max_entry: "124.35",
+    stop: "101.20",
+    target: "153.10",
+    status: "TARGET",
+    exit_ts: ist(TODAY, 10, 48),
+    exit_spot: "26249.00",
+    exit_price: "153.10",
+    r: "2.02",
+    test: true,
+    mine: { lots: 2, skip: "", order_id: 900 },
+    ...over,
+  };
+}
+
+export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
+  const notes = new Map<number, { why: string; review: string }>();
+  let paused = false;
+  let shadow = true;
+  const alerts: Record<string, boolean> = { orb: true };
+  const taken = new Set<number>();
+  const calls = () => {
+    const open = call(12, {
+      id: 12,
+      strategy: "sweep",
+      strategy_name: "Liquidity sweep (fake breakout)",
+      side: "PE",
+      symbol: "NIFTY22DEC2626150PE",
+      label: "NIFTY 22 DEC 26150 PE",
+      reason: "Swept the day high 26262 and closed back below",
+      at_ts: ist(TODAY, 13, 5),
+      valid_till: Math.max(now() + 480, ist(TODAY, 13, 20)),
+      spot: "26231.10",
+      stop_level: "26268.00",
+      target_level: "26157.00",
+      entry: "92.60",
+      max_entry: "97.25",
+      stop: "76.40",
+      target: "126.80",
+      status: "OPEN",
+      exit_ts: null,
+      exit_spot: null,
+      exit_price: null,
+      r: null,
+      mine: { lots: 3, skip: "", order_id: taken.has(12) ? 950 : null },
+    });
+    const past = [
+      call(9, { day: "2026-12-14", status: "STOP", r: "-1.00", label: "NIFTY 22 DEC 26150 PE", side: "PE", mine: { lots: 2, skip: "", order_id: null } }),
+      call(8, { day: "2026-12-11", r: "1.96", mine: { lots: 2, skip: "", order_id: 880 } }),
+      call(7, { day: "2026-12-10", status: "CLOSE", r: "0.42", mine: { lots: 1, skip: "", order_id: null } }),
+      call(6, { day: "2026-12-09", status: "STOP", r: "-1.00", mine: { lots: 0, skip: "Daily loss limit reached", order_id: null } }),
+    ];
+    return {
+      calls: [open, call(11, {}), ...past],
+      score: { calls: 5, wins: 3, avg_r: "0.68", total_r: "3.40" },
+      switches: [
+        { key: "orb", name: "Opening range breakout", alerts: !!alerts.orb },
+        { key: "sweep", name: "Liquidity sweep (fake breakout)", alerts: !!alerts.sweep },
+        { key: "rejection", name: "Rejection wick at a level", alerts: !!alerts.rejection },
+      ],
+      paused,
+      shadow,
+      owner: true,
+      today: TODAY,
+      server_ts: Math.floor(now()),
+    };
+  };
+  return {
+    alerts,
+    summary: () => summary(false),
+    journal: () => ({ trips: trips().map((t) => (notes.has(t.order_id) ? { ...t, note: notes.get(t.order_id)! } : t)) }),
+    saveNote: (id: number, body: { why: string; review: string }) => {
+      const n = { why: body.why.trim(), review: body.review.trim() };
+      notes.set(id, n);
+      return n;
+    },
+    calls,
+    take: (id: number) => {
+      taken.add(id);
+      return { order_id: 950 };
+    },
+    pause: (on: boolean) => {
+      paused = on;
+      return calls();
+    },
+    shadow: (on: boolean) => {
+      shadow = on;
+      return calls();
+    },
+    setAlert: (key: string, on: boolean) => {
+      alerts[key] = on;
+      return calls();
+    },
+  };
+}

@@ -52,7 +52,6 @@ BUY = {"token": CE, "side": "buy", "product": "MIS", "kind": "MARKET", "lots": 1
 def test_needs_login(client: TestClient) -> None:
     assert client.post("/api/fno/paper/sync").status_code == 401
     assert client.post("/api/fno/paper/orders", json=BUY).status_code == 401
-    assert client.post("/api/fno/paper/reset").status_code == 401
 
 
 def test_order_flow(
@@ -91,6 +90,10 @@ def test_order_flow(
     )
     assert snap["positions"][0]["qty"] == 0
 
+    # right after a stop-loss: 15 minutes' cool-off (capital rules)
+    cool = ready.post("/api/fno/paper/orders", json=BUY).json()
+    assert "Cooling off" in cool["error"]["message"]
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 16))
     again = ready.post("/api/fno/paper/orders", json=BUY).json()
     out = ready.post("/api/fno/paper/exit", json={"token": CE, "product": "MIS"}).json()
     assert again["order"]["status"] == "FILLED"
@@ -121,6 +124,7 @@ def test_angel_busy_for_candles_still_fills_from_the_live_quote(
     stop = next(o for o in snap["orders"] if o["role"] == "STOP")
     assert stop["status"] == "FILLED" and stop["fill_price"] == "78.50"
     # an exit is not refused either
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 21))
     ready.post("/api/fno/paper/orders", json=BUY)
     out = ready.post("/api/fno/paper/exit", json={"token": CE, "product": "MIS"})
     assert out.status_code == 200 and out.json()["order"]["role"] == "EXIT"
@@ -300,9 +304,11 @@ def test_checks(ready: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Intraday orders close at 15:15" in rejected({})
 
 
-def test_reset_only_when_the_cash_cannot_buy_a_lot(ready: TestClient) -> None:
-    res = ready.post("/api/fno/paper/reset").json()
-    assert res["error"]["code"] == "reset_not_allowed"
+def test_wallet_has_no_reset_and_keeps_5_lakh_locked(ready: TestClient) -> None:
+    """Owner 2026-12-15: Rs 10 lakh wallet, Rs 5 lakh locked, no reset."""
+    assert ready.post("/api/fno/paper/reset").status_code == 404
+    w = ready.post("/api/fno/paper/sync").json()["wallet"]
+    assert (w["opening"], w["locked"], w["cash"]) == ("1000000.00", "500000.00", "500000.00")
 
 
 def test_reconcile_job(ready: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

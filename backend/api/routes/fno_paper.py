@@ -1,11 +1,11 @@
-"""F&O paper trading: snapshot (also applies new prices), orders, exits, reset and the
-after-close reconciliation job."""
+"""F&O paper trading: snapshot (also applies new prices), orders, exits and the after-close
+reconciliation job. The wallet has no reset (owner, 2026-12-15)."""
 
 import logging
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,7 +17,6 @@ from backend.api.deps import (
     Found,
     angel_client,
     angel_errors,
-    client_ip,
     config_or_503,
     get_angel_factory,
 )
@@ -27,14 +26,13 @@ from backend.core.errors import ApiError
 from backend.db.models import FnoPaperAccount, User
 from backend.db.session import get_db
 from backend.fno import config as fno_config
-from backend.fno.live.chain import dec
 from backend.fno.paper import orders, service, view
 from backend.fno.paper.orders import OrderError, OrderRequest
 from backend.fno.paper.prices import AngelFnoPrices
 from backend.fno.paper.view import SnapshotOut
 from backend.integrations.angel import AngelClient, AngelError
 from backend.paper import clock
-from backend.services import api_keys, audit, sessions
+from backend.services import api_keys, sessions
 
 log = logging.getLogger("trade_lab.fno_paper")
 router = APIRouter()
@@ -249,39 +247,6 @@ def trades(
     if out is None:
         raise ApiError(404, "no_trades", "No trades in this option.")
     return out
-
-
-@router.post("/api/fno/paper/reset", response_model=SnapshotOut)
-def reset(found: Found, db: Db, angel: Angel, request: Request) -> SnapshotOut:
-    """Start again with Rs 5 lakh: only when nothing is open and the cash cannot buy one lot."""
-    user, session = found
-    now = service.now_ts()
-    client = angel_client(angel, session)
-    prices = _prices(client)
-    try:
-        with angel_errors(user, "fno_paper_reset"):
-            service.sync(db, user.id, prices, now)
-            spot = dec(client.quotes_full("NSE", [NIFTY.index_token])[0].get("ltp"))
-            one_lot = orders.atm_lot(db, prices, NIFTY.key, spot, now)
-    except OrderError as exc:
-        raise _rejected(exc) from exc
-    except IndexError as exc:
-        raise ApiError(502, "angel_unavailable", "No Nifty price right now. Try again.") from exc
-    acc = service.lock(db, user.id)
-    book = service.build_book(db, user.id, acc.opening, clock.ist_day(now))
-    why = service.reset_allowed(book, len(service.live_orders(db, user.id)), one_lot)
-    if why is not None:
-        raise ApiError(400, "reset_not_allowed", why)
-    service.reset(db, user.id)
-    audit.record(
-        db,
-        "fno_paper_reset",
-        user_id=user.id,
-        client_code=user.client_code,
-        ip=client_ip(request),
-        request=request,
-    )
-    return view.snapshot(db, user.id, {}, now)
 
 
 class ReconcileOut(BaseModel):

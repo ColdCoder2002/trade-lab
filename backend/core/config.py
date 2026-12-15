@@ -108,3 +108,10 @@ def relay_url() -> str:
     if not value.startswith("wss://") and not value.startswith("ws://localhost"):
         raise ConfigError("RELAY_URL")
     return value
+
+
+def watcher_url() -> str | None:
+    """The Cloudflare calls watcher (workers/calls), e.g. https://trade-lab-calls.<account>
+    .workers.dev; switching a strategy on wakes it. Optional: its morning alarm starts it too."""
+    value = os.environ.get("WATCHER_URL", "").strip()
+    return value if value.startswith("https://") else None

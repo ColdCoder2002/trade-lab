@@ -1,0 +1,185 @@
+// F&O paper wallet history (funds, P&L per day, capital rules, journal) and live calls.
+
+export type FnoFunds = {
+  total: string; // ₹10 lakh
+  locked: string; // never usable
+  capital: string; // the part that trades
+  equity: string; // capital + net P&L of closed trades
+  available: string;
+  in_use: string;
+};
+
+export type FnoTotals = {
+  net: string;
+  gross: string;
+  charges: string;
+  trades: number;
+  wins: number;
+  win_rate: string | null;
+  avg_win: string | null;
+  avg_loss: string | null;
+  best_day: string | null;
+  worst_day: string | null;
+  green_days: number;
+  red_days: number;
+  first_day: string | null;
+};
+
+export type FnoDay = { day: string; net: string; trades: number; wins: number };
+
+export type FnoRules = {
+  blocked: string | null;
+  until: number | null;
+  risk_pct: string;
+  risk_rs: string;
+  day_pnl: string;
+  week_pnl: string;
+  month_pnl: string;
+  day_limit: string;
+  week_limit: string;
+  month_limit: string;
+  stops_in_a_row: number;
+  peak: string;
+};
+
+export type FnoSummary = { funds: FnoFunds; totals: FnoTotals; days: FnoDay[]; rules: FnoRules; today: string };
+
+export type FnoNote = { why: string; review: string };
+
+export type FnoTrip = {
+  order_id: number;
+  symbol: string;
+  opt: "CE" | "PE";
+  strike: string;
+  expiry: string;
+  product: "MIS" | "NRML";
+  direction: "long" | "short";
+  qty: number;
+  lots: number;
+  opened_ts: number;
+  closed_ts: number | null;
+  avg_entry: string;
+  avg_exit: string | null;
+  closed_by: string | null;
+  gross: string;
+  charges: string;
+  net: string;
+  call: string | null;
+  note: FnoNote | null;
+};
+
+export type FnoCall = {
+  id: number;
+  day: string;
+  strategy: string;
+  strategy_name: string;
+  side: "CE" | "PE";
+  symbol: string;
+  label: string;
+  strike: string;
+  expiry: string;
+  reason: string;
+  at_ts: number;
+  valid_till: number;
+  spot: string;
+  stop_level: string;
+  target_level: string;
+  entry: string;
+  max_entry: string;
+  stop: string;
+  target: string;
+  status: "OPEN" | "TARGET" | "STOP" | "CLOSE";
+  exit_ts: number | null;
+  exit_spot: string | null;
+  exit_price: string | null;
+  r: string | null;
+  test: boolean;
+  mine: { lots: number; skip: string; order_id: number | null } | null;
+};
+
+export type FnoCalls = {
+  calls: FnoCall[];
+  score: { calls: number; wins: number; avg_r: string | null; total_r: string };
+  switches: { key: string; name: string; alerts: boolean }[];
+  paused: boolean;
+  shadow: boolean;
+  owner: boolean;
+  today: string;
+  server_ts: number;
+};
+
+export const CALL_STATUS: Record<FnoCall["status"], string> = {
+  OPEN: "Open",
+  TARGET: "Target hit",
+  STOP: "SL hit",
+  CLOSE: "Closed 15:15",
+};
+
+export const CLOSED_BY: Record<string, string> = {
+  TARGET: "Target",
+  STOP: "Stop loss",
+  EXIT: "Exit",
+  SQUAREOFF: "Square-off 15:15",
+  SETTLE: "Expiry",
+  ENTRY: "Opposite order",
+};
+
+// ---------- heatmap ----------
+
+export type Cell = { day: string; net: number | null; trades: number; wins: number; level: number; future: boolean };
+
+const DAY_MS = 86_400_000;
+
+function iso(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/** Colour step for a day's P&L: 0 = no trades, 1..4 green (profit), -1..-4 red (loss),
+ * scaled by the biggest day, so the biggest profit is the darkest green and the biggest loss
+ * the darkest red. */
+export function level(net: number | null, biggest: number): number {
+  if (net === null || net === 0 || biggest <= 0) return 0;
+  const step = Math.min(4, Math.max(1, Math.ceil((Math.abs(net) / biggest) * 4)));
+  return net > 0 ? step : -step;
+}
+
+/** GitHub-style grid: one column per week (Mon-Fri rows), from the week of `from` to the
+ * week of `today`; weekends are left out (no trading). */
+export function heatmap(days: FnoDay[], from: string, today: string): Cell[][] {
+  const by = new Map(days.map((d) => [d.day, d]));
+  const biggest = Math.max(0, ...days.map((d) => Math.abs(Number(d.net))));
+  const start = new Date(`${from}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7)); // back to Monday
+  const end = new Date(`${today}T00:00:00Z`);
+  const weeks: Cell[][] = [];
+  for (let w = start.getTime(); w <= end.getTime(); w += 7 * DAY_MS) {
+    const col: Cell[] = [];
+    for (let i = 0; i < 5; i++) {
+      const day = iso(new Date(w + i * DAY_MS));
+      const d = by.get(day);
+      const net = d ? Number(d.net) : null;
+      col.push({ day, net, trades: d?.trades ?? 0, wins: d?.wins ?? 0, level: level(net, biggest), future: day > today });
+    }
+    weeks.push(col);
+  }
+  return weeks;
+}
+
+/** Month labels over the week columns: the month's short name on its first week. */
+export function monthLabels(weeks: Cell[][]): (string | null)[] {
+  let last = "";
+  return weeks.map((col) => {
+    const m = new Date(`${col[0].day}T00:00:00Z`).toLocaleString("en-IN", { month: "short", timeZone: "UTC" });
+    if (m === last) return null;
+    last = m;
+    return m;
+  });
+}
+
+/** Share of a loss limit used (0-100). */
+export function limitUsed(pnl: string, limit: string): number {
+  const loss = -Number(pnl);
+  const lim = Number(limit);
+  if (loss <= 0 || lim <= 0) return 0;
+  return Math.min(100, Math.round((loss / lim) * 100));
+}

@@ -81,7 +81,8 @@ def test_quiet_for_a_user_whose_session_lasts_the_day(
 ) -> None:
     client.post("/api/auth/login", json=OWNER)
     link(session_factory, "OWNER1", 11)
-    expire_at(session_factory, datetime(2026, 12, 14, 18, 30, tzinfo=UTC))  # 00:00 IST
+    # far ahead: latest_for_client checks expiry against the real clock
+    expire_at(session_factory, datetime(2099, 1, 1, tzinfo=UTC))
     body = client.post(URL, headers=AUTH).json()
     assert body["reminded"] == 0 and sent == []
 

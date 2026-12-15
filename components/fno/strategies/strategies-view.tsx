@@ -1,11 +1,12 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useId, useMemo, useState } from "react";
 
 import { RequireLogin } from "@/components/auth/require-login";
 import { CountUp } from "@/components/common/count-up";
+import { Switch } from "@/components/fno/book/shell";
 import { BottomNav, PhoneTop } from "@/components/fno/phone/home";
 import { useDesktop } from "@/hooks/use-desktop";
 import { endpoints } from "@/lib/api";
@@ -52,24 +53,25 @@ function Strategies() {
   if (q.error) return <p className="mt-20 text-center text-sm text-f-dn">{q.error.message}</p>;
   if (!q.data) return <p className="mt-20 text-center text-sm text-f-mu">Loading…</p>;
   const items = q.data.items;
+  const owner = q.data.owner;
   if (!desktop)
     return (
       <div className="flex h-dvh flex-col overflow-hidden text-f-tx">
         <PhoneTop />
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-5">
-          <Page items={items} desktop={false} />
+          <Page items={items} desktop={false} owner={owner} />
         </div>
         <BottomNav active="Strategies" />
       </div>
     );
   return (
     <div className="px-5 py-5 text-f-tx">
-      <Page items={items} desktop />
+      <Page items={items} desktop owner={owner} />
     </div>
   );
 }
 
-function Page({ items, desktop }: { items: StrategyCard[]; desktop: boolean }) {
+function Page({ items, desktop, owner }: { items: StrategyCard[]; desktop: boolean; owner: boolean }) {
   return (
     <>
       <div className={desktop ? "flex items-end justify-between gap-6" : ""}>
@@ -103,7 +105,7 @@ function Page({ items, desktop }: { items: StrategyCard[]; desktop: boolean }) {
         </motion.div>
         <Summary items={items} desktop={desktop} />
       </div>
-      {desktop ? <Board items={items} /> : <PhoneList items={items} />}
+      {desktop ? <Board items={items} owner={owner} /> : <PhoneList items={items} owner={owner} />}
     </>
   );
 }
@@ -186,7 +188,7 @@ function Gist({ c, compact = false }: { c: StrategyCard; compact?: boolean }) {
 }
 
 /** Desktop: the strategies on the left, the picked one in full on the right. */
-function Board({ items }: { items: StrategyCard[] }) {
+function Board({ items, owner }: { items: StrategyCard[]; owner: boolean }) {
   const [picked, setPicked] = useState(items[0]?.key ?? "");
   const c = items.find((x) => x.key === picked) ?? items[0];
   return (
@@ -211,7 +213,7 @@ function Board({ items }: { items: StrategyCard[] }) {
                 )}
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-sm font-bold">{x.name}</h2>
-                  {!x.alerts && <p className="text-[10px] font-semibold text-f-z">Watch only · no alerts</p>}
+                  <AlertTag c={x} />
                 </div>
                 <Gist c={x} compact />
               </button>
@@ -230,9 +232,13 @@ function Board({ items }: { items: StrategyCard[] }) {
             className="min-w-0 rounded-xl border border-f-ln bg-f-pn p-5"
             data-testid="strategy-detail"
           >
-            <h2 className="text-lg font-bold">{c.name}</h2>
-            <p className="text-sm text-f-mu">{c.idea}</p>
-            {!c.alerts && <p className="mt-0.5 text-[11px] font-semibold text-f-z">Watch only · no alerts</p>}
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold">{c.name}</h2>
+                <p className="text-sm text-f-mu">{c.idea}</p>
+              </div>
+              <AlertSwitch c={c} owner={owner} />
+            </div>
             {c.train && c.test ? (
               <>
                 <Curve curve={c.curve} split={c.split} up={Number(c.test.pnl) > 0} tall />
@@ -268,17 +274,17 @@ function Footer({ c }: { c: StrategyCard }) {
 }
 
 /** Phone: one dropdown row per strategy. */
-function PhoneList({ items }: { items: StrategyCard[] }) {
+function PhoneList({ items, owner }: { items: StrategyCard[]; owner: boolean }) {
   return (
     <motion.div variants={list} initial="hidden" animate="show" className="mt-4 flex flex-col gap-2.5">
       {items.map((c) => (
-        <Card key={c.key} c={c} />
+        <Card key={c.key} c={c} owner={owner} />
       ))}
     </motion.div>
   );
 }
 
-function Card({ c }: { c: StrategyCard }) {
+function Card({ c, owner }: { c: StrategyCard; owner: boolean }) {
   const [open, setOpen] = useState(false);
   const [trades, setTrades] = useState(false);
   return (
@@ -296,7 +302,7 @@ function Card({ c }: { c: StrategyCard }) {
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-bold">{c.name}</h2>
           <p className="truncate text-xs text-f-mu">{c.idea}</p>
-          {!c.alerts && <p className="mt-0.5 text-[11px] font-semibold text-f-z">Watch only · no alerts</p>}
+          <AlertTag c={c} />
         </div>
         <Gist c={c} />
         <motion.span
@@ -318,6 +324,9 @@ function Card({ c }: { c: StrategyCard }) {
             className="overflow-hidden"
           >
             <div className="border-t border-f-ln px-4 pb-4">
+              <div className="flex justify-end pt-3">
+                <AlertSwitch c={c} owner={owner} />
+              </div>
               {c.train && c.test ? (
                 <>
                   <Curve curve={c.curve} split={c.split} up={Number(c.test.pnl) > 0} />
@@ -590,6 +599,38 @@ function Trades({ k, tall = false }: { k: string; tall?: boolean }) {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+/** "Watch only", or "Alerts on" (with a red "Not passed" when it has not passed the test). */
+function AlertTag({ c }: { c: StrategyCard }) {
+  if (!c.alerts) return <p className="mt-0.5 text-[10px] font-semibold text-f-z">Watch only · no alerts</p>;
+  return (
+    <p className="mt-0.5 text-[10px] font-semibold text-f-am">
+      Alerts on{!c.passed && <span className="ml-1.5 rounded bg-f-dn/15 px-1 py-px text-f-dn">Not passed</span>}
+    </p>
+  );
+}
+
+/** The owner's live-call switch; the friend sees its state only. */
+function AlertSwitch({ c, owner }: { c: StrategyCard; owner: boolean }) {
+  const qc = useQueryClient();
+  const flip = useMutation({
+    mutationFn: (on: boolean) => endpoints.fnoStrategyAlerts(c.key, on),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["fno-strategies"] });
+      void qc.invalidateQueries({ queryKey: ["fno-calls"] });
+    },
+  });
+  return (
+    <div className="flex flex-none flex-col items-end gap-1" data-testid={`alerts-${c.key}`}>
+      <label className="flex items-center gap-2 text-xs font-semibold text-f-mu">
+        Live alerts
+        <Switch on={c.alerts} onChange={(v) => flip.mutate(v)} disabled={!owner || flip.isPending} label="Live alerts" />
+      </label>
+      {c.alerts && !c.passed && <span className="rounded bg-f-dn/15 px-1.5 py-0.5 text-[10px] font-bold text-f-dn">Not passed</span>}
+      {flip.error && <span className="text-[10px] text-f-dn">{flip.error.message}</span>}
     </div>
   );
 }

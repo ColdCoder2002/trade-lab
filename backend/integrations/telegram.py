@@ -48,15 +48,21 @@ def _call(method: str, body: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def send_message(
-    chat_id: int, text: str, buttons: Keyboard | None = None, reply_to: int | None = None
+    chat_id: int,
+    text: str,
+    buttons: Keyboard | None = None,
+    reply_to: int | None = None,
+    silent: bool = False,
 ) -> int | None:
-    """The new message's id, or None when it was not sent."""
+    """The new message's id, or None when it was not sent. `silent`: no sound."""
     body: dict[str, Any] = {
         "chat_id": chat_id,
         "text": text[:4000],
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
+    if silent:
+        body["disable_notification"] = True
     if (m := _markup(buttons)) is not None:
         body["reply_markup"] = m
     if reply_to is not None:

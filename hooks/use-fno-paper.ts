@@ -140,7 +140,7 @@ export function useFnoPaper(rows: ChainRow[], live: boolean) {
     onSuccess: (r) => put(r.snapshot),
   });
   const reset = useMutation({
-    mutationFn: () => client.reset(),
+    mutationFn: () => (client.reset ? client.reset() : Promise.reject(new Error("This wallet has no reset."))),
     ...change,
     onSuccess: put,
   });

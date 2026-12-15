@@ -826,3 +826,101 @@ class Post(Base):
         DateTime(timezone=True), default=utcnow, index=True
     )
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FnoPaperNote(Base):
+    """A user's journal note on one F&O paper trade, keyed by the order that opened it."""
+
+    __tablename__ = "fno_paper_notes"
+    __table_args__ = (UniqueConstraint("user_id", "order_id", name="uq_fno_paper_notes_order"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("fno_paper_orders.id", ondelete="CASCADE"))
+    why: Mapped[str] = mapped_column(Text, default="")  # why the trade was taken
+    review: Mapped[str] = mapped_column(Text, default="")  # what happened, what to change
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FnoStrategyAlert(Base):
+    """The owner's alert switch for one F&O strategy (no row = off)."""
+
+    __tablename__ = "fno_strategy_alerts"
+
+    strategy: Mapped[str] = mapped_column(String(40), primary_key=True)
+    alerts: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FnoCallSettings(Base):
+    """One row (id 1): shadow mode (owner only, TEST label), the last 5-minute candle the
+    caller has checked, and the day of the last trouble notice (one per kind and day)."""
+
+    __tablename__ = "fno_call_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shadow: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_bar_ts: Mapped[int | None] = mapped_column(BigInteger)
+    notices: Mapped[str] = mapped_column(String(200), default="")  # "YYYY-MM-DD:kind,kind"
+
+
+class FnoCall(Base):
+    """A live call from a strategy: buy the ATM option, stop and target as Nifty levels (the
+    real trigger) and as estimated premiums. Shared by both users; lots differ per user."""
+
+    __tablename__ = "fno_calls"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    strategy: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(2))  # CE | PE
+    token: Mapped[str] = mapped_column(String(16))
+    symbol: Mapped[str] = mapped_column(String(40))
+    strike: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    expiry: Mapped[date] = mapped_column(Date)
+    lot_size: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(160), default="")
+    at_ts: Mapped[int] = mapped_column(BigInteger)  # the 5-minute close it came from
+    valid_till: Mapped[int] = mapped_column(BigInteger)
+    spot: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # Nifty at the call
+    stop_level: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    target_level: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    entry: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # option ask at the call
+    max_entry: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    stop: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # premium if Nifty hits the stop
+    target: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    status: Mapped[str] = mapped_column(String(8), default="OPEN", index=True)
+    exit_ts: Mapped[int | None] = mapped_column(BigInteger)
+    exit_spot: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    exit_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    r: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    test: Mapped[bool] = mapped_column(Boolean, default=True)  # sent in shadow mode
+
+
+class FnoCallSend(Base):
+    """One call as one user got it: their lots, their Telegram message, their paper order."""
+
+    __tablename__ = "fno_call_sends"
+    __table_args__ = (UniqueConstraint("call_id", "user_id", name="uq_fno_call_sends_user"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    call_id: Mapped[int] = mapped_column(ForeignKey("fno_calls.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    lots: Mapped[int] = mapped_column(Integer, default=0)  # 0 = not sent (reason in `skip`)
+    skip: Mapped[str] = mapped_column(String(80), default="")
+    chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+    order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("fno_paper_orders.id", ondelete="SET NULL")
+    )
+
+
+class FnoCallPause(Base):
+    """A user's own pause: no calls to them on that day (Telegram /pause or the app)."""
+
+    __tablename__ = "fno_call_pauses"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    paused_on: Mapped[date | None] = mapped_column(Date)

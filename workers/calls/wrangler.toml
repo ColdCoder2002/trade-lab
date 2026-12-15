@@ -1,0 +1,22 @@
+name = "trade-lab-calls"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true # the API wakes it at trade-lab-calls.<account>.workers.dev/wake (secret header)
+
+[vars]
+API_URL = "https://trade-lab-nse.vercel.app"
+
+# secrets (same values as the API): `npx wrangler secret put CRON_SECRET`, `... RELAY_KEY`
+
+[triggers]
+# every minute 08:30-16:29 IST Mon-Fri; the code acts only 09:15-15:36. The 5th (last) cron
+# trigger of the free plan; trade-lab-alarm uses the other four.
+crons = ["* 3-10 * * MON-FRI"]
+
+[[durable_objects.bindings]]
+name = "WATCHER"
+class_name = "CallWatcher"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CallWatcher"]

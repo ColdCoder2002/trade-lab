@@ -1,0 +1,297 @@
+"""F&O live calls: the watcher's run (Cloudflare, secret header), the calls page, one-tap paper
+trade, each user's pause, and the owner's switches (strategy alerts, shadow mode)."""
+
+import logging
+from datetime import date, timedelta
+from decimal import Decimal
+
+import httpx
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, config_or_503
+from backend.api.routes.cron import require_cron
+from backend.api.routes.fno import owner_client
+from backend.core import config
+from backend.core.errors import ApiError
+from backend.db.models import FnoCall, FnoCallSend, User, utcnow
+from backend.fno.calls import service as calls
+from backend.fno.calls.market import AngelMarket
+from backend.fno.paper import service as paper
+from backend.fno.paper.orders import OrderError
+from backend.fno.paper.prices import AngelFnoPrices
+from backend.fno.strategies import BY_KEY
+from backend.paper import clock
+from backend.services import api_keys, relay, sessions
+
+log = logging.getLogger("trade_lab.fno_calls")
+router = APIRouter()
+
+HISTORY_DAYS = 30
+
+
+def _is_owner(user: User) -> bool:
+    return user.client_code == config.owner_client_code()
+
+
+# ---------- the watcher's run ----------
+
+
+class RunIn(BaseModel):
+    tick: Decimal | None = Field(default=None, gt=0, lt=1_000_000)  # Nifty crossed a level
+    backup: bool = False  # sent by the 1-minute alarm because the watcher is down
+    ticket: bool = False  # the watcher needs the owner's Angel tokens for its socket
+
+
+class WatchOut(BaseModel):
+    id: int
+    side: str
+    stop: Decimal
+    target: Decimal
+
+
+class RunOut(BaseModel):
+    active: bool
+    watch: list[WatchOut]
+    made: int
+    closed: int
+    note: str
+    ticket: str | None = None
+
+
+def _ticket(db: Session) -> str | None:
+    """The owner's tokens sealed for the watcher (same seal as the live relay)."""
+    enc_key = config_or_503(config.session_key)
+    owner = sessions.find_user(db, config.owner_client_code())
+    session = sessions.latest_for_client(db, config.owner_client_code())
+    api_key = api_keys.for_user(owner, enc_key) if owner else None
+    if owner is None or session is None or api_key is None:
+        return None
+    relay_key = config_or_503(config.relay_key)
+    return relay.issue(owner, session, api_key, enc_key, relay_key, utcnow()).value
+
+
+@router.post("/api/cron/fno/calls/run", response_model=RunOut, dependencies=[Depends(require_cron)])
+def run(body: RunIn, db: Db, angel: Angel) -> RunOut:
+    """Just after each 5-minute close (and when a tick crosses an open call's level): check
+    open calls, then let the switched-on strategies look at the candle that just closed."""
+    client = owner_client(db, angel)
+    market = AngelMarket(client, calls.NIFTY.index_token) if client else None
+    res = calls.run(db, market, paper.now_ts(), body.tick, body.backup)
+    out = RunOut(
+        active=res.active,
+        watch=[WatchOut(id=w.id, side=w.side, stop=w.stop, target=w.target) for w in res.watch],
+        made=res.made,
+        closed=res.closed,
+        note=res.note,
+    )
+    if body.ticket and res.watch:
+        out.ticket = _ticket(db)
+    log.info("fno_calls_run", extra={"made": res.made, "closed": res.closed, "note": res.note})
+    return out
+
+
+def wake_watcher() -> None:
+    """Switching a strategy on during the day starts the watcher at once."""
+    url = config.watcher_url()
+    if not url:
+        return
+    try:
+        secret = config.cron_secret()
+    except config.ConfigError:
+        return
+    try:
+        httpx.post(f"{url}/wake", headers={"Authorization": f"Bearer {secret}"}, timeout=5)
+    except httpx.HTTPError as exc:
+        log.warning("watcher_wake_failed", extra={"error": type(exc).__name__})
+
+
+# ---------- the calls page ----------
+
+
+class MineOut(BaseModel):
+    lots: int
+    skip: str
+    order_id: int | None
+
+
+class CallOut(BaseModel):
+    id: int
+    day: date
+    strategy: str
+    strategy_name: str
+    side: str
+    symbol: str
+    label: str
+    strike: Decimal
+    expiry: date
+    reason: str
+    at_ts: int
+    valid_till: int
+    spot: Decimal
+    stop_level: Decimal
+    target_level: Decimal
+    entry: Decimal
+    max_entry: Decimal
+    stop: Decimal
+    target: Decimal
+    status: str
+    exit_ts: int | None
+    exit_spot: Decimal | None
+    exit_price: Decimal | None
+    r: Decimal | None
+    test: bool
+    mine: MineOut | None
+
+
+class ScoreOut(BaseModel):
+    calls: int
+    wins: int
+    avg_r: Decimal | None
+    total_r: Decimal
+
+
+class SwitchOut(BaseModel):
+    key: str
+    name: str
+    alerts: bool
+
+
+class CallsOut(BaseModel):
+    calls: list[CallOut]
+    score: ScoreOut
+    switches: list[SwitchOut]
+    paused: bool
+    shadow: bool
+    owner: bool
+    today: date
+    server_ts: int
+
+
+def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
+    return CallOut(
+        id=c.id,
+        day=c.day,
+        strategy=c.strategy,
+        strategy_name=calls.strategy_name(c.strategy),
+        side=c.side,
+        symbol=c.symbol,
+        label=calls.label(c),
+        strike=c.strike,
+        expiry=c.expiry,
+        reason=c.reason,
+        at_ts=c.at_ts,
+        valid_till=c.valid_till,
+        spot=c.spot,
+        stop_level=c.stop_level,
+        target_level=c.target_level,
+        entry=c.entry,
+        max_entry=c.max_entry,
+        stop=c.stop,
+        target=c.target,
+        status=c.status,
+        exit_ts=c.exit_ts,
+        exit_spot=c.exit_spot,
+        exit_price=c.exit_price,
+        r=c.r,
+        test=c.test,
+        mine=MineOut(lots=mine.lots, skip=mine.skip, order_id=mine.order_id) if mine else None,
+    )
+
+
+@router.get("/api/fno/calls", response_model=CallsOut)
+def list_calls(found: Found, db: Db) -> CallsOut:
+    """The last 30 days of calls. A user sees only the calls sent to them (shadow-mode calls
+    are the owner's); lots and the paper order are their own."""
+    user, _ = found
+    now = paper.now_ts()
+    today = clock.ist_day(now)
+    since = today - timedelta(days=HISTORY_DAYS)
+    rows = list(
+        db.execute(
+            select(FnoCall, FnoCallSend)
+            .join(FnoCallSend, FnoCallSend.call_id == FnoCall.id)
+            .where(FnoCallSend.user_id == user.id, FnoCall.day >= since)
+            .order_by(FnoCall.id.desc())
+        ).tuples()
+    )
+    s = calls.settings(db)
+    on = calls.alert_switches(db)
+    db.commit()
+    sc = calls.score([c for c, _ in rows])
+    return CallsOut(
+        calls=[_call_out(c, m) for c, m in rows],
+        score=ScoreOut(calls=sc.calls, wins=sc.wins, avg_r=sc.avg_r, total_r=sc.total_r),
+        switches=[
+            SwitchOut(key=k, name=st.name, alerts=on.get(k, False)) for k, st in BY_KEY.items()
+        ],
+        paused=calls.paused(db, user.id, today),
+        shadow=s.shadow,
+        owner=_is_owner(user),
+        today=today,
+        server_ts=now,
+    )
+
+
+class TakeOut(BaseModel):
+    order_id: int
+
+
+@router.post("/api/fno/calls/{call_id}/take", response_model=TakeOut)
+def take(call_id: int, found: Found, db: Db, angel: Angel) -> TakeOut:
+    """One tap: buy the call's option in the user's own paper wallet (their own session)."""
+    user, session = found
+    client = angel_client(angel, session)
+    try:
+        with angel_errors(user, "fno_call_take"):
+            oid = calls.take(
+                db,
+                user.id,
+                call_id,
+                AngelFnoPrices(client, calls.NIFTY.index_token),
+                paper.now_ts(),
+            )
+    except OrderError as exc:
+        db.rollback()
+        raise ApiError(400, "call_not_taken", str(exc)) from exc
+    return TakeOut(order_id=oid)
+
+
+class OnIn(BaseModel):
+    on: bool
+
+
+@router.post("/api/fno/calls/pause", response_model=CallsOut)
+def pause(body: OnIn, found: Found, db: Db) -> CallsOut:
+    """The user's own pause for today (no calls to them); off = resume."""
+    user, _ = found
+    calls.set_pause(db, user.id, clock.ist_day(paper.now_ts()) if body.on else None)
+    return list_calls(found, db)
+
+
+@router.post("/api/fno/calls/shadow", response_model=CallsOut)
+def shadow(body: OnIn, found: Found, db: Db) -> CallsOut:
+    """Owner only: shadow mode on = calls to the owner only, marked TEST."""
+    user, _ = found
+    if not _is_owner(user):
+        raise ApiError(403, "owner_only", "Only the owner can change this.")
+    s = calls.settings(db, lock=True)
+    s.shadow = body.on
+    db.commit()
+    return list_calls(found, db)
+
+
+@router.post("/api/fno/strategies/{strategy}/alerts", response_model=CallsOut)
+def set_alerts(strategy: str, body: OnIn, found: Found, db: Db) -> CallsOut:
+    """Owner only: switch live calls for one strategy on or off."""
+    user, _ = found
+    if not _is_owner(user):
+        raise ApiError(403, "owner_only", "Only the owner can change this.")
+    if strategy not in BY_KEY:
+        raise ApiError(404, "no_strategy", "Unknown strategy.")
+    calls.set_alert(db, strategy, body.on)
+    if body.on:
+        wake_watcher()
+    return list_calls(found, db)

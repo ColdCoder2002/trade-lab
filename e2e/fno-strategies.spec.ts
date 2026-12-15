@@ -41,7 +41,8 @@ test("F&O strategies on the phone: dropdown rows with the details inside", async
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/strategies");
   const orb = page.getByTestId("card-orb");
-  await expect(orb).toContainText("Watch only · no alerts");
+  await expect(orb).toContainText("Alerts on");
+  await expect(page.getByTestId("card-sweep")).toContainText("Watch only · no alerts");
   await expect(orb).toContainText("+0.25R");
   await expect(orb.getByTestId("r-curve")).toBeHidden();
   await orb.getByRole("button", { name: /Opening range breakout/ }).click();

@@ -25,7 +25,8 @@ ZERO = Decimal(0)
 
 class WalletOut(BaseModel):
     opening: Decimal
-    cash: Decimal  # free to use (after pending orders)
+    locked: Decimal  # part of the opening balance that can never be used
+    cash: Decimal  # free to use (after pending orders and the locked part)
     premium_held: Decimal
     margin_held: Decimal
     blocked: Decimal  # set aside for pending orders
@@ -231,7 +232,8 @@ def snapshot(
     return SnapshotOut(
         wallet=WalletOut(
             opening=acc.opening,
-            cash=book.cash - blocked,
+            locked=w.locked,
+            cash=book.cash - blocked - w.locked,
             premium_held=book.premium_held,
             margin_held=book.margin_held,
             blocked=blocked,

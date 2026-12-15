@@ -8,18 +8,21 @@ import { useMarketClock } from "@/hooks/use-market-clock";
 
 const NAV = [
   { href: "/fno", label: "Live" },
+  { href: "/fno/calls", label: "Calls" },
   { href: "/fno/sim", label: "Sim" },
   { href: "/fno/strategies", label: "Strategies" },
-  { href: "", label: "Paper" },
-  { href: "", label: "Journal" },
+  { href: "/fno/paper", label: "Paper" },
+  { href: "/fno/journal", label: "Journal" },
   { href: "/fno/data", label: "Data" },
 ];
 
+const PHONE_OWN_HEADER = new Set(["/fno", "/fno/sim", "/fno/strategies", "/fno/calls", "/fno/paper", "/fno/journal"]);
+
 /** F&O top bar: own look, Equity | F&O switch and the F&O sections (later ones greyed out).
- * On phones the Live, Sim and Strategies pages draw their own header, so the bar is desktop-only there. */
+ * On phones those pages draw their own header and bottom tabs, so the bar is desktop-only there. */
 export function FnoBar() {
   const pathname = usePathname();
-  const live = pathname === "/fno" || pathname === "/fno/sim" || pathname === "/fno/strategies";
+  const live = PHONE_OWN_HEADER.has(pathname);
   return (
     <header
       className={`${live ? "hidden md:flex" : "flex"} sticky top-0 z-40 h-[46px] flex-none items-center gap-3 border-b border-f-ln bg-f-bar px-3 md:gap-4 md:px-3.5`}

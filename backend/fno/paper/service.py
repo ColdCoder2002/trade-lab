@@ -68,7 +68,7 @@ def minute_floor(ts: int) -> int:
 def account(db: Session, user_id: int, w: Wallet = PAPER) -> FnoAccountCols:
     acc = db.get(w.account, user_id)
     if acc is None:
-        acc = w.account(user_id=user_id, opening=rules.OPENING_BALANCE, resets=0)
+        acc = w.account(user_id=user_id, opening=w.opening, resets=0)
         db.add(acc)
         db.flush()
     return acc
@@ -181,22 +181,15 @@ def blocked(rows: list[FnoOrderCols], book: ledger.Book, skip: int | None = None
     return total
 
 
-def reset_allowed(book: ledger.Book, pending: int, one_lot: Decimal) -> str | None:
-    """None when the wallet may start again, else why not (owner's rule: only when nothing is
-    open and the cash cannot buy even one lot)."""
-    if book.open_positions or pending:
-        return "Close your positions and cancel pending orders first."
-    if book.cash >= one_lot:
-        return "Reset opens only when the cash cannot buy even one lot."
-    return None
-
-
-def reset(db: Session, user_id: int, w: Wallet = PAPER) -> FnoAccountCols:
+def reset(db: Session, user_id: int, w: Wallet) -> FnoAccountCols:
+    """Simulator only: the paper wallet never resets (owner, 2026-12-15)."""
+    if not w.sim:
+        raise ValueError("the paper wallet has no reset")
     acc = lock(db, user_id, w)
     db.execute(delete(w.fill).where(w.fill.user_id == user_id))
     db.execute(delete(w.order).where(w.order.user_id == user_id, w.order.parent_id.is_not(None)))
     db.execute(delete(w.order).where(w.order.user_id == user_id))
-    acc.opening = rules.OPENING_BALANCE
+    acc.opening = w.opening
     acc.checked_until = None
     acc.resets += 1
     acc.reset_at = datetime.now(UTC)

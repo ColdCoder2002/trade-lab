@@ -217,6 +217,16 @@ export function PhoneTop() {
 const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
   { label: "Live", href: "/fno", icon: <path d="M3 17l5-6 4 3 8-9" /> },
   {
+    label: "Calls",
+    href: "/fno/calls",
+    icon: (
+      <>
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </>
+    ),
+  },
+  {
     label: "Sim",
     href: "/fno/sim",
     icon: (
@@ -238,6 +248,7 @@ const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
   },
   {
     label: "Paper",
+    href: "/fno/paper",
     icon: (
       <>
         <rect x="3" y="6" width="18" height="13" rx="2" />
@@ -247,6 +258,7 @@ const NAV: { label: string; href?: string; icon: React.ReactNode }[] = [
   },
   {
     label: "Journal",
+    href: "/fno/journal",
     icon: (
       <>
         <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
@@ -279,7 +291,7 @@ export function BottomNav({ active }: { active: string }) {
             {n.label}
           </>
         );
-        const cls = "flex flex-1 flex-col items-center gap-0.5 pb-2.5 pt-2 text-[10.5px] font-semibold";
+        const cls = "flex min-w-0 flex-1 flex-col items-center gap-0.5 pb-2.5 pt-2 text-[10px] font-semibold";
         if (!n.href)
           return (
             <span key={n.label} className={`${cls} text-f-z opacity-40`} title="Coming in a later step">

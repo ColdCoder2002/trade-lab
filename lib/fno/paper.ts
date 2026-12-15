@@ -10,6 +10,7 @@ export type FnoSide = "buy" | "sell";
 
 export type FnoWallet = {
   opening: string;
+  locked?: string; // paper wallet: Rs 5 lakh never usable
   cash: string;
   premium_held: string;
   margin_held: string;

@@ -1,0 +1,61 @@
+"""F&O paper history: funds (Rs 10 lakh, 5 locked), P&L per day, capital rules, journal notes;
+each user sees only their own."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.fno.paper import service
+from tests.api.test_fno_paper import BUY, CE, FRIEND, depth
+from tests.api.test_fno_paper import _market_time as _market_time
+from tests.api.test_fno_paper import ready as ready
+from tests.conftest import FakeAngel
+from tests.fno.paper.helpers import at
+
+
+def test_needs_login(client: TestClient) -> None:
+    assert client.get("/api/fno/paper/summary").status_code == 401
+    assert client.get("/api/fno/paper/journal").status_code == 401
+    assert client.put("/api/fno/paper/journal/1", json={"why": "x"}).status_code == 401
+
+
+def test_fresh_wallet(ready: TestClient) -> None:
+    s = ready.get("/api/fno/paper/summary").json()
+    f = s["funds"]
+    assert (f["total"], f["locked"], f["capital"]) == ("1000000.00", "500000.00", "500000.00")
+    assert f["available"] == "500000.00" and s["days"] == [] and s["totals"]["trades"] == 0
+    assert s["rules"]["blocked"] is None and s["rules"]["risk_rs"] == "5000"
+
+
+def test_a_losing_trade_shows_on_the_day_and_in_the_journal(
+    ready: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post("/api/fno/paper/orders", json=BUY | {"stop": "80"})
+    fake_angel.quotes[CE] = {"ltp": 79, "close": 90, "depth": depth(78.5, 79.5)}
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 5))
+    ready.post("/api/fno/paper/sync")
+
+    s = ready.get("/api/fno/paper/summary").json()
+    [day] = s["days"]
+    assert day["day"] == "2026-01-05" and day["trades"] == 1 and day["wins"] == 0
+    # (78.50 - 100.50) * 65 = -1430, then charges
+    assert -1500 < float(day["net"]) < -1430
+    assert s["totals"]["net"] == day["net"] and s["totals"]["red_days"] == 1
+    assert "Cooling off" in s["rules"]["blocked"]
+
+    [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
+    assert trip["closed_by"] == "STOP" and trip["lots"] == 1 and trip["note"] is None
+    saved = ready.put(
+        f"/api/fno/paper/journal/{trip['order_id']}",
+        json={"why": "  ORB breakout  ", "review": "Entered late"},
+    ).json()
+    assert saved == {"why": "ORB breakout", "review": "Entered late"}
+    [again] = ready.get("/api/fno/paper/journal").json()["trips"]
+    assert again["note"]["why"] == "ORB breakout"
+
+    # the friend sees nothing of it and cannot write on it
+    friend = TestClient(ready.app, base_url="https://testserver")
+    friend.post("/api/auth/login", json=FRIEND)
+    assert friend.get("/api/fno/paper/journal").json()["trips"] == []
+    assert friend.get("/api/fno/paper/summary").json()["days"] == []
+    res = friend.put(f"/api/fno/paper/journal/{trip['order_id']}", json={"why": "x"})
+    assert res.status_code == 404

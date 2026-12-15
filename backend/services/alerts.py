@@ -92,6 +92,11 @@ def handle_update(db: Session, update: dict[str, object], now: int | None = None
         db.commit()
         telegram.send(chat_id, "✅ Linked to Trade-Lab. Paper trading alerts will come here.")
         return
+    if cmd in ("/pause", "/resume"):
+        from backend.fno.calls import bot  # here: the calls import this module
+
+        bot.command(db, chat_id, cmd)
+        return
     if cmd == "/stop":
         for row in db.scalars(select(TelegramLink).where(TelegramLink.chat_id == chat_id)):
             row.chat_id, row.linked_at = None, None
@@ -110,6 +115,11 @@ def _tap(db: Session, tap: dict[object, object]) -> None:
     chat = msg.get("chat") if isinstance(msg, dict) else None
     chat_id = chat.get("id") if isinstance(chat, dict) else None
     message_id = msg.get("message_id") if isinstance(msg, dict) else None
+    if isinstance(chat_id, int) and isinstance(data, str) and data.startswith("fc:"):
+        from backend.fno.calls import bot  # here: the calls import this module
+
+        telegram.answer_callback(tap_id, bot.tap(db, chat_id, data))
+        return
     if isinstance(chat_id, int) and isinstance(message_id, int) and isinstance(data, str):
         pattern_alerts.tap(db, chat_id, message_id, data)
     telegram.answer_callback(tap_id)

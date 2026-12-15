@@ -11,7 +11,13 @@ from backend.reference.versioned import Versioned
 
 D = Decimal
 
-OPENING_BALANCE = D(500000)  # Rs 5 lakh F&O paper wallet (owner, 2026-12-02)
+OPENING_BALANCE = D(
+    500000
+)  # Rs 5 lakh trading capital: simulator wallet and backtests (2026-12-02)
+# Paper wallet (owner, 2026-12-15): Rs 10 lakh, of which Rs 5 lakh stays locked (never usable),
+# so Rs 5 lakh trades. There is no reset: profit and loss stay for good.
+PAPER_OPENING = D("1000000.00")
+PAPER_LOCKED = D("500000.00")
 
 # Angel One: Rs 20 per executed F&O order.
 BROKERAGE = Versioned(((date(2020, 1, 1), D(20)),))

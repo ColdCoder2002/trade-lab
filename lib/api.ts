@@ -5,6 +5,7 @@ import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
 import type { FnoLevels } from "@/lib/fno/levels";
 import type { SimDays, SimPayload } from "@/lib/fno/sim";
 import type { BtTrade, SimCall, StrategyCard } from "@/lib/fno/strategies";
+import type { FnoCalls, FnoNote, FnoSummary, FnoTrip } from "@/lib/fno/book";
 import type {
   FnoExits,
   FnoOrderRequest,
@@ -302,8 +303,6 @@ export const endpoints = {
   fnoPaperConvert: (token: string) => api<FnoPaper>("/api/fno/paper/convert", json("POST", { token })),
   fnoPaperExit: (token: string, product: FnoProduct) =>
     api<FnoPlaced>("/api/fno/paper/exit", json("POST", { token, product })),
-  fnoPaperReset: () =>
-    api<FnoPaper>("/api/fno/paper/reset", { method: "POST" }),
   fnoPaperTrades: (contract: string, product: FnoProduct) =>
     api<FnoTrades>(
       `/api/fno/paper/trades?contract=${q(contract)}&product=${q(product)}`,
@@ -328,7 +327,17 @@ export const endpoints = {
   fnoSimReset: () => api<FnoSimPaper>("/api/fno/sim/reset", { method: "POST" }),
   fnoSimCalls: (day: string) =>
     api<{ day: string; calls: SimCall[] }>(`/api/fno/sim/calls?date=${q(day)}`),
-  fnoStrategies: () => api<{ items: StrategyCard[] }>("/api/fno/strategies"),
+  fnoStrategies: () => api<{ items: StrategyCard[]; owner: boolean }>("/api/fno/strategies"),
+  fnoStrategyAlerts: (key: string, on: boolean) =>
+    api<FnoCalls>(`/api/fno/strategies/${q(key)}/alerts`, json("POST", { on })),
+  fnoPaperSummary: () => api<FnoSummary>("/api/fno/paper/summary"),
+  fnoJournal: () => api<{ trips: FnoTrip[] }>("/api/fno/paper/journal"),
+  fnoSaveNote: (orderId: number, note: FnoNote) =>
+    api<FnoNote>(`/api/fno/paper/journal/${orderId}`, json("PUT", note)),
+  fnoCalls: () => api<FnoCalls>("/api/fno/calls"),
+  fnoTakeCall: (id: number) => api<{ order_id: number }>(`/api/fno/calls/${id}/take`, { method: "POST" }),
+  fnoPauseCalls: (on: boolean) => api<FnoCalls>("/api/fno/calls/pause", json("POST", { on })),
+  fnoShadow: (on: boolean) => api<FnoCalls>("/api/fno/calls/shadow", json("POST", { on })),
   fnoStrategyTrades: (key: string) =>
     api<{ key: string; trades: BtTrade[] }>(`/api/fno/strategies/${q(key)}/trades`),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
@@ -473,7 +482,8 @@ export type FnoPaperClient = {
   place: (req: FnoOrderRequest) => Promise<FnoPlaced>;
   cancel: (id: number) => Promise<FnoPaper>;
   exit: (token: string, product: FnoProduct) => Promise<FnoPlaced>;
-  reset: () => Promise<FnoPaper>;
+  /** Simulator only: the paper wallet has no reset (owner, 2026-12-15). */
+  reset?: () => Promise<FnoPaper>;
   trades: (token: string, product: FnoProduct) => Promise<FnoTrades>;
   exits: (body: FnoExits) => Promise<FnoPaper>;
   modify: (id: number, price: string | null) => Promise<FnoPlaced>;
@@ -487,7 +497,6 @@ export const PAPER_CLIENT: FnoPaperClient = {
   place: endpoints.fnoPaperPlace,
   cancel: endpoints.fnoPaperCancel,
   exit: endpoints.fnoPaperExit,
-  reset: endpoints.fnoPaperReset,
   trades: endpoints.fnoPaperTrades,
   exits: endpoints.fnoPaperExits,
   modify: endpoints.fnoPaperModify,

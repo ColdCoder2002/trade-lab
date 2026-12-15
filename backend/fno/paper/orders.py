@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.db.models import FnoContract, FnoOrderCols
-from backend.fno.paper import ledger, service
+from backend.fno.paper import history, ledger, service
 from backend.fno.paper.charges import option_charges
 from backend.fno.paper.prices import FnoPrices, OptionQuote
 from backend.fno.paper.types import CLOSING_ROLES, LIVE, Contract, Kind, Order, Product, Side
@@ -33,6 +33,7 @@ class OrderRequest:
     target: Decimal | None = None
     stop: Decimal | None = None
     trail: Decimal | None = None  # trailing step, premium points (needs a stop)
+    source: str = "manual"  # manual | call
 
 
 def _rs(v: Decimal) -> str:
@@ -81,6 +82,7 @@ class Check:
     money: Decimal  # premium (buy) or margin (sale) this order needs
     charges: Decimal
     available: Decimal
+    opens: bool = False  # opens or adds to a position (capital rules apply)
 
 
 def _evaluate(
@@ -107,8 +109,9 @@ def _evaluate(
     probe = Order(c.token, req.side, req.product, req.kind, qty)
     money = ledger.order_money(probe, c, held, entry, book.sell_margin_pct)
     charges = option_charges(req.side, qty, entry, day.day).total
-    available = book.cash - service.blocked(service.live_orders(db, user_id, w), book, skip)
-    return Check(entry, money, charges, available)
+    blocked = service.blocked(service.live_orders(db, user_id, w), book, skip)
+    available = book.cash - blocked - w.locked
+    return Check(entry, money, charges, available, opens=not closes)
 
 
 def _quote(prices: FnoPrices, token: str) -> OptionQuote:
@@ -137,6 +140,10 @@ def place(
             f"Not enough funds: this order needs {_rs(ck.money + ck.charges)}, "
             f"available {_rs(ck.available)}."
         )
+    if not w.sim and ck.opens:
+        gate = history.gate(db, user_id, now)
+        if gate.blocked:
+            raise OrderError(gate.blocked)
     day, _ = _window(req.product, now, c)
     stamp = w.stamp(now)
     row = w.order(
@@ -161,7 +168,7 @@ def place(
         reason="",
         valid_day=day.day,
         active_from=max(now, day.open),
-        source="manual",
+        source=req.source,
         placed_at=stamp,
         updated_at=stamp,
     )

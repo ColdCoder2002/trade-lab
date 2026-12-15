@@ -1,5 +1,6 @@
 import type { Page, Request } from "@playwright/test";
 import { fnoChart, fnoLevels, fnoLive, fnoPaperMock, fnoPrevOi } from "./fno-mock";
+import { fnoBookMock } from "./fno-book-mock";
 import { fnoSimMock, fnoStrategiesMock } from "./fno-sim-mock";
 
 export type Me = { client_code: string; name: string };
@@ -482,6 +483,7 @@ export async function mockApi(
   ];
   const fnoPaper = fnoPaperMock();
   const fnoSim = fnoSimMock(() => fnoPaper.sync() as Record<string, unknown>);
+  const fnoBook = fnoBookMock();
   type Run = {
     item: Record<string, unknown>;
     request: unknown;
@@ -833,7 +835,21 @@ export async function mockApi(
     if (path === "/api/fno/sim/start") return json(200, fnoSim.start(req.postDataJSON()));
     if (path === "/api/fno/sim/reset") return json(200, fnoSim.reset());
     if (path === "/api/fno/sim/calls") return json(200, fnoStrategiesMock.calls());
-    if (path === "/api/fno/strategies") return json(200, fnoStrategiesMock.cards());
+    if (path === "/api/fno/paper/summary") return json(200, fnoBook.summary());
+    if (path === "/api/fno/paper/journal") return json(200, fnoBook.journal());
+    const note = path.match(/^\/api\/fno\/paper\/journal\/(\d+)$/);
+    if (note) return json(200, fnoBook.saveNote(Number(note[1]), req.postDataJSON()));
+    if (path === "/api/fno/calls") return json(200, fnoBook.calls());
+    if (path === "/api/fno/calls/pause") return json(200, fnoBook.pause(req.postDataJSON().on));
+    if (path === "/api/fno/calls/shadow") return json(200, fnoBook.shadow(req.postDataJSON().on));
+    const take = path.match(/^\/api\/fno\/calls\/(\d+)\/take$/);
+    if (take) return json(200, fnoBook.take(Number(take[1])));
+    const flip = path.match(/^\/api\/fno\/strategies\/([a-z_]+)\/alerts$/);
+    if (flip) return json(200, fnoBook.setAlert(flip[1], req.postDataJSON().on));
+    if (path === "/api/fno/strategies") {
+      const cards = fnoStrategiesMock.cards();
+      return json(200, { ...cards, owner: true, items: cards.items.map((c) => ({ ...c, alerts: !!fnoBook.alerts[c.key] })) });
+    }
     if (path.startsWith("/api/fno/strategies/")) return json(200, fnoStrategiesMock.trades());
     if (path === "/api/fno/paper/sync") return json(200, fnoPaper.sync());
     if (path === "/api/fno/paper/orders" && req.method() === "POST") return json(200, fnoPaper.place(req.postDataJSON()));

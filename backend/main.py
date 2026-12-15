@@ -19,6 +19,8 @@ from backend.api.routes import (
     cron,
     drawings,
     fno,
+    fno_calls,
+    fno_journal,
     fno_live,
     fno_paper,
     fno_sim,
@@ -81,6 +83,8 @@ def create_app() -> FastAPI:
         fno_paper,
         fno_sim,
         fno_strategies,
+        fno_journal,
+        fno_calls,
         live,
     ):
         app.include_router(module.router)
