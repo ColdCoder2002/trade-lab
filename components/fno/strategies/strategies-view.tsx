@@ -198,7 +198,13 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
   const c = items.find((x) => x.key === picked) ?? items[0];
   return (
     <div className="mt-5 grid grid-cols-[minmax(380px,460px)_1fr] items-start gap-4">
-      <motion.ul variants={list} initial="hidden" animate="show" className="flex flex-col gap-2">
+      <motion.ul
+        variants={list}
+        initial="hidden"
+        animate="show"
+        className="sticky top-[58px] flex max-h-[calc(100dvh-70px)] flex-col gap-2 overflow-y-auto overscroll-contain pr-1"
+        data-testid="strategy-list"
+      >
         {items.map((x) => {
           const on = x.key === c?.key;
           return (
@@ -234,7 +240,7 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -12 }}
             transition={{ duration: 0.22 }}
-            className="min-w-0 rounded-xl border border-f-ln bg-f-pn p-5"
+            className="sticky top-[58px] max-h-[calc(100dvh-70px)] min-w-0 overflow-y-auto overscroll-contain rounded-xl border border-f-ln bg-f-pn p-5"
             data-testid="strategy-detail"
           >
             <div className="flex items-start justify-between gap-4">
