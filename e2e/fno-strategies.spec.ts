@@ -74,6 +74,26 @@ test("F&O strategy link on desktop opens the list with that strategy picked", as
   await expect(page.getByTestId("strategy-detail")).toContainText("Liquidity sweep");
 });
 
+test("F&O strategies on desktop: the page fits the screen, list and detail scroll on their own", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop layout");
+  await mockApi(page, { user: OWNER });
+  await page.goto("/fno/strategies");
+  await expect(page.getByTestId("strategy-detail")).toBeVisible();
+  const fit = await page.evaluate(() => {
+    const vh = window.innerHeight;
+    const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().bottom;
+    return {
+      page: document.documentElement.scrollHeight <= vh + 1,
+      list: box("strategy-list") <= vh,
+      detail: box("strategy-detail") <= vh,
+    };
+  });
+  expect(fit).toEqual({ page: true, list: true, detail: true });
+});
+
 test("F&O simulator Replay: a call shows only once the clock reaches it", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop bar");
   await mockApi(page, { user: OWNER });

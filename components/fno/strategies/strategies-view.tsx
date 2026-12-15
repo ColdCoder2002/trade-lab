@@ -70,7 +70,7 @@ function Strategies() {
       </div>
     );
   return (
-    <div className="px-5 py-5 text-f-tx">
+    <div className="flex h-[calc(100dvh-46px)] flex-col overflow-hidden px-5 pt-5 pb-4 text-f-tx">
       <Page items={items} desktop owner={owner} pick={pick} />
     </div>
   );
@@ -197,12 +197,12 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
   const [picked, setPicked] = useState(pick ?? items[0]?.key ?? "");
   const c = items.find((x) => x.key === picked) ?? items[0];
   return (
-    <div className="mt-5 grid grid-cols-[minmax(380px,460px)_1fr] items-start gap-4">
+    <div className="mt-5 grid min-h-0 flex-1 grid-cols-[minmax(380px,460px)_1fr] grid-rows-1 gap-4">
       <motion.ul
         variants={list}
         initial="hidden"
         animate="show"
-        className="sticky top-[58px] flex max-h-[calc(100dvh-70px)] flex-col gap-2 overflow-y-auto overscroll-contain pr-1"
+        className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain pr-1"
         data-testid="strategy-list"
       >
         {items.map((x) => {
@@ -240,7 +240,7 @@ function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; 
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -12 }}
             transition={{ duration: 0.22 }}
-            className="sticky top-[58px] max-h-[calc(100dvh-70px)] min-w-0 overflow-y-auto overscroll-contain rounded-xl border border-f-ln bg-f-pn p-5"
+            className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-xl border border-f-ln bg-f-pn p-5"
             data-testid="strategy-detail"
           >
             <div className="flex items-start justify-between gap-4">
