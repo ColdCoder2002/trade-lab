@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { CallBell } from "@/components/fno/book/call-bell";
 import { ThemeToggle } from "@/components/layout/theme";
 import { useMarketClock } from "@/hooks/use-market-clock";
 
@@ -56,7 +57,8 @@ export function FnoBar() {
           ),
         )}
       </nav>
-      <div className="flex items-center gap-3">
+      <div className="ml-auto flex items-center gap-3">
+        <CallBell />
         <MarketDot />
         <ThemeToggle />
       </div>

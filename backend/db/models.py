@@ -908,11 +908,25 @@ class FnoCallSend(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     lots: Mapped[int] = mapped_column(Integer, default=0)  # 0 = not sent (reason in `skip`)
     skip: Mapped[str] = mapped_column(String(80), default="")
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)  # bought by the auto switch
     chat_id: Mapped[int | None] = mapped_column(BigInteger)
     message_id: Mapped[int | None] = mapped_column(BigInteger)
     order_id: Mapped[int | None] = mapped_column(
         ForeignKey("fno_paper_orders.id", ondelete="SET NULL")
     )
+
+
+class FnoCallAuto(Base):
+    """A user's "auto paper trade" switch for one strategy: its calls are bought at once in
+    the user's paper wallet (no row = off: the call is only shown)."""
+
+    __tablename__ = "fno_call_autos"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    strategy: Mapped[str] = mapped_column(String(40), primary_key=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class FnoCallPause(Base):

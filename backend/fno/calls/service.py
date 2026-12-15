@@ -9,6 +9,7 @@ locked for the whole run, so two runs never make the same call twice.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -20,6 +21,7 @@ from sqlalchemy.orm import Session
 from backend.core import config
 from backend.db.models import (
     FnoCall,
+    FnoCallAuto,
     FnoCallPause,
     FnoCallSend,
     FnoCallSettings,
@@ -92,6 +94,24 @@ def set_alert(db: Session, key: str, on: bool) -> None:
     row.alerts, row.updated_at = on, utcnow()
     db.add(row)
     db.commit()
+
+
+def auto_on(db: Session, user_id: int) -> set[str]:
+    """The strategies whose calls the user's paper wallet buys at once."""
+    return set(db.scalars(select(FnoCallAuto.strategy).where(FnoCallAuto.user_id == user_id)))
+
+
+def set_auto(db: Session, user_id: int, key: str, on: bool) -> None:
+    row = db.get(FnoCallAuto, (user_id, key))
+    if on and row is None:
+        db.add(FnoCallAuto(user_id=user_id, strategy=key))
+    elif not on and row is not None:
+        db.delete(row)
+    db.commit()
+
+
+# A user's own prices for the auto paper trade (their own Angel session), or None.
+PricesFor = Callable[[User], FnoPrices | None]
 
 
 def paused(db: Session, user_id: int, day: date) -> bool:
@@ -171,6 +191,7 @@ def run(
     now: int,
     tick: Decimal | None = None,
     backup: bool = False,
+    prices_for: PricesFor | None = None,
 ) -> RunResult:
     today = clock.ist_day(now)
     if not holidays.is_trading_day(today):
@@ -179,15 +200,19 @@ def run(
     if now < sess.open or now > sess.close + 300:
         return RunResult(False, note="market closed")
     s = settings(db, lock=True)
-    on = switched_on(db)
+    # every strategy makes calls (shown in the app); Telegram only for switched-on ones
+    alerting = {st.key for st in switched_on(db)}
     calls = open_calls(db)
-    if not on and not calls:
+    if not ALL and not calls:
         db.commit()
-        return RunResult(False, note="nothing switched on")
-    if backup:
+        return RunResult(False, note="no strategies")
+    if backup and alerting:
         notice(db, s, "backup", "The live watcher is down; the 1-minute backup is running.", today)
     if market is None:
         stops = "; ".join(f"{c.symbol} SL Nifty {c.stop_level}" for c in calls)
+        if not alerting:
+            db.commit()
+            return RunResult(True, _watch(calls), note="no session")
         notice(
             db,
             s,
@@ -201,20 +226,21 @@ def run(
     out = RunResult(True)
     try:
         out.closed = _track(db, market, calls, now, tick, sess.square_off)
-        if on and tick is None:
-            out.made = _maybe_call(db, s, market, on, now, today)
+        if tick is None:
+            out.made = _maybe_call(db, s, market, list(ALL), alerting, now, today, prices_for)
     except Exception:
         db.rollback()
         s = settings(db, lock=True)
         stops = "; ".join(f"{c.symbol} SL Nifty {c.stop_level}" for c in open_calls(db))
-        notice(
-            db,
-            s,
-            "angel",
-            "Angel did not answer: calls are not being checked right now."
-            + (f" Open call: {stops}." if stops else ""),
-            today,
-        )
+        if alerting:  # Telegram notices only while some strategy alerts
+            notice(
+                db,
+                s,
+                "angel",
+                "Angel did not answer: calls are not being checked right now."
+                + (f" Open call: {stops}." if stops else ""),
+                today,
+            )
         db.commit()
         log.exception("fno_calls_run_failed")
         return RunResult(True, _watch(open_calls(db)), note="angel error")
@@ -324,8 +350,10 @@ def _maybe_call(
     s: FnoCallSettings,
     market: Market,
     on: list[Strategy],
+    alerting: set[str],
     now: int,
     today: date,
+    prices_for: PricesFor | None = None,
 ) -> int:
     close_ts = _bar_due(s, now, today)
     if close_ts is None:
@@ -340,7 +368,8 @@ def _maybe_call(
     index5 = market.index5(first_day(today, 3), today)
     done = decide.closed(index5, close_ts)
     if not done or done[-1].ts != close_ts - decide.BAR_S:
-        notice(db, s, "stale", "No fresh Nifty candle from Angel: a call was skipped.", today)
+        if alerting:
+            notice(db, s, "stale", "No fresh Nifty candle from Angel: a call was skipped.", today)
         return 0
     fut = near_future(store.contracts(db, NIFTY.key, today), today)
     fut5 = market.fut5(fut.token, today) if fut else []
@@ -412,10 +441,37 @@ def _maybe_call(
     )
     db.add(call)
     db.flush()
-    for user in recipients(db, s.shadow):
-        _send_call(db, call, user, now, lead.name, len(picked.strategies) - 1)
+    tg = any(st.key in alerting for st in picked.strategies)
+    users = recipients(db, s.shadow)
+    for user in users:
+        _send_call(db, call, user, now, lead.name, len(picked.strategies) - 1, tg)
+    db.commit()  # the call is saved before any auto paper trade (that commits on its own)
+    for user in users:
+        _auto(db, call, user, now, prices_for)
     log.info("fno_call", extra={"call": call.id, "strategy": lead.key, "side": sig.side})
     return 1
+
+
+def _auto(db: Session, c: FnoCall, user: User, now: int, prices_for: PricesFor | None) -> None:
+    """The user's auto switch for this strategy: buy at once in their paper wallet, with their
+    own session. Any problem leaves the call shown for a manual tap."""
+    if prices_for is None or c.strategy not in auto_on(db, user.id):
+        return
+    send = db.scalar(
+        select(FnoCallSend).where(FnoCallSend.call_id == c.id, FnoCallSend.user_id == user.id)
+    )
+    if send is None or send.lots <= 0:
+        return
+    try:
+        prices = prices_for(user)
+        if prices is None:
+            return
+        take(db, user.id, c.id, prices, now, commit=False)
+        send.auto = True
+        db.commit()
+    except Exception:
+        db.rollback()
+        log.warning("fno_call_auto_failed", extra={"call": c.id, "user": user.id})
 
 
 def label(c: FnoCall) -> str:
@@ -423,7 +479,10 @@ def label(c: FnoCall) -> str:
     return f"NIFTY {c.expiry:%d %b}".upper() + f" {c.strike:.0f} {c.side}"
 
 
-def _send_call(db: Session, c: FnoCall, user: User, now: int, name: str, agree: int) -> None:
+def _send_call(
+    db: Session, c: FnoCall, user: User, now: int, name: str, agree: int, tg: bool
+) -> None:
+    """Saves the call for the user (shown in the app); Telegram only when `tg`."""
     send = FnoCallSend(call_id=c.id, user_id=user.id, lots=0, skip="")
     db.add(send)
     if paused(db, user.id, c.day):
@@ -441,6 +500,8 @@ def _send_call(db: Session, c: FnoCall, user: User, now: int, name: str, agree: 
         send.skip = why
         return
     send.lots = n
+    if not tg:
+        return
     link = alerts.link_of(db, user.id)
     if link is None or link.chat_id is None:
         send.skip = "no Telegram"
@@ -475,7 +536,9 @@ def _send_call(db: Session, c: FnoCall, user: User, now: int, name: str, agree: 
 # ---------- one-tap paper trade ----------
 
 
-def take(db: Session, user_id: int, call_id: int, prices: FnoPrices, now: int) -> int:
+def take(
+    db: Session, user_id: int, call_id: int, prices: FnoPrices, now: int, commit: bool = True
+) -> int:
     """Buy the call's option in the user's paper wallet at market, with the call's stop and
     target; returns the order id. Raises OrderError with a message for the user."""
     c = db.get(FnoCall, call_id)
@@ -510,7 +573,8 @@ def take(db: Session, user_id: int, call_id: int, prices: FnoPrices, now: int) -
     )
     row = orders.place(db, user_id, req, prices, now)
     send.order_id = row.id
-    db.commit()
+    if commit:
+        db.commit()
     return row.id
 
 

@@ -94,7 +94,8 @@ export type FnoCall = {
   exit_price: string | null;
   r: string | null;
   test: boolean;
-  mine: { lots: number; skip: string; order_id: number | null } | null;
+  mine: { lots: number; skip: string; order_id: number | null; auto?: boolean } | null;
+  would?: string | null; // closed call: P&L before charges had your lots been bought
 };
 
 export type FnoCalls = {
@@ -106,6 +107,7 @@ export type FnoCalls = {
   owner: boolean;
   today: string;
   server_ts: number;
+  auto?: string[]; // your strategies on auto paper trade
 };
 
 export const CALL_STATUS: Record<FnoCall["status"], string> = {

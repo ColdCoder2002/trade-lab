@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useContext } from "react";
 
+import { CallBell } from "@/components/fno/book/call-bell";
 import { Signed } from "@/components/fno/live/bits";
 import { LogoMark } from "@/components/layout/logo-mark";
 import { ClosedRow, OrderTimeline, PendingRow, PositionCard } from "@/components/fno/phone/paper-cards";
@@ -204,7 +205,10 @@ export function PhoneTop() {
       <b className="text-[18px] tracking-tight">
         Trade<span className="text-f-mu">Lab</span>
       </b>
-      <div className="ml-auto flex overflow-hidden rounded-lg border border-f-ln text-xs font-bold">
+      <span className="ml-auto">
+        <CallBell phone />
+      </span>
+      <div className="flex overflow-hidden rounded-lg border border-f-ln text-xs font-bold">
         <Link href="/" className="px-3 py-1.5 text-f-z">
           Equity
         </Link>

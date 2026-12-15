@@ -105,3 +105,30 @@ test("F&O strategies: the owner switches live alerts; a failing one says Not pas
   await expect(sw).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("alerts-sweep")).toContainText("Not passed");
 });
+
+test("F&O: the bell counts today's calls; a call is only bought when tapped", async ({ page, isMobile }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/fno");
+  // the desktop bar is in the page on phones too (hidden): use the visible bell
+  const bell = page.locator('[data-testid="call-bell"]:visible');
+  await expect(bell.getByTestId("call-bell-count")).toHaveText("2");
+  await bell.click();
+  const open = page.getByTestId("bell-call-12");
+  await expect(open).toContainText("NIFTY 22 DEC 26150 PE");
+  await expect(open).toContainText("SL ₹76.40");
+  await expect(page.getByTestId("bell-call-11")).toContainText("Taken ✓");
+  await open.getByRole("button", { name: "Paper trade · 3 lots" }).click();
+  await expect(open).toContainText("Taken ✓");
+  if (isMobile) await fits(page);
+});
+
+test("F&O calls: auto paper trade switch per strategy, and what a call would have made", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/fno/calls");
+  const auto = page.getByRole("switch", { name: "Auto paper trade: Opening range breakout" });
+  await expect(auto).toHaveAttribute("aria-checked", "false");
+  await auto.click();
+  await expect(auto).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("-₹2,236").first()).toBeVisible();
+  await fits(page);
+});

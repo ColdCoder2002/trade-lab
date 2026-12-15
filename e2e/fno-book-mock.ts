@@ -144,6 +144,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
   let shadow = true;
   const alerts: Record<string, boolean> = { orb: true };
   const taken = new Set<number>();
+  const auto = new Set<string>();
   const calls = () => {
     const open = call(12, {
       id: 12,
@@ -170,13 +171,13 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       mine: { lots: 3, skip: "", order_id: taken.has(12) ? 950 : null },
     });
     const past = [
-      call(9, { day: "2026-12-14", status: "STOP", r: "-1.00", label: "NIFTY 22 DEC 26150 PE", side: "PE", mine: { lots: 2, skip: "", order_id: null } }),
-      call(8, { day: "2026-12-11", r: "1.96", mine: { lots: 2, skip: "", order_id: 880 } }),
-      call(7, { day: "2026-12-10", status: "CLOSE", r: "0.42", mine: { lots: 1, skip: "", order_id: null } }),
+      call(9, { day: "2026-12-14", status: "STOP", r: "-1.00", label: "NIFTY 22 DEC 26150 PE", side: "PE", mine: { lots: 2, skip: "", order_id: null }, would: "-2236.00" }),
+      call(8, { day: "2026-12-11", r: "1.96", mine: { lots: 2, skip: "", order_id: 880, auto: true }, would: "4518.00" }),
+      call(7, { day: "2026-12-10", status: "CLOSE", r: "0.42", mine: { lots: 1, skip: "", order_id: null }, would: "481.00" }),
       call(6, { day: "2026-12-09", status: "STOP", r: "-1.00", mine: { lots: 0, skip: "Daily loss limit reached", order_id: null } }),
     ];
     return {
-      calls: [open, call(11, {}), ...past],
+      calls: [open, call(11, { would: "4518.00" }), ...past],
       score: { calls: 5, wins: 3, avg_r: "0.68", total_r: "3.40" },
       switches: [
         { key: "orb", name: "Opening range breakout", alerts: !!alerts.orb },
@@ -188,6 +189,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       owner: true,
       today: TODAY,
       server_ts: Math.floor(now()),
+      auto: [...auto],
     };
   };
   return {
@@ -203,6 +205,11 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
     take: (id: number) => {
       taken.add(id);
       return { order_id: 950 };
+    },
+    setAuto: (key: string, on: boolean) => {
+      if (on) auto.add(key);
+      else auto.delete(key);
+      return calls();
     },
     pause: (on: boolean) => {
       paused = on;

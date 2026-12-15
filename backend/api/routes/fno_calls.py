@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, config_or_503
-from backend.api.routes.cron import require_cron
+from backend.api.routes.cron import BULK_THROTTLE, require_cron
 from backend.api.routes.fno import owner_client
 from backend.core import config
 from backend.core.errors import ApiError
@@ -79,7 +79,19 @@ def run(body: RunIn, db: Db, angel: Angel) -> RunOut:
     open calls, then let the switched-on strategies look at the candle that just closed."""
     client = owner_client(db, angel)
     market = AngelMarket(client, calls.NIFTY.index_token) if client else None
-    res = calls.run(db, market, paper.now_ts(), body.tick, body.backup)
+
+    def prices_for(user: User) -> AngelFnoPrices | None:
+        """Auto paper trade: each user's own Angel session (none = left for a manual tap)."""
+        key = config_or_503(config.session_key)
+        session = sessions.latest_for_client(db, user.client_code)
+        api_key = api_keys.for_user(user, key)
+        if session is None or api_key is None:
+            return None
+        c = angel(api_key, sessions.angel_jwt(session, key))
+        c.throttle(BULK_THROTTLE)
+        return AngelFnoPrices(c, calls.NIFTY.index_token)
+
+    res = calls.run(db, market, paper.now_ts(), body.tick, body.backup, prices_for)
     out = RunOut(
         active=res.active,
         watch=[WatchOut(id=w.id, side=w.side, stop=w.stop, target=w.target) for w in res.watch],
@@ -115,6 +127,7 @@ class MineOut(BaseModel):
     lots: int
     skip: str
     order_id: int | None
+    auto: bool = False  # bought by the user's auto switch
 
 
 class CallOut(BaseModel):
@@ -144,6 +157,7 @@ class CallOut(BaseModel):
     r: Decimal | None
     test: bool
     mine: MineOut | None
+    would: Decimal | None = None  # closed call: P&L before charges had the user's lots been bought
 
 
 class ScoreOut(BaseModel):
@@ -168,6 +182,7 @@ class CallsOut(BaseModel):
     owner: bool
     today: date
     server_ts: int
+    auto: list[str] = []  # the user's strategies on auto paper trade
 
 
 def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
@@ -197,8 +212,19 @@ def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
         exit_price=c.exit_price,
         r=c.r,
         test=c.test,
-        mine=MineOut(lots=mine.lots, skip=mine.skip, order_id=mine.order_id) if mine else None,
+        mine=(
+            MineOut(lots=mine.lots, skip=mine.skip, order_id=mine.order_id, auto=mine.auto)
+            if mine
+            else None
+        ),
+        would=_would(c, mine),
     )
+
+
+def _would(c: FnoCall, mine: FnoCallSend | None) -> Decimal | None:
+    if c.exit_price is None or mine is None or mine.lots <= 0:
+        return None
+    return ((c.exit_price - c.entry) * mine.lots * c.lot_size).quantize(Decimal("0.01"))
 
 
 @router.get("/api/fno/calls", response_model=CallsOut)
@@ -232,6 +258,7 @@ def list_calls(found: Found, db: Db) -> CallsOut:
         owner=_is_owner(user),
         today=today,
         server_ts=now,
+        auto=sorted(calls.auto_on(db, user.id)),
     )
 
 
@@ -280,6 +307,22 @@ def shadow(body: OnIn, found: Found, db: Db) -> CallsOut:
     s = calls.settings(db, lock=True)
     s.shadow = body.on
     db.commit()
+    return list_calls(found, db)
+
+
+class AutoIn(BaseModel):
+    strategy: str = Field(max_length=40)
+    on: bool
+
+
+@router.post("/api/fno/calls/auto", response_model=CallsOut)
+def set_auto(body: AutoIn, found: Found, db: Db) -> CallsOut:
+    """The user's own switch: on = this strategy's calls are bought at once in their paper
+    wallet; off = the calls are only shown."""
+    user, _ = found
+    if body.strategy not in BY_KEY:
+        raise ApiError(404, "no_strategy", "Unknown strategy.")
+    calls.set_auto(db, user.id, body.strategy, body.on)
     return list_calls(found, db)
 
 

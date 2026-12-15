@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { BookShell, Loading, Panel, Switch, tone } from "@/components/fno/book/shell";
+import { BookShell, Loading, money, Panel, Switch, tone } from "@/components/fno/book/shell";
 import { endpoints } from "@/lib/api";
 import { CALL_STATUS, type FnoCall, type FnoCalls } from "@/lib/fno/book";
 import { dayLabel } from "@/lib/fno/sim";
@@ -47,13 +47,8 @@ function Calls({ desktop }: { desktop: boolean }) {
       <div>
         <h1 className="text-xl font-bold">Calls</h1>
         <p className="mt-1 text-xs text-f-mu" data-testid="calls-on">
-          {on.length ? (
-            <>
-              Live: <b className="text-f-tx">{on.map((s) => s.name).join(", ")}</b>
-            </>
-          ) : (
-            "No strategy sends calls yet"
-          )}{" "}
+          All strategies call here · Telegram:{" "}
+          <b className="text-f-tx">{on.length ? on.map((s) => s.name).join(", ") : "off"}</b>{" "}
           ·{" "}
           <Link href="/fno/strategies" className="underline decoration-f-ln2 underline-offset-2 hover:text-f-tx">
             Strategies
@@ -71,6 +66,7 @@ function Calls({ desktop }: { desktop: boolean }) {
     <>
       {head}
       <Score d={d} desktop={desktop} />
+      <Auto d={d} desktop={desktop} onChange={put} />
       <div className={desktop ? "mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-4" : "mt-3 flex flex-col gap-3"}>
         <Panel title={`Today · ${dayLabel(d.today)}`}>
           {today.length === 0 ? (
@@ -97,6 +93,35 @@ function Toggle({ label, on, onChange, busy }: { label: string; on: boolean; onC
       {label}
       <Switch on={on} onChange={onChange} disabled={busy} label={label} />
     </label>
+  );
+}
+
+/** Per strategy, the user's own choice: on = its calls are bought at once in the paper
+ * wallet; off = they are only shown (a tap buys). Telegram follows the owner's alert switch. */
+function Auto({ d, desktop, onChange }: { d: FnoCalls; desktop: boolean; onChange: (d: FnoCalls) => void }) {
+  const set = useMutation({ mutationFn: ({ key, on }: { key: string; on: boolean }) => endpoints.fnoCallAuto(key, on), onSuccess: onChange });
+  const auto = new Set(d.auto ?? []);
+  return (
+    <div className="mt-3 rounded-xl border border-f-ln bg-f-pn px-3 py-2.5" data-testid="calls-auto">
+      <p className="text-[10px] uppercase tracking-wide text-f-z">Auto paper trade · off = only show the call</p>
+      <div className={`mt-2 grid gap-x-4 gap-y-2 ${desktop ? "grid-cols-5" : "grid-cols-1"}`}>
+        {d.switches.map((s) => (
+          <label key={s.key} className="flex items-center justify-between gap-2 text-xs">
+            <span className="min-w-0">
+              <span className="block truncate font-semibold">{s.name}</span>
+              <span className="text-[10px] text-f-z">Telegram {s.alerts ? "on" : "off"}</span>
+            </span>
+            <Switch
+              on={auto.has(s.key)}
+              onChange={(on) => set.mutate({ key: s.key, on })}
+              disabled={set.isPending}
+              label={`Auto paper trade: ${s.name}`}
+            />
+          </label>
+        ))}
+      </div>
+      {set.error && <p className="mt-2 text-xs text-f-dn">{set.error.message}</p>}
+    </div>
   );
 }
 
@@ -178,8 +203,12 @@ function CallCard({ c }: { c: FnoCall }) {
         <span className="ml-auto">
           {taken ? (
             <Link href="/fno/journal" className="font-semibold text-f-up">
-              Taken ✓
+              {mine?.auto ? "Auto bought ✓" : "Taken ✓"}
             </Link>
+          ) : c.would != null ? (
+            <span className="text-f-mu">
+              If taken: <b className={tone(c.would)}>{money(c.would, true)}</b>
+            </span>
           ) : valid && mine && mine.lots > 0 ? (
             <button
               type="button"
@@ -210,13 +239,14 @@ function Cell({ k, v, sub, cls = "" }: { k: string; v: string; sub: string; cls?
 function History({ calls }: { calls: FnoCall[] }) {
   return (
     <div className="-mx-1 overflow-x-auto">
-      <table className="w-full min-w-[460px] text-xs">
+      <table className="w-full min-w-[540px] text-xs">
         <thead>
           <tr className="text-left text-[10px] uppercase tracking-wide text-f-z">
             <th className="px-1 py-1.5 font-semibold">Day</th>
             <th className="px-1 py-1.5 font-semibold">Call</th>
             <th className="px-1 py-1.5 font-semibold">Strategy</th>
             <th className="px-1 py-1.5 text-right font-semibold">Result</th>
+            <th className="px-1 py-1.5 text-right font-semibold">If taken</th>
           </tr>
         </thead>
         <tbody>
@@ -230,6 +260,9 @@ function History({ calls }: { calls: FnoCall[] }) {
               <td className="px-1 py-2 text-f-mu">{c.strategy_name}</td>
               <td className={`whitespace-nowrap px-1 py-2 text-right font-fmono font-bold tabular-nums ${tone(c.r)}`}>
                 {c.r === null ? CALL_STATUS[c.status] : `${CALL_STATUS[c.status]} ${fmtR(c.r)}`}
+              </td>
+              <td className={`whitespace-nowrap px-1 py-2 text-right font-fmono font-bold tabular-nums ${tone(c.would)}`}>
+                {c.would == null ? "—" : money(c.would, true)}
               </td>
             </tr>
           ))}

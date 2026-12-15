@@ -135,10 +135,21 @@ def friend_of(c: TestClient) -> TestClient:
 RUN = "/api/cron/fno/calls/run"
 
 
-def test_nothing_runs_until_a_strategy_is_switched_on(ready: TestClient, sent: list[Any]) -> None:
+def test_every_strategy_calls_in_the_app_telegram_only_when_switched_on(
+    ready: TestClient, sent: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
     assert ready.post(RUN, json={}).status_code == 401
     res = ready.post(RUN, json={}, headers=AUTH).json()
-    assert res["active"] is False and res["made"] == 0 and sent == []
+    # alerts off: the call is made and shown in the app, nothing goes to Telegram
+    assert res["active"] is True and res["made"] == 1 and sent == []
+    [call] = ready.get("/api/fno/calls").json()["calls"]
+    assert call["status"] == "OPEN" and call["mine"]["lots"] >= 1 and call["mine"]["skip"] == ""
+    # never traded on its own: only a tap takes it
+    assert ready.get("/api/fno/paper/journal").json()["trips"] == []
+    # no owner login while every alert is off: no Telegram notice either
+    monkeypatch.setattr(routes, "owner_client", lambda db, angel: None)
+    assert ready.post(RUN, json={}, headers=AUTH).json()["note"] == "no session"
+    assert sent == []
 
 
 def test_only_the_owner_switches(ready: TestClient) -> None:
@@ -200,7 +211,7 @@ def test_calls_reach_the_friend_after_shadow_mode(
     ready.post(RUN, json={}, headers=AUTH)
     assert [m["chat"] for m in sent] == [11]  # the friend paused today
     [call] = friend.get("/api/fno/calls").json()["calls"]
-    assert call["mine"] == {"lots": 0, "skip": "paused", "order_id": None}
+    assert call["mine"] == {"lots": 0, "skip": "paused", "order_id": None, "auto": False}
     assert "TEST" not in sent[0]["text"]
 
 
@@ -227,3 +238,34 @@ def test_no_owner_login_sends_one_notice(
     for _ in range(2):
         assert ready.post(RUN, json={}, headers=AUTH).json()["note"] == "no session"
     assert len(sent) == 1 and "No owner Angel login" in sent[0]["text"]
+
+
+def test_auto_paper_trade_switch_per_user(
+    ready: TestClient, sent: list[Any], session_factory: sessionmaker[Session]
+) -> None:
+    friend = friend_of(ready)
+    assert (
+        ready.post("/api/fno/calls/auto", json={"strategy": "nope", "on": True}).status_code == 404
+    )
+    on = ready.post("/api/fno/calls/auto", json={"strategy": "test_up", "on": True}).json()
+    assert on["auto"] == ["test_up"]
+    # the friend's own switch is separate
+    assert friend.get("/api/fno/calls").json()["auto"] == []
+    assert ready.post(RUN, json={}, headers=AUTH).json()["made"] == 1
+    [call] = ready.get("/api/fno/calls").json()["calls"]
+    # bought at once in the owner's paper wallet, marked auto; no Telegram (alerts off)
+    assert call["mine"]["auto"] is True and call["mine"]["order_id"] is not None and sent == []
+    [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
+    assert trip["call"] == "Test up"
+    # the target closes the call: "would" = (exit - entry) x lots x lot size
+    ready.post(RUN, json={"tick": call["target_level"]}, headers=AUTH)
+    [done] = ready.get("/api/fno/calls").json()["calls"]
+    lots, size = done["mine"]["lots"], 65
+    with session_factory() as db:
+        row = db.get(FnoCall, done["id"])
+        assert row is not None
+        size = row.lot_size
+    want = (D(done["exit_price"]) - D(done["entry"])) * lots * size
+    assert D(done["would"]) == want.quantize(D("0.01")) and D(done["would"]) > 0
+    off = ready.post("/api/fno/calls/auto", json={"strategy": "test_up", "on": False}).json()
+    assert off["auto"] == []

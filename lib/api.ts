@@ -338,6 +338,7 @@ export const endpoints = {
   fnoTakeCall: (id: number) => api<{ order_id: number }>(`/api/fno/calls/${id}/take`, { method: "POST" }),
   fnoPauseCalls: (on: boolean) => api<FnoCalls>("/api/fno/calls/pause", json("POST", { on })),
   fnoShadow: (on: boolean) => api<FnoCalls>("/api/fno/calls/shadow", json("POST", { on })),
+  fnoCallAuto: (strategy: string, on: boolean) => api<FnoCalls>("/api/fno/calls/auto", json("POST", { strategy, on })),
   fnoStrategyTrades: (key: string) =>
     api<{ key: string; trades: BtTrade[] }>(`/api/fno/strategies/${q(key)}/trades`),
   backtestOptions: () => api<BacktestOptions>("/api/backtests/options"),
