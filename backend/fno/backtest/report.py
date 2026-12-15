@@ -94,7 +94,10 @@ TREND_GROUPS = ("with", "against", "range", "forming")
 
 def trend_group(t: Trade) -> str:
     """With the day's trend (CE on a trend-up day, PE on a trend-down day), against it, on a
-    range day, or before the day type is known (until 09:30)."""
+    range day, or before the day type is known (until 09:30). A breakout that came before the
+    day type could turn, on a day with a trend sign, counts with the trend."""
+    if t.early_trend:
+        return "with"
     if t.day_type == "RANGE":
         return "range"
     if t.day_type in ("TREND_UP", "TREND_DOWN"):

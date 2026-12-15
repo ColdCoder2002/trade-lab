@@ -19,7 +19,16 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
-from backend.fno.backtest.strategy import Candle, Context, Signal, Strategy
+from backend.fno.backtest.strategy import (
+    TREND_DOWN,
+    TREND_UP,
+    Candle,
+    Context,
+    Signal,
+    Strategy,
+    counter_trend,
+    trend_sign,
+)
 from backend.fno.paper.charges import option_charges
 from backend.fno.paper.matching import slip_price
 from backend.fno.paper.types import Opt
@@ -66,6 +75,7 @@ class Trade:
     expiry_day: bool
     source: str  # recorded / bhav / model (the packet's option prices)
     day_type: str = "FORMING"  # the day type when the signal came: TREND_UP, TREND_DOWN, RANGE
+    early_trend: bool = False  # a breakout before the day type turned, on a day with a trend sign
 
 
 @dataclass
@@ -85,6 +95,7 @@ class _Open:
     qty: int
     risk: Decimal
     day_type: str = "FORMING"
+    early_trend: bool = False
 
 
 def _rs(paise: int) -> Decimal:
@@ -202,6 +213,7 @@ def _close(
         expiry_day=sd.day == sd.expiry,
         source=source,
         day_type=pos.day_type,
+        early_trend=pos.early_trend,
     )
 
 
@@ -233,12 +245,15 @@ def run_day(sd: SimDay, strategy: Strategy, rules: Rules | None = None) -> DayRe
                 trades_today=len(out.trades),
             )
             sig = strategy.decide(ctx)
-            if sig is not None:
+            if sig is not None and counter_trend(sig, day_type):
+                out.skipped["counter_trend"] += 1
+            elif sig is not None:
                 got = _enter(sd, m, sig, chain, step, rules)
                 if isinstance(got, str):
                     out.skipped[got] += 1
                 else:
-                    pos = replace(got, day_type=day_type)
+                    early = strategy.kind == "breakout" and day_type not in (TREND_UP, TREND_DOWN)
+                    pos = replace(got, day_type=day_type, early_trend=early and trend_sign(ctx))
         if pos is not None:
             hit = _hit(m, pos, square_off)
             if hit is not None:

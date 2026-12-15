@@ -66,3 +66,29 @@ class Strategy:
     idea: str = ""  # one line for the report card
     version: int = 1  # bump when the rule changes (its stored results are then redone)
     alerts: bool = False  # live calls only when the owner switches it on (and it passes)
+    kind: str = ""  # "breakout": fires on the break itself, before the day type can say trend
+
+
+TREND_UP, TREND_DOWN = "TREND_UP", "TREND_DOWN"
+NARROW_OR = Decimal("0.5")  # same rule as the day type: opening range <= half of yesterday's
+NARROW_CPR_PCT = Decimal("0.25")  # CPR width under this % of the pivot
+
+
+def counter_trend(sig: Signal, day_type: str) -> bool:
+    """A put on a trend-up day or a call on a trend-down day: never traded, never called."""
+    return (day_type == TREND_UP and sig.side == "PE") or (
+        day_type == TREND_DOWN and sig.side == "CE"
+    )
+
+
+def trend_sign(ctx: Context) -> bool:
+    """A sign that today can trend, known before the day type says so: a narrow opening range
+    or a narrow CPR."""
+    orh, orl = ctx.level("ORH"), ctx.level("ORL")
+    pdh, pdl = ctx.level("PDH"), ctx.level("PDL")
+    if orh and orl and pdh and pdl and pdh > pdl and orh - orl <= NARROW_OR * (pdh - pdl):
+        return True
+    tc, bc, p = ctx.level("TC"), ctx.level("BC"), ctx.level("P")
+    if tc is None or bc is None or not p:
+        return False
+    return abs(tc - bc) / p * 100 < NARROW_CPR_PCT

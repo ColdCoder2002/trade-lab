@@ -97,6 +97,7 @@ const SKIP_LABEL: Record<string, string> = {
   bad_levels: "stop / target on the wrong side at entry",
   no_option: "no ATM option that day",
   no_risk: "no risk to measure",
+  counter_trend: "against the day's trend",
 };
 
 export function skipLabel(key: string): string {

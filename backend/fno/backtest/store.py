@@ -16,7 +16,7 @@ from backend.fno.backtest.engine import Trade
 from backend.fno.backtest.report import card
 from backend.fno.backtest.strategy import Strategy
 
-ENGINE_VERSION = 1  # bump when the engine's rules change
+ENGINE_VERSION = 2  # bump when the engine's rules change
 
 
 def _plain(v: Any) -> Any:

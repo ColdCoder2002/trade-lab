@@ -128,3 +128,33 @@ def test_one_trade_at_a_time() -> None:
     assert len(trades) >= 3
     for a, b in pairwise(trades):
         assert b.entry_ts >= a.exit_ts and (b.entry_ts - hm(9, 15)) % 300 == 0
+
+
+def _snap(kind: str, levels: list[tuple[str, str]] | None = None) -> dict[str, object]:
+    return {
+        "at": hm(9, 30),
+        "levels": [{"kind": k, "price": p} for k, p in levels or []],
+        "day": {"kind": kind, "reasons": []},
+    }
+
+
+def test_counter_trend_signal_is_skipped() -> None:
+    sd = make(path({idx(10, 0): 25900}), levels=[_snap("TREND_UP")])
+    res = run_day(sd, once(DOWN, hm(9, 35)))
+    assert res.trades == [] and res.skipped["counter_trend"] > 0
+    sd = make(path({idx(10, 0): 26100}), levels=[_snap("TREND_UP")])
+    (t,) = run_day(sd, once(UP, hm(9, 35))).trades
+    assert t.day_type == "TREND_UP" and not t.early_trend
+
+
+def test_breakout_before_the_turn_on_a_narrow_day_is_early_trend() -> None:
+    from dataclasses import replace
+
+    narrow = [("ORH", "26010"), ("ORL", "25990"), ("PDH", "26100"), ("PDL", "25900")]
+    wide = [("ORH", "26090"), ("ORL", "25910"), ("PDH", "26100"), ("PDL", "25900")]
+    brk = replace(once(UP, hm(9, 35)), kind="breakout")
+    sd = make(path({idx(10, 0): 26100}), levels=[_snap("RANGE", narrow)])
+    assert run_day(sd, brk).trades[0].early_trend
+    assert not run_day(sd, once(UP, hm(9, 35))).trades[0].early_trend  # not a breakout
+    sd = make(path({idx(10, 0): 26100}), levels=[_snap("RANGE", wide)])
+    assert not run_day(sd, brk).trades[0].early_trend

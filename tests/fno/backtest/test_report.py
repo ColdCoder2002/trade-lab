@@ -85,6 +85,7 @@ def test_trend_groups_and_split() -> None:
     assert trend_group(replace(up, day_type="TREND_DOWN", side="PE")) == "with"
     assert trend_group(replace(up, day_type="RANGE")) == "range"
     assert trend_group(replace(up, day_type="FORMING")) == "forming"
+    assert trend_group(replace(up, day_type="RANGE", early_trend=True)) == "with"
     c = card([up, replace(trade(d, "-1", 1), day_type="RANGE")])
     assert c.by_trend["with"].test.trades == 1 and c.by_trend["with"].test.avg_r == D(2)
     assert c.by_trend["range"].test.pnl < 0 and not c.by_trend["range"].passed

@@ -1,6 +1,8 @@
 """F&O intraday strategies, each a plain rule on 5-minute candles and levels (see
 backend.fno.backtest.strategy). Adding one = a function + a line in ALL."""
 
+from dataclasses import replace
+
 from backend.fno.backtest.strategy import Strategy
 from backend.fno.strategies.breakouts import BREAKOUTS
 from backend.fno.strategies.first5 import FIRST5
@@ -8,5 +10,15 @@ from backend.fno.strategies.patterns import PATTERNS
 from backend.fno.strategies.reversal import REVERSAL
 from backend.fno.strategies.trend import TREND
 
-ALL: tuple[Strategy, ...] = FIRST5 + BREAKOUTS + TREND + REVERSAL + PATTERNS
+# They fire on the break itself, before the day type can turn to trend (it needs 2 closes).
+BREAKOUT_KEYS = frozenset(
+    {
+        *("orb", "orb30", "first_hour", "inside_bar", "nr7", "cpr_breakout", "pivot_break"),
+        *("donchian20", "bb_squeeze", "gap_go", "triangle", "afternoon_break", "expiry_orb"),
+    }
+)
+ALL: tuple[Strategy, ...] = tuple(
+    replace(s, kind="breakout") if s.key in BREAKOUT_KEYS else s
+    for s in FIRST5 + BREAKOUTS + TREND + REVERSAL + PATTERNS
+)
 BY_KEY = {s.key: s for s in ALL}

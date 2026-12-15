@@ -128,3 +128,13 @@ def test_messages() -> None:
     assert "TEST" in t and "BUY NIFTY 06 JAN 26000 CE" in t and "Lots 3 (195 qty)" in t
     assert "2 strategies agree" in t and "Valid till 10:10" in t and "₹140.5" in t
     assert "+2.00R" in decide.exit_text("X", "TARGET", D(140), D(26060), D("2.00"), False)
+
+
+def test_counter_trend_signal_never_calls() -> None:
+    from dataclasses import replace
+
+    up, down = Signal("CE", D(100), D(140)), Signal("PE", D(140), D(100))
+    trend_up = replace(CTX, day_type="TREND_UP")
+    assert decide.pick([strat("a", down)], {"a": trend_up}) is None
+    p = decide.pick([strat("a", down), strat("b", up)], {"a": trend_up, "b": trend_up})
+    assert p is not None and [s.key for s in p.strategies] == ["b"]  # the put does not cancel

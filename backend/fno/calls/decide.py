@@ -12,7 +12,7 @@ from datetime import date, datetime, time
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from typing import Literal
 
-from backend.fno.backtest.strategy import Candle, Context, Signal, Strategy
+from backend.fno.backtest.strategy import Candle, Context, Signal, Strategy, counter_trend
 from backend.fno.levels import levels as lv
 from backend.fno.paper.types import Opt
 from backend.fno.pricing import bs
@@ -92,7 +92,7 @@ def pick(strategies: Iterable[Strategy], decide: dict[str, Context]) -> Pick | N
         if ctx is None:
             continue
         sig = s.decide(ctx)
-        if sig is not None:
+        if sig is not None and not counter_trend(sig, ctx.day_type):
             hits.append((s, sig))
     if not hits:
         return None
