@@ -3,19 +3,16 @@ backtest says which ones made money. Each takes at most one trade a day, from 09
 risks 10-60 Nifty points and aims for 2R. Watch only (owner 2026-12-14): never live alerts.
 """
 
-from datetime import datetime, time
+from datetime import time
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
-from backend.fno.backtest.strategy import Candle, Context, Signal, Strategy
+from backend.fno.backtest.strategy import Context, Signal, Strategy
+from backend.fno.strategies.common import BUFFER
+from backend.fno.strategies.common import down as _down
+from backend.fno.strategies.common import levels as _all
+from backend.fno.strategies.common import ready as _ready
+from backend.fno.strategies.common import up as _up
 
-IST = ZoneInfo("Asia/Kolkata")
-MIN_RISK = Decimal(10)  # Nifty points
-MAX_RISK = Decimal(60)
-TARGET_R = 2
-BUFFER = Decimal(5)  # points beyond a level or a candle's low / high
-FIRST = time(9, 30)
-LAST = time(14, 30)
 OR_CANDLES = 3  # 09:15-09:30
 ORB_LAST = time(11, 0)
 TREND_CANDLES = 6  # VWAP pullback: closes on one side before the pullback
@@ -23,32 +20,6 @@ SWEEP_MIN = Decimal(3)  # liquidity sweep: at least this far through the level
 WICK_X_BODY = 2  # rejection wick: at least 2x the body
 WICK_OF_RANGE = Decimal("0.5")  # ... and half the candle
 MIN_RANGE = Decimal(8)
-
-
-def _clock(ctx: Context) -> time:
-    return datetime.fromtimestamp(ctx.now, IST).time()
-
-
-def _ready(ctx: Context, first: time = FIRST, last: time = LAST) -> bool:
-    return ctx.trades_today == 0 and bool(ctx.today) and first <= _clock(ctx) <= last
-
-
-def _up(c: Candle, stop: Decimal, why: str) -> Signal | None:
-    risk = c.close - stop
-    if not MIN_RISK <= risk <= MAX_RISK:
-        return None
-    return Signal("CE", stop, c.close + risk * TARGET_R, why)
-
-
-def _down(c: Candle, stop: Decimal, why: str) -> Signal | None:
-    risk = stop - c.close
-    if not MIN_RISK <= risk <= MAX_RISK:
-        return None
-    return Signal("PE", stop, c.close - risk * TARGET_R, why)
-
-
-def _all(ctx: Context, *kinds: str) -> list[tuple[str, Decimal]]:
-    return [(k, p) for k in kinds for p in ctx.levels.get(k, ())]
 
 
 # ---------- 1. opening range breakout ----------

@@ -10,7 +10,7 @@ locked for the whole run, so two runs never make the same call twice.
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol, cast
@@ -378,12 +378,14 @@ def _maybe_call(
     if not expiries:
         return 0
     expiry = expiries[0]
-    ctxs: dict[str, Context] = {}
-    for st in on:
-        made = sum(1 for c in todays if c.strategy == st.key)
-        ctx = decide.context(index5, fut5, today, close_ts, vix_pct, today == expiry, made)
-        if ctx is not None:
-            ctxs[st.key] = ctx
+    base = decide.context(index5, fut5, today, close_ts, vix_pct, today == expiry, 0)
+    if base is None:
+        return 0
+    # levels are worked out once; each strategy only differs in its own trades today
+    ctxs: dict[str, Context] = {
+        st.key: replace(base, trades_today=sum(1 for c in todays if c.strategy == st.key))
+        for st in on
+    }
     picked = decide.pick(on, ctxs)
     if picked is None or not picked.signal.valid_at(spot):
         return 0

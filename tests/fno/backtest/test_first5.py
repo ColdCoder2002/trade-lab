@@ -6,7 +6,6 @@ from datetime import date
 from decimal import Decimal
 
 from backend.fno.backtest.strategy import Candle, Context
-from backend.fno.strategies import ALL
 from backend.fno.strategies.first5 import orb, pdh_retest, rejection, sweep, vwap_pullback
 from tests.fno.sim.helpers import at
 
@@ -31,10 +30,6 @@ def ctx(today: list[Candle], levels: Mapping[str, tuple[Decimal, ...]], trades: 
         levels=levels,
         trades_today=trades,
     )
-
-
-def test_registry() -> None:
-    assert [s.key for s in ALL] == ["orb", "pdh_retest", "rejection", "sweep", "vwap_pullback"]
 
 
 def test_orb_first_close_outside_only() -> None:

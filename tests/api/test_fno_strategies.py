@@ -36,10 +36,10 @@ def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> No
     _seed(session_factory)
     client.post("/api/auth/login", json=OWNER)
     items = {c["key"]: c for c in client.get("/api/fno/strategies").json()["items"]}
-    assert len(items) == 5
+    assert len(items) == 40
     orb = items["orb"]
     assert orb["status"] == "ok" and orb["passed"] is False
-    assert not any(c["alerts"] for c in items.values())  # the first five are watch only
+    assert not any(c["alerts"] for c in items.values())  # all watch only until switched on
     assert orb["train"]["trades"] == 1 and orb["test"]["trades"] == 2
     assert orb["test"]["avg_r"] == "0.50" and orb["skipped"] == {"too_risky": 2}
     assert "Only 2 test trades (need 40)" in orb["reasons"]
