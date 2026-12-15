@@ -3,13 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   checkValue,
   curvePath,
+  dayTypeRows,
   fmtR,
   revealed,
   skipLabel,
   yearPnl,
   years,
+  type BtSummary,
   type BtTrade,
   type SimCall,
+  type StrategyCard,
 } from "./strategies";
 
 const trade = (over: Partial<BtTrade> = {}): BtTrade => ({
@@ -64,6 +67,24 @@ describe("strategies", () => {
     const got = yearPnl([trade(), trade({ pnl: "-500.25" }), trade({ day: "2024-06-01", pnl: "100" })]);
     expect(got["2025"]).toBeCloseTo(1689.75);
     expect(got["2024"]).toBe(100);
+  });
+
+  it("lists the day-type groups in order and marks empty ones", () => {
+    const sum = (trades: number): BtSummary => ({
+      trades,
+      wins: 0,
+      win_rate: "0",
+      avg_r: "0.10",
+      profit_factor: null,
+      pnl: "100",
+      charges: "0",
+      max_dd_r: "0",
+    });
+    const card = { by_trend: { range: { train: sum(5), test: sum(3), passed: true, reasons: [] } } } as unknown as StrategyCard;
+    const rows = dayTypeRows(card);
+    expect(rows.map((r) => r.label)).toEqual(["With the trend", "Against the trend", "Range day", "Before 09:30"]);
+    expect(rows.map((r) => r.empty)).toEqual([true, true, false, true]);
+    expect(dayTypeRows({} as StrategyCard).every((r) => r.empty)).toBe(true);
   });
 
   it("labels skips", () => {

@@ -2,11 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, type Variants } from "motion/react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 
 import { RequireLogin } from "@/components/auth/require-login";
 import { CountUp } from "@/components/common/count-up";
 import { Switch } from "@/components/fno/book/shell";
+import { ByDayType } from "@/components/fno/strategies/day-type";
 import { BottomNav, PhoneTop } from "@/components/fno/phone/home";
 import { useDesktop } from "@/hooks/use-desktop";
 import { endpoints } from "@/lib/api";
@@ -50,6 +53,7 @@ const SETUP: [string, string][] = [
 
 function Strategies() {
   const desktop = useDesktop();
+  const pick = useSearchParams().get("s") ?? undefined; // ?s=<key>: that strategy (phone: its own page)
   const q = useQuery({ queryKey: ["fno-strategies"], queryFn: endpoints.fnoStrategies });
   if (q.error) return <p className="mt-20 text-center text-sm text-f-dn">{q.error.message}</p>;
   if (!q.data) return <p className="mt-20 text-center text-sm text-f-mu">Loading…</p>;
@@ -60,19 +64,19 @@ function Strategies() {
       <div className="flex h-dvh flex-col overflow-hidden text-f-tx">
         <PhoneTop />
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-5">
-          <Page items={items} desktop={false} owner={owner} />
+          {pick ? <PhoneDetail c={items.find((x) => x.key === pick)} owner={owner} /> : <Page items={items} desktop={false} owner={owner} />}
         </div>
         <BottomNav active="Strategies" />
       </div>
     );
   return (
     <div className="px-5 py-5 text-f-tx">
-      <Page items={items} desktop owner={owner} />
+      <Page items={items} desktop owner={owner} pick={pick} />
     </div>
   );
 }
 
-function Page({ items, desktop, owner }: { items: StrategyCard[]; desktop: boolean; owner: boolean }) {
+function Page({ items, desktop, owner, pick }: { items: StrategyCard[]; desktop: boolean; owner: boolean; pick?: string }) {
   return (
     <>
       <div className={desktop ? "flex items-end justify-between gap-6" : ""}>
@@ -106,7 +110,7 @@ function Page({ items, desktop, owner }: { items: StrategyCard[]; desktop: boole
         </motion.div>
         <Summary items={items} desktop={desktop} />
       </div>
-      {desktop ? <Board items={items} owner={owner} /> : <PhoneList items={items} owner={owner} />}
+      {desktop ? <Board items={items} owner={owner} pick={pick} /> : <PhoneList items={items} />}
     </>
   );
 }
@@ -189,8 +193,8 @@ function Gist({ c, compact = false }: { c: StrategyCard; compact?: boolean }) {
 }
 
 /** Desktop: the strategies on the left, the picked one in full on the right. */
-function Board({ items, owner }: { items: StrategyCard[]; owner: boolean }) {
-  const [picked, setPicked] = useState(items[0]?.key ?? "");
+function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; pick?: string }) {
+  const [picked, setPicked] = useState(pick ?? items[0]?.key ?? "");
   const c = items.find((x) => x.key === picked) ?? items[0];
   return (
     <div className="mt-5 grid grid-cols-[minmax(380px,460px)_1fr] items-start gap-4">
@@ -251,6 +255,7 @@ function Board({ items, owner }: { items: StrategyCard[]; owner: boolean }) {
                     <Checks c={c} single />
                   </div>
                 </div>
+                <ByDayType c={c} desktop />
                 <Footer c={c} />
                 <Trades k={c.key} tall />
               </>
@@ -274,100 +279,72 @@ function Footer({ c }: { c: StrategyCard }) {
   );
 }
 
-/** Phone: one dropdown row per strategy. */
-function PhoneList({ items, owner }: { items: StrategyCard[]; owner: boolean }) {
+/** Phone: one row per strategy; a tap opens its own page. */
+function PhoneList({ items }: { items: StrategyCard[] }) {
   return (
     <motion.div variants={list} initial="hidden" animate="show" className="mt-4 flex flex-col gap-2.5">
       {items.map((c) => (
-        <Card key={c.key} c={c} owner={owner} />
+        <motion.div key={c.key} variants={item} data-testid={`card-${c.key}`}>
+          <Link
+            href={`/fno/strategies?s=${c.key}`}
+            className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-f-ln bg-f-pn px-4 py-3 text-left transition-colors hover:border-f-ln2"
+          >
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate font-bold">{c.name}</h2>
+              <p className="truncate text-xs text-f-mu">{c.idea}</p>
+              <AlertTag c={c} />
+            </div>
+            <Gist c={c} />
+            <span className="flex-none text-xl text-f-z" aria-hidden>
+              ›
+            </span>
+          </Link>
+        </motion.div>
       ))}
     </motion.div>
   );
 }
 
-function Card({ c, owner }: { c: StrategyCard; owner: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [trades, setTrades] = useState(false);
+/** Phone: one strategy on its own page (Back returns to the list). */
+function PhoneDetail({ c, owner }: { c: StrategyCard | undefined; owner: boolean }) {
+  const back = (
+    <Link href="/fno/strategies" className="inline-flex items-center gap-1 py-2.5 text-sm font-semibold text-f-mu hover:text-f-tx">
+      ‹ Strategies
+    </Link>
+  );
+  if (!c)
+    return (
+      <>
+        {back}
+        <p className="mt-10 text-center text-sm text-f-mu">No such strategy.</p>
+      </>
+    );
   return (
-    <motion.section
-      variants={item}
-      className={`min-w-0 overflow-hidden rounded-xl border bg-f-pn transition-colors ${open ? "border-f-ln2" : "border-f-ln hover:border-f-ln2"}`}
-      data-testid={`card-${c.key}`}
-    >
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left"
-      >
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-bold">{c.name}</h2>
-          <p className="truncate text-xs text-f-mu">{c.idea}</p>
-          <AlertTag c={c} />
+    <motion.section initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22 }} data-testid="strategy-page">
+      {back}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold">{c.name}</h1>
+          <p className="text-xs text-f-mu">{c.idea}</p>
         </div>
-        <Gist c={c} />
-        <motion.span
-          animate={{ rotate: open ? 0 : 180 }}
-          transition={{ duration: 0.2 }}
-          className="grid h-7 w-7 flex-none place-items-center rounded-full border border-f-ln2 text-xs text-f-mu"
-          aria-hidden
-        >
-          ⌃
-        </motion.span>
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.28, ease: "easeInOut" }}
-            className="overflow-hidden"
-          >
-            <div className="border-t border-f-ln px-4 pb-4">
-              <div className="flex justify-end pt-3">
-                <AlertSwitch c={c} owner={owner} />
-              </div>
-              {c.train && c.test ? (
-                <>
-                  <Curve curve={c.curve} split={c.split} up={Number(c.test.pnl) > 0} />
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Period title="Train 2021–24" s={c.train} />
-                    <Period title="Test since 2025" s={c.test} strong />
-                  </div>
-                  <p className="mt-4 text-[10px] uppercase tracking-wide text-f-z">Rule for live alerts</p>
-                  <Checks c={c} />
-                  <div className="flex items-end justify-between gap-2">
-                    <Footer c={c} />
-                    <button
-                      type="button"
-                      onClick={() => setTrades(!trades)}
-                      className="flex-none rounded-md border border-f-ln2 px-2.5 py-1 text-xs font-semibold text-f-tx transition-colors hover:border-f-tx"
-                    >
-                      Trades {trades ? "⌃" : "⌄"}
-                    </button>
-                  </div>
-                  <AnimatePresence initial={false}>
-                    {trades && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25 }}
-                        className="overflow-hidden"
-                      >
-                        <Trades k={c.key} />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </>
-              ) : (
-                <Waiting />
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        <AlertSwitch c={c} owner={owner} />
+      </div>
+      {c.train && c.test ? (
+        <>
+          <Curve curve={c.curve} split={c.split} up={Number(c.test.pnl) > 0} />
+          <div className="mt-3 grid grid-cols-1 gap-2">
+            <Period title="Train 2021–24" s={c.train} />
+            <Period title="Test since 2025" s={c.test} strong />
+          </div>
+          <p className="mt-4 text-[10px] uppercase tracking-wide text-f-z">Rule for live alerts</p>
+          <Checks c={c} />
+          <ByDayType c={c} desktop={false} />
+          <Footer c={c} />
+          <Trades k={c.key} />
+        </>
+      ) : (
+        <Waiting />
+      )}
     </motion.section>
   );
 }

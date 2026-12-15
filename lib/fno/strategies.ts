@@ -29,7 +29,29 @@ export type StrategyCard = {
   checks: PassCheck[];
   curve: number[]; // running R total, thinned
   split: number | null; // curve index where the test years start
+  by_trend?: Record<string, TrendPart>; // with / against the day's trend, range day, before 09:30
 };
+
+/** The trades of one day-type group, judged by the same pass rule. */
+export type TrendPart = { train: BtSummary; test: BtSummary; passed: boolean; reasons: string[] };
+
+/** Day-type groups in display order. */
+export const DAY_TYPES: [string, string][] = [
+  ["with", "With the trend"],
+  ["against", "Against the trend"],
+  ["range", "Range day"],
+  ["forming", "Before 09:30"],
+];
+
+export type DayTypeRow = { key: string; label: string; part: TrendPart | null; empty: boolean };
+
+/** One row per day-type group; `empty` when it has no trades in either period. */
+export function dayTypeRows(c: StrategyCard): DayTypeRow[] {
+  return DAY_TYPES.map(([key, label]) => {
+    const part = c.by_trend?.[key] ?? null;
+    return { key, label, part, empty: !part || part.train.trades + part.test.trades === 0 };
+  });
+}
 
 export type PassCheck = { label: string; ok: boolean; value: string; need: string };
 

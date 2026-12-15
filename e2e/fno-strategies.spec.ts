@@ -26,6 +26,10 @@ test("F&O strategies on desktop: list on the left, the picked strategy in full o
   await expect(detail).toContainText("26000 CE"); // trades shown right away
   await detail.getByTestId("year-2025").click();
   await expect(detail).toContainText("-1.02R");
+  const dayType = detail.getByTestId("by-day-type");
+  await expect(dayType).toContainText("With the trend");
+  await expect(dayType).toContainText("✓ Passes");
+  await expect(dayType).toContainText("No trades"); // before 09:30 has none
 
   await page.getByTestId("card-sweep").getByRole("button").click();
   await expect(detail).toContainText("Liquidity sweep");
@@ -36,26 +40,38 @@ test("F&O strategies on desktop: list on the left, the picked strategy in full o
   expect(crashes).toEqual([]);
 });
 
-test("F&O strategies on the phone: dropdown rows with the details inside", async ({ page, isMobile }) => {
+test("F&O strategies on the phone: a tap opens the strategy's own page, Back returns", async ({
+  page,
+  isMobile,
+}) => {
   test.skip(!isMobile, "phone layout");
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/strategies");
   const orb = page.getByTestId("card-orb");
-  await expect(orb).toContainText("Alerts on");
-  await expect(page.getByTestId("card-sweep")).toContainText("Watch only · no alerts");
   await expect(orb).toContainText("+0.25R");
-  await expect(orb.getByTestId("r-curve")).toBeHidden();
-  await orb.getByRole("button", { name: /Opening range breakout/ }).click();
-  await expect(orb.getByTestId("r-curve")).toBeVisible();
-  await expect(orb.getByTestId("pass-checks")).toContainText("+₹1,50,000");
-  await orb.getByRole("button", { name: /^Trades/ }).click();
-  await expect(orb).toContainText("26000 CE");
-  await orb.getByTestId("year-2025").click();
-  await expect(orb).toContainText("-1.02R");
-  await orb.getByRole("button", { name: /Opening range breakout/ }).click();
-  await expect(orb.getByTestId("r-curve")).toBeHidden();
+  await expect(page.getByTestId("card-sweep")).toContainText("Watch only · no alerts");
+  await orb.getByRole("link").click();
+  await expect(page).toHaveURL(/\/fno\/strategies\?s=orb$/);
+  const detail = page.getByTestId("strategy-page");
+  await expect(detail).toContainText("Opening range breakout");
+  await expect(detail.getByTestId("r-curve")).toBeVisible();
+  await expect(detail.getByTestId("pass-checks")).toContainText("+₹1,50,000");
+  await expect(detail.getByTestId("by-day-type")).toContainText("Against the trend");
+  await expect(detail).toContainText("26000 CE");
+  await detail.getByTestId("year-2025").click();
+  await expect(detail).toContainText("-1.02R");
   const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(scroll).toBeLessThanOrEqual(inner);
+  await page.getByRole("link", { name: "‹ Strategies" }).click();
+  await expect(page).toHaveURL(/\/fno\/strategies$/);
+  await expect(page.getByTestId("card-sweep")).toBeVisible();
+});
+
+test("F&O strategy link on desktop opens the list with that strategy picked", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop layout");
+  await mockApi(page, { user: OWNER });
+  await page.goto("/fno/strategies?s=sweep");
+  await expect(page.getByTestId("strategy-detail")).toContainText("Liquidity sweep");
 });
 
 test("F&O simulator Replay: a call shows only once the clock reaches it", async ({ page, isMobile }) => {

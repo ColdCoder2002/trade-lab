@@ -170,6 +170,12 @@ export const fnoStrategiesMock = {
       ],
       curve: [0, 3, 1, 6, 9, passed ? 14 : 7],
       split: 3,
+      by_trend: {
+        with: { train: sum(80, "0.30", "60000.00"), test: sum(40, "0.40", "50000.00"), passed: true, reasons: [] },
+        against: { train: sum(20, "-0.50", "-30000.00"), test: sum(10, "-0.42", "-20000.00"), passed: false, reasons: ["x"] },
+        range: { train: sum(200, "0.20", "120000.00"), test: sum(70, "0.10", "60000.00"), passed: false, reasons: ["x"] },
+        forming: { train: sum(0, "0", "0.00"), test: sum(0, "0", "0.00"), passed: false, reasons: ["x"] },
+      },
     });
     return {
       items: [
