@@ -6,6 +6,7 @@ import {
   fmtR,
   revealed,
   skipLabel,
+  yearPnl,
   years,
   type BtTrade,
   type SimCall,
@@ -57,6 +58,12 @@ describe("strategies", () => {
       "2025",
       "2023",
     ]);
+  });
+
+  it("adds up each year's P&L", () => {
+    const got = yearPnl([trade(), trade({ pnl: "-500.25" }), trade({ day: "2024-06-01", pnl: "100" })]);
+    expect(got["2025"]).toBeCloseTo(1689.75);
+    expect(got["2024"]).toBe(100);
   });
 
   it("labels skips", () => {

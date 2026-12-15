@@ -24,7 +24,7 @@ test("F&O strategies on desktop: list on the left, the picked strategy in full o
   await expect(detail.getByTestId("r-curve")).toBeVisible();
   await expect(detail.getByTestId("pass-checks")).toContainText("+₹1,50,000");
   await expect(detail).toContainText("26000 CE"); // trades shown right away
-  await detail.getByRole("button", { name: "2025", exact: true }).click();
+  await detail.getByTestId("year-2025").click();
   await expect(detail).toContainText("-1.02R");
 
   await page.getByTestId("card-sweep").getByRole("button").click();
@@ -50,7 +50,7 @@ test("F&O strategies on the phone: dropdown rows with the details inside", async
   await expect(orb.getByTestId("pass-checks")).toContainText("+₹1,50,000");
   await orb.getByRole("button", { name: /^Trades/ }).click();
   await expect(orb).toContainText("26000 CE");
-  await orb.getByRole("button", { name: "2025", exact: true }).click();
+  await orb.getByTestId("year-2025").click();
   await expect(orb).toContainText("-1.02R");
   await orb.getByRole("button", { name: /Opening range breakout/ }).click();
   await expect(orb.getByTestId("r-curve")).toBeHidden();

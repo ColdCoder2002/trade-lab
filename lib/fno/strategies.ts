@@ -95,6 +95,16 @@ export function years(trades: BtTrade[]): string[] {
   return [...new Set(trades.map((t) => t.day.slice(0, 4)))].sort().reverse();
 }
 
+/** Net P&L (after charges) of each year's trades, in rupees. */
+export function yearPnl(trades: BtTrade[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const t of trades) {
+    const y = t.day.slice(0, 4);
+    out[y] = (out[y] ?? 0) + Number(t.pnl);
+  }
+  return out;
+}
+
 
 /** A check's value for display: "Rs 1234.5" becomes "+₹1,234.50". */
 export function checkValue(v: string): string {

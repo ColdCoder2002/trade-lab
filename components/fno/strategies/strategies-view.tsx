@@ -10,7 +10,7 @@ import { Switch } from "@/components/fno/book/shell";
 import { BottomNav, PhoneTop } from "@/components/fno/phone/home";
 import { useDesktop } from "@/hooks/use-desktop";
 import { endpoints } from "@/lib/api";
-import { rupees } from "@/lib/format";
+import { rupees, shortRupees } from "@/lib/format";
 import { clockLabel, dayLabel } from "@/lib/fno/sim";
 import {
   checkValue,
@@ -18,6 +18,7 @@ import {
   EXIT_LABEL,
   fmtR,
   skipLabel,
+  yearPnl,
   years,
   type BtSummary,
   type StrategyCard,
@@ -542,6 +543,7 @@ function Trades({ k, tall = false }: { k: string; tall?: boolean }) {
   });
   const all = useMemo(() => q.data?.trades ?? [], [q.data]);
   const ys = useMemo(() => years(all), [all]);
+  const net = useMemo(() => yearPnl(all), [all]);
   const [year, setYear] = useState<string | null>(null);
   const y = year ?? ys[0] ?? "";
   if (q.error) return <p className="mt-3 text-xs text-f-dn">{q.error.message}</p>;
@@ -555,9 +557,16 @@ function Trades({ k, tall = false }: { k: string; tall?: boolean }) {
             key={x}
             type="button"
             onClick={() => setYear(x)}
-            className={`rounded px-2 py-0.5 text-xs font-semibold transition-colors ${x === y ? "bg-f-am text-f-on" : "border border-f-ln2 text-f-mu hover:text-f-tx"}`}
+            data-testid={`year-${x}`}
+            className={`flex flex-col items-center rounded px-2 py-0.5 text-xs font-semibold leading-tight transition-colors ${x === y ? "bg-f-am text-f-on" : "border border-f-ln2 text-f-mu hover:text-f-tx"}`}
           >
             {x}
+            <span
+              className={`font-fmono text-[10px] tabular-nums ${x === y ? "" : (net[x] ?? 0) >= 0 ? "text-f-up" : "text-f-dn"}`}
+            >
+              {(net[x] ?? 0) >= 0 ? "+" : ""}
+              {shortRupees(net[x] ?? 0)}
+            </span>
           </button>
         ))}
       </div>
