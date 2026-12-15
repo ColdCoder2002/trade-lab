@@ -66,6 +66,10 @@ test("F&O journal: write why a trade was taken", async ({ page, isMobile }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/journal");
   await expect(page.getByRole("heading", { name: "Journal" })).toBeVisible();
+  await expect(page.getByTestId("trip-899")).toHaveCount(0);
+  const day = page.getByTestId("day-2026-12-14");
+  await expect(day).toHaveAttribute("aria-expanded", "false");
+  await day.click();
   const row = page.getByTestId("trip-899");
   await expect(row).toContainText("NIFTY 22 DEC 26150 PE");
   await row.click();

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { BookShell, Loading, money, Panel, tone } from "@/components/fno/book/shell";
 import { endpoints } from "@/lib/api";
@@ -37,9 +37,17 @@ function Journal({ desktop }: { desktop: boolean }) {
     return only ? all.filter((t) => istDay(t.opened_ts) === only || (t.closed_ts !== null && istDay(t.closed_ts) === only)) : all;
   }, [q.data, only]);
   const [picked, setPicked] = useState<number | null>(null);
+  const [opened, setOpened] = useState<Set<string>>(() => new Set(only ? [only] : []));
   if (!q.data) return <Loading error={q.error} />;
-  const sel = trips.find((t) => t.order_id === picked) ?? (desktop ? trips[0] : undefined);
+  const sel = trips.find((t) => t.order_id === picked);
   const days = groupByDay(trips);
+  const flip = (d: string) =>
+    setOpened((old) => {
+      const next = new Set(old);
+      if (next.has(d)) next.delete(d);
+      else next.add(d);
+      return next;
+    });
   const head = (
     <div className="flex flex-wrap items-center gap-2 pt-1">
       <h1 className="mr-auto text-xl font-bold">Journal</h1>
@@ -66,14 +74,13 @@ function Journal({ desktop }: { desktop: boolean }) {
         {head}
         <div className="mt-3 flex flex-col gap-4">
           {days.map(([d, list]) => (
-            <section key={d}>
-              <DayHead day={d} list={list} />
-              <div className="flex flex-col gap-2">
+            <Day key={d} day={d} list={list} open={opened.has(d)} flip={() => flip(d)}>
+              <div className="flex flex-col gap-2 pt-2">
                 {list.map((t) => (
                   <PhoneTrip key={t.order_id} t={t} open={picked === t.order_id} toggle={() => setPicked(picked === t.order_id ? null : t.order_id)} />
                 ))}
               </div>
-            </section>
+            </Day>
           ))}
         </div>
       </>
@@ -82,23 +89,24 @@ function Journal({ desktop }: { desktop: boolean }) {
     <>
       {head}
       <div className="mt-4 grid grid-cols-[minmax(420px,1fr)_minmax(420px,560px)] items-start gap-4">
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-2">
           {days.map(([d, list]) => (
-            <section key={d}>
-              <DayHead day={d} list={list} />
-              <div className="overflow-hidden rounded-xl border border-f-ln bg-f-pn">
+            <Day key={d} day={d} list={list} open={opened.has(d)} flip={() => flip(d)}>
+              <div className="mt-2 overflow-hidden rounded-xl border border-f-ln bg-f-pn">
                 {list.map((t) => (
                   <Row key={t.order_id} t={t} on={sel?.order_id === t.order_id} pick={() => setPicked(t.order_id)} />
                 ))}
               </div>
-            </section>
+            </Day>
           ))}
         </div>
-        {sel && (
-          <div className="sticky top-[62px]">
+        <div className="sticky top-[62px]">
+          {sel ? (
             <Detail key={sel.order_id} t={sel} />
-          </div>
-        )}
+          ) : (
+            <p className="rounded-xl border border-dashed border-f-ln p-6 text-center text-sm text-f-mu">Open a date and pick a trade.</p>
+          )}
+        </div>
       </div>
     </>
   );
@@ -113,13 +121,32 @@ function groupByDay(trips: FnoTrip[]): [string, FnoTrip[]][] {
   return [...out.entries()];
 }
 
-function DayHead({ day, list }: { day: string; list: FnoTrip[] }) {
+function Day({ day, list, open, flip, children }: { day: string; list: FnoTrip[]; open: boolean; flip: () => void; children: ReactNode }) {
   const net = list.reduce((n, t) => n + (t.closed_ts !== null ? Number(t.net) : 0), 0);
   return (
-    <div className="mb-1.5 flex items-baseline justify-between px-1 text-xs">
-      <span className="font-semibold text-f-mu">{dayLabel(day)}</span>
-      <span className={`font-fmono font-bold tabular-nums ${tone(net)}`}>{money(Math.round(net), true)}</span>
-    </div>
+    <section>
+      <button
+        type="button"
+        onClick={flip}
+        aria-expanded={open}
+        data-testid={`day-${day}`}
+        className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left ${open ? "border-f-ln2 bg-f-pn2" : "border-f-ln bg-f-pn hover:bg-f-pn2/60"}`}
+      >
+        <span className={`text-xs text-f-z transition-transform ${open ? "rotate-90" : ""}`}>▶</span>
+        <span className="text-sm font-semibold">{dayLabel(day)}</span>
+        <span className="text-xs text-f-z">
+          {list.length} trade{list.length === 1 ? "" : "s"}
+        </span>
+        <span className={`ml-auto font-fmono text-sm font-bold tabular-nums ${tone(net)}`}>{money(Math.round(net), true)}</span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
+            {children}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
   );
 }
 
