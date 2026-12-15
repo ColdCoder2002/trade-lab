@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 
 import { BookShell, Loading, money, Panel, tone } from "@/components/fno/book/shell";
 import { endpoints } from "@/lib/api";
-import { CLOSED_BY, type FnoNote, type FnoTrip } from "@/lib/fno/book";
+import { capitalPct, capitalUsed, CLOSED_BY, TRADING_CAPITAL, type FnoNote, type FnoTrip } from "@/lib/fno/book";
 import { dayLabel } from "@/lib/fno/sim";
 
 export function FnoJournalView() {
@@ -174,6 +174,8 @@ function PhoneTrip({ t, open, toggle }: { t: FnoTrip; open: boolean; toggle: () 
 }
 
 function Facts({ t }: { t: FnoTrip }) {
+  const used = capitalUsed(t.avg_entry, t.qty);
+  const ret = used > 0 ? (Number(t.net) / used) * 100 : 0;
   const items: [string, string, string?][] = [
     ["Entry", `₹${Number(t.avg_entry).toFixed(2)} · ${hm(t.opened_ts)}`],
     ["Exit", t.avg_exit && t.closed_ts ? `₹${Number(t.avg_exit).toFixed(2)} · ${hm(t.closed_ts)}` : "Open"],
@@ -181,6 +183,8 @@ function Facts({ t }: { t: FnoTrip }) {
     ["Closed by", t.closed_ts ? (CLOSED_BY[t.closed_by ?? ""] ?? t.closed_by ?? "") : "—"],
     ["Gross", money(t.gross, true), tone(t.gross)],
     ["Charges", money(t.charges)],
+    ["Capital", `${money(used)} · ${capitalPct(used, TRADING_CAPITAL)}%`],
+    ["Return", t.closed_ts ? `${ret >= 0 ? "+" : ""}${ret.toFixed(1)}%` : "—", t.closed_ts ? tone(ret) : undefined],
   ];
   return (
     <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">

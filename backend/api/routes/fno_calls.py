@@ -215,7 +215,7 @@ def list_calls(found: Found, db: Db) -> CallsOut:
             .join(FnoCallSend, FnoCallSend.call_id == FnoCall.id)
             .where(FnoCallSend.user_id == user.id, FnoCall.day >= since)
             .order_by(FnoCall.id.desc())
-        ).tuples()
+        )
     )
     s = calls.settings(db)
     on = calls.alert_switches(db)

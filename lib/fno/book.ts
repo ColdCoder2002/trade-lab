@@ -2,7 +2,7 @@
 
 export type FnoFunds = {
   total: string; // ₹10 lakh
-  locked: string; // never usable
+  locked: string; // 0: all of the wallet trades
   capital: string; // the part that trades
   equity: string; // capital + net P&L of closed trades
   available: string;
@@ -182,4 +182,42 @@ export function limitUsed(pnl: string, limit: string): number {
   const lim = Number(limit);
   if (loss <= 0 || lim <= 0) return 0;
   return Math.min(100, Math.round((loss / lim) * 100));
+}
+
+/** The paper wallet: all ₹10 lakh trades. */
+export const TRADING_CAPITAL = 1000000;
+
+export type HeatRange = "1m" | "3m" | "6m" | "1y" | "custom";
+export const HEAT_RANGES: [HeatRange, string][] = [
+  ["1m", "1 month"],
+  ["3m", "3 months"],
+  ["6m", "6 months"],
+  ["1y", "1 year"],
+  ["custom", "Custom dates"],
+];
+const RANGE_DAYS: Record<Exclude<HeatRange, "custom">, number> = { "1m": 30, "3m": 91, "6m": 182, "1y": 364 };
+
+/** First day shown for a heatmap range ending today ("YYYY-MM-DD"). */
+export function rangeStart(range: Exclude<HeatRange, "custom">, today: string): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - RANGE_DAYS[range]);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Days inside [from, to], with the green / red count. */
+export function inRange(days: FnoDay[], from: string, to: string): { days: FnoDay[]; green: number; red: number } {
+  const list = days.filter((d) => d.day >= from && d.day <= to);
+  return { days: list, green: list.filter((d) => Number(d.net) > 0).length, red: list.filter((d) => Number(d.net) < 0).length };
+}
+
+/** Money put into a trade: premium paid (long) or received (short) = price x quantity. */
+export function capitalUsed(avg: string | number | null, qty: number): number {
+  if (avg === null) return 0;
+  return Math.round(Number(avg) * Math.abs(qty) * 100) / 100;
+}
+
+/** Share of the trading capital, in %, one decimal. */
+export function capitalPct(used: number, capital: string | number): number {
+  const c = Number(capital);
+  return c > 0 ? Math.round((used / c) * 1000) / 10 : 0;
 }

@@ -58,7 +58,7 @@ def test_order_flow(
     ready: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     snap = ready.post("/api/fno/paper/sync").json()
-    assert snap["wallet"]["cash"] == "500000.00" and snap["market_open"] is True
+    assert snap["wallet"]["cash"] == "1000000.00" and snap["market_open"] is True
 
     placed = ready.post("/api/fno/paper/orders", json=BUY | {"stop": "80", "target": "130"}).json()
     assert placed["order"]["status"] == "FILLED" and placed["order"]["fill_price"] == "100.50"
@@ -304,11 +304,11 @@ def test_checks(ready: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Intraday orders close at 15:15" in rejected({})
 
 
-def test_wallet_has_no_reset_and_keeps_5_lakh_locked(ready: TestClient) -> None:
-    """Owner 2026-12-15: Rs 10 lakh wallet, Rs 5 lakh locked, no reset."""
+def test_wallet_is_10_lakh_with_no_reset(ready: TestClient) -> None:
+    """Owner 2026-12-15: Rs 10 lakh wallet, all of it trades, no reset."""
     assert ready.post("/api/fno/paper/reset").status_code == 404
     w = ready.post("/api/fno/paper/sync").json()["wallet"]
-    assert (w["opening"], w["locked"], w["cash"]) == ("1000000.00", "500000.00", "500000.00")
+    assert (w["opening"], w["locked"], w["cash"]) == ("1000000.00", "0.00", "1000000.00")
 
 
 def test_reconcile_job(ready: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

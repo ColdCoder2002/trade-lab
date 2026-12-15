@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { heatmap, level, limitUsed, monthLabels, type FnoDay } from "./book";
+import { capitalPct, capitalUsed, heatmap, inRange, rangeStart, level, limitUsed, monthLabels, type FnoDay } from "./book";
 
 const day = (d: string, net: number, trades = 1): FnoDay => ({ day: d, net: String(net), trades, wins: net > 0 ? 1 : 0 });
 
@@ -32,5 +32,30 @@ describe("limits", () => {
     expect(limitUsed("-5000", "10000")).toBe(50);
     expect(limitUsed("3000", "10000")).toBe(0);
     expect(limitUsed("-15000", "10000")).toBe(100);
+  });
+});
+
+describe("capital", () => {
+  it("is price x quantity, both sides", () => {
+    expect(capitalUsed("120.45", 195)).toBe(23487.75);
+    expect(capitalUsed("100", -65)).toBe(6500);
+    expect(capitalUsed(null, 65)).toBe(0);
+  });
+  it("shows the share of the trading capital", () => {
+    expect(capitalPct(23487.75, "500000.00")).toBe(4.7);
+    expect(capitalPct(10, 0)).toBe(0);
+  });
+});
+
+describe("heatmap range", () => {
+  it("starts 1 month to 1 year back", () => {
+    expect(rangeStart("1m", "2026-12-15")).toBe("2026-11-15");
+    expect(rangeStart("3m", "2026-12-15")).toBe("2026-09-15");
+    expect(rangeStart("1y", "2026-12-15")).toBe("2025-12-16");
+  });
+  it("keeps only the days inside and counts them", () => {
+    const r = inRange([day("2026-11-30", 50), day("2026-12-01", 100), day("2026-12-02", -20), day("2026-12-03", 0)], "2026-12-01", "2026-12-03");
+    expect(r.days.map((d) => d.day)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
+    expect([r.green, r.red]).toEqual([1, 1]);
   });
 });

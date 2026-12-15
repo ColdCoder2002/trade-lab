@@ -21,9 +21,9 @@ def test_needs_login(client: TestClient) -> None:
 def test_fresh_wallet(ready: TestClient) -> None:
     s = ready.get("/api/fno/paper/summary").json()
     f = s["funds"]
-    assert (f["total"], f["locked"], f["capital"]) == ("1000000.00", "500000.00", "500000.00")
-    assert f["available"] == "500000.00" and s["days"] == [] and s["totals"]["trades"] == 0
-    assert s["rules"]["blocked"] is None and s["rules"]["risk_rs"] == "5000"
+    assert (f["total"], f["locked"], f["capital"]) == ("1000000.00", "0.00", "1000000.00")
+    assert f["available"] == "1000000.00" and s["days"] == [] and s["totals"]["trades"] == 0
+    assert s["rules"]["blocked"] is None and s["rules"]["risk_rs"] == "10000"
 
 
 def test_a_losing_trade_shows_on_the_day_and_in_the_journal(

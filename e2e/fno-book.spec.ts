@@ -7,15 +7,14 @@ async function fits(page: Page) {
   expect(scroll).toBeLessThanOrEqual(inner);
 }
 
-test("F&O paper: ₹10 lakh wallet with ₹5 lakh locked, daily P&L heatmap, capital rules", async ({ page }) => {
+test("F&O paper: ₹10 lakh wallet, daily P&L heatmap, capital rules", async ({ page }) => {
   const crashes: string[] = [];
   page.on("pageerror", (e) => crashes.push(e.message));
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/paper");
   const funds = page.getByTestId("fno-funds");
   await expect(funds).toContainText("₹10,00,000");
-  await expect(funds).toContainText("Locked");
-  await expect(funds).toContainText("Trading capital");
+  await expect(funds).not.toContainText("Locked");
   const heat = page.getByTestId("fno-heatmap");
   await expect(heat.getByRole("link", { name: /2026-12-08: \+₹7,260/ })).toHaveClass(/bg-f-up(?!\/)/);
   await expect(heat.getByRole("link", { name: /2026-12-14: -₹4,870/ })).toHaveClass(/bg-f-dn/);
@@ -26,6 +25,41 @@ test("F&O paper: ₹10 lakh wallet with ₹5 lakh locked, daily P&L heatmap, cap
   await heat.getByRole("link", { name: /2026-12-14/ }).click();
   await expect(page).toHaveURL(/\/fno\/journal\?day=2026-12-14/);
   expect(crashes).toEqual([]);
+});
+
+test("F&O paper: heatmap range and open positions with their capital", async ({ page, isMobile }) => {
+  await mockApi(page, { user: OWNER });
+  const pos = {
+    token: "2001", symbol: "NIFTY22DEC2625850CE", opt: "CE", strike: "25850.00", expiry: "2026-12-22", lot_size: 65,
+    product: "MIS", qty: 195, avg: "120.45", ltp: "110.45", realized_today: "0", charges_today: "0",
+    stop: "95.00", target: "145.00", trail: null, opened_ts: 1765785600,
+  };
+  await page.route("**/api/fno/paper/sync", (r) =>
+    r.fulfill({
+      json: {
+        day: "2026-12-15", is_today: true,
+        wallet: { opening: "1000000.00", locked: "0.00", cash: "976512.25", premium_held: "23487.75", margin_held: "0.00", blocked: "0.00", realized: "0.00", charges: "20.00", resets: 0 },
+        today: { realized: "0", charges: "20", trades: 0, wins: 0, stops: 0 },
+        positions: [pos], orders: [], marks: [], market_open: true, server_ts: 1765785600,
+      },
+    }),
+  );
+  await page.goto("/fno/paper");
+  const open = page.getByTestId("fno-open-now");
+  await expect(open).toContainText("NIFTY 25,850 CE");
+  await expect(open).toContainText("-₹1,950");
+  await expect(open).toContainText("₹23,488");
+  await expect(open).toContainText("2.3%");
+  const heat = page.getByTestId("fno-heatmap");
+  const range = page.getByLabel("Heatmap range");
+  await range.selectOption("1m");
+  await expect(heat.getByRole("link", { name: /2026-12-08/ })).toBeVisible();
+  await range.selectOption("custom");
+  await page.getByLabel("From date").fill("2026-12-10");
+  await page.getByLabel("To date").fill("2026-12-11");
+  await expect(heat.getByRole("link", { name: /2026-12-08/ })).toHaveCount(0);
+  await expect(heat.getByRole("link", { name: /2026-12-11/ })).toBeVisible();
+  if (isMobile) await fits(page);
 });
 
 test("F&O journal: write why a trade was taken", async ({ page, isMobile }) => {

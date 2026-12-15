@@ -8,17 +8,22 @@ from backend.fno.paper.capital import Close
 from tests.fno.paper.helpers import DAY, at
 
 D = Decimal
+FIVE_LAKH = D(500000)  # the rules are percentages; the numbers below use Rs 5 lakh
 
 
 def gate(
     closes: list[Close], charges: dict[date, Decimal] | None = None, now: int | None = None
 ) -> capital.Gate:
-    return capital.check(closes, charges or {}, DAY, now or at(14, 0))
+    return capital.check(closes, charges or {}, DAY, now or at(14, 0), FIVE_LAKH)
 
 
 def test_fresh_wallet_trades_at_1_percent() -> None:
     g = gate([])
-    assert g.blocked is None and g.risk_pct == D(1) and g.equity == capital.CAPITAL
+    assert g.blocked is None and g.risk_pct == D(1) and g.equity == FIVE_LAKH
+    # the paper wallet: all Rs 10 lakh trades
+    ten_lakh = D(1000000)
+    assert ten_lakh == capital.CAPITAL
+    assert capital.check([], {}, DAY, at(14, 0)).equity == ten_lakh
 
 
 def test_daily_loss_limit_2_percent_counts_charges() -> None:
@@ -34,7 +39,7 @@ def test_weekly_and_monthly_limits() -> None:
         Close(at(10, 0, DAY + timedelta(days=d)), DAY + timedelta(days=d), D(-5000), False)
         for d in range(4)
     ]
-    g = capital.check(week, {}, fri, at(10, 0, fri))
+    g = capital.check(week, {}, fri, at(10, 0, fri), FIVE_LAKH)
     assert g.blocked is not None and "Weekly" in g.blocked and g.week_pnl == D(-20000)
     # the month: Rs 40,000 lost before this week (other weeks of January)
     old = [
@@ -45,7 +50,7 @@ def test_weekly_and_monthly_limits() -> None:
     more = [
         Close(at(10, 0, date(2026, 1, d)), date(2026, 1, d), D(-6000), False) for d in (12, 19, 26)
     ]
-    m = capital.check(old + more + week, {}, jan, at(10, 0, jan))
+    m = capital.check(old + more + week, {}, jan, at(10, 0, jan), FIVE_LAKH)
     assert m.blocked is not None and "Monthly" in m.blocked
 
 

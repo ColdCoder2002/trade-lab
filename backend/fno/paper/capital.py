@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from backend.reference import fno as rules
 
-CAPITAL = rules.PAPER_OPENING - rules.PAPER_LOCKED  # the part that trades
+CAPITAL = rules.PAPER_OPENING - rules.PAPER_LOCKED  # Rs 10 lakh, all of it trades
 RISK_PCT = Decimal(1)
 REDUCED_RISK_PCT = Decimal("0.5")
 DRAWDOWN_PCT = Decimal(5)  # below the peak: risk halves

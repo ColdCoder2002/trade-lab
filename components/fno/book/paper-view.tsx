@@ -3,12 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CountUp } from "@/components/common/count-up";
+import { OpenNow } from "@/components/fno/book/open-now";
 import { BookShell, Loading, money, Panel, tone } from "@/components/fno/book/shell";
 import { endpoints } from "@/lib/api";
-import { heatmap, limitUsed, monthLabels, type Cell, type FnoSummary } from "@/lib/fno/book";
+import { capitalPct, HEAT_RANGES, heatmap, inRange, limitUsed, monthLabels, rangeStart, type Cell, type FnoSummary, type HeatRange } from "@/lib/fno/book";
 import { dayLabel } from "@/lib/fno/sim";
 
 export function FnoPaperView() {
@@ -24,6 +25,7 @@ function Paper({ desktop }: { desktop: boolean }) {
       <div className="flex flex-col gap-3 pt-1">
         <h1 className="text-xl font-bold">Paper</h1>
         <Funds s={s} desktop={false} />
+        <OpenNow capital={s.funds.capital} desktop={false} />
         <Heat s={s} desktop={false} />
         <Rules s={s} />
         <Totals s={s} desktop={false} />
@@ -40,6 +42,7 @@ function Paper({ desktop }: { desktop: boolean }) {
       <Funds s={s} desktop />
       <div className="mt-4 grid grid-cols-[1fr_360px] items-start gap-4">
         <div className="flex min-w-0 flex-col gap-4">
+          <OpenNow capital={s.funds.capital} desktop />
           <Heat s={s} desktop />
           <Totals s={s} desktop />
         </div>
@@ -49,21 +52,19 @@ function Paper({ desktop }: { desktop: boolean }) {
   );
 }
 
-/** ₹10 lakh wallet: ₹5 lakh locked, ₹5 lakh trades. The total shows only here. */
+/** ₹10 lakh wallet, all of it trades. The total shows only here. */
 function Funds({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
   const f = s.funds;
   const net = Number(s.totals.net);
   const items: [string, string, string?][] = [
     ["Wallet", money(f.total)],
-    ["Locked", money(f.locked)],
-    ["Trading capital", money(f.capital)],
     ["Now", money(f.equity), tone(net)],
     ["Available", money(f.available)],
     ["In trades", money(f.in_use)],
   ];
   return (
     <div
-      className={`mt-3 overflow-hidden rounded-xl border border-f-ln bg-f-pn ${desktop ? "grid grid-cols-6 divide-x divide-f-ln" : "grid grid-cols-2 divide-f-ln [&>*]:border-f-ln [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+4)]:border-b"}`}
+      className={`mt-3 overflow-hidden rounded-xl border border-f-ln bg-f-pn ${desktop ? "grid grid-cols-4 divide-x divide-f-ln" : "grid grid-cols-2 divide-f-ln [&>*]:border-f-ln [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b"}`}
       data-testid="fno-funds"
     >
       {items.map(([k, v, c], i) => (
@@ -76,7 +77,7 @@ function Funds({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
         >
           <p className="text-[10px] uppercase tracking-wide text-f-z">
             {k}
-            {k === "Locked" && <span className="ml-1 normal-case text-f-z">· never used</span>}
+            {k === "In trades" && <span className="ml-1 normal-case text-f-z">· {capitalPct(Number(f.in_use), f.capital)}% of capital</span>}
           </p>
           <p className={`font-fmono font-bold tabular-nums ${desktop ? "text-lg" : "text-base"} ${c ?? "text-f-tx"}`}>{v}</p>
         </motion.div>
@@ -100,35 +101,60 @@ const ROWS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
 /** GitHub-style: one square per trading day; greener = bigger profit, redder = bigger loss. */
 function Heat({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
-  const from = s.totals.first_day ?? s.today;
-  const back = minus(s.today, desktop ? 26 * 7 : 120); // PC: half a year, squares fill the width
-  const weeks = heatmap(s.days, from < back ? from : back, s.today);
+  const [range, setRange] = useState<HeatRange>("6m");
+  const [from, setFrom] = useState(() => s.totals.first_day ?? rangeStart("1m", s.today));
+  const [to, setTo] = useState(s.today);
+  const start = range === "custom" ? from : rangeStart(range, s.today);
+  const end = range === "custom" ? (to < start ? start : to) : s.today;
+  const r = inRange(s.days, start, end);
+  const weeks = heatmap(r.days, start, end);
   const labels = monthLabels(weeks);
   const [hover, setHover] = useState<Cell | null>(null);
-  const t = s.totals;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // phone: the newest days are on the right, so open scrolled to the end
+    if (box.current) box.current.scrollLeft = box.current.scrollWidth;
+  }, [start, end]);
+  const pick = "rounded-md border border-f-ln bg-f-pn2 px-2 py-1 text-[11px] text-f-tx";
   return (
     <Panel
       title="Daily P&L"
       right={
-        <span className="text-[11px] text-f-z">
-          {t.first_day ? `Since ${dayLabel(t.first_day)}` : "No trades yet"} · <span className="text-f-up">{t.green_days} green</span> ·{" "}
-          <span className="text-f-dn">{t.red_days} red</span>
+        <span className="flex flex-wrap items-center justify-end gap-2 text-[11px] text-f-z">
+          <span>
+            <span className="text-f-up">{r.green} green</span> · <span className="text-f-dn">{r.red} red</span>
+          </span>
+          <select aria-label="Heatmap range" value={range} onChange={(e) => setRange(e.target.value as HeatRange)} className={pick}>
+            {HEAT_RANGES.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
         </span>
       }
     >
-      <div className={desktop ? "" : "overflow-x-auto pb-1"} data-testid="fno-heatmap">
+      {range === "custom" && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-f-z">
+          From
+          <input type="date" aria-label="From date" value={from} max={s.today} onChange={(e) => e.target.value && setFrom(e.target.value)} className={pick} />
+          to
+          <input type="date" aria-label="To date" value={to} max={s.today} onChange={(e) => e.target.value && setTo(e.target.value)} className={pick} />
+        </div>
+      )}
+      <div ref={box} className={desktop ? "" : "overflow-x-auto pb-1"} data-testid="fno-heatmap">
         <div
           className={desktop ? "grid gap-[4px]" : "grid w-max gap-[3px]"}
           style={{
-            gridTemplateColumns: desktop ? `28px repeat(${weeks.length}, minmax(0, 1fr))` : `28px repeat(${weeks.length}, 14px)`,
+            gridTemplateColumns: desktop ? `28px repeat(${weeks.length}, minmax(0, 56px))` : `28px repeat(${weeks.length}, 14px)`,
             gridTemplateRows: desktop ? "14px repeat(5, auto)" : "13px repeat(5, 14px)",
             gridAutoFlow: "column",
           }}
         >
           <span />
-          {ROWS.map((r) => (
-            <span key={r} className="self-center text-[9px] text-f-z">
-              {r}
+          {ROWS.map((d) => (
+            <span key={d} className="self-center text-[9px] text-f-z">
+              {d}
             </span>
           ))}
           {weeks.map((col, i) => [
@@ -136,7 +162,7 @@ function Heat({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
               {labels[i] ?? ""}
             </span>,
             ...col.map((c) =>
-              c.future ? (
+              c.future || c.day < start ? (
                 <span key={c.day} className={desktop ? "aspect-square" : ""} />
               ) : (
                 <Link
@@ -180,12 +206,6 @@ function Heat({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
       </div>
     </Panel>
   );
-}
-
-function minus(day: string, days: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - days);
-  return d.toISOString().slice(0, 10);
 }
 
 function Totals({ s, desktop }: { s: FnoSummary; desktop: boolean }) {
