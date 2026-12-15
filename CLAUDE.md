@@ -5,7 +5,7 @@ Full blueprint: `docs/PLAN.md`. Current status: `docs/PROGRESS.md`. **Read both 
 
 ## How we work (token-efficient)
 - One phase per chat. The user starts a chat with "Phase N shuru karo".
-- Do only the current phase's checklist. Any new idea goes to **Phase 6 backlog** in `docs/PLAN.md`; never build it mid-phase.
+- Do only the current phase's checklist. Any new idea goes to **Phase 10 backlog** in `docs/PLAN.md`; never build it mid-phase.
 - Whenever you add something the user did not explicitly ask for, tell them **what, why and the use case**.
 - **Step-by-step:** after each major step, explain what was done and wait for the user to say "done" before moving on.
 - End of phase: all tests green → update `docs/PROGRESS.md` → git commit.
