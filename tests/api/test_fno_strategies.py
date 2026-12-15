@@ -64,3 +64,13 @@ def test_trades_and_replay_calls(
     assert calls[0]["name"] == "Opening range breakout"
     none = client.get("/api/fno/sim/calls", params={"date": "2024-01-01"}).json()
     assert none["calls"] == []
+
+
+def test_card_shows_the_owners_switch(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    _seed(session_factory)
+    client.post("/api/auth/login", json=OWNER)
+    assert client.post("/api/fno/strategies/orb/alerts", json={"on": True}).status_code == 200
+    items = {c["key"]: c for c in client.get("/api/fno/strategies").json()["items"]}
+    assert items["orb"]["alerts"] is True and items["sweep"]["alerts"] is False

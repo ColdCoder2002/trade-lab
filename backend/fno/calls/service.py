@@ -8,6 +8,7 @@ crosses an open call's level; the 1-minute alarm calls it as the backup. The set
 locked for the whole run, so two runs never make the same call twice.
 """
 
+import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -30,6 +31,7 @@ from backend.db.models import (
     utcnow,
 )
 from backend.fno import config as fno_config
+from backend.fno.backtest import store as bt_store
 from backend.fno.backtest.strategy import Context, Strategy
 from backend.fno.calls import decide
 from backend.fno.data import store
@@ -83,6 +85,19 @@ def settings(db: Session, lock: bool = False) -> FnoCallSettings:
 def switched_on(db: Session) -> list[Strategy]:
     on = set(db.scalars(select(FnoStrategyAlert.strategy).where(FnoStrategyAlert.alerts)))
     return [s for s in ALL if s.key in on]
+
+
+def calling(db: Session, alerting: set[str]) -> list[Strategy]:
+    """The strategies that make live calls (owner 2026-12-15): the ones whose current backtest
+    passed, plus any the owner switched on. The rest stay on the Strategies page and in Replay."""
+    passed = {
+        r.strategy
+        for r in bt_store.rows(db)
+        if r.strategy in BY_KEY
+        and r.version == bt_store.version(BY_KEY[r.strategy])
+        and json.loads(r.card).get("passed")
+    }
+    return [st for st in ALL if st.key in passed or st.key in alerting]
 
 
 def alert_switches(db: Session) -> dict[str, bool]:
@@ -200,7 +215,7 @@ def run(
     if now < sess.open or now > sess.close + 300:
         return RunResult(False, note="market closed")
     s = settings(db, lock=True)
-    # every strategy makes calls (shown in the app); Telegram only for switched-on ones
+    # passed or switched-on strategies make calls (shown in the app); Telegram only for switched-on
     alerting = {st.key for st in switched_on(db)}
     calls = open_calls(db)
     if not ALL and not calls:
@@ -227,7 +242,8 @@ def run(
     try:
         out.closed = _track(db, market, calls, now, tick, sess.square_off)
         if tick is None:
-            out.made = _maybe_call(db, s, market, list(ALL), alerting, now, today, prices_for)
+            on = calling(db, alerting)
+            out.made = _maybe_call(db, s, market, on, alerting, now, today, prices_for)
     except Exception:
         db.rollback()
         s = settings(db, lock=True)

@@ -47,7 +47,7 @@ function Calls({ desktop }: { desktop: boolean }) {
       <div>
         <h1 className="text-xl font-bold">Calls</h1>
         <p className="mt-1 text-xs text-f-mu" data-testid="calls-on">
-          All strategies call here · Telegram:{" "}
+          Passed or switched-on strategies call here · Telegram:{" "}
           <b className="text-f-tx">{on.length ? on.map((s) => s.name).join(", ") : "off"}</b>{" "}
           ·{" "}
           <Link href="/fno/strategies" className="underline decoration-f-ln2 underline-offset-2 hover:text-f-tx">

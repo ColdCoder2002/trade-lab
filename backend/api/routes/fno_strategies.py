@@ -169,7 +169,7 @@ def cards(found: Found, db: Db) -> CardsOut:
                 key=s.key,
                 name=s.name,
                 idea=s.idea,
-                alerts=s.alerts,
+                alerts=switches.get(s.key, False),
                 status="ok" if row.version == store.version(s) else "outdated",
                 ran_at=row.ran_at,
                 days=row.days,

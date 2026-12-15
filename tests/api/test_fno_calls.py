@@ -2,6 +2,8 @@
 call at a 5-minute close (shadow mode: owner only, TEST), one-tap paper trade, the target
 hit on a tick, pause, and each user seeing only the calls sent to them."""
 
+import json
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -14,7 +16,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from backend.api.routes import fno_calls as routes
 from backend.api.routes import fno_journal
-from backend.db.models import FnoCall, TelegramLink, User
+from backend.db.models import FnoBacktest, FnoCall, TelegramLink, User
+from backend.fno.backtest import store as bt_store
 from backend.fno.backtest.strategy import Context, Signal, Strategy
 from backend.fno.calls import bot
 from backend.fno.calls import service as calls
@@ -135,9 +138,32 @@ def friend_of(c: TestClient) -> TestClient:
 RUN = "/api/cron/fno/calls/run"
 
 
-def test_every_strategy_calls_in_the_app_telegram_only_when_switched_on(
-    ready: TestClient, sent: list[Any], monkeypatch: pytest.MonkeyPatch
+def passed(session_factory: sessionmaker[Session], key: str = "test_up") -> None:
+    """Store a passing backtest for the test strategy (only passed or switched-on ones call)."""
+    with session_factory() as db:
+        bt_store.save(db, TEST, [], Counter(), [DAY])
+        row = db.get(FnoBacktest, key)
+        assert row is not None
+        row.card = json.dumps({"passed": True})
+        db.commit()
+
+
+def test_not_passed_and_switched_off_makes_no_call(
+    ready: TestClient, sent: list[Any], session_factory: sessionmaker[Session]
 ) -> None:
+    with session_factory() as db:  # a failed backtest: watch only
+        bt_store.save(db, TEST, [], Counter(), [DAY])
+    assert ready.post(RUN, json={}, headers=AUTH).json()["made"] == 0
+    assert ready.get("/api/fno/calls").json()["calls"] == [] and sent == []
+
+
+def test_passed_strategy_calls_in_the_app_telegram_only_when_switched_on(
+    ready: TestClient,
+    sent: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: sessionmaker[Session],
+) -> None:
+    passed(session_factory)
     assert ready.post(RUN, json={}).status_code == 401
     res = ready.post(RUN, json={}, headers=AUTH).json()
     # alerts off: the call is made and shown in the app, nothing goes to Telegram
@@ -243,6 +269,7 @@ def test_no_owner_login_sends_one_notice(
 def test_auto_paper_trade_switch_per_user(
     ready: TestClient, sent: list[Any], session_factory: sessionmaker[Session]
 ) -> None:
+    passed(session_factory)
     friend = friend_of(ready)
     assert (
         ready.post("/api/fno/calls/auto", json={"strategy": "nope", "on": True}).status_code == 404
