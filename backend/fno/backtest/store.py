@@ -54,6 +54,17 @@ def rows(db: Session) -> list[FnoBacktest]:
     return list(db.scalars(select(FnoBacktest)))
 
 
+def cards(db: Session) -> dict[str, tuple[int, dict[str, Any]]]:
+    """Each strategy's stored version and report card, without the trades (the big column)."""
+    q = select(FnoBacktest.strategy, FnoBacktest.version, FnoBacktest.card)
+    return {k: (v, json.loads(c)) for k, v, c in db.execute(q)}
+
+
+def current_cards(db: Session, by_key: dict[str, Strategy]) -> dict[str, dict[str, Any]]:
+    """The report cards that still match their strategy's rule (others are outdated)."""
+    return {k: c for k, (v, c) in cards(db).items() if k in by_key and v == version(by_key[k])}
+
+
 def trades_of(row: FnoBacktest) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = json.loads(zlib.decompress(row.trades))
     return out

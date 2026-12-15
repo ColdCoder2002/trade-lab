@@ -179,9 +179,9 @@ export const fnoStrategiesMock = {
     });
     return {
       items: [
-        card("orb", "Opening range breakout", true),
-        card("sweep", "Liquidity sweep (fake breakout)", false),
-        { ...card("rejection", "Rejection wick at a level", false), status: "not_run", train: null, test: null },
+        { ...card("orb", "Opening range breakout", true), tier: "pass", group: "Breakouts" },
+        { ...card("sweep", "Liquidity sweep (fake breakout)", false), tier: "near", group: "Reversal" },
+        { ...card("rejection", "Rejection wick at a level", false), status: "not_run", train: null, test: null, tier: "untested", group: "Reversal" },
       ],
     };
   },

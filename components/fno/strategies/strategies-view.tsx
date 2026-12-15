@@ -23,8 +23,17 @@ import {
   skipLabel,
   yearPnl,
   years,
+  BOARD_FILTERS,
+  inFilter,
+  leaderboard,
+  RANK_BY,
+  TIER_LABEL,
+  tierTone,
+  type BoardFilter,
   type BtSummary,
+  type RankKey,
   type StrategyCard,
+  type Tier,
 } from "@/lib/fno/strategies";
 
 export function FnoStrategiesView() {
@@ -192,85 +201,223 @@ function Gist({ c, compact = false }: { c: StrategyCard; compact?: boolean }) {
   );
 }
 
-/** Desktop: the strategies on the left, the picked one in full on the right. */
-function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; pick?: string }) {
-  const [picked, setPicked] = useState(pick ?? items[0]?.key ?? "");
-  const c = items.find((x) => x.key === picked) ?? items[0];
+const CHIP = { up: "border-f-up/45 text-f-up", am: "border-amber-500/45 text-amber-500", z: "border-f-ln2 text-f-z" } as const;
+
+function TierChip({ c }: { c: StrategyCard }) {
+  const t: Tier = c.tier ?? (c.test ? "fail" : "untested");
   return (
-    <div className="mt-5 grid min-h-0 flex-1 grid-cols-[minmax(380px,460px)_1fr] grid-rows-1 gap-4">
-      <motion.ul
-        variants={list}
-        initial="hidden"
-        animate="show"
-        className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain pr-1"
-        data-testid="strategy-list"
-      >
-        {items.map((x) => {
-          const on = x.key === c?.key;
-          return (
-            <motion.li key={x.key} variants={item} data-testid={`card-${x.key}`}>
-              <button
-                type="button"
-                onClick={() => setPicked(x.key)}
-                aria-pressed={on}
-                className={`relative flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${on ? "border-f-tx/40 bg-f-pn2" : "border-f-ln bg-f-pn hover:border-f-ln2"}`}
-              >
-                {on && (
-                  <motion.span
-                    layoutId="strategy-pick"
-                    className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-f-tx"
-                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-sm font-bold">{x.name}</h2>
-                  <AlertTag c={x} />
-                </div>
-                <Gist c={x} compact />
-              </button>
-            </motion.li>
-          );
-        })}
-      </motion.ul>
-      <AnimatePresence mode="wait">
-        {c && (
-          <motion.section
-            key={c.key}
-            initial={{ opacity: 0, x: 12 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -12 }}
-            transition={{ duration: 0.22 }}
-            className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-xl border border-f-ln bg-f-pn p-5"
-            data-testid="strategy-detail"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <h2 className="text-lg font-bold">{c.name}</h2>
-                <p className="text-sm text-f-mu">{c.idea}</p>
-              </div>
-              <AlertSwitch c={c} owner={owner} />
-            </div>
-            {c.train && c.test ? (
-              <>
-                <Curve curve={c.curve} split={c.split} up={Number(c.test.pnl) > 0} tall />
-                <div className="mt-3 grid grid-cols-3 gap-3">
-                  <Period title="Train 2021–24" s={c.train} />
-                  <Period title="Test since 2025" s={c.test} strong />
-                  <div className="rounded-lg border border-f-ln p-2.5">
-                    <p className="text-[10px] uppercase tracking-wide text-f-z">Rule for live alerts</p>
-                    <Checks c={c} single />
+    <span className={`whitespace-nowrap rounded-full border px-2 py-px text-[10px] font-bold ${CHIP[tierTone(t)]} ${t === "few" ? "border-dashed" : ""}`}>
+      {TIER_LABEL[t]}
+    </span>
+  );
+}
+
+/** Filter chips and "Rank by", shared by desktop and phone. */
+function Controls({
+  items,
+  f,
+  setF,
+  k,
+  setK,
+}: {
+  items: StrategyCard[];
+  f: BoardFilter;
+  setF: (f: BoardFilter) => void;
+  k: RankKey;
+  setK: (k: RankKey) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5 overflow-x-auto" data-testid="board-filters">
+      {BOARD_FILTERS.map((x) => (
+        <button
+          key={x}
+          type="button"
+          onClick={() => setF(x)}
+          aria-pressed={f === x}
+          className={`flex-none whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold ${f === x ? "border-f-tx bg-f-tx text-f-bg" : "border-f-ln text-f-mu hover:text-f-tx"}`}
+        >
+          {x} <span className="opacity-60">{items.filter((c) => inFilter(c, x)).length}</span>
+        </button>
+      ))}
+      <label className="ml-auto flex flex-none items-center gap-2 whitespace-nowrap pl-2 text-xs text-f-z">
+        Rank by
+        <select
+          value={k}
+          onChange={(e) => setK(e.target.value as RankKey)}
+          className="rounded-lg border border-f-ln bg-f-pn px-2 py-1 text-xs font-semibold text-f-tx"
+          aria-label="Rank by"
+        >
+          {RANK_BY.map(([v, n]) => (
+            <option key={v} value={v}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function useBoard(items: StrategyCard[]) {
+  const [f, setF] = useState<BoardFilter>("All");
+  const [k, setK] = useState<RankKey>("avg");
+  const rows = useMemo(() => leaderboard(items, k, f), [items, k, f]);
+  return { f, setF, k, setK, rows };
+}
+
+const RANK_TONE = ["", "text-yellow-400", "text-zinc-300", "text-amber-600"];
+
+function Rank({ n }: { n: number | null }) {
+  return <span className={`font-fmono text-xs ${n !== null && n <= 3 ? RANK_TONE[n] : "text-f-z"}`}>{n ?? "–"}</span>;
+}
+
+function AvgBar({ v }: { v: number }) {
+  const w = Math.min(Math.abs(v) / 0.6, 1) * 28;
+  return (
+    <span className="relative ml-2 inline-block h-1.5 w-14 overflow-hidden rounded-full bg-f-ln align-middle">
+      <i className={`absolute inset-y-0 ${v >= 0 ? "bg-f-up" : "bg-f-dn"}`} style={{ left: v >= 0 ? 28 : 28 - w, width: w }} />
+    </span>
+  );
+}
+
+const rTone = (v: number) => (v > 0 ? "text-f-up" : v < 0 ? "text-f-dn" : "text-f-z");
+const short = (v: string) => rupees(v, true).replace(/\.\d\d$/, "");
+
+/** Desktop: the leaderboard on the left, the picked strategy in full on the right. */
+function Board({ items, owner, pick }: { items: StrategyCard[]; owner: boolean; pick?: string }) {
+  const b = useBoard(items);
+  const [picked, setPicked] = useState(pick ?? b.rows[0]?.c.key ?? "");
+  const c = items.find((x) => x.key === picked) ?? b.rows[0]?.c;
+  const th = "sticky top-0 z-[1] whitespace-nowrap bg-f-pn2 px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-f-z";
+  const firstUnranked = b.rows.find((r) => r.rank === null)?.c.key;
+  return (
+    <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
+      <Controls items={items} {...b} />
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(460px,560px)] grid-rows-1 gap-4">
+        <div className="min-h-0 overflow-auto overscroll-contain rounded-xl border border-f-ln bg-f-pn" data-testid="strategy-list">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="text-right">
+                <th className={`${th} text-left`}>#</th>
+                <th className={`${th} text-left`}>Strategy</th>
+                <th className={`${th} text-left`}>Status</th>
+                <th className={th}>Test avg</th>
+                <th className={th}>PF</th>
+                <th className={th}>Win</th>
+                <th className={th}>Trades</th>
+                <th className={th}>Worst DD</th>
+                <th className={th}>Test P&amp;L</th>
+                <th className={th}>Train avg</th>
+                <th className={`${th} text-left`}>Pass rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              {b.rows.flatMap(({ c: x, rank }) => {
+                const on = x.key === c?.key;
+                const t = x.test;
+                const head =
+                  x.key === firstUnranked ? (
+                    <tr key={`sep-${x.key}`}>
+                      <td colSpan={11} className="border-t border-f-ln bg-f-bg px-2.5 py-1.5 text-[10px] uppercase tracking-wide text-f-z">
+                        Under 40 test trades or not tested · not ranked
+                      </td>
+                    </tr>
+                  ) : null;
+                const td = `border-t border-f-ln px-2.5 py-2 ${on ? "bg-f-pn2" : ""}`;
+                return [
+                  head,
+                  <tr
+                    key={x.key}
+                    onClick={() => setPicked(x.key)}
+                    className="cursor-pointer whitespace-nowrap text-right hover:[&>td]:bg-f-pn2"
+                    data-testid={`card-${x.key}`}
+                  >
+                    <td className={`${td} text-left ${on ? "shadow-[inset_3px_0_0_var(--f-tx)]" : ""}`}>
+                      <Rank n={rank} />
+                    </td>
+                    <td className={`${td} max-w-[220px] text-left`}>
+                      <button type="button" aria-pressed={on} onClick={() => setPicked(x.key)} className="block max-w-full truncate text-left font-semibold">
+                        {x.name}
+                      </button>
+                      {x.group && <span className="text-[10px] text-f-z">{x.group}</span>}
+                    </td>
+                    <td className={`${td} text-left`}>
+                      <TierChip c={x} />
+                    </td>
+                    {t ? (
+                      <>
+                        <td className={`${td} font-fmono font-bold tabular-nums ${rTone(Number(t.avg_r))}`}>
+                          {fmtR(t.avg_r)}
+                          <AvgBar v={Number(t.avg_r)} />
+                        </td>
+                        <td className={`${td} font-fmono tabular-nums`}>{t.profit_factor ?? "—"}</td>
+                        <td className={`${td} font-fmono tabular-nums`}>{Math.round(Number(t.win_rate))}%</td>
+                        <td className={`${td} font-fmono tabular-nums`}>{t.trades}</td>
+                        <td className={`${td} font-fmono tabular-nums`}>{Number(t.max_dd_r).toFixed(1)}R</td>
+                        <td className={`${td} font-fmono tabular-nums ${rTone(Number(t.pnl))}`}>{short(t.pnl)}</td>
+                        <td className={`${td} font-fmono tabular-nums ${x.train ? rTone(Number(x.train.avg_r)) : ""}`}>{x.train ? fmtR(x.train.avg_r) : "—"}</td>
+                        <td className={`${td} text-left font-fmono tracking-wider`}>
+                          {x.checks.map((k) => (
+                            <span key={k.label} title={k.label} className={k.ok ? "text-f-up" : "text-f-dn/75"}>
+                              {k.ok ? "✓" : "✗"}
+                            </span>
+                          ))}
+                        </td>
+                      </>
+                    ) : (
+                      <td colSpan={8} className={`${td} text-left text-xs text-f-z`}>
+                        {x.status === "outdated" ? "Rule changed" : "Not tested yet"}
+                      </td>
+                    )}
+                  </tr>,
+                ];
+              })}
+            </tbody>
+          </table>
+        </div>
+        <AnimatePresence mode="wait">
+          {c && (
+            <motion.section
+              key={c.key}
+              initial={{ opacity: 0, x: 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -12 }}
+              transition={{ duration: 0.22 }}
+              className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-xl border border-f-ln bg-f-pn p-5"
+              data-testid="strategy-detail"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="text-lg font-bold">{c.name}</h2>
+                  <p className="text-sm text-f-mu">{c.idea}</p>
+                  <div className="mt-1.5">
+                    <TierChip c={c} />
                   </div>
                 </div>
-                <ByDayType c={c} desktop />
-                <Footer c={c} />
-                <Trades k={c.key} tall />
-              </>
-            ) : (
-              <Waiting />
-            )}
-          </motion.section>
-        )}
-      </AnimatePresence>
+                <AlertSwitch c={c} owner={owner} />
+              </div>
+              {c.train && c.test ? (
+                <>
+                  <Curve curve={c.curve} split={c.split} up={Number(c.test.pnl) > 0} tall />
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <Period title="Train 2021–24" s={c.train} />
+                    <Period title="Test since 2025" s={c.test} strong />
+                  </div>
+                  <div className="mt-3 rounded-lg border border-f-ln p-2.5">
+                    <p className="text-[10px] uppercase tracking-wide text-f-z">Rule for live alerts</p>
+                    <Checks c={c} />
+                  </div>
+                  <ByDayType c={c} desktop />
+                  <Footer c={c} />
+                  <Trades k={c.key} tall />
+                </>
+              ) : (
+                <Waiting />
+              )}
+            </motion.section>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -285,29 +432,38 @@ function Footer({ c }: { c: StrategyCard }) {
   );
 }
 
-/** Phone: one row per strategy; a tap opens its own page. */
+/** Phone: the leaderboard as rows; a tap opens the strategy's own page. */
 function PhoneList({ items }: { items: StrategyCard[] }) {
+  const b = useBoard(items);
   return (
-    <motion.div variants={list} initial="hidden" animate="show" className="mt-4 flex flex-col gap-2.5">
-      {items.map((c) => (
-        <motion.div key={c.key} variants={item} data-testid={`card-${c.key}`}>
-          <Link
-            href={`/fno/strategies?s=${c.key}`}
-            className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-f-ln bg-f-pn px-4 py-3 text-left transition-colors hover:border-f-ln2"
-          >
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate font-bold">{c.name}</h2>
-              <p className="truncate text-xs text-f-mu">{c.idea}</p>
-              <AlertTag c={c} />
-            </div>
-            <Gist c={c} />
-            <span className="flex-none text-xl text-f-z" aria-hidden>
-              ›
-            </span>
-          </Link>
-        </motion.div>
-      ))}
-    </motion.div>
+    <>
+      <div className="mt-4">
+        <Controls items={items} {...b} />
+      </div>
+      <motion.div variants={list} initial="hidden" animate="show" className="mt-3 flex flex-col gap-2" data-testid="strategy-list">
+        {b.rows.map(({ c, rank }) => (
+          <motion.div key={c.key} variants={item} data-testid={`card-${c.key}`}>
+            <Link
+              href={`/fno/strategies?s=${c.key}`}
+              className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-f-ln bg-f-pn px-3 py-3 text-left transition-colors hover:border-f-ln2"
+            >
+              <span className="w-5 flex-none text-center">
+                <Rank n={rank} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-sm font-bold">{c.name}</h2>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <TierChip c={c} />
+                  {c.group && <span className="truncate text-[10px] text-f-z">{c.group}</span>}
+                </div>
+                <AlertTag c={c} />
+              </div>
+              <Gist c={c} compact />
+            </Link>
+          </motion.div>
+        ))}
+      </motion.div>
+    </>
   );
 }
 

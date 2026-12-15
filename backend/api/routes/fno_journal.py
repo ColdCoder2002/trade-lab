@@ -192,6 +192,14 @@ def _calls(db: Session, user_id: int, order_ids: list[int]) -> dict[int, str]:
         if oid is not None:
             s = BY_KEY.get(key)
             out[oid] = s.name if s else key
+    # watch signals are cleared the next day: their trades keep a plain label
+    watch = select(FnoPaperOrder.id).where(
+        FnoPaperOrder.user_id == user_id,
+        FnoPaperOrder.id.in_(order_ids),
+        FnoPaperOrder.source == "watch",
+    )
+    for oid in db.scalars(watch):
+        out.setdefault(oid, "Watch signal")
     return out
 
 

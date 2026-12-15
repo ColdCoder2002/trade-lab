@@ -22,3 +22,19 @@ ALL: tuple[Strategy, ...] = tuple(
     for s in FIRST5 + BREAKOUTS + TREND + REVERSAL + PATTERNS
 )
 BY_KEY = {s.key: s for s in ALL}
+
+# The leaderboard's groups (the first 5 sit with the family they belong to).
+FIRST5_GROUP = {
+    "orb": "Breakouts",
+    "pdh_retest": "Breakouts",
+    "rejection": "Reversal",
+    "sweep": "Reversal",
+    "vwap_pullback": "Trend",
+}
+GROUP: dict[str, str] = {
+    **FIRST5_GROUP,
+    **{s.key: "Breakouts" for s in BREAKOUTS},
+    **{s.key: "Trend" for s in TREND},
+    **{s.key: "Reversal" for s in REVERSAL},
+    **{s.key: "Patterns" for s in PATTERNS},
+}

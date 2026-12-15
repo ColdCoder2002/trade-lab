@@ -6,10 +6,11 @@ and on the test years an average of at least +0.15R per trade, at least 40 trade
 factor of at least 1.2 and a worst drawdown of at most 12R. Win rate is shown, not a rule.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any, Literal
 
 from backend.fno.backtest.engine import Trade
 
@@ -155,3 +156,40 @@ def card(trades: Iterable[Trade]) -> Card:
     whole = _part(ts)
     groups = {g: _part([t for t in ts if trend_group(t) == g]) for g in TREND_GROUPS}
     return Card(whole.train, whole.test, whole.passed, whole.reasons, groups)
+
+
+def summary_of(d: Mapping[str, Any]) -> Summary:
+    """A Summary back from a stored card (its numbers are strings)."""
+    pf = d.get("profit_factor")
+    return Summary(
+        trades=int(d["trades"]),
+        wins=int(d["wins"]),
+        win_rate=Decimal(str(d["win_rate"])),
+        avg_r=Decimal(str(d["avg_r"])),
+        profit_factor=None if pf in (None, "None") else Decimal(str(pf)),
+        pnl=Decimal(str(d["pnl"])),
+        charges=Decimal(str(d["charges"])),
+        max_dd_r=Decimal(str(d["max_dd_r"])),
+    )
+
+
+Tier = Literal["live", "pass", "near", "few", "fail", "untested"]
+NEAR_MISSES = 2
+
+
+def tier(c: Mapping[str, Any] | None, alerts: bool) -> Tier:
+    """How far a strategy can be trusted, for the leaderboard and the watch signals: live =
+    switched on for Telegram; pass = passed; few = under 40 test trades (luck); near = made
+    money in the test years and misses at most 2 rules; fail = the rest; untested = no
+    current backtest."""
+    if alerts:
+        return "live"
+    if c is None:
+        return "untested"
+    if c.get("passed"):
+        return "pass"
+    train, test = summary_of(c["train"]), summary_of(c["test"])
+    if test.trades < MIN_TRADES:
+        return "few"
+    misses = sum(1 for k in checks(train, test) if not k.ok)
+    return "near" if test.pnl > 0 and misses <= NEAR_MISSES else "fail"

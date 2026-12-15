@@ -51,6 +51,10 @@ def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> No
     assert items["rejection"]["status"] == "not_run" and items["rejection"]["train"] is None
     assert set(orb["by_trend"]) == {"with", "against", "range", "forming"}
     assert orb["by_trend"]["forming"]["test"]["trades"] == 2  # the test trades carry no day type
+    # leaderboard: 2 test trades = luck; outdated / not run = untested; every one has a group
+    assert orb["tier"] == "few" and items["sweep"]["tier"] == "untested"
+    assert items["rejection"]["tier"] == "untested"
+    assert {c["group"] for c in items.values()} == {"Breakouts", "Trend", "Reversal", "Patterns"}
 
 
 def test_trades_and_replay_calls(

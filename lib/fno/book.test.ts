@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { capitalPct, capitalUsed, heatmap, inRange, rangeStart, level, limitUsed, monthLabels, type FnoDay } from "./book";
+import {
+  autoShown,
+  capitalPct,
+  capitalUsed,
+  heatmap,
+  inRange,
+  rangeStart,
+  level,
+  limitUsed,
+  monthLabels,
+  todayItems,
+  type FnoCall,
+  type FnoCalls,
+  type FnoDay,
+  type FnoWatch,
+} from "./book";
 
 const day = (d: string, net: number, trades = 1): FnoDay => ({ day: d, net: String(net), trades, wins: net > 0 ? 1 : 0 });
 
@@ -57,5 +72,40 @@ describe("heatmap range", () => {
     const r = inRange([day("2026-11-30", 50), day("2026-12-01", 100), day("2026-12-02", -20), day("2026-12-03", 0)], "2026-12-01", "2026-12-03");
     expect(r.days.map((d) => d.day)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
     expect([r.green, r.red]).toEqual([1, 1]);
+  });
+});
+
+describe("calls page today", () => {
+  const call = (over: Partial<FnoCall> = {}): FnoCall =>
+    ({ id: 1, day: "2026-12-15", strategy: "x", strategy_name: "X", reason: "r", at_ts: 100, valid_till: 700, status: "OPEN", ...over }) as FnoCall;
+  const watch = (over: Partial<FnoWatch> = {}): FnoWatch =>
+    ({ id: 9, at_ts: 200, side: "CE", skipped: false, call_id: null, strategies: [], valid_till: 800, ...over }) as FnoWatch;
+  const page = (calls: FnoCall[], w: FnoWatch[]): FnoCalls =>
+    ({ calls, watch: w, today: "2026-12-15", switches: [], auto: [] }) as unknown as FnoCalls;
+
+  it("splits what can still be taken from the rest, newest first", () => {
+    const why = [{ key: "x", name: "X", tier: "live", reason: "r" }, { key: "y", name: "Y", tier: "near", reason: "s" }];
+    const d = page(
+      [call(), call({ id: 2, day: "2026-12-14" })],
+      [watch(), watch({ id: 10, at_ts: 100, call_id: 1, strategies: why }), watch({ id: 11, skipped: true }), watch({ id: 12, at_ts: 50, valid_till: 60 })],
+    );
+    const t = todayItems(d, 650);
+    expect(t.live.map((i) => i.kind)).toEqual(["watch", "call"]);
+    expect(t.earlier.map((i) => (i.kind === "watch" ? i.watch.id : i.call.id))).toEqual([12]);
+    const c = t.live[1]!;
+    expect(c.kind === "call" && c.why.map((w) => w.key)).toEqual(["x", "y"]);
+    // after 10 minutes nothing can be taken; "calls only" hides the watch signals
+    expect(todayItems(d, 900).live).toEqual([]);
+    expect(todayItems(d, 650, true).live.map((i) => i.kind)).toEqual(["call"]);
+  });
+
+  it("a call without its watch row shows its own strategy", () => {
+    const [i] = todayItems(page([call()], []), 0).live;
+    expect(i?.kind === "call" && i.why).toEqual([{ key: "x", name: "X", tier: "live", reason: "r" }]);
+  });
+
+  it("auto switches shown before All 40 opens", () => {
+    const d = { switches: [{ key: "a", name: "A", alerts: true }, { key: "b", name: "B", alerts: false }, { key: "c", name: "C", alerts: false }], auto: ["c"] } as unknown as FnoCalls;
+    expect(autoShown(d).map((s) => s.key)).toEqual(["a", "c"]);
   });
 });

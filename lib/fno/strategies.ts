@@ -30,7 +30,82 @@ export type StrategyCard = {
   curve: number[]; // running R total, thinned
   split: number | null; // curve index where the test years start
   by_trend?: Record<string, TrendPart>; // with / against the day's trend, range day, before 09:30
+  tier?: Tier; // leaderboard: how far it can be trusted
+  group?: string; // Breakouts | Trend | Reversal | Patterns
 };
+
+/** live = Telegram on; pass = passed; near = made money in the test years, misses 1-2 rules;
+ * few = under 40 test trades (luck); fail; untested = no current backtest. */
+export type Tier = "live" | "pass" | "near" | "few" | "fail" | "untested";
+
+export const TIER_LABEL: Record<Tier, string> = {
+  live: "Live",
+  pass: "Passed",
+  near: "Close miss",
+  few: "Few trades",
+  fail: "Fail",
+  untested: "Not tested",
+};
+
+/** Dot / chip colour class of a tier. */
+export function tierTone(t: string): "up" | "am" | "z" {
+  return t === "live" || t === "pass" ? "up" : t === "near" ? "am" : "z";
+}
+
+export type RankKey = "avg" | "pf" | "win" | "dd" | "pnl" | "trades" | "train";
+
+export const RANK_BY: [RankKey, string][] = [
+  ["avg", "Test average R"],
+  ["pf", "Profit factor"],
+  ["win", "Win rate"],
+  ["dd", "Smallest drawdown"],
+  ["pnl", "Test P&L"],
+  ["trades", "Test trades"],
+  ["train", "Train average R"],
+];
+
+export const BOARD_FILTERS = ["All", "Passed", "Close misses", "Breakouts", "Trend", "Reversal", "Patterns"] as const;
+export type BoardFilter = (typeof BOARD_FILTERS)[number];
+
+export function inFilter(c: StrategyCard, f: BoardFilter): boolean {
+  if (f === "All") return true;
+  if (f === "Passed") return c.tier === "live" || c.tier === "pass";
+  if (f === "Close misses") return c.tier === "near";
+  return c.group === f;
+}
+
+function rankValue(c: StrategyCard, k: RankKey): number {
+  const t = c.test;
+  if (!t) return -Infinity;
+  switch (k) {
+    case "avg":
+      return Number(t.avg_r);
+    case "pf":
+      return t.profit_factor === null ? Infinity : Number(t.profit_factor);
+    case "win":
+      return Number(t.win_rate);
+    case "dd":
+      return -Number(t.max_dd_r);
+    case "pnl":
+      return Number(t.pnl);
+    case "trades":
+      return t.trades;
+    case "train":
+      return c.train ? Number(c.train.avg_r) : -Infinity;
+  }
+}
+
+export type BoardRow = { c: StrategyCard; rank: number | null };
+
+/** The leaderboard: best first by `k`; under 40 test trades or untested go last, unranked
+ * (their numbers are luck or missing). */
+export function leaderboard(items: StrategyCard[], k: RankKey, f: BoardFilter = "All"): BoardRow[] {
+  const unranked = (c: StrategyCard) => c.tier === "few" || c.tier === "untested" || !c.test;
+  const rows = items.filter((c) => inFilter(c, f));
+  rows.sort((a, b) => Number(unranked(a)) - Number(unranked(b)) || rankValue(b, k) - rankValue(a, k));
+  let n = 0;
+  return rows.map((c) => ({ c, rank: unranked(c) ? null : ++n }));
+}
 
 /** The trades of one day-type group, judged by the same pass rule. */
 export type TrendPart = { train: BtSummary; test: BtSummary; passed: boolean; reasons: string[] };

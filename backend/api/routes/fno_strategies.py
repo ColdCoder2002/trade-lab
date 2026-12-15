@@ -15,9 +15,9 @@ from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.models import FnoBacktest
 from backend.fno.backtest import store
-from backend.fno.backtest.report import TRAIN_END, Summary, checks
+from backend.fno.backtest.report import TRAIN_END, Summary, checks, tier
 from backend.fno.calls import service as live_calls
-from backend.fno.strategies import ALL, BY_KEY
+from backend.fno.strategies import ALL, BY_KEY, GROUP
 
 router = APIRouter()
 
@@ -73,6 +73,8 @@ class CardOut(BaseModel):
     idea: str
     status: Literal["ok", "outdated", "not_run"]  # outdated: the rule changed since the run
     alerts: bool  # False = watch only: shown here and in Replay, never sent live
+    tier: str = "untested"  # live | pass | near | few | fail | untested (leaderboard)
+    group: str = ""  # Breakouts | Trend | Reversal | Patterns
     ran_at: datetime | None = None
     days: int = 0
     first_day: date | None = None
@@ -167,10 +169,13 @@ def cards(found: Found, db: Db) -> CardsOut:
                     idea=s.idea,
                     status="not_run",
                     alerts=switches.get(s.key, False),
+                    tier=tier(None, switches.get(s.key, False)),
+                    group=GROUP.get(s.key, ""),
                 )
             )
             continue
         c = json.loads(row.card)
+        ok = row.version == store.version(s)
         train, test = SummaryOut(**c["train"]), SummaryOut(**c["test"])
         curve, split = _curve(_trades(row))
         out.append(
@@ -179,7 +184,9 @@ def cards(found: Found, db: Db) -> CardsOut:
                 name=s.name,
                 idea=s.idea,
                 alerts=switches.get(s.key, False),
-                status="ok" if row.version == store.version(s) else "outdated",
+                status="ok" if ok else "outdated",
+                tier=tier(c if ok else None, switches.get(s.key, False)),
+                group=GROUP.get(s.key, ""),
                 ran_at=row.ran_at,
                 days=row.days,
                 first_day=row.first_day,

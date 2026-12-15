@@ -16,7 +16,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol, cast
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.core import config
@@ -27,14 +27,18 @@ from backend.db.models import (
     FnoCallSend,
     FnoCallSettings,
     FnoStrategyAlert,
+    FnoWatchSend,
+    FnoWatchSignal,
     User,
     utcnow,
 )
 from backend.fno import config as fno_config
 from backend.fno.backtest import store as bt_store
+from backend.fno.backtest.report import Tier, tier
 from backend.fno.backtest.strategy import Context, Strategy
 from backend.fno.calls import decide
 from backend.fno.data import store
+from backend.fno.data.contracts import Contract
 from backend.fno.live.chain import near_future
 from backend.fno.live.charts import first_day
 from backend.fno.paper import history, orders, service
@@ -87,17 +91,20 @@ def switched_on(db: Session) -> list[Strategy]:
     return [s for s in ALL if s.key in on]
 
 
-def calling(db: Session, alerting: set[str]) -> list[Strategy]:
+def calling(
+    db: Session, alerting: set[str], cards: dict[str, dict[str, object]] | None = None
+) -> list[Strategy]:
     """The strategies that make live calls (owner 2026-12-15): the ones whose current backtest
-    passed, plus any the owner switched on. The rest stay on the Strategies page and in Replay."""
-    passed = {
-        r.strategy
-        for r in bt_store.rows(db)
-        if r.strategy in BY_KEY
-        and r.version == bt_store.version(BY_KEY[r.strategy])
-        and json.loads(r.card).get("passed")
-    }
+    passed, plus any the owner switched on. The rest show as watch signals only."""
+    if cards is None:
+        cards = bt_store.current_cards(db, BY_KEY)
+    passed = {k for k, c in cards.items() if c.get("passed")}
     return [st for st in ALL if st.key in passed or st.key in alerting]
+
+
+def tiers(cards: dict[str, dict[str, object]], alerting: set[str]) -> dict[str, Tier]:
+    """Each strategy's trust tier (leaderboard rule) for the watch signals."""
+    return {st.key: tier(cards.get(st.key), st.key in alerting) for st in ALL}
 
 
 def alert_switches(db: Session) -> dict[str, bool]:
@@ -242,8 +249,11 @@ def run(
     try:
         out.closed = _track(db, market, calls, now, tick, sess.square_off)
         if tick is None:
-            on = calling(db, alerting)
-            out.made = _maybe_call(db, s, market, on, alerting, now, today, prices_for)
+            cards = bt_store.current_cards(db, BY_KEY)  # the cards only, never the trades
+            on = calling(db, alerting, cards)
+            out.made = _maybe_call(
+                db, s, market, on, alerting, now, today, prices_for, tiers(cards, alerting)
+            )
     except Exception:
         db.rollback()
         s = settings(db, lock=True)
@@ -370,7 +380,10 @@ def _maybe_call(
     now: int,
     today: date,
     prices_for: PricesFor | None = None,
+    tier_of: dict[str, Tier] | None = None,
 ) -> int:
+    """At a fresh 5-minute close: every strategy looks at it (watch signals, app only), and the
+    calling ones may make a call. Returns the number of calls made (0 or 1)."""
     close_ts = _bar_due(s, now, today)
     if close_ts is None:
         return 0
@@ -378,9 +391,11 @@ def _maybe_call(
     db.flush()
     if decide.too_late_or_early(close_ts) or now >= clock.session(today).square_off - 15 * 60:
         return 0
+    clear_old_watch(db, today)
     todays = calls_on(db, today)
-    if len(todays) >= decide.MAX_CALLS_A_DAY or any(c.status == OPEN for c in todays):
-        return 0
+    may_call = bool(on) and (
+        len(todays) < decide.MAX_CALLS_A_DAY and not any(c.status == OPEN for c in todays)
+    )
     index5 = market.index5(first_day(today, 3), today)
     done = decide.closed(index5, close_ts)
     if not done or done[-1].ts != close_ts - decide.BAR_S:
@@ -398,52 +413,114 @@ def _maybe_call(
     if base is None:
         return 0
     # levels are worked out once; each strategy only differs in its own trades today
-    ctxs: dict[str, Context] = {
-        st.key: replace(base, trades_today=sum(1 for c in todays if c.strategy == st.key))
-        for st in on
-    }
-    picked = decide.pick(on, ctxs)
-    if picked is None or not picked.signal.valid_at(spot):
-        return 0
-    sig = picked.signal
+    seen = _watch_counts(db, today)
+    hits = decide.scan(
+        ALL, {st.key: replace(base, trades_today=seen.get(st.key, 0)) for st in ALL}, spot
+    )
+    call: FnoCall | None = None
+    if may_call:
+        ctxs: dict[str, Context] = {
+            st.key: replace(base, trades_today=sum(1 for c in todays if c.strategy == st.key))
+            for st in on
+        }
+        picked = decide.pick(on, ctxs)
+        if picked is not None and picked.signal.valid_at(spot):
+            hits = decide.with_call(hits, picked)
+            call = _make_call(
+                db,
+                s,
+                market,
+                picked,
+                hits,
+                alerting,
+                spot,
+                expiry,
+                today,
+                now,
+                close_ts,
+                prices_for,
+            )
+    _save_watch(db, s, market, hits, call, spot, expiry, today, now, close_ts, tier_of or {})
+    return 1 if call is not None else 0
+
+
+@dataclass(frozen=True)
+class Option:
+    contract: Contract
+    strike: Decimal
+    premiums: decide.Premiums
+
+
+def _option(
+    db: Session,
+    market: Market,
+    side: Opt,
+    spot: Decimal,
+    expiry: date,
+    today: date,
+    now: int,
+    stop_level: Decimal,
+    target_level: Decimal,
+) -> Option | None:
+    """The ATM option of the nearest expiry with its entry, stop and target premiums."""
     chain = [
         c
         for c in store.chain_contracts(db, NIFTY.key, expiry, today)
-        if c.kind == sig.side and c.strike is not None and c.expiry == expiry
+        if c.kind == side and c.strike is not None and c.expiry == expiry
     ]
     strike = decide.atm(spot, [c.strike for c in chain if c.strike is not None])
     contract = next((c for c in chain if c.strike == strike), None)
     if contract is None or strike is None:
-        return 0
+        return None
     q = market.quotes([contract.token]).get(contract.token)
     if q is None:
-        return 0
+        return None
     entry = q.ask or q.ltp
     mid = (q.bid + q.ask) / 2 if q.bid and q.ask else q.ltp
     p = decide.premiums(
-        sig.side,
+        side,
         strike,
         expiry,
         datetime.fromtimestamp(now, clock.IST),
         spot,
         entry,
         mid,
-        sig.stop,
-        sig.target,
+        stop_level,
+        target_level,
         fno_config.RISK_FREE_RATE,
     )
-    if p is None:
-        return 0
+    return None if p is None else Option(contract, strike, p)
+
+
+def _make_call(
+    db: Session,
+    s: FnoCallSettings,
+    market: Market,
+    picked: decide.Pick,
+    hits: list[decide.Hit],
+    alerting: set[str],
+    spot: Decimal,
+    expiry: date,
+    today: date,
+    now: int,
+    close_ts: int,
+    prices_for: PricesFor | None,
+) -> FnoCall | None:
+    sig = picked.signal
+    opt = _option(db, market, sig.side, spot, expiry, today, now, sig.stop, sig.target)
+    if opt is None:
+        return None
+    p = opt.premiums
     lead = picked.strategies[0]
     call = FnoCall(
         day=today,
         strategy=lead.key,
         side=sig.side,
-        token=contract.token,
-        symbol=contract.symbol,
-        strike=strike,
+        token=opt.contract.token,
+        symbol=opt.contract.symbol,
+        strike=opt.strike,
         expiry=expiry,
-        lot_size=contract.lot_size,
+        lot_size=opt.contract.lot_size,
         reason=sig.reason[:160],
         at_ts=close_ts - decide.BAR_S,
         valid_till=now + decide.VALID_S,
@@ -460,14 +537,156 @@ def _maybe_call(
     db.add(call)
     db.flush()
     tg = any(st.key in alerting for st in picked.strategies)
+    # every strategy on the same side counts, the watch-only ones too
+    agree = len(decide.agreeing(hits, sig.side)) - 1
     users = recipients(db, s.shadow)
     for user in users:
-        _send_call(db, call, user, now, lead.name, len(picked.strategies) - 1, tg)
+        _send_call(db, call, user, now, lead.name, agree, tg)
     db.commit()  # the call is saved before any auto paper trade (that commits on its own)
     for user in users:
         _auto(db, call, user, now, prices_for)
     log.info("fno_call", extra={"call": call.id, "strategy": lead.key, "side": sig.side})
-    return 1
+    return call
+
+
+# ---------- watch signals (every strategy, app only) ----------
+
+
+def clear_old_watch(db: Session, today: date) -> None:
+    """Watch signals are for today only."""
+    old = select(FnoWatchSignal.id).where(FnoWatchSignal.day < today)
+    db.execute(delete(FnoWatchSend).where(FnoWatchSend.signal_id.in_(old)))
+    db.execute(delete(FnoWatchSignal).where(FnoWatchSignal.day < today))
+
+
+def watch_on(db: Session, day: date) -> list[FnoWatchSignal]:
+    q = select(FnoWatchSignal).where(FnoWatchSignal.day == day).order_by(FnoWatchSignal.at_ts)
+    return list(db.scalars(q))
+
+
+def _watch_counts(db: Session, day: date) -> dict[str, int]:
+    """How many signals each strategy gave today (one a day, as in the backtest); signals
+    against the trend were not taken, so they do not count."""
+    out: dict[str, int] = {}
+    for w in watch_on(db, day):
+        if not w.skipped:
+            for x in json.loads(w.strategies):
+                out[x["k"]] = out.get(x["k"], 0) + 1
+    return out
+
+
+def _save_watch(
+    db: Session,
+    s: FnoCallSettings,
+    market: Market,
+    hits: list[decide.Hit],
+    call: FnoCall | None,
+    spot: Decimal,
+    expiry: date,
+    today: date,
+    now: int,
+    close_ts: int,
+    tier_of: dict[str, Tier],
+) -> None:
+    users = recipients(db, s.shadow)
+    for side, skipped, group in decide.groups(hits):
+        lead = group[0].signal
+        linked = call is not None and call.side == side and not skipped
+        row = FnoWatchSignal(
+            day=today,
+            at_ts=close_ts - decide.BAR_S,
+            side=side,
+            strategies=json.dumps(
+                [
+                    {
+                        "k": h.strategy.key,
+                        "r": h.signal.reason[:160],
+                        "t": tier_of.get(h.strategy.key, "untested"),
+                    }
+                    for h in group
+                ]
+            ),
+            skipped=skipped,
+            call_id=call.id if linked and call is not None else None,
+            valid_till=now + decide.VALID_S,
+            spot=spot,
+            stop_level=call.stop_level if linked and call is not None else lead.stop,
+            target_level=call.target_level if linked and call is not None else lead.target,
+        )
+        if linked and call is not None:
+            _priced(
+                row,
+                call.token,
+                call.symbol,
+                call.strike,
+                expiry,
+                call.lot_size,
+                call.entry,
+                call.max_entry,
+                call.stop,
+                call.target,
+            )
+        elif not skipped:
+            try:
+                opt = _option(db, market, side, spot, expiry, today, now, lead.stop, lead.target)
+            except Exception:  # a missing price never stops the run: the signal shows without it
+                log.warning("fno_watch_price_failed", extra={"side": side})
+                opt = None
+            if opt is not None:
+                p = opt.premiums
+                _priced(
+                    row,
+                    opt.contract.token,
+                    opt.contract.symbol,
+                    opt.strike,
+                    expiry,
+                    opt.contract.lot_size,
+                    p.entry,
+                    p.max_entry,
+                    p.stop,
+                    p.target,
+                )
+        db.add(row)
+        db.flush()
+        for user in users:
+            db.add(_watch_send(db, row, user, now))
+    db.flush()
+
+
+def _priced(
+    row: FnoWatchSignal,
+    token: str,
+    symbol: str,
+    strike: Decimal,
+    expiry: date,
+    lot_size: int,
+    entry: Decimal,
+    max_entry: Decimal,
+    stop: Decimal,
+    target: Decimal,
+) -> None:
+    row.token, row.symbol, row.strike, row.expiry, row.lot_size = (
+        token,
+        symbol,
+        strike,
+        expiry,
+        lot_size,
+    )
+    row.entry, row.max_entry, row.stop, row.target = entry, max_entry, stop, target
+
+
+def _watch_send(db: Session, w: FnoWatchSignal, user: User, now: int) -> FnoWatchSend:
+    send = FnoWatchSend(signal_id=w.id, user_id=user.id, lots=0, skip="")
+    if w.call_id is not None:
+        send.skip = "call"  # taken from the call itself
+    elif w.skipped:
+        send.skip = "against the trend"
+    elif w.entry is None or w.stop is None or w.lot_size is None:
+        send.skip = "no option price"
+    else:
+        n, why = _lots_for(db, user, w.day, w.entry, w.stop, w.lot_size, now)
+        send.lots, send.skip = n, why
+    return send
 
 
 def _auto(db: Session, c: FnoCall, user: User, now: int, prices_for: PricesFor | None) -> None:
@@ -492,8 +711,24 @@ def _auto(db: Session, c: FnoCall, user: User, now: int, prices_for: PricesFor |
         log.warning("fno_call_auto_failed", extra={"call": c.id, "user": user.id})
 
 
-def label(c: FnoCall) -> str:
+def _lots_for(
+    db: Session, user: User, day: date, entry: Decimal, stop: Decimal, lot_size: int, now: int
+) -> tuple[int, str]:
+    """The user's lots for a buy at `entry` with `stop` (1% of their capital at risk) and,
+    when zero, why (capital rules, cash)."""
+    gate = history.gate(db, user.id, now)
+    if gate.blocked:
+        return 0, gate.blocked[:80]
+    acc = service.account(db, user.id)
+    book = service.build_book(db, user.id, acc.opening, day)
+    cash = book.cash - service.blocked(service.live_orders(db, user.id), book) - PAPER.locked
+    return decide.lots(gate.equity, gate.risk_pct, entry, stop, lot_size, cash)
+
+
+def label(c: FnoCall | FnoWatchSignal) -> str:
     """NIFTY 23 DEC 24500 CE"""
+    if c.expiry is None or c.strike is None:
+        return f"NIFTY {c.side}"
     return f"NIFTY {c.expiry:%d %b}".upper() + f" {c.strike:.0f} {c.side}"
 
 
@@ -506,14 +741,7 @@ def _send_call(
     if paused(db, user.id, c.day):
         send.skip = "paused"
         return
-    gate = history.gate(db, user.id, now)
-    if gate.blocked:
-        send.skip = gate.blocked[:80]
-        return
-    acc = service.account(db, user.id)
-    book = service.build_book(db, user.id, acc.opening, c.day)
-    cash = book.cash - service.blocked(service.live_orders(db, user.id), book) - PAPER.locked
-    n, why = decide.lots(gate.equity, gate.risk_pct, c.entry, c.stop, c.lot_size, cash)
+    n, why = _lots_for(db, user, c.day, c.entry, c.stop, c.lot_size, now)
     if n == 0:
         send.skip = why
         return
@@ -594,6 +822,62 @@ def take(
     if commit:
         db.commit()
     return row.id
+
+
+def take_watch(db: Session, user_id: int, signal_id: int, prices: FnoPrices, now: int) -> int:
+    """Buy a watch signal's option in the user's paper wallet, like a call: at market, with
+    its stop and target, only while it is valid. Returns the order id."""
+    w = db.get(FnoWatchSignal, signal_id)
+    send = db.scalar(
+        select(FnoWatchSend).where(
+            FnoWatchSend.signal_id == signal_id, FnoWatchSend.user_id == user_id
+        )
+    )
+    if w is None or send is None:
+        raise OrderError("This signal is not yours.")
+    if send.order_id is not None:
+        raise OrderError("You already took this signal.")
+    if w.skipped:
+        raise OrderError("This signal is against today's trend.")
+    if w.call_id is not None:
+        raise OrderError("Take it from its call.")
+    if now > w.valid_till:
+        raise OrderError("This signal has expired (valid for 10 minutes).")
+    if w.token is None or w.stop is None or w.target is None or w.max_entry is None:
+        raise OrderError("This signal has no option price.")
+    if send.lots <= 0:
+        raise OrderError(f"No lots for you on this signal: {send.skip or 'none'}.")
+    q = prices.quotes([w.token]).get(w.token)
+    price = (q.ask or q.ltp) if q is not None else None
+    if price is None:
+        raise OrderError("No price for this option right now. Try again.")
+    if price > w.max_entry:
+        raise OrderError(f"The price ₹{price} is above the max entry ₹{w.max_entry}.")
+    req = OrderRequest(
+        token=w.token,
+        side="buy",
+        product="MIS",
+        kind="MARKET",
+        lots=send.lots,
+        target=w.target if w.target > price else None,
+        stop=w.stop if w.stop < price else None,
+        source="watch",
+    )
+    row = orders.place(db, user_id, req, prices, now)
+    send.order_id = row.id
+    db.commit()
+    return row.id
+
+
+def watch_for(db: Session, user_id: int, day: date) -> list[tuple[FnoWatchSignal, FnoWatchSend]]:
+    """Today's watch signals the user can see (shadow mode: the owner's), newest first."""
+    q = (
+        select(FnoWatchSignal, FnoWatchSend)
+        .join(FnoWatchSend, FnoWatchSend.signal_id == FnoWatchSignal.id)
+        .where(FnoWatchSend.user_id == user_id, FnoWatchSignal.day == day)
+        .order_by(FnoWatchSignal.at_ts.desc(), FnoWatchSignal.side)
+    )
+    return [(w, m) for w, m in db.execute(q)]
 
 
 # ---------- the calls page ----------

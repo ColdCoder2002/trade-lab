@@ -90,3 +90,31 @@ def test_trend_groups_and_split() -> None:
     assert c.by_trend["with"].test.trades == 1 and c.by_trend["with"].test.avg_r == D(2)
     assert c.by_trend["range"].test.pnl < 0 and not c.by_trend["range"].passed
     assert c.by_trend["against"].test.trades == 0
+
+
+def _card(train_pnl: str, test: dict[str, str], passed: bool = False) -> dict[str, object]:
+    base = {
+        "trades": "100",
+        "wins": "40",
+        "win_rate": "40",
+        "avg_r": "0.2",
+        "profit_factor": "1.3",
+        "pnl": train_pnl,
+        "charges": "0",
+        "max_dd_r": "5",
+    }
+    return {"passed": passed, "train": base, "test": {**base, **test}}
+
+
+def test_tiers() -> None:
+    from backend.fno.backtest.report import tier
+
+    assert tier(None, True) == "live" and tier(None, False) == "untested"
+    assert tier(_card("10", {}, passed=True), False) == "pass"
+    assert tier(_card("10", {"trades": "12"}), False) == "few"
+    # made money in the test years, misses 2 rules (average and drawdown): close miss
+    near = _card("10", {"avg_r": "0.10", "max_dd_r": "20", "pnl": "500"})
+    assert tier(near, False) == "near"
+    # 3 misses, or a loss in the test years: fail
+    assert tier(_card("-5", {"avg_r": "0.10", "max_dd_r": "20", "pnl": "500"}), False) == "fail"
+    assert tier(_card("10", {"pnl": "-1", "profit_factor": "None"}), False) == "fail"

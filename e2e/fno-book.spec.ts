@@ -98,6 +98,26 @@ test("F&O calls: today's calls, one-tap paper trade, pause", async ({ page }) =>
   await fits(page);
 });
 
+test("F&O calls: watch signals show dots, names open on tap, one-tap paper trade", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/fno/calls");
+  const w = page.getByTestId("watch-41");
+  await expect(w).toContainText("26250");
+  await expect(w).toContainText("2 strategies agree");
+  await expect(w.getByText("VWAP reclaim")).toBeHidden();
+  await w.getByRole("button", { expanded: false }).click();
+  await expect(w.getByText("VWAP reclaim")).toBeVisible();
+  await w.getByRole("button", { name: /Paper trade · 4 lots/ }).click();
+  await expect(w.getByRole("link", { name: /Taken ✓/ })).toBeVisible();
+  // the signal that made a call shows on the call; the one against the trend is hidden
+  await expect(page.getByTestId("call-12")).toContainText("2 strategies agree");
+  await expect(page.getByTestId("watch-40")).toHaveCount(0);
+  await expect(page.getByTestId("watch-39")).toHaveCount(0);
+  await page.getByTestId("calls-filter").getByRole("button", { name: /^Calls/ }).click();
+  await expect(w).toHaveCount(0);
+  await fits(page);
+});
+
 test("F&O strategies: the owner switches live alerts; a failing one says Not passed", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop detail pane");
   await mockApi(page, { user: OWNER });

@@ -916,6 +916,55 @@ class FnoCallSend(Base):
     )
 
 
+class FnoWatchSignal(Base):
+    """Today's signal from any of the strategies at one 5-minute close, one row per side: the
+    strategies that agree (JSON [{"k": key, "r": reason, "t": tier}]), the levels of the first
+    one, and the ATM option with its premiums. Shown in the app only (watch), never sent;
+    `skipped` = against the day's trend. Cleared the next trading day."""
+
+    __tablename__ = "fno_watch_signals"
+    __table_args__ = (UniqueConstraint("at_ts", "side", name="uq_fno_watch_close_side"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    at_ts: Mapped[int] = mapped_column(BigInteger)  # the 5-minute candle it came from
+    side: Mapped[str] = mapped_column(String(2))  # CE | PE
+    strategies: Mapped[str] = mapped_column(Text, default="[]")
+    skipped: Mapped[bool] = mapped_column(Boolean, default=False)
+    call_id: Mapped[int | None] = mapped_column(ForeignKey("fno_calls.id", ondelete="SET NULL"))
+    valid_till: Mapped[int] = mapped_column(BigInteger)
+    spot: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    stop_level: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    target_level: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    token: Mapped[str | None] = mapped_column(String(16))  # None: no option price (skipped)
+    symbol: Mapped[str | None] = mapped_column(String(40))
+    strike: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    expiry: Mapped[date | None] = mapped_column(Date)
+    lot_size: Mapped[int | None] = mapped_column(Integer)
+    entry: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    max_entry: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    stop: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    target: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+
+
+class FnoWatchSend(Base):
+    """One watch signal as one user sees it: their lots and their paper order, if taken."""
+
+    __tablename__ = "fno_watch_sends"
+    __table_args__ = (UniqueConstraint("signal_id", "user_id", name="uq_fno_watch_sends_user"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    signal_id: Mapped[int] = mapped_column(
+        ForeignKey("fno_watch_signals.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    lots: Mapped[int] = mapped_column(Integer, default=0)  # 0 = no paper trade (reason in `skip`)
+    skip: Mapped[str] = mapped_column(String(80), default="")
+    order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("fno_paper_orders.id", ondelete="SET NULL")
+    )
+
+
 class FnoCallAuto(Base):
     """A user's "auto paper trade" switch for one strategy: its calls are bought at once in
     the user's paper wallet (no row = off: the call is only shown)."""

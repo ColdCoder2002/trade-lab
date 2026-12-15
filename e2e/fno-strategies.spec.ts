@@ -40,6 +40,25 @@ test("F&O strategies on desktop: list on the left, the picked strategy in full o
   expect(crashes).toEqual([]);
 });
 
+test("F&O strategies leaderboard: ranked, tier chips, filters and Rank by", async ({ page }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/fno/strategies");
+  const list = page.getByTestId("strategy-list");
+  await expect(page.getByTestId("card-orb")).toContainText("Passed");
+  await expect(page.getByTestId("card-sweep")).toContainText("Close miss");
+  await expect(page.getByTestId("card-rejection")).toContainText("Not tested");
+  // best test average first; untested last, unranked
+  await expect(list.locator("[data-testid^=card-]").first()).toHaveAttribute("data-testid", "card-orb");
+  await expect(list.locator("[data-testid^=card-]").last()).toHaveAttribute("data-testid", "card-rejection");
+  const filters = page.getByTestId("board-filters");
+  await filters.getByRole("button", { name: /^Close misses/ }).click();
+  await expect(page.getByTestId("card-orb")).toHaveCount(0);
+  await expect(page.getByTestId("card-sweep")).toBeVisible();
+  await filters.getByRole("button", { name: /^All/ }).click();
+  await filters.getByLabel("Rank by").selectOption("trades");
+  await expect(page.getByTestId("card-orb")).toBeVisible();
+});
+
 test("F&O strategies on the phone: a tap opens the strategy's own page, Back returns", async ({
   page,
   isMobile,

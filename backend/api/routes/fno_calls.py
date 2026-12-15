@@ -1,6 +1,7 @@
 """F&O live calls: the watcher's run (Cloudflare, secret header), the calls page, one-tap paper
 trade, each user's pause, and the owner's switches (strategy alerts, shadow mode)."""
 
+import json
 import logging
 from datetime import date, timedelta
 from decimal import Decimal
@@ -16,7 +17,7 @@ from backend.api.routes.cron import BULK_THROTTLE, require_cron
 from backend.api.routes.fno import owner_client
 from backend.core import config
 from backend.core.errors import ApiError
-from backend.db.models import FnoCall, FnoCallSend, User, utcnow
+from backend.db.models import FnoCall, FnoCallSend, FnoWatchSend, FnoWatchSignal, User, utcnow
 from backend.fno.calls import service as calls
 from backend.fno.calls.market import AngelMarket
 from backend.fno.paper import service as paper
@@ -173,8 +174,43 @@ class SwitchOut(BaseModel):
     alerts: bool
 
 
+class WhyOut(BaseModel):
+    key: str
+    name: str
+    tier: str  # live | pass | near | few | fail | untested
+    reason: str
+
+
+class WatchMineOut(BaseModel):
+    lots: int
+    skip: str
+    order_id: int | None
+
+
+class WatchSignalOut(BaseModel):
+    """A signal from any strategy at a 5-minute close (watch: app only, today only)."""
+
+    id: int
+    at_ts: int
+    side: str
+    skipped: bool  # against the day's trend
+    call_id: int | None  # the same signal made a call (shown on the call's card)
+    strategies: list[WhyOut]
+    valid_till: int
+    spot: Decimal
+    stop_level: Decimal
+    target_level: Decimal
+    label: str
+    entry: Decimal | None
+    max_entry: Decimal | None
+    stop: Decimal | None
+    target: Decimal | None
+    mine: WatchMineOut
+
+
 class CallsOut(BaseModel):
     calls: list[CallOut]
+    watch: list[WatchSignalOut] = []  # today's, newest first
     score: ScoreOut
     switches: list[SwitchOut]
     paused: bool
@@ -221,6 +257,30 @@ def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
     )
 
 
+def _watch_out(w: FnoWatchSignal, mine: FnoWatchSend) -> WatchSignalOut:
+    return WatchSignalOut(
+        id=w.id,
+        at_ts=w.at_ts,
+        side=w.side,
+        skipped=w.skipped,
+        call_id=w.call_id,
+        strategies=[
+            WhyOut(key=x["k"], name=calls.strategy_name(x["k"]), tier=x["t"], reason=x["r"])
+            for x in json.loads(w.strategies)
+        ],
+        valid_till=w.valid_till,
+        spot=w.spot,
+        stop_level=w.stop_level,
+        target_level=w.target_level,
+        label=calls.label(w),
+        entry=w.entry,
+        max_entry=w.max_entry,
+        stop=w.stop,
+        target=w.target,
+        mine=WatchMineOut(lots=mine.lots, skip=mine.skip, order_id=mine.order_id),
+    )
+
+
 def _would(c: FnoCall, mine: FnoCallSend | None) -> Decimal | None:
     if c.exit_price is None or mine is None or mine.lots <= 0:
         return None
@@ -249,6 +309,7 @@ def list_calls(found: Found, db: Db) -> CallsOut:
     sc = calls.score([c for c, _ in rows])
     return CallsOut(
         calls=[_call_out(c, m) for c, m in rows],
+        watch=[_watch_out(w, m) for w, m in calls.watch_for(db, user.id, today)],
         score=ScoreOut(calls=sc.calls, wins=sc.wins, avg_r=sc.avg_r, total_r=sc.total_r),
         switches=[
             SwitchOut(key=k, name=st.name, alerts=on.get(k, False)) for k, st in BY_KEY.items()
@@ -283,6 +344,26 @@ def take(call_id: int, found: Found, db: Db, angel: Angel) -> TakeOut:
     except OrderError as exc:
         db.rollback()
         raise ApiError(400, "call_not_taken", str(exc)) from exc
+    return TakeOut(order_id=oid)
+
+
+@router.post("/api/fno/calls/watch/{signal_id}/take", response_model=TakeOut)
+def take_watch(signal_id: int, found: Found, db: Db, angel: Angel) -> TakeOut:
+    """One tap: buy a watch signal's option in the user's own paper wallet."""
+    user, session = found
+    client = angel_client(angel, session)
+    try:
+        with angel_errors(user, "fno_watch_take"):
+            oid = calls.take_watch(
+                db,
+                user.id,
+                signal_id,
+                AngelFnoPrices(client, calls.NIFTY.index_token),
+                paper.now_ts(),
+            )
+    except OrderError as exc:
+        db.rollback()
+        raise ApiError(400, "signal_not_taken", str(exc)) from exc
     return TakeOut(order_id=oid)
 
 

@@ -336,6 +336,7 @@ export const endpoints = {
     api<FnoNote>(`/api/fno/paper/journal/${orderId}`, json("PUT", note)),
   fnoCalls: () => api<FnoCalls>("/api/fno/calls"),
   fnoTakeCall: (id: number) => api<{ order_id: number }>(`/api/fno/calls/${id}/take`, { method: "POST" }),
+  fnoTakeWatch: (id: number) => api<{ order_id: number }>(`/api/fno/calls/watch/${id}/take`, { method: "POST" }),
   fnoPauseCalls: (on: boolean) => api<FnoCalls>("/api/fno/calls/pause", json("POST", { on })),
   fnoShadow: (on: boolean) => api<FnoCalls>("/api/fno/calls/shadow", json("POST", { on })),
   fnoCallAuto: (strategy: string, on: boolean) => api<FnoCalls>("/api/fno/calls/auto", json("POST", { strategy, on })),

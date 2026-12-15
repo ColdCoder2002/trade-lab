@@ -5,6 +5,8 @@ import {
   curvePath,
   dayTypeRows,
   fmtR,
+  leaderboard,
+  tierTone,
   revealed,
   skipLabel,
   yearPnl,
@@ -100,5 +102,50 @@ describe("strategies", () => {
     expect(c.d).toBe("M0.0,20.0 L50.0,0.0 L100.0,40.0");
     expect(c.zero).toBe(20);
     expect(curvePath([0], 100, 40).d).toBe("");
+  });
+});
+
+describe("leaderboard", () => {
+  const sum = (avg: string, trades = 100, pf: string | null = "1.2", dd = "10"): BtSummary => ({
+    trades,
+    wins: 40,
+    win_rate: "40",
+    avg_r: avg,
+    profit_factor: pf,
+    pnl: avg.startsWith("-") ? "-100" : "100",
+    charges: "0",
+    max_dd_r: dd,
+  });
+  const c = (key: string, tier: StrategyCard["tier"], avg: string, group = "Trend", trades = 100): StrategyCard =>
+    ({ key, name: key, tier, group, test: sum(avg, trades), train: sum("0.1") }) as StrategyCard;
+  const items = [
+    c("a", "fail", "0.05"),
+    c("b", "few", "2.75", "Breakouts", 2),
+    c("c", "live", "0.56", "Patterns"),
+    c("d", "near", "0.18", "Breakouts"),
+    c("e", "untested", "0"),
+  ];
+
+  it("ranks by test average, unranked luck and untested last", () => {
+    expect(leaderboard(items, "avg").map((r) => [r.c.key, r.rank])).toEqual([
+      ["c", 1],
+      ["d", 2],
+      ["a", 3],
+      ["b", null],
+      ["e", null],
+    ]);
+  });
+
+  it("filters by tier and group", () => {
+    expect(leaderboard(items, "avg", "Passed").map((r) => r.c.key)).toEqual(["c"]);
+    expect(leaderboard(items, "avg", "Close misses").map((r) => r.c.key)).toEqual(["d"]);
+    expect(leaderboard(items, "avg", "Breakouts").map((r) => [r.c.key, r.rank])).toEqual([
+      ["d", 1],
+      ["b", null],
+    ]);
+  });
+
+  it("tier colours", () => {
+    expect([tierTone("live"), tierTone("near"), tierTone("fail")]).toEqual(["up", "am", "z"]);
   });
 });

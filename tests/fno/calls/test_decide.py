@@ -138,3 +138,27 @@ def test_counter_trend_signal_never_calls() -> None:
     assert decide.pick([strat("a", down)], {"a": trend_up}) is None
     p = decide.pick([strat("a", down), strat("b", up)], {"a": trend_up, "b": trend_up})
     assert p is not None and [s.key for s in p.strategies] == ["b"]  # the put does not cancel
+
+
+def test_scan_every_strategy_marks_counter_trend_and_drops_bad_levels() -> None:
+    up, down = Signal("CE", D(100), D(140)), Signal("PE", D(140), D(100))
+    wrong = Signal("CE", D(125), D(140))  # stop above the price now
+    trend = Context(day=DAY, now=at(10, 0), today=(), history=(), day_type="TREND_UP")
+    ss = [strat("a", up), strat("b", down), strat("c", wrong), strat("d", None)]
+    hits = decide.scan(ss, {s.key: trend for s in ss}, D(120))
+    assert [(h.strategy.key, h.skipped) for h in hits] == [("a", False), ("b", True)]
+    assert [(side, skipped, len(g)) for side, skipped, g in decide.groups(hits)] == [
+        ("CE", False, 1),
+        ("PE", True, 1),
+    ]
+    assert [h.strategy.key for h in decide.agreeing(hits, "PE")] == []  # against the trend
+
+
+def test_the_calls_strategies_lead_their_side() -> None:
+    up = Signal("CE", D(100), D(140))
+    a, b, c = strat("a", up), strat("b", up), strat("c", up)
+    hits = [decide.Hit(c, up, False), decide.Hit(b, up, False)]
+    picked = decide.Pick((a, b), up)  # a saw the call's context only
+    out = decide.with_call(hits, picked)
+    assert [h.strategy.key for h in out] == ["a", "b", "c"]
+    assert len(decide.agreeing(out, "CE")) == 3

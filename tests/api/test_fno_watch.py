@@ -1,0 +1,173 @@
+"""F&O watch signals end to end: every strategy at each 5-minute close shows in the app (never
+on Telegram), with its ATM option, the user's lots and a one-tap paper trade; the call's own
+signal links to the call; signals are today only and per user."""
+
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from backend.api.routes import fno_calls as routes
+from backend.api.routes import fno_journal
+from backend.db.models import FnoWatchSend, FnoWatchSignal
+from backend.fno.backtest.strategy import Context, Signal, Strategy
+from backend.fno.calls import service as calls
+from backend.fno.paper import service
+from tests.api import test_fno_calls as base
+from tests.api.test_fno_calls import DAY, RUN, TEST, friend_of, passed
+from tests.api.test_fno_paper import AUTH
+from tests.fno.paper.helpers import at
+
+D = Decimal
+ready, sent = base.ready, base.sent  # the calls tests' fixtures
+
+
+def also(ctx: Context) -> Signal | None:
+    c = ctx.last.close
+    return Signal("CE", c - 25, c + 50, "Second opinion")
+
+
+SECOND = Strategy("test_also", "Test also", also)
+
+
+@pytest.fixture
+def two(monkeypatch: pytest.MonkeyPatch) -> None:
+    both = (TEST, SECOND)
+    by_key = {s.key: s for s in both}
+    monkeypatch.setattr(calls, "ALL", both)
+    monkeypatch.setattr(calls, "BY_KEY", by_key)
+    monkeypatch.setattr(routes, "BY_KEY", by_key)
+    monkeypatch.setattr(fno_journal, "BY_KEY", by_key)
+
+
+def test_every_strategy_shows_in_the_app_never_on_telegram(
+    ready: TestClient, sent: list[Any]
+) -> None:
+    res = ready.post(RUN, json={}, headers=AUTH).json()
+    assert res["made"] == 0 and sent == []  # not passed, not switched on: no call
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    assert w["side"] == "CE" and w["skipped"] is False and w["call_id"] is None
+    assert w["label"].endswith("26000 CE") and D(w["entry"]) > 0
+    assert D(w["stop"]) < D(w["entry"]) < D(w["target"])
+    [why] = w["strategies"]
+    assert why == {
+        "key": "test_up",
+        "name": "Test up",
+        "tier": "untested",
+        "reason": "Test breakout",
+    }
+    assert w["mine"]["lots"] >= 1 and w["mine"]["order_id"] is None
+    # the same close is looked at once
+    ready.post(RUN, json={}, headers=AUTH)
+    assert len(ready.get("/api/fno/calls").json()["watch"]) == 1
+
+
+def test_take_a_watch_signal_once_while_valid(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    took = ready.post(f"/api/fno/calls/watch/{w['id']}/take").json()
+    assert took["order_id"] > 0
+    again = ready.post(f"/api/fno/calls/watch/{w['id']}/take").json()
+    assert again["error"]["message"] == "You already took this signal."
+    [mine] = ready.get("/api/fno/calls").json()["watch"]
+    assert mine["mine"]["order_id"] == took["order_id"]
+    [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
+    assert trip["call"] == "Watch signal" and trip["lots"] == w["mine"]["lots"]
+
+
+def test_an_expired_signal_cannot_be_taken(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    monkeypatch.setattr(service, "now_ts", lambda: w["valid_till"] + 1)
+    res = ready.post(f"/api/fno/calls/watch/{w['id']}/take")
+    assert res.status_code == 400 and "expired" in res.json()["error"]["message"]
+
+
+def test_watch_signals_are_per_user(ready: TestClient) -> None:
+    friend = friend_of(ready)
+    ready.post(RUN, json={}, headers=AUTH)  # shadow mode: the owner's only
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    assert friend.get("/api/fno/calls").json()["watch"] == []
+    res = friend.post(f"/api/fno/calls/watch/{w['id']}/take")
+    assert res.status_code == 400 and res.json()["error"]["message"] == "This signal is not yours."
+
+
+def test_the_friend_gets_their_own_after_shadow_mode(
+    ready: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    ready.post("/api/fno/calls/shadow", json={"on": False})
+    ready.post(RUN, json={}, headers=AUTH)
+    friend = friend_of(ready)
+    [w] = friend.get("/api/fno/calls").json()["watch"]
+    assert w["mine"]["lots"] >= 1
+    with session_factory() as db:
+        assert db.scalar(select(func.count()).select_from(FnoWatchSend)) == 2
+
+
+def test_the_calls_signal_links_to_it_and_watch_strategies_agree(
+    ready: TestClient, sent: list[dict[str, Any]], two: None
+) -> None:
+    ready.post("/api/fno/strategies/test_up/alerts", json={"on": True})
+    assert ready.post(RUN, json={}, headers=AUTH).json()["made"] == 1
+    # Telegram counts the watch-only strategy too
+    assert "2 strategies agree" in sent[0]["text"]
+    page = ready.get("/api/fno/calls").json()
+    [call] = page["calls"]
+    [w] = page["watch"]
+    assert w["call_id"] == call["id"] and w["mine"]["skip"] == "call"
+    assert [x["key"] for x in w["strategies"]] == ["test_up", "test_also"]
+    assert w["strategies"][0]["tier"] == "live" and D(w["entry"]) == D(call["entry"])
+    res = ready.post(f"/api/fno/calls/watch/{w['id']}/take")
+    assert res.json()["error"]["message"] == "Take it from its call."
+
+
+def test_signals_are_cleared_the_next_day(
+    ready: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    with session_factory() as db:
+        old = FnoWatchSignal(
+            day=date(2020, 1, 1),
+            at_ts=1,
+            side="CE",
+            strategies="[]",
+            skipped=False,
+            valid_till=2,
+            spot=D(1),
+            stop_level=D(1),
+            target_level=D(2),
+        )
+        db.add(old)
+        db.flush()
+        db.add(FnoWatchSend(signal_id=old.id, user_id=1, lots=0, skip=""))
+        db.commit()
+    ready.post(RUN, json={}, headers=AUTH)
+    with session_factory() as db:
+        days = set(db.scalars(select(FnoWatchSignal.day)))
+        assert days == {DAY}
+        assert db.scalar(select(func.count()).select_from(FnoWatchSend)) == 1
+
+
+def test_a_tick_run_makes_no_watch_signal(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 0, DAY, s=5))
+    ready.post(RUN, json={"tick": "26050"}, headers=AUTH)
+    assert ready.get("/api/fno/calls").json()["watch"] == []
+
+
+def test_a_passed_strategy_shows_its_tier(
+    ready: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    passed(session_factory)
+    ready.post(RUN, json={}, headers=AUTH)
+    page = ready.get("/api/fno/calls").json()
+    [w] = page["watch"]
+    assert w["strategies"][0]["tier"] == "pass" and w["call_id"] == page["calls"][0]["id"]

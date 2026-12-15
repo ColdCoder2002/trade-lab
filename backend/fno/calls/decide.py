@@ -102,6 +102,51 @@ def pick(strategies: Iterable[Strategy], decide: dict[str, Context]) -> Pick | N
     return Pick(tuple(s for s, _ in hits), first)
 
 
+@dataclass(frozen=True)
+class Hit:
+    """One strategy's signal at a 5-minute close (watch signals: every strategy)."""
+
+    strategy: Strategy
+    signal: Signal
+    skipped: bool  # against the day's trend: shown, never traded
+
+
+def scan(strategies: Iterable[Strategy], ctxs: dict[str, Context], spot: Decimal) -> list[Hit]:
+    """Every strategy's signal at this close whose stop and target fit the price now."""
+    out: list[Hit] = []
+    for s in strategies:
+        ctx = ctxs.get(s.key)
+        if ctx is None:
+            continue
+        sig = s.decide(ctx)
+        if sig is not None and sig.valid_at(spot):
+            out.append(Hit(s, sig, counter_trend(sig, ctx.day_type)))
+    return out
+
+
+def with_call(hits: list[Hit], picked: Pick) -> list[Hit]:
+    """The call's own strategies lead their side (they may see one call fewer today)."""
+    order = {s.key: i for i, s in enumerate(picked.strategies)}
+    have = {h.strategy.key for h in hits}
+    mine = [h for h in hits if h.strategy.key in order]
+    mine += [Hit(s, picked.signal, False) for s in picked.strategies if s.key not in have]
+    mine.sort(key=lambda h: order[h.strategy.key])
+    return mine + [h for h in hits if h.strategy.key not in order]
+
+
+def groups(hits: list[Hit]) -> list[tuple[Opt, bool, list[Hit]]]:
+    """Hits by side and by taken / against the trend, in order of first appearance."""
+    out: dict[tuple[Opt, bool], list[Hit]] = {}
+    for h in hits:
+        out.setdefault((h.signal.side, h.skipped), []).append(h)
+    return [(side, skipped, group) for (side, skipped), group in out.items()]
+
+
+def agreeing(hits: list[Hit], side: Opt) -> list[Hit]:
+    """The strategies that agree with a call on `side` (taken ones only)."""
+    return [h for h in hits if h.signal.side == side and not h.skipped]
+
+
 def too_late_or_early(close_ts: int) -> bool:
     t = datetime.fromtimestamp(close_ts, clock.IST).time()
     return not FIRST_CALL <= t <= LAST_CALL

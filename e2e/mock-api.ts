@@ -846,6 +846,8 @@ export async function mockApi(
       const b = req.postDataJSON();
       return json(200, fnoBook.setAuto(b.strategy, b.on));
     }
+    const watch = path.match(/^\/api\/fno\/calls\/watch\/(\d+)\/take$/);
+    if (watch) return json(200, fnoBook.takeWatch(Number(watch[1])));
     const take = path.match(/^\/api\/fno\/calls\/(\d+)\/take$/);
     if (take) return json(200, fnoBook.take(Number(take[1])));
     const flip = path.match(/^\/api\/fno\/strategies\/([a-z_]+)\/alerts$/);

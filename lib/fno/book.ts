@@ -98,8 +98,32 @@ export type FnoCall = {
   would?: string | null; // closed call: P&L before charges had your lots been bought
 };
 
+/** Why a strategy gave a watch signal, with its leaderboard tier. */
+export type WatchWhy = { key: string; name: string; tier: string; reason: string };
+
+/** A signal from any strategy at a 5-minute close: in the app only, today only. */
+export type FnoWatch = {
+  id: number;
+  at_ts: number;
+  side: "CE" | "PE";
+  skipped: boolean; // against the day's trend
+  call_id: number | null; // the same signal made a call
+  strategies: WatchWhy[];
+  valid_till: number;
+  spot: string;
+  stop_level: string;
+  target_level: string;
+  label: string;
+  entry: string | null;
+  max_entry: string | null;
+  stop: string | null;
+  target: string | null;
+  mine: { lots: number; skip: string; order_id: number | null };
+};
+
 export type FnoCalls = {
   calls: FnoCall[];
+  watch?: FnoWatch[]; // today's, newest first
   score: { calls: number; wins: number; avg_r: string | null; total_r: string };
   switches: { key: string; name: string; alerts: boolean }[];
   paused: boolean;
@@ -116,6 +140,39 @@ export const CALL_STATUS: Record<FnoCall["status"], string> = {
   STOP: "SL hit",
   CLOSE: "Closed 15:15",
 };
+
+/** One card on the calls page's "Today": a call (with the strategies that agreed) or a watch signal. */
+export type TodayItem =
+  | { kind: "call"; ts: number; live: boolean; call: FnoCall; why: WatchWhy[] }
+  | { kind: "watch"; ts: number; live: boolean; watch: FnoWatch };
+
+/** Today's calls and watch signals, newest first, split into the ones that can still be
+ * taken and the rest. A watch signal that made a call shows on the call; signals against
+ * the trend are not shown. `callsOnly` hides the watch signals. */
+export function todayItems(d: FnoCalls, now: number, callsOnly = false): { live: TodayItem[]; earlier: TodayItem[] } {
+  const watch = d.watch ?? [];
+  const items: TodayItem[] = [];
+  for (const c of d.calls) {
+    if (c.day !== d.today) continue;
+    const linked = watch.find((w) => w.call_id === c.id);
+    const why = linked?.strategies ?? [{ key: c.strategy, name: c.strategy_name, tier: "live", reason: c.reason }];
+    items.push({ kind: "call", ts: c.at_ts, live: c.status === "OPEN" && now <= c.valid_till, call: c, why });
+  }
+  if (!callsOnly)
+    for (const w of watch) {
+      if (w.skipped || w.call_id !== null) continue;
+      items.push({ kind: "watch", ts: w.at_ts, live: now <= w.valid_till, watch: w });
+    }
+  items.sort((a, b) => b.ts - a.ts || (a.kind === "call" ? -1 : 1));
+  return { live: items.filter((i) => i.live), earlier: items.filter((i) => !i.live) };
+}
+
+/** Auto paper trade: the switches shown before "All 40" opens (the Telegram-on strategies,
+ * plus any the user has on). */
+export function autoShown(d: FnoCalls): FnoCalls["switches"] {
+  const auto = new Set(d.auto ?? []);
+  return d.switches.filter((s) => s.alerts || auto.has(s.key));
+}
 
 export const CLOSED_BY: Record<string, string> = {
   TARGET: "Target",

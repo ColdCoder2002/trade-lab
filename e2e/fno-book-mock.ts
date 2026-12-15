@@ -145,6 +145,70 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
   const alerts: Record<string, boolean> = { orb: true };
   const taken = new Set<number>();
   const auto = new Set<string>();
+  const watchTaken = new Set<number>();
+  const why = (key: string, name: string, tier: string, reason: string) => ({ key, name, tier, reason });
+  const watch = () => [
+    {
+      id: 41,
+      at_ts: ist(TODAY, 13, 0),
+      side: "CE",
+      skipped: false,
+      call_id: null,
+      strategies: [
+        why("vwap_reclaim", "VWAP reclaim", "near", "Back above VWAP after a dip below"),
+        why("ema_cross", "EMA 9/21 cross", "fail", "EMA 9 crossed above EMA 21"),
+      ],
+      valid_till: Math.max(now() + 480, ist(TODAY, 13, 15)),
+      spot: "26240.00",
+      stop_level: "26211.00",
+      target_level: "26292.00",
+      label: "NIFTY 22 DEC 26250 CE",
+      entry: "57.60",
+      max_entry: "60.50",
+      stop: "45.90",
+      target: "83.40",
+      mine: { lots: 4, skip: "", order_id: watchTaken.has(41) ? 960 : null },
+    },
+    {
+      id: 40,
+      at_ts: ist(TODAY, 13, 5),
+      side: "PE",
+      skipped: false,
+      call_id: 12,
+      strategies: [
+        why("sweep", "Liquidity sweep (fake breakout)", "live", "Swept the day high 26262 and closed back below"),
+        why("rejection", "Rejection wick at a level", "near", "Long upper wick at the day high"),
+      ],
+      valid_till: ist(TODAY, 13, 20),
+      spot: "26231.10",
+      stop_level: "26268.00",
+      target_level: "26157.00",
+      label: "NIFTY 22 DEC 26150 PE",
+      entry: "92.60",
+      max_entry: "97.25",
+      stop: "76.40",
+      target: "126.80",
+      mine: { lots: 0, skip: "call", order_id: null },
+    },
+    {
+      id: 39,
+      at_ts: ist(TODAY, 12, 30),
+      side: "PE",
+      skipped: true,
+      call_id: null,
+      strategies: [why("macd_cross", "MACD cross", "fail", "MACD crossed below its signal line")],
+      valid_till: Math.max(now() + 480, ist(TODAY, 12, 45)),
+      spot: "26220.00",
+      stop_level: "26250.00",
+      target_level: "26170.00",
+      label: "NIFTY 22 DEC 26200 PE",
+      entry: null,
+      max_entry: null,
+      stop: null,
+      target: null,
+      mine: { lots: 0, skip: "against the trend", order_id: null },
+    },
+  ];
   const calls = () => {
     const open = call(12, {
       id: 12,
@@ -178,6 +242,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
     ];
     return {
       calls: [open, call(11, { would: "4518.00" }), ...past],
+      watch: watch(),
       score: { calls: 5, wins: 3, avg_r: "0.68", total_r: "3.40" },
       switches: [
         { key: "orb", name: "Opening range breakout", alerts: !!alerts.orb },
@@ -205,6 +270,10 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
     take: (id: number) => {
       taken.add(id);
       return { order_id: 950 };
+    },
+    takeWatch: (id: number) => {
+      watchTaken.add(id);
+      return { order_id: 960 };
     },
     setAuto: (key: string, on: boolean) => {
       if (on) auto.add(key);
