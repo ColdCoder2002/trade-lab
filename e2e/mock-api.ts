@@ -840,6 +840,7 @@ export async function mockApi(
     const note = path.match(/^\/api\/fno\/paper\/journal\/(\d+)$/);
     if (note) return json(200, fnoBook.saveNote(Number(note[1]), req.postDataJSON()));
     if (path === "/api/fno/calls") return json(200, fnoBook.calls());
+    if (path === "/api/fno/calls/history") return json(200, fnoBook.history(url.searchParams.get("from") ?? "", url.searchParams.get("to") ?? ""));
     if (path === "/api/fno/calls/pause") return json(200, fnoBook.pause(req.postDataJSON().on));
     if (path === "/api/fno/calls/shadow") return json(200, fnoBook.shadow(req.postDataJSON().on));
     if (path === "/api/fno/calls/auto") {

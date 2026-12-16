@@ -171,6 +171,19 @@ test("F&O calls: auto paper trade switch per strategy, and what a call would hav
   await expect(auto).toHaveAttribute("aria-checked", "false");
   await auto.click();
   await expect(auto).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByText("-₹1,491").first()).toBeVisible();
+  // history: each day opens to its calls with their P&L at 2 lots
+  const day = page.getByTestId("history-2026-12-14");
+  await expect(day).toContainText("+₹1,109"); // the call -1,491 + the watch signal +2,600
+  await expect(page.getByText("-₹1,491")).toHaveCount(0);
+  await day.getByRole("button").click();
+  await expect(day.getByText("-₹1,491")).toBeVisible();
+  await expect(day).toContainText("VWAP reclaim +1");
+  await page.getByTestId("history-filter").getByRole("button", { name: "Calls" }).click();
+  await expect(day).toContainText("-₹1,491");
+  // today's total at 2 lots (the open call is still running)
+  await expect(page.getByTestId("calls-sum").first()).toContainText("Today at 2 lots");
+  await expect(page.getByTestId("calls-sum").first()).toContainText("2 running");
+  await page.getByLabel("History range").selectOption("custom");
+  await expect(page.getByLabel("From date")).toBeVisible();
   await fits(page);
 });

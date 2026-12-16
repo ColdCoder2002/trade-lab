@@ -132,6 +132,7 @@ test("F&O simulator Replay: a call shows only once the clock reaches it", async 
   await page.getByLabel("Jump to time").fill("10:45");
   await page.getByRole("button", { name: "Jump" }).click();
   await expect(page.getByText(/Target hit 10:30/)).toBeVisible();
+  await expect(page.getByTestId("sim-calls-total")).toContainText("1 closed");
 });
 
 test("F&O strategies leaderboard: the table never cuts, even on a small PC screen", async ({ page, isMobile }) => {

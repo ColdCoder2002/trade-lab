@@ -310,3 +310,6 @@ def test_a_closed_call_shows_its_result_at_2_lots(
     assert done["status"] == "STOP"
     want = (D(done["exit_price"]) - D(done["entry"])) * 2 * done["lot_size"]
     assert D(done["small"]) == want < 0
+    [h] = ready.get(f"/api/fno/calls/history?from={DAY}&to={DAY}").json()["items"]
+    assert h["kind"] == "call" and h["status"] == "STOP" and D(h["small"]) == want
+    assert h["name"] == "Test up" and h["test"] is True

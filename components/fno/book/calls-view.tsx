@@ -9,7 +9,7 @@ import { BookShell, Loading, money, Panel, Switch, tone } from "@/components/fno
 import { useStreamWindow } from "@/hooks/live";
 import { useTicks } from "@/hooks/use-relay";
 import { endpoints } from "@/lib/api";
-import { autoShown, CALL_STATUS, type FnoCall, type FnoCalls, type FnoWatch, lotsPnl, type TodayItem, todayItems, type WatchWhy } from "@/lib/fno/book";
+import { autoShown, CALL_RANGES, CALL_STATUS, type FnoCall, type FnoCalls, type FnoHistoryItem, type FnoWatch, type HeatRange, historyDays, lotsPnl, rangeStart, type Tally, tally, type TodayItem, todayItems, type WatchWhy } from "@/lib/fno/book";
 import { EXCHANGE, keyOf, MODE } from "@/lib/relay/packet";
 import { dayLabel } from "@/lib/fno/sim";
 import { fmtR, type Tier, TIER_LABEL, tierTone } from "@/lib/fno/strategies";
@@ -49,7 +49,6 @@ function Calls({ desktop }: { desktop: boolean }) {
   const shown = only ? todayItems(d, now, true) : all;
   const count = all.live.length + all.earlier.length;
   const calls = d.calls.filter((c) => c.day === d.today).length;
-  const past = d.calls.filter((c) => c.day !== d.today);
   const on = d.switches.filter((s) => s.alerts);
   const head = (
     <div className={desktop ? "flex flex-wrap items-end justify-between gap-x-6 gap-y-3" : "flex flex-col gap-3 pt-1"}>
@@ -98,6 +97,7 @@ function Calls({ desktop }: { desktop: boolean }) {
               {seg(`Calls ${calls}`, true)}
             </div>
           </div>
+          <TodaySum items={[...shown.live, ...shown.earlier]} />
           {shown.live.length + shown.earlier.length === 0 ? (
             <p className="py-6 text-center text-sm text-f-mu">No calls today.</p>
           ) : (
@@ -107,9 +107,7 @@ function Calls({ desktop }: { desktop: boolean }) {
             </div>
           )}
         </Panel>
-        <Panel title="Last 30 days" className={desktop ? `${COLUMN} self-start max-h-full` : ""}>
-          {past.length === 0 ? <p className="py-6 text-center text-sm text-f-mu">No earlier calls.</p> : <History calls={past} />}
-        </Panel>
+        <History today={d.today} className={desktop ? `${COLUMN} self-start max-h-full` : ""} />
       </div>
     </LiveCtx.Provider>
   );
@@ -524,39 +522,145 @@ function WatchCard({ w, now }: { w: FnoWatch; now: number }) {
   );
 }
 
-function History({ calls }: { calls: FnoCall[] }) {
-  const lots = useContext(LiveCtx).lots;
+/** A tally line: total P&L at the small lot size, won / lost, running. */
+function Sum({ label, t, lots }: { label: string; t: Tally; lots: number }) {
   return (
-    <div className="-mx-1 overflow-x-auto">
-      <table className="w-full min-w-[540px] text-xs">
-        <thead>
-          <tr className="text-left text-[10px] uppercase tracking-wide text-f-z">
-            <th className="px-1 py-1.5 font-semibold">Day</th>
-            <th className="px-1 py-1.5 font-semibold">Call</th>
-            <th className="px-1 py-1.5 font-semibold">Strategy</th>
-            <th className="px-1 py-1.5 text-right font-semibold">Result</th>
-            <th className="px-1 py-1.5 text-right font-semibold">At {lots} lots</th>
-          </tr>
-        </thead>
-        <tbody>
-          {calls.map((c) => (
-            <tr key={c.id} className="border-t border-f-ln">
-              <td className="whitespace-nowrap px-1 py-2 text-f-mu">{dayLabel(c.day).replace(/ \d{4}$/, "")}</td>
-              <td className="whitespace-nowrap px-1 py-2 font-semibold">
-                {c.label}
-                {c.mine?.order_id != null && <span className="ml-1 text-f-up">✓</span>}
-              </td>
-              <td className="px-1 py-2 text-f-mu">{c.strategy_name}</td>
-              <td className={`whitespace-nowrap px-1 py-2 text-right font-fmono font-bold tabular-nums ${tone(c.r)}`}>
-                {c.r === null ? CALL_STATUS[c.status] : `${CALL_STATUS[c.status]} ${fmtR(c.r)}`}
-              </td>
-              <td className={`whitespace-nowrap px-1 py-2 text-right font-fmono font-bold tabular-nums ${tone(c.small)}`}>
-                {c.small == null ? "—" : money(c.small, true)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-f-ln bg-f-pn2 px-3 py-2 text-xs" data-testid="calls-sum">
+      <span className="text-[10px] font-bold uppercase tracking-wide text-f-z">
+        {label} at {lots} lots
+      </span>
+      <b className={`font-fmono text-base tabular-nums ${tone(t.pnl)}`}>{money(t.pnl, true)}</b>
+      <span className="text-f-mu">
+        {t.count} · <span className="text-f-up">{t.won} won</span> · <span className="text-f-dn">{t.lost} lost</span>
+        {t.open > 0 && ` · ${t.open} running`}
+      </span>
     </div>
   );
+}
+
+function TodaySum({ items }: { items: TodayItem[] }) {
+  const lots = useContext(LiveCtx).lots;
+  if (!items.length) return null;
+  const t = tally(items.map((i) => (i.kind === "call" ? i.call.small : i.watch.small)));
+  return (
+    <div className="mt-2">
+      <Sum label="Today" t={t} lots={lots} />
+    </div>
+  );
+}
+
+/** Earlier days, kept for ever: pick a range; each day opens to its calls with their P&L. */
+function History({ today, className }: { today: string; className: string }) {
+  const lots = useContext(LiveCtx).lots;
+  const [range, setRange] = useState<HeatRange>("1m");
+  const [only, setOnly] = useState(false);
+  const [from, setFrom] = useState(() => rangeStart("1m", today));
+  const [to, setTo] = useState(today);
+  const start = range === "custom" ? from : rangeStart(range, today);
+  const end = range === "custom" ? (to < start ? start : to) : yesterday(today);
+  const q = useQuery({
+    queryKey: ["fno-calls-history", start, end],
+    queryFn: () => endpoints.fnoCallsHistory(start, end),
+    staleTime: 5 * 60_000,
+  });
+  const days = historyDays(q.data?.items ?? [], only);
+  const all = tally(days.flatMap((d) => d.items.map((i) => i.small)));
+  const pick = "rounded-md border border-f-ln bg-f-pn2 px-2 py-1 text-[11px] text-f-tx";
+  return (
+    <Panel
+      title="History"
+      className={className}
+      right={
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          <span className="flex rounded-lg border border-f-ln p-0.5" data-testid="history-filter">
+            {(["All", "Calls"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setOnly(k === "Calls")}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${only === (k === "Calls") ? "bg-f-tx text-f-bg" : "text-f-mu"}`}
+              >
+                {k}
+              </button>
+            ))}
+          </span>
+          <select aria-label="History range" value={range} onChange={(e) => setRange(e.target.value as HeatRange)} className={pick}>
+            {CALL_RANGES.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </span>
+      }
+    >
+      {range === "custom" && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-f-z">
+          From
+          <input type="date" aria-label="From date" value={from} max={today} onChange={(e) => e.target.value && setFrom(e.target.value)} className={pick} />
+          to
+          <input type="date" aria-label="To date" value={to} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} className={pick} />
+        </div>
+      )}
+      {!q.data ? (
+        <Loading error={q.error} />
+      ) : days.length === 0 ? (
+        <p className="py-6 text-center text-sm text-f-mu">No calls in this range.</p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <Sum label={`${days.length} day${days.length === 1 ? "" : "s"}`} t={all} lots={lots} />
+          {days.map((d) => (
+            <HistoryDay key={d.day} day={d.day} items={d.items} t={d.tally} />
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function HistoryDay({ day, items, t }: { day: string; items: FnoHistoryItem[]; t: Tally }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-lg border border-f-ln" data-testid={`history-${day}`}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs">
+        <b className="text-f-tx">{dayLabel(day)}</b>
+        <span className="text-f-z">
+          {t.count} · <span className="text-f-up">{t.won}</span> / <span className="text-f-dn">{t.lost}</span>
+        </span>
+        <b className={`ml-auto font-fmono tabular-nums ${tone(t.pnl)}`}>{money(t.pnl, true)}</b>
+        <span className={`text-f-z transition-transform ${open ? "rotate-180" : ""}`}>▾</span>
+      </button>
+      {open && (
+        <ul className="border-t border-f-ln">
+          {items.map((i) => (
+            <li key={`${i.kind}${i.id}`} className="flex min-w-0 items-center gap-2 border-t border-f-ln px-3 py-2 text-xs first:border-t-0">
+              <span className="font-fmono text-[11px] text-f-z">{hm(i.at_ts + 300)}</span>
+              <span className="min-w-0 flex-1">
+                <b className="whitespace-nowrap">
+                  {i.label.replace(/ (CE|PE)$/, "")} <span className={i.side === "CE" ? "text-f-up" : "text-f-dn"}>{i.side}</span>
+                </b>
+                {i.kind === "call" && <span className="ml-1.5 rounded bg-f-tx/10 px-1 py-0.5 text-[9px] font-bold">CALL</span>}
+                <span className="block truncate text-[11px] text-f-z">
+                  {i.name}
+                  {i.agree > 1 && ` +${i.agree - 1}`}
+                </span>
+              </span>
+              <span className={`whitespace-nowrap text-[11px] ${i.status === "TARGET" ? "text-f-up" : i.status === "STOP" ? "text-f-dn" : "text-f-mu"}`}>
+                {CALL_STATUS[i.status]}
+                {i.r != null && ` ${fmtR(i.r)}`}
+              </span>
+              <b className={`w-20 text-right font-fmono tabular-nums ${tone(i.small)}`}>{i.small == null ? "—" : money(i.small, true)}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The day before `day` ("YYYY-MM-DD"): today has its own panel. */
+function yesterday(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
 }

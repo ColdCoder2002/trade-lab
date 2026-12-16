@@ -10,6 +10,9 @@ import {
   level,
   limitUsed,
   lotsPnl,
+  historyDays,
+  tally,
+  type FnoHistoryItem,
   monthLabels,
   todayItems,
   type FnoCall,
@@ -116,5 +119,27 @@ describe("lotsPnl", () => {
     expect(lotsPnl("177.30", "201.95", 2, 65)).toBe(3204.5);
     expect(lotsPnl("160.75", "150.35", 2, 65)).toBe(-1352);
     expect(lotsPnl(100, 100, 2, 65)).toBe(0);
+  });
+});
+
+describe("calls history", () => {
+  const item = (over: Partial<FnoHistoryItem>): FnoHistoryItem =>
+    ({ kind: "watch", id: 1, day: "2026-12-15", at_ts: 100, side: "CE", label: "x", name: "n", agree: 1, status: "TARGET", r: "2", small: "100", ...over }) as FnoHistoryItem;
+
+  it("totals finished items and counts the running ones", () => {
+    expect(tally(["2425.00", "-2555.00", null, "0"])).toEqual({ pnl: -130, won: 1, lost: 1, open: 1, count: 4 });
+  });
+
+  it("groups by day, newest first, with a tally per day; calls only drops watch", () => {
+    const items = [
+      item({ id: 1, day: "2026-12-14", at_ts: 50, small: "-500" }),
+      item({ id: 2, day: "2026-12-15", at_ts: 10, small: "300", kind: "call" }),
+      item({ id: 3, day: "2026-12-15", at_ts: 20, small: "200" }),
+    ];
+    const days = historyDays(items);
+    expect(days.map((d) => d.day)).toEqual(["2026-12-15", "2026-12-14"]);
+    expect(days[0].items.map((i) => i.id)).toEqual([3, 2]);
+    expect(days[0].tally.pnl).toBe(500);
+    expect(historyDays(items, true).map((d) => d.items.length)).toEqual([1]);
   });
 });

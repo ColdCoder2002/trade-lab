@@ -296,3 +296,56 @@ export function capitalPct(used: number, capital: string | number): number {
   const c = Number(capital);
   return c > 0 ? Math.round((used / c) * 1000) / 10 : 0;
 }
+
+/** One call or watch signal of an earlier day (Calls page history). */
+export type FnoHistoryItem = {
+  kind: "call" | "watch";
+  id: number;
+  day: string;
+  at_ts: number;
+  side: "CE" | "PE";
+  label: string;
+  name: string;
+  agree: number;
+  status: FnoCall["status"];
+  r: string | null;
+  small: string | null; // P&L before charges at the small lot size
+  test?: boolean;
+};
+export type FnoHistory = { start: string; end: string; items: FnoHistoryItem[] };
+
+/** The history's ranges (the paper heatmap's, with "30 days" for the first). */
+export const CALL_RANGES: [HeatRange, string][] = HEAT_RANGES.map(([k, l]) => [k, k === "1m" ? "30 days" : l]);
+
+export type Tally = { pnl: number; won: number; lost: number; open: number; count: number };
+
+/** Total P&L of finished items (their `small`), how many won / lost, and how many still run. */
+export function tally(smalls: (string | null | undefined)[]): Tally {
+  const t: Tally = { pnl: 0, won: 0, lost: 0, open: 0, count: smalls.length };
+  for (const s of smalls) {
+    if (s == null) {
+      t.open += 1;
+      continue;
+    }
+    const n = Number(s);
+    t.pnl = Math.round((t.pnl + n) * 100) / 100;
+    if (n > 0) t.won += 1;
+    else if (n < 0) t.lost += 1;
+  }
+  return t;
+}
+
+/** History items by day, newest first, each day with its own tally. `callsOnly` drops the
+ * watch signals. */
+export function historyDays(items: FnoHistoryItem[], callsOnly = false): { day: string; items: FnoHistoryItem[]; tally: Tally }[] {
+  const by = new Map<string, FnoHistoryItem[]>();
+  for (const i of items) {
+    if (callsOnly && i.kind !== "call") continue;
+    const list = by.get(i.day) ?? [];
+    list.push(i);
+    by.set(i.day, list);
+  }
+  return [...by.entries()]
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .map(([day, list]) => ({ day, items: list.sort((a, b) => b.at_ts - a.at_ts), tally: tally(list.map((i) => i.small)) }));
+}

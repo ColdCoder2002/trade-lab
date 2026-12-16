@@ -921,7 +921,7 @@ class FnoWatchSignal(Base):
     strategies that agree (JSON [{"k": key, "r": reason, "t": tier}]), the levels of the first
     one, and the ATM option with its premiums. Shown in the app only (watch), never sent;
     `skipped` = against the day's trend. Tracked to its stop / target / 15:15 like a call.
-    Cleared the next trading day."""
+    Kept for ever (the Calls page history)."""
 
     __tablename__ = "fno_watch_signals"
     __table_args__ = (UniqueConstraint("at_ts", "side", name="uq_fno_watch_close_side"),)

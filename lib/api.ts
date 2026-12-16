@@ -5,7 +5,7 @@ import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
 import type { FnoLevels } from "@/lib/fno/levels";
 import type { SimDays, SimPayload } from "@/lib/fno/sim";
 import type { BtTrade, SimCall, StrategyCard } from "@/lib/fno/strategies";
-import type { FnoCalls, FnoNote, FnoSummary, FnoTrip } from "@/lib/fno/book";
+import type { FnoCalls, FnoHistory, FnoNote, FnoSummary, FnoTrip } from "@/lib/fno/book";
 import type {
   FnoExits,
   FnoOrderRequest,
@@ -335,6 +335,7 @@ export const endpoints = {
   fnoSaveNote: (orderId: number, note: FnoNote) =>
     api<FnoNote>(`/api/fno/paper/journal/${orderId}`, json("PUT", note)),
   fnoCalls: () => api<FnoCalls>("/api/fno/calls"),
+  fnoCallsHistory: (from: string, to: string) => api<FnoHistory>(`/api/fno/calls/history?from=${from}&to=${to}`),
   fnoTakeCall: (id: number, lots?: number) => api<{ order_id: number }>(`/api/fno/calls/${id}/take`, json("POST", { lots: lots ?? null })),
   fnoTakeWatch: (id: number, lots?: number) => api<{ order_id: number }>(`/api/fno/calls/watch/${id}/take`, json("POST", { lots: lots ?? null })),
   fnoPauseCalls: (on: boolean) => api<FnoCalls>("/api/fno/calls/pause", json("POST", { on })),

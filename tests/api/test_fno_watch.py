@@ -2,7 +2,6 @@
 on Telegram), with its ATM option, the user's lots and a one-tap paper trade; the call's own
 signal links to the call; signals are today only and per user."""
 
-from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -20,7 +19,7 @@ from backend.fno.paper import service
 from backend.services.series import Bar
 from tests.api import test_fno_calls as base
 from tests.api.test_fno_calls import DAY, RUN, TEST, friend_of, passed
-from tests.api.test_fno_paper import AUTH
+from tests.api.test_fno_paper import AUTH, SOON
 from tests.fno.paper.helpers import at
 
 D = Decimal
@@ -130,30 +129,27 @@ def test_the_calls_signal_links_to_it_and_watch_strategies_agree(
     assert res.json()["error"]["message"] == "Take it from its call."
 
 
-def test_signals_are_cleared_the_next_day(
-    ready: TestClient, session_factory: sessionmaker[Session]
+def test_signals_are_kept_and_the_history_shows_them_per_user(
+    ready: TestClient, session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with session_factory() as db:
-        old = FnoWatchSignal(
-            day=date(2020, 1, 1),
-            at_ts=1,
-            side="CE",
-            strategies="[]",
-            skipped=False,
-            valid_till=2,
-            spot=D(1),
-            stop_level=D(1),
-            target_level=D(2),
-        )
-        db.add(old)
-        db.flush()
-        db.add(FnoWatchSend(signal_id=old.id, user_id=1, lots=0, skip=""))
-        db.commit()
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    # the next trading day: yesterday's signal is still stored and shows in the history
+    nxt = SOON  # the next session (DAY is the one before it)
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 0, nxt, s=5))
     ready.post(RUN, json={}, headers=AUTH)
     with session_factory() as db:
-        days = set(db.scalars(select(FnoWatchSignal.day)))
-        assert days == {DAY}
-        assert db.scalar(select(func.count()).select_from(FnoWatchSend)) == 1
+        assert DAY in set(db.scalars(select(FnoWatchSignal.day)))
+    assert all(x["id"] != w["id"] for x in ready.get("/api/fno/calls").json()["watch"])
+    h = ready.get(f"/api/fno/calls/history?from={DAY}&to={nxt}").json()
+    [item] = [x for x in h["items"] if x["day"] == str(DAY)]
+    assert item["kind"] == "watch" and item["id"] == w["id"] and item["name"] == "Test up"
+    assert item["status"] == "OPEN" and item["small"] is None
+    # the friend sees none of the owner's (shadow mode)
+    friend = friend_of(ready)
+    assert friend.get(f"/api/fno/calls/history?from={DAY}&to={nxt}").json()["items"] == []
+    bad = ready.get(f"/api/fno/calls/history?from={nxt}&to={DAY}")
+    assert bad.status_code == 400
 
 
 def test_a_tick_run_makes_no_watch_signal(

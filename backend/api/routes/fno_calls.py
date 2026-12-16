@@ -5,9 +5,10 @@ import json
 import logging
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -325,8 +326,9 @@ def _would(c: FnoCall, mine: FnoCallSend | None) -> Decimal | None:
 
 @router.get("/api/fno/calls", response_model=CallsOut)
 def list_calls(found: Found, db: Db) -> CallsOut:
-    """The last 30 days of calls. A user sees only the calls sent to them (shadow-mode calls
-    are the owner's); lots and the paper order are their own."""
+    """Today's calls (the score over the last 30 days). A user sees only the calls sent to
+    them (shadow-mode calls are the owner's); lots and the paper order are their own. Older
+    days: /api/fno/calls/history."""
     user, _ = found
     now = paper.now_ts()
     today = clock.ist_day(now)
@@ -344,7 +346,7 @@ def list_calls(found: Found, db: Db) -> CallsOut:
     db.commit()
     sc = calls.score([c for c, _ in rows])
     return CallsOut(
-        calls=[_call_out(c, m) for c, m in rows],
+        calls=[_call_out(c, m) for c, m in rows if c.day == today],
         watch=[_watch_out(w, m) for w, m in calls.watch_for(db, user.id, today)],
         score=ScoreOut(calls=sc.calls, wins=sc.wins, avg_r=sc.avg_r, total_r=sc.total_r),
         switches=[
@@ -357,6 +359,100 @@ def list_calls(found: Found, db: Db) -> CallsOut:
         server_ts=now,
         auto=sorted(calls.auto_on(db, user.id)),
     )
+
+
+class HistoryItemOut(BaseModel):
+    kind: str  # call | watch
+    id: int
+    day: date
+    at_ts: int
+    side: str
+    label: str
+    name: str  # the call's strategy, or the watch signal's first one
+    agree: int  # strategies that agreed
+    status: str  # OPEN | TARGET | STOP | CLOSE
+    r: Decimal | None
+    small: Decimal | None  # P&L before charges at SMALL_LOTS
+    test: bool = False
+
+
+class HistoryOut(BaseModel):
+    start: date
+    end: date
+    items: list[HistoryItemOut]  # newest first
+
+
+MAX_HISTORY_DAYS = 3 * 366
+
+
+@router.get("/api/fno/calls/history", response_model=HistoryOut)
+def history(
+    found: Found,
+    db: Db,
+    start: Annotated[date, Query(alias="from")],
+    end: Annotated[date, Query(alias="to")],
+) -> HistoryOut:
+    """The user's calls and watch signals between two days (kept for ever), each with its
+    result at SMALL_LOTS. Loaded when the range changes, never polled."""
+    user, _ = found
+    if end < start or (end - start).days > MAX_HISTORY_DAYS:
+        raise ApiError(400, "bad_range", "Pick a range of at most 3 years.")
+    items: list[HistoryItemOut] = []
+    for c, _m in db.execute(
+        select(FnoCall, FnoCallSend)
+        .join(FnoCallSend, FnoCallSend.call_id == FnoCall.id)
+        .where(FnoCallSend.user_id == user.id, FnoCall.day >= start, FnoCall.day <= end)
+    ):
+        items.append(
+            HistoryItemOut(
+                kind="call",
+                id=c.id,
+                day=c.day,
+                at_ts=c.at_ts,
+                side=c.side,
+                label=calls.label(c),
+                name=calls.strategy_name(c.strategy),
+                agree=1,
+                status=c.status,
+                r=c.r,
+                small=_small(c.entry, c.exit_price, c.lot_size),
+                test=c.test,
+            )
+        )
+    for w, _s in db.execute(
+        select(FnoWatchSignal, FnoWatchSend)
+        .join(FnoWatchSend, FnoWatchSend.signal_id == FnoWatchSignal.id)
+        .where(
+            FnoWatchSend.user_id == user.id,
+            FnoWatchSignal.day >= start,
+            FnoWatchSignal.day <= end,
+            FnoWatchSignal.skipped.is_(False),
+            FnoWatchSignal.call_id.is_(None),
+            FnoWatchSignal.entry.is_not(None),
+        )
+    ):
+        why = json.loads(w.strategies)
+        items.append(
+            HistoryItemOut(
+                kind="watch",
+                id=w.id,
+                day=w.day,
+                at_ts=w.at_ts,
+                side=w.side,
+                label=calls.label(w),
+                name=calls.strategy_name(why[0]["k"]) if why else "",
+                agree=len(why),
+                status=w.status,
+                r=(
+                    decide.r_multiple(w.entry, w.stop, w.exit_price)
+                    if w.entry is not None and w.stop is not None and w.exit_price is not None
+                    else None
+                ),
+                small=_small(w.entry, w.exit_price, w.lot_size),
+            )
+        )
+    items.sort(key=lambda i: (i.at_ts, i.kind == "call"), reverse=True)
+    return HistoryOut(start=start, end=end, items=items)
 
 
 class TakeOut(BaseModel):

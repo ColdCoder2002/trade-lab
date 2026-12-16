@@ -16,7 +16,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.core import config
@@ -420,7 +420,6 @@ def _maybe_call(
     db.flush()
     if decide.too_late_or_early(close_ts) or now >= clock.session(today).square_off - 15 * 60:
         return 0
-    clear_old_watch(db, today)
     todays = calls_on(db, today)
     may_call = bool(on) and (
         len(todays) < decide.MAX_CALLS_A_DAY and not any(c.status == OPEN for c in todays)
@@ -579,13 +578,6 @@ def _make_call(
 
 
 # ---------- watch signals (every strategy, app only) ----------
-
-
-def clear_old_watch(db: Session, today: date) -> None:
-    """Watch signals are for today only."""
-    old = select(FnoWatchSignal.id).where(FnoWatchSignal.day < today)
-    db.execute(delete(FnoWatchSend).where(FnoWatchSend.signal_id.in_(old)))
-    db.execute(delete(FnoWatchSignal).where(FnoWatchSignal.day < today))
 
 
 def watch_on(db: Session, day: date) -> list[FnoWatchSignal]:

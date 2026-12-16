@@ -20,6 +20,7 @@ export function SimCalls({ day, ts, phone = false }: { day: string; ts: number; 
   const calls = useMemo(() => revealed(q.data?.calls ?? [], ts), [q.data, ts]);
   const [open, setOpen] = useState(false);
   const live = calls.filter((c) => !c.done).length;
+  const total = simTotal(calls);
   const button = phone ? (
     <button
       type="button"
@@ -45,6 +46,7 @@ export function SimCalls({ day, ts, phone = false }: { day: string; ts: number; 
       data-testid="sim-calls"
     >
       Calls {calls.length}
+      {total.closed > 0 && <span className={`ml-1.5 font-fmono ${total.pnl >= 0 ? "text-f-up" : "text-f-dn"}`}>{rupees(String(total.pnl), true)}</span>}
       {live > 0 && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-f-am" />}
     </button>
   );
@@ -73,8 +75,17 @@ export function SimCalls({ day, ts, phone = false }: { day: string; ts: number; 
 function CallList({ calls, loading }: { calls: CallView[]; loading: boolean }) {
   if (loading) return <p className="text-xs text-f-mu">Loading…</p>;
   if (!calls.length) return <p className="text-xs text-f-mu">No call yet at this time.</p>;
+  const t = simTotal(calls);
   return (
     <ul className="flex flex-col gap-2 text-f-tx">
+      <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-f-ln bg-f-pn2 px-3 py-2 text-xs" data-testid="sim-calls-total">
+        <span className="text-[10px] font-bold uppercase tracking-wide text-f-z">{calls.length} calls · P&amp;L</span>
+        <b className={`font-fmono text-base tabular-nums ${t.pnl >= 0 ? "text-f-up" : "text-f-dn"}`}>{rupees(String(t.pnl), true)}</b>
+        <span className="text-f-mu">
+          {t.closed} closed · <span className="text-f-up">{t.won} won</span> · <span className="text-f-dn">{t.closed - t.won} lost</span>
+          {t.closed < calls.length && ` · ${calls.length - t.closed} open`}
+        </span>
+      </li>
       {calls.map((c) => {
         const n = Number(c.pnl);
         return (
@@ -104,4 +115,11 @@ function CallList({ calls, loading }: { calls: CallView[]; loading: boolean }) {
       })}
     </ul>
   );
+}
+
+/** The closed calls' P&L at their own lots, after charges (what each card shows). */
+function simTotal(calls: CallView[]): { pnl: number; closed: number; won: number } {
+  const done = calls.filter((c) => c.done);
+  const pnl = done.reduce((a, c) => a + Number(c.pnl), 0);
+  return { pnl: Math.round(pnl * 100) / 100, closed: done.length, won: done.filter((c) => Number(c.pnl) > 0).length };
 }
