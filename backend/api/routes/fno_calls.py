@@ -18,8 +18,10 @@ from backend.api.routes.fno import owner_client
 from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.models import FnoCall, FnoCallSend, FnoWatchSend, FnoWatchSignal, User, utcnow
+from backend.fno.calls import decide
 from backend.fno.calls import service as calls
 from backend.fno.calls.market import AngelMarket
+from backend.fno.calls.service import SMALL_LOTS
 from backend.fno.paper import service as paper
 from backend.fno.paper.orders import OrderError
 from backend.fno.paper.prices import AngelFnoPrices
@@ -159,6 +161,9 @@ class CallOut(BaseModel):
     test: bool
     mine: MineOut | None
     would: Decimal | None = None  # closed call: P&L before charges had the user's lots been bought
+    token: str = ""
+    lot_size: int = 0
+    small: Decimal | None = None  # closed: P&L before charges at SMALL_LOTS
 
 
 class ScoreOut(BaseModel):
@@ -206,6 +211,13 @@ class WatchSignalOut(BaseModel):
     stop: Decimal | None
     target: Decimal | None
     mine: WatchMineOut
+    token: str | None = None
+    lot_size: int | None = None
+    status: str = "OPEN"  # OPEN | STOP | TARGET | CLOSE, as if bought at `entry`
+    exit_ts: int | None = None
+    exit_price: Decimal | None = None
+    r: Decimal | None = None
+    small: Decimal | None = None  # closed: P&L before charges at SMALL_LOTS
 
 
 class CallsOut(BaseModel):
@@ -219,6 +231,7 @@ class CallsOut(BaseModel):
     today: date
     server_ts: int
     auto: list[str] = []  # the user's strategies on auto paper trade
+    small_lots: int = SMALL_LOTS
 
 
 def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
@@ -254,6 +267,9 @@ def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
             else None
         ),
         would=_would(c, mine),
+        token=c.token,
+        lot_size=c.lot_size,
+        small=_small(c.entry, c.exit_price, c.lot_size),
     )
 
 
@@ -278,7 +294,27 @@ def _watch_out(w: FnoWatchSignal, mine: FnoWatchSend) -> WatchSignalOut:
         stop=w.stop,
         target=w.target,
         mine=WatchMineOut(lots=mine.lots, skip=mine.skip, order_id=mine.order_id),
+        token=w.token,
+        lot_size=w.lot_size,
+        status=w.status,
+        exit_ts=w.exit_ts,
+        exit_price=w.exit_price,
+        r=(
+            decide.r_multiple(w.entry, w.stop, w.exit_price)
+            if w.entry is not None and w.stop is not None and w.exit_price is not None
+            else None
+        ),
+        small=_small(w.entry, w.exit_price, w.lot_size),
     )
+
+
+def _small(
+    entry: Decimal | None, exit_price: Decimal | None, lot_size: int | None
+) -> Decimal | None:
+    """P&L before charges at SMALL_LOTS, once the trade is over."""
+    if entry is None or exit_price is None or not lot_size:
+        return None
+    return ((exit_price - entry) * calls.SMALL_LOTS * lot_size).quantize(Decimal("0.01"))
 
 
 def _would(c: FnoCall, mine: FnoCallSend | None) -> Decimal | None:
@@ -327,8 +363,12 @@ class TakeOut(BaseModel):
     order_id: int
 
 
+class TakeIn(BaseModel):
+    lots: int | None = Field(default=None, ge=1, le=100)  # None: the user's sized lots
+
+
 @router.post("/api/fno/calls/{call_id}/take", response_model=TakeOut)
-def take(call_id: int, found: Found, db: Db, angel: Angel) -> TakeOut:
+def take(call_id: int, found: Found, db: Db, angel: Angel, body: TakeIn | None = None) -> TakeOut:
     """One tap: buy the call's option in the user's own paper wallet (their own session)."""
     user, session = found
     client = angel_client(angel, session)
@@ -340,6 +380,7 @@ def take(call_id: int, found: Found, db: Db, angel: Angel) -> TakeOut:
                 call_id,
                 AngelFnoPrices(client, calls.NIFTY.index_token),
                 paper.now_ts(),
+                lots=body.lots if body else None,
             )
     except OrderError as exc:
         db.rollback()
@@ -348,7 +389,9 @@ def take(call_id: int, found: Found, db: Db, angel: Angel) -> TakeOut:
 
 
 @router.post("/api/fno/calls/watch/{signal_id}/take", response_model=TakeOut)
-def take_watch(signal_id: int, found: Found, db: Db, angel: Angel) -> TakeOut:
+def take_watch(
+    signal_id: int, found: Found, db: Db, angel: Angel, body: TakeIn | None = None
+) -> TakeOut:
     """One tap: buy a watch signal's option in the user's own paper wallet."""
     user, session = found
     client = angel_client(angel, session)
@@ -360,6 +403,7 @@ def take_watch(signal_id: int, found: Found, db: Db, angel: Angel) -> TakeOut:
                 signal_id,
                 AngelFnoPrices(client, calls.NIFTY.index_token),
                 paper.now_ts(),
+                lots=body.lots if body else None,
             )
     except OrderError as exc:
         db.rollback()

@@ -3,11 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 
 import { BookShell, Loading, money, Panel, Switch, tone } from "@/components/fno/book/shell";
+import { useStreamWindow } from "@/hooks/live";
+import { useTicks } from "@/hooks/use-relay";
 import { endpoints } from "@/lib/api";
-import { autoShown, CALL_STATUS, type FnoCall, type FnoCalls, type FnoWatch, type TodayItem, todayItems, type WatchWhy } from "@/lib/fno/book";
+import { autoShown, CALL_STATUS, type FnoCall, type FnoCalls, type FnoWatch, lotsPnl, type TodayItem, todayItems, type WatchWhy } from "@/lib/fno/book";
+import { EXCHANGE, keyOf, MODE } from "@/lib/relay/packet";
 import { dayLabel } from "@/lib/fno/sim";
 import { fmtR, type Tier, TIER_LABEL, tierTone } from "@/lib/fno/strategies";
 
@@ -38,6 +41,7 @@ function Calls({ desktop }: { desktop: boolean }) {
   const q = useQuery({ queryKey: ["fno-calls"], queryFn: endpoints.fnoCalls, refetchInterval: 15_000 });
   const put = (d: FnoCalls) => qc.setQueryData(["fno-calls"], d);
   const pause = useMutation({ mutationFn: endpoints.fnoPauseCalls, onSuccess: put });
+  const live = useLive(q.data);
   const shadow = useMutation({ mutationFn: endpoints.fnoShadow, onSuccess: put });
   if (!q.data) return <Loading error={q.error} />;
   const d = q.data;
@@ -75,7 +79,7 @@ function Calls({ desktop }: { desktop: boolean }) {
     </button>
   );
   return (
-    <>
+    <LiveCtx.Provider value={live}>
       {head}
       <Auto d={d} desktop={desktop} onChange={put} />
       <div className={desktop ? "mt-4 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] grid-rows-1 gap-4" : "mt-3 flex flex-col gap-3"}>
@@ -107,7 +111,67 @@ function Calls({ desktop }: { desktop: boolean }) {
           {past.length === 0 ? <p className="py-6 text-center text-sm text-f-mu">No earlier calls.</p> : <History calls={past} />}
         </Panel>
       </div>
-    </>
+    </LiveCtx.Provider>
+  );
+}
+
+/** Live option prices of today's running cards (for their P&L at the small lot size). */
+type Live = { lots: number; ltp: (token: string | null | undefined) => number | undefined };
+const LiveCtx = createContext<Live>({ lots: 2, ltp: () => undefined });
+
+function useLive(d: FnoCalls | undefined): Live {
+  const stream = useStreamWindow();
+  const tokens = useMemo(() => {
+    if (!d) return [];
+    const out = new Set<string>();
+    for (const c of d.calls) if (c.day === d.today && c.status === "OPEN" && c.token) out.add(c.token);
+    for (const w of d.watch ?? []) if ((w.status ?? "OPEN") === "OPEN" && !w.skipped && w.call_id === null && w.token) out.add(w.token);
+    return [...out].sort();
+  }, [d]);
+  const keys = useMemo(() => tokens.map((t) => keyOf(EXCHANGE.nse_fo, t)), [tokens]);
+  const t = useTicks(keys, MODE.ltp, stream && keys.length > 0, 1000);
+  return useMemo(
+    () => ({
+      lots: d?.small_lots ?? 2,
+      ltp: (token) => {
+        const v = token ? t.ticks.get(keyOf(EXCHANGE.nse_fo, token))?.ltp : undefined;
+        return v !== undefined && v > 0 ? v : undefined;
+      },
+    }),
+    [d?.small_lots, t.ticks],
+  );
+}
+
+/** The card's result at the small lot size, taken or not: live while it runs, then at the exit. */
+function Result({ entry, token, lotSize, open, small, exitPrice, exitTs }: {
+  entry: string | null;
+  token: string | null | undefined;
+  lotSize: number | null | undefined;
+  open: boolean;
+  small: string | null | undefined;
+  exitPrice: string | null | undefined;
+  exitTs: number | null | undefined;
+}) {
+  const live = useContext(LiveCtx);
+  if (entry === null || !lotSize) return null;
+  let pnl: number | null = null;
+  let how = "";
+  if (!open && small != null) {
+    pnl = Number(small);
+    how = exitPrice && exitTs ? `exit ${rs(exitPrice)} at ${hm(exitTs)}` : "";
+  } else if (open) {
+    const now = live.ltp(token);
+    if (now === undefined) return null;
+    pnl = lotsPnl(entry, now, live.lots, lotSize);
+    how = `now ${rs(String(now))} · live`;
+  }
+  if (pnl === null) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-f-ln px-3 py-2 text-xs" data-testid="card-result">
+      <span className="text-[10px] font-bold uppercase tracking-wide text-f-z">At {live.lots} lots</span>
+      <b className={`font-fmono text-sm tabular-nums ${tone(String(pnl))}`}>{money(String(pnl), true)}</b>
+      {how && <span className="text-f-z">{how}</span>}
+    </div>
   );
 }
 
@@ -220,6 +284,7 @@ type CardBody = {
   why: WatchWhy[];
   exit: string;
   action: ReactNode;
+  result: ReactNode;
   live: boolean;
   call: boolean;
 };
@@ -233,7 +298,7 @@ function Card(b: CardBody) {
     <motion.article
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`min-w-0 rounded-xl border ${b.call ? "border-f-ln2 bg-f-pn2" : b.live ? "border-f-up/40" : "border-f-ln"}`}
+      className={`@container min-w-0 rounded-xl border ${b.call ? "border-f-ln2 bg-f-pn2" : b.live ? "border-f-up/40" : "border-f-ln"}`}
       data-testid={b.id}
     >
       <div
@@ -249,11 +314,13 @@ function Card(b: CardBody) {
         }}
         className="cursor-pointer p-3"
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="font-fmono text-[11px] text-f-z">{hm(b.ts + 300)}</span>
-          <span className="min-w-0 truncate text-sm font-bold">
+          <span className="min-w-0 text-sm font-bold" data-testid="card-title">
             BUY {b.label.replace(/ (CE|PE)$/, "")} <span className={b.side === "CE" ? "text-f-up" : "text-f-dn"}>{b.side}</span>
           </span>
+          {/* narrow cards (phone): the strike keeps its own line, chips and status go below */}
+          <span className="basis-full @lg:hidden" aria-hidden />
           {b.badges}
           <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-semibold">
             {b.state}
@@ -275,6 +342,7 @@ function Card(b: CardBody) {
         </div>
       </div>
       {b.action && <div className="-mt-1 flex flex-wrap items-center gap-2 px-3 pb-3 text-xs">{b.action}</div>}
+      {b.result}
       <div className={`grid transition-[grid-template-rows] duration-200 ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
         <div className={`overflow-hidden ${open ? "" : "invisible"}`}>
           <div className="flex flex-col gap-1.5 border-t border-f-ln px-3 py-2.5 text-xs">
@@ -307,7 +375,7 @@ function exitLine(stop: string, target: string, watch: boolean): string {
   return `Exit when Nifty hits ${pts(stop)} (SL) or ${pts(target)} (target), or at 15:15${watch ? " · watch only: not sent to Telegram" : ""}`;
 }
 
-function useTake(fn: () => Promise<{ order_id: number }>) {
+function useTake(fn: (lots: number | undefined) => Promise<{ order_id: number }>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -327,16 +395,26 @@ function Valid({ till }: { till: number }) {
   );
 }
 
-function BuyButton({ lots, busy, onClick }: { lots: number; busy: boolean; onClick: () => void }) {
+/** Paper trade at the small lot size (first) or at the user's 1%-risk lots. */
+function BuyButtons({ lots, busy, onTake }: { lots: number; busy: boolean; onTake: (lots: number | undefined) => void }) {
+  const small = useContext(LiveCtx).lots;
+  const plural = (n: number) => `${n} lot${n === 1 ? "" : "s"}`;
   return (
-    <button type="button" onClick={onClick} disabled={busy} className="rounded-lg bg-f-tx px-3.5 py-2 text-xs font-bold text-f-bg disabled:opacity-50">
-      {busy ? "Placing…" : `Paper trade · ${lots} lot${lots === 1 ? "" : "s"}`}
-    </button>
+    <>
+      <button type="button" onClick={() => onTake(small)} disabled={busy} className="rounded-lg bg-f-tx px-3.5 py-2 text-xs font-bold text-f-bg disabled:opacity-50">
+        {busy ? "Placing…" : `Paper trade · ${plural(small)}`}
+      </button>
+      {lots > 0 && lots !== small && (
+        <button type="button" onClick={() => onTake(undefined)} disabled={busy} className="rounded-lg border border-f-ln2 px-3 py-2 text-xs font-semibold text-f-mu disabled:opacity-50">
+          {plural(lots)} (1% risk)
+        </button>
+      )}
+    </>
   );
 }
 
 function CallCard({ c, why, now }: { c: FnoCall; why: WatchWhy[]; now: number }) {
-  const take = useTake(() => endpoints.fnoTakeCall(c.id));
+  const take = useTake((lots) => endpoints.fnoTakeCall(c.id, lots));
   const open = c.status === "OPEN";
   const mine = c.mine;
   const valid = open && now <= c.valid_till;
@@ -355,13 +433,9 @@ function CallCard({ c, why, now }: { c: FnoCall; why: WatchWhy[]; now: number })
     <Link href="/fno/journal" className="font-semibold text-f-up">
       {mine?.auto ? "Auto bought ✓" : "Taken ✓"}
     </Link>
-  ) : c.would != null ? (
-    <span className="text-f-mu">
-      If taken: <b className={tone(c.would)}>{money(c.would, true)}</b>
-    </span>
-  ) : valid && mine && mine.lots > 0 ? (
+  ) : valid && mine && mine.skip !== "paused" ? (
     <>
-      <BuyButton lots={mine.lots} busy={take.isPending} onClick={() => take.mutate()} />
+      <BuyButtons lots={mine.lots} busy={take.isPending} onTake={(n) => take.mutate(n)} />
       <span className="text-f-z">buy up to {rs(c.max_entry)}</span>
     </>
   ) : valid && mine?.skip ? (
@@ -387,6 +461,7 @@ function CallCard({ c, why, now }: { c: FnoCall; why: WatchWhy[]; now: number })
         why={why}
         exit={exitLine(c.stop_level, c.target_level, false) + (c.exit_price && c.exit_ts ? ` · exit ${rs(c.exit_price)} at ${hm(c.exit_ts)}` : "")}
         action={action}
+        result={<Result entry={c.entry} token={c.token} lotSize={c.lot_size} open={open} small={c.small} exitPrice={c.exit_price} exitTs={c.exit_ts} />}
         live={valid}
         call
       />
@@ -396,18 +471,20 @@ function CallCard({ c, why, now }: { c: FnoCall; why: WatchWhy[]; now: number })
 }
 
 function WatchCard({ w, now }: { w: FnoWatch; now: number }) {
-  const take = useTake(() => endpoints.fnoTakeWatch(w.id));
-  const valid = now <= w.valid_till;
+  const take = useTake((lots) => endpoints.fnoTakeWatch(w.id, lots));
+  const status = w.status ?? "OPEN";
+  const open = status === "OPEN";
+  const valid = open && now <= w.valid_till;
   const mine = w.mine;
   const action =
     mine.order_id != null ? (
       <Link href="/fno/journal" className="font-semibold text-f-up">
         Taken ✓ {mine.lots} lot{mine.lots === 1 ? "" : "s"}
       </Link>
-    ) : valid && mine.lots > 0 ? (
+    ) : valid && w.max_entry ? (
       <>
-        <BuyButton lots={mine.lots} busy={take.isPending} onClick={() => take.mutate()} />
-        {w.max_entry && <span className="text-f-z">buy up to {rs(w.max_entry)}</span>}
+        <BuyButtons lots={mine.lots} busy={take.isPending} onTake={(n) => take.mutate(n)} />
+        <span className="text-f-z">buy up to {rs(w.max_entry)}</span>
       </>
     ) : valid && mine.skip ? (
       <span className="text-f-z">Not for you: {mine.skip}</span>
@@ -420,13 +497,25 @@ function WatchCard({ w, now }: { w: FnoWatch; now: number }) {
         label={w.label}
         side={w.side}
         badges={null}
-        state={valid ? <Valid till={w.valid_till} /> : <span className="text-f-z">Expired</span>}
+        state={
+          valid ? (
+            <Valid till={w.valid_till} />
+          ) : open ? (
+            <span className="text-f-mu">{w.entry === null ? "No price" : "Running"}</span>
+          ) : (
+            <span className={status === "TARGET" ? "text-f-up" : status === "STOP" ? "text-f-dn" : "text-f-mu"}>
+              {CALL_STATUS[status]}
+              {w.r != null && <span className="ml-1 font-fmono">{fmtR(w.r)}</span>}
+            </span>
+          )
+        }
         entry={w.entry}
         stop={w.stop}
         target={w.target}
         why={w.strategies}
         exit={exitLine(w.stop_level, w.target_level, true)}
         action={action}
+        result={<Result entry={w.entry} token={w.token} lotSize={w.lot_size} open={open} small={w.small} exitPrice={w.exit_price} exitTs={w.exit_ts} />}
         live={valid}
         call={false}
       />
@@ -436,6 +525,7 @@ function WatchCard({ w, now }: { w: FnoWatch; now: number }) {
 }
 
 function History({ calls }: { calls: FnoCall[] }) {
+  const lots = useContext(LiveCtx).lots;
   return (
     <div className="-mx-1 overflow-x-auto">
       <table className="w-full min-w-[540px] text-xs">
@@ -445,7 +535,7 @@ function History({ calls }: { calls: FnoCall[] }) {
             <th className="px-1 py-1.5 font-semibold">Call</th>
             <th className="px-1 py-1.5 font-semibold">Strategy</th>
             <th className="px-1 py-1.5 text-right font-semibold">Result</th>
-            <th className="px-1 py-1.5 text-right font-semibold">If taken</th>
+            <th className="px-1 py-1.5 text-right font-semibold">At {lots} lots</th>
           </tr>
         </thead>
         <tbody>
@@ -460,8 +550,8 @@ function History({ calls }: { calls: FnoCall[] }) {
               <td className={`whitespace-nowrap px-1 py-2 text-right font-fmono font-bold tabular-nums ${tone(c.r)}`}>
                 {c.r === null ? CALL_STATUS[c.status] : `${CALL_STATUS[c.status]} ${fmtR(c.r)}`}
               </td>
-              <td className={`whitespace-nowrap px-1 py-2 text-right font-fmono font-bold tabular-nums ${tone(c.would)}`}>
-                {c.would == null ? "—" : money(c.would, true)}
+              <td className={`whitespace-nowrap px-1 py-2 text-right font-fmono font-bold tabular-nums ${tone(c.small)}`}>
+                {c.small == null ? "—" : money(c.small, true)}
               </td>
             </tr>
           ))}

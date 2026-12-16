@@ -296,3 +296,17 @@ def test_auto_paper_trade_switch_per_user(
     assert D(done["would"]) == want.quantize(D("0.01")) and D(done["would"]) > 0
     off = ready.post("/api/fno/calls/auto", json={"strategy": "test_up", "on": False}).json()
     assert off["auto"] == []
+
+
+def test_a_closed_call_shows_its_result_at_2_lots(
+    ready: TestClient, sent: list[dict[str, Any]]
+) -> None:
+    ready.post("/api/fno/strategies/test_up/alerts", json={"on": True})
+    ready.post(RUN, json={}, headers=AUTH)
+    [call] = ready.get("/api/fno/calls").json()["calls"]
+    assert call["small"] is None and call["token"] == CE
+    ready.post(RUN, json={"tick": call["stop_level"]}, headers=AUTH)
+    [done] = ready.get("/api/fno/calls").json()["calls"]
+    assert done["status"] == "STOP"
+    want = (D(done["exit_price"]) - D(done["entry"])) * 2 * done["lot_size"]
+    assert D(done["small"]) == want < 0

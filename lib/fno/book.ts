@@ -96,6 +96,9 @@ export type FnoCall = {
   test: boolean;
   mine: { lots: number; skip: string; order_id: number | null; auto?: boolean } | null;
   would?: string | null; // closed call: P&L before charges had your lots been bought
+  token?: string;
+  lot_size?: number;
+  small?: string | null; // closed: P&L before charges at `small_lots`
 };
 
 /** Why a strategy gave a watch signal, with its leaderboard tier. */
@@ -119,6 +122,13 @@ export type FnoWatch = {
   stop: string | null;
   target: string | null;
   mine: { lots: number; skip: string; order_id: number | null };
+  token?: string | null;
+  lot_size?: number | null;
+  status?: FnoCall["status"]; // as if bought at `entry`
+  exit_ts?: number | null;
+  exit_price?: string | null;
+  r?: string | null;
+  small?: string | null; // closed: P&L before charges at `small_lots`
 };
 
 export type FnoCalls = {
@@ -132,7 +142,13 @@ export type FnoCalls = {
   today: string;
   server_ts: number;
   auto?: string[]; // your strategies on auto paper trade
+  small_lots?: number; // every card's result is shown at this many lots
 };
+
+/** P&L before charges of `lots` lots bought at `entry` and worth `price` now (or at the exit). */
+export function lotsPnl(entry: string | number, price: string | number, lots: number, lotSize: number): number {
+  return Math.round((Number(price) - Number(entry)) * lots * lotSize * 100) / 100;
+}
 
 export const CALL_STATUS: Record<FnoCall["status"], string> = {
   OPEN: "Open",

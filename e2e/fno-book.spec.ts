@@ -95,9 +95,12 @@ test("F&O calls: today's calls, one-tap paper trade, pause", async ({ page }) =>
   const open = page.getByTestId("call-12");
   await expect(open).toContainText("NIFTY 22 DEC 26150 PE");
   await expect(open).toContainText("₹76.40");
-  await open.getByRole("button", { name: /Paper trade · 3 lots/ }).click();
+  await expect(open.getByRole("button", { name: "3 lots (1% risk)" })).toBeVisible();
+  await open.getByRole("button", { name: "Paper trade · 2 lots" }).click();
   await expect(open.getByRole("link", { name: "Taken ✓" })).toBeVisible();
   await expect(page.getByTestId("call-11")).toContainText("+2.02R");
+  // every card shows its result at 2 lots, taken or not
+  await expect(page.getByTestId("call-11").getByTestId("card-result")).toContainText("+₹4,511");
   const pause = page.getByRole("switch", { name: "Pause today" });
   await pause.click();
   await expect(pause).toHaveAttribute("aria-checked", "true");
@@ -113,12 +116,21 @@ test("F&O calls: watch signals show dots, names open on tap, one-tap paper trade
   await expect(w.getByText("VWAP reclaim")).toBeHidden();
   await w.getByRole("button", { expanded: false }).click();
   await expect(w.getByText("VWAP reclaim")).toBeVisible();
-  await w.getByRole("button", { name: /Paper trade · 4 lots/ }).click();
+  await w.getByRole("button", { name: "4 lots (1% risk)" }).click();
   await expect(w.getByRole("link", { name: /Taken ✓/ })).toBeVisible();
   // the signal that made a call shows on the call; the one against the trend is hidden
   await expect(page.getByTestId("call-12")).toContainText("2 strategies agree");
   await expect(page.getByTestId("watch-40")).toHaveCount(0);
   await expect(page.getByTestId("watch-39")).toHaveCount(0);
+  // a signal is followed after it expires: target hit, result at 2 lots
+  const done = page.getByTestId("watch-38");
+  await expect(done).toContainText("Target hit");
+  await expect(done.getByTestId("card-result")).toContainText("+₹3,640");
+  // the strike is never cut (phone: on its own line)
+  for (const t of await page.getByTestId("card-title").all()) {
+    expect(await t.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+    await expect(t).toContainText(/\d{5} (CE|PE)$/);
+  }
   await page.getByTestId("calls-filter").getByRole("button", { name: /^Calls/ }).click();
   await expect(w).toHaveCount(0);
   await fits(page);
@@ -147,7 +159,7 @@ test("F&O: the bell counts today's calls; a call is only bought when tapped", as
   await expect(open).toContainText("NIFTY 22 DEC 26150 PE");
   await expect(open).toContainText("SL ₹76.40");
   await expect(page.getByTestId("bell-call-11")).toContainText("Taken ✓");
-  await open.getByRole("button", { name: "Paper trade · 3 lots" }).click();
+  await open.getByRole("button", { name: "Paper trade · 2 lots" }).click();
   await expect(open).toContainText("Taken ✓");
   if (isMobile) await fits(page);
 });
@@ -159,6 +171,6 @@ test("F&O calls: auto paper trade switch per strategy, and what a call would hav
   await expect(auto).toHaveAttribute("aria-checked", "false");
   await auto.click();
   await expect(auto).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByText("-₹2,236").first()).toBeVisible();
+  await expect(page.getByText("-₹1,491").first()).toBeVisible();
   await fits(page);
 });

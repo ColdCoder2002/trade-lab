@@ -57,6 +57,7 @@ log = logging.getLogger("trade_lab.fno_calls")
 SITE_URL = "https://trade-lab-nse.vercel.app"
 NIFTY = fno_config.BY_KEY["NIFTY"]
 OPEN = "OPEN"
+SMALL_LOTS = 2  # the fixed size every card shows its result at, and a one-tap buy size
 
 
 class Market(Protocol):
@@ -247,7 +248,9 @@ def run(
         return RunResult(True, _watch(calls), note="no session")
     out = RunResult(True)
     try:
-        out.closed = _track(db, market, calls, now, tick, sess.square_off)
+        # watch signals are checked on the minute runs only (the watcher's ticks are for calls)
+        watch = open_watch(db, today) if tick is None else []
+        out.closed = _track(db, market, calls, now, tick, sess.square_off, watch)
         if tick is None:
             cards = bt_store.current_cards(db, BY_KEY)  # the cards only, never the trades
             on = calling(db, alerting, cards)
@@ -275,8 +278,24 @@ def run(
     return out
 
 
-def _side(c: FnoCall) -> Opt:
+def _side(c: "FnoCall | FnoWatchSignal") -> Opt:
     return cast(Opt, c.side)
+
+
+def open_watch(db: Session, day: date) -> list[FnoWatchSignal]:
+    """Today's priced watch signals still running (as if bought at their entry); signals
+    against the trend or folded into a call are not tracked."""
+    q = select(FnoWatchSignal).where(
+        FnoWatchSignal.day == day,
+        FnoWatchSignal.status == OPEN,
+        FnoWatchSignal.skipped.is_(False),
+        FnoWatchSignal.call_id.is_(None),
+        FnoWatchSignal.token.is_not(None),
+    )
+    return list(db.scalars(q))
+
+
+Tracked = FnoCall | FnoWatchSignal
 
 
 def _track(
@@ -286,20 +305,23 @@ def _track(
     now: int,
     tick: Decimal | None,
     square_off: int,
+    watch: list[FnoWatchSignal] | None = None,
 ) -> int:
-    """Close the calls whose stop or target Nifty reached, or all of them at 15:15."""
-    if not calls:
+    """Close the calls (and the watch signals) whose stop or target Nifty reached, or all of
+    them at 15:15. Returns how many calls closed."""
+    items: list[Tracked] = [*calls, *(watch or [])]
+    if not items:
         return 0
-    found: dict[int, tuple[Decimal, decide.Exit, int]] = {}
+    found: dict[int, tuple[Decimal, decide.Exit, int]] = {}  # id() of the row
     if tick is not None:
-        for c in calls:
+        for c in items:
             h = decide.hit(_side(c), c.stop_level, c.target_level, tick, tick, tick)
             if h is not None:
-                found[c.id] = (h[0], h[1], now)
+                found[id(c)] = (h[0], h[1], now)
     else:
         minutes = [b for b in market.index1(clock.ist_day(now)) if b.ts + 60 <= now]
-        for c in calls:
-            start = c.at_ts + decide.BAR_S  # entry: the close the call came from
+        for c in items:
+            start = c.at_ts + decide.BAR_S  # entry: the close the signal came from
             for b in minutes:
                 if b.ts < start:
                     continue
@@ -312,33 +334,40 @@ def _track(
                     Decimal(b.low) / 100,
                 )
                 if h is not None:
-                    found[c.id] = (h[0], h[1], b.ts + 60)
+                    found[id(c)] = (h[0], h[1], b.ts + 60)
                     break
-    late = [c for c in calls if c.id not in found] if now >= square_off else []
+    late = [c for c in items if id(c) not in found] if now >= square_off else []
     if late:
         spot, _ = market.spot_vix()
         for c in late:
-            found[c.id] = (spot, "CLOSE", now)
+            found[id(c)] = (spot, "CLOSE", now)
     if not found:
         return 0
-    quotes = market.quotes(sorted({c.token for c in calls if c.id in found}))
-    for c in calls:
-        if c.id not in found:
+    quotes = market.quotes(sorted({c.token for c in items if id(c) in found and c.token}))
+    closed = 0
+    for c in items:
+        if id(c) not in found:
             continue
-        spot, kind, ts = found[c.id]
-        q = quotes.get(c.token)
+        spot, kind, ts = found[id(c)]
+        entry, stop, target = c.entry, c.stop, c.target
+        if entry is None or stop is None or target is None:  # unpriced: never tracked
+            continue
+        q = quotes.get(c.token) if c.token else None
         at_level = spot in (c.stop_level, c.target_level)
         if kind == "STOP" and at_level:
-            price = c.stop
+            price = stop
         elif kind == "TARGET" and at_level:
-            price = c.target
+            price = target
         else:  # 15:15 or a gap past the level: the market price now
-            price = (q.bid or q.ltp) if q is not None else c.entry
-        c.status, c.exit_ts, c.exit_spot, c.exit_price = kind, ts, spot, price
-        c.r = decide.r_multiple(c.entry, c.stop, price)
-        _send_exit(db, c)
+            price = (q.bid or q.ltp) if q is not None else entry
+        c.status, c.exit_ts, c.exit_price = kind, ts, price
+        if isinstance(c, FnoCall):
+            c.exit_spot = spot
+            c.r = decide.r_multiple(entry, stop, price)
+            _send_exit(db, c)
+            closed += 1
     db.flush()
-    return len(found)
+    return closed
 
 
 def _send_exit(db: Session, c: FnoCall) -> None:
@@ -782,11 +811,32 @@ def _send_call(
 # ---------- one-tap paper trade ----------
 
 
+def _size(send_lots: int, skip: str, lots: int | None) -> int:
+    """The lots to buy: the user's 1%-risk lots, or SMALL_LOTS when asked (paper only, so it
+    may go past the 1% sizing; cash and the capital rules are still checked by the order)."""
+    if lots is None:
+        if send_lots <= 0:
+            raise OrderError(f"No lots for you here: {skip or 'not sent'}.")
+        return send_lots
+    if lots != SMALL_LOTS:
+        raise OrderError(f"Lots must be {SMALL_LOTS} or your sized lots.")
+    if skip == "paused":
+        raise OrderError("Calls are paused for you today.")
+    return lots
+
+
 def take(
-    db: Session, user_id: int, call_id: int, prices: FnoPrices, now: int, commit: bool = True
+    db: Session,
+    user_id: int,
+    call_id: int,
+    prices: FnoPrices,
+    now: int,
+    commit: bool = True,
+    lots: int | None = None,
 ) -> int:
     """Buy the call's option in the user's paper wallet at market, with the call's stop and
-    target; returns the order id. Raises OrderError with a message for the user."""
+    target; returns the order id. `lots`: SMALL_LOTS instead of the user's sized lots. Raises
+    OrderError with a message for the user."""
     c = db.get(FnoCall, call_id)
     send = db.scalar(
         select(FnoCallSend).where(FnoCallSend.call_id == call_id, FnoCallSend.user_id == user_id)
@@ -799,8 +849,7 @@ def take(
         raise OrderError("This call is already closed.")
     if now > c.valid_till:
         raise OrderError("This call has expired (valid for 10 minutes).")
-    if send.lots <= 0:
-        raise OrderError(f"No lots for you on this call: {send.skip or 'not sent'}.")
+    size = _size(send.lots, send.skip, lots)
     q = prices.quotes([c.token]).get(c.token)
     price = (q.ask or q.ltp) if q is not None else None
     if price is None:
@@ -812,7 +861,7 @@ def take(
         side="buy",
         product="MIS",
         kind="MARKET",
-        lots=send.lots,
+        lots=size,
         target=c.target if c.target > price else None,
         stop=c.stop if c.stop < price else None,
         source="call",
@@ -824,7 +873,14 @@ def take(
     return row.id
 
 
-def take_watch(db: Session, user_id: int, signal_id: int, prices: FnoPrices, now: int) -> int:
+def take_watch(
+    db: Session,
+    user_id: int,
+    signal_id: int,
+    prices: FnoPrices,
+    now: int,
+    lots: int | None = None,
+) -> int:
     """Buy a watch signal's option in the user's paper wallet, like a call: at market, with
     its stop and target, only while it is valid. Returns the order id."""
     w = db.get(FnoWatchSignal, signal_id)
@@ -845,8 +901,7 @@ def take_watch(db: Session, user_id: int, signal_id: int, prices: FnoPrices, now
         raise OrderError("This signal has expired (valid for 10 minutes).")
     if w.token is None or w.stop is None or w.target is None or w.max_entry is None:
         raise OrderError("This signal has no option price.")
-    if send.lots <= 0:
-        raise OrderError(f"No lots for you on this signal: {send.skip or 'none'}.")
+    size = _size(send.lots, send.skip, lots)
     q = prices.quotes([w.token]).get(w.token)
     price = (q.ask or q.ltp) if q is not None else None
     if price is None:
@@ -858,7 +913,7 @@ def take_watch(db: Session, user_id: int, signal_id: int, prices: FnoPrices, now
         side="buy",
         product="MIS",
         kind="MARKET",
-        lots=send.lots,
+        lots=size,
         target=w.target if w.target > price else None,
         stop=w.stop if w.stop < price else None,
         source="watch",

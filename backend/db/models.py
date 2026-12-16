@@ -920,7 +920,8 @@ class FnoWatchSignal(Base):
     """Today's signal from any of the strategies at one 5-minute close, one row per side: the
     strategies that agree (JSON [{"k": key, "r": reason, "t": tier}]), the levels of the first
     one, and the ATM option with its premiums. Shown in the app only (watch), never sent;
-    `skipped` = against the day's trend. Cleared the next trading day."""
+    `skipped` = against the day's trend. Tracked to its stop / target / 15:15 like a call.
+    Cleared the next trading day."""
 
     __tablename__ = "fno_watch_signals"
     __table_args__ = (UniqueConstraint("at_ts", "side", name="uq_fno_watch_close_side"),)
@@ -945,6 +946,10 @@ class FnoWatchSignal(Base):
     max_entry: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     stop: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     target: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    # result as if bought at `entry`: OPEN | STOP | TARGET | CLOSE (15:15)
+    status: Mapped[str] = mapped_column(String(8), default="OPEN", server_default="OPEN")
+    exit_ts: Mapped[int | None] = mapped_column(BigInteger)
+    exit_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 
 class FnoWatchSend(Base):

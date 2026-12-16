@@ -9,6 +9,7 @@ import {
   rangeStart,
   level,
   limitUsed,
+  lotsPnl,
   monthLabels,
   todayItems,
   type FnoCall,
@@ -107,5 +108,13 @@ describe("calls page today", () => {
   it("auto switches shown before All 40 opens", () => {
     const d = { switches: [{ key: "a", name: "A", alerts: true }, { key: "b", name: "B", alerts: false }, { key: "c", name: "C", alerts: false }], auto: ["c"] } as unknown as FnoCalls;
     expect(autoShown(d).map((s) => s.key)).toEqual(["a", "c"]);
+  });
+});
+
+describe("lotsPnl", () => {
+  it("P&L of 2 lots of 65 before charges", () => {
+    expect(lotsPnl("177.30", "201.95", 2, 65)).toBe(3204.5);
+    expect(lotsPnl("160.75", "150.35", 2, 65)).toBe(-1352);
+    expect(lotsPnl(100, 100, 2, 65)).toBe(0);
   });
 });

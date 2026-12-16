@@ -134,6 +134,8 @@ function call(id: number, over: Record<string, unknown>) {
     r: "2.02",
     test: true,
     mine: { lots: 2, skip: "", order_id: 900 },
+    token: `t${id}`,
+    lot_size: 65,
     ...over,
   };
 }
@@ -148,6 +150,31 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
   const watchTaken = new Set<number>();
   const why = (key: string, name: string, tier: string, reason: string) => ({ key, name, tier, reason });
   const watch = () => [
+    {
+      id: 38,
+      at_ts: ist(TODAY, 11, 0),
+      side: "CE",
+      skipped: false,
+      call_id: null,
+      strategies: [why("ema_cross", "EMA 9/21 cross", "fail", "EMA 9 crossed above EMA 21")],
+      valid_till: ist(TODAY, 11, 15),
+      spot: "26180.00",
+      stop_level: "26150.00",
+      target_level: "26240.00",
+      label: "NIFTY 22 DEC 26200 CE",
+      entry: "80.00",
+      max_entry: "84.00",
+      stop: "66.00",
+      target: "108.00",
+      mine: { lots: 4, skip: "", order_id: null },
+      token: "4100",
+      lot_size: 65,
+      status: "TARGET",
+      exit_ts: ist(TODAY, 11, 42),
+      exit_price: "108.00",
+      r: "2.00",
+      small: "3640.00",
+    },
     {
       id: 41,
       at_ts: ist(TODAY, 13, 0),
@@ -235,13 +262,13 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       mine: { lots: 3, skip: "", order_id: taken.has(12) ? 950 : null },
     });
     const past = [
-      call(9, { day: "2026-12-14", status: "STOP", r: "-1.00", label: "NIFTY 22 DEC 26150 PE", side: "PE", mine: { lots: 2, skip: "", order_id: null }, would: "-2236.00" }),
-      call(8, { day: "2026-12-11", r: "1.96", mine: { lots: 2, skip: "", order_id: 880, auto: true }, would: "4518.00" }),
-      call(7, { day: "2026-12-10", status: "CLOSE", r: "0.42", mine: { lots: 1, skip: "", order_id: null }, would: "481.00" }),
+      call(9, { day: "2026-12-14", status: "STOP", r: "-1.00", label: "NIFTY 22 DEC 26150 PE", side: "PE", mine: { lots: 2, skip: "", order_id: null }, would: "-2236.00", small: "-1491.00" }),
+      call(8, { day: "2026-12-11", r: "1.96", mine: { lots: 2, skip: "", order_id: 880, auto: true }, would: "4518.00", small: "4518.00" }),
+      call(7, { day: "2026-12-10", status: "CLOSE", r: "0.42", mine: { lots: 1, skip: "", order_id: null }, would: "481.00", small: "962.00" }),
       call(6, { day: "2026-12-09", status: "STOP", r: "-1.00", mine: { lots: 0, skip: "Daily loss limit reached", order_id: null } }),
     ];
     return {
-      calls: [open, call(11, { would: "4518.00" }), ...past],
+      calls: [open, call(11, { would: "4518.00", small: "4511.00" }), ...past],
       watch: watch(),
       score: { calls: 5, wins: 3, avg_r: "0.68", total_r: "3.40" },
       switches: [
@@ -255,6 +282,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       today: TODAY,
       server_ts: Math.floor(now()),
       auto: [...auto],
+      small_lots: 2,
     };
   };
   return {

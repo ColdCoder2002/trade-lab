@@ -105,16 +105,18 @@ export function CallBell({ phone = false }: { phone?: boolean }) {
   );
 }
 
+/** The bell buys and shows results at the same fixed size as the Calls page cards. */
+const SMALL = 2;
+
 function Row({ c, now }: { c: FnoCall; now: number }) {
   const qc = useQueryClient();
   const take = useMutation({
-    mutationFn: () => endpoints.fnoTakeCall(c.id),
+    mutationFn: () => endpoints.fnoTakeCall(c.id, SMALL),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["fno-calls"] });
       void qc.invalidateQueries({ queryKey: ["fno-paper"] });
     },
   });
-  const lots = c.mine?.lots ?? 0;
   const taken = c.mine?.order_id != null;
   const open = c.status === "OPEN";
   const valid = open && now <= c.valid_till;
@@ -139,21 +141,21 @@ function Row({ c, now }: { c: FnoCall; now: number }) {
           <Link href="/fno/journal" className="font-semibold text-f-up">
             {c.mine?.auto ? "Auto bought ✓" : "Taken ✓"}
           </Link>
-        ) : valid && lots > 0 ? (
+        ) : valid && c.mine && c.mine.skip !== "paused" ? (
           <button
             type="button"
             onClick={() => take.mutate()}
             disabled={take.isPending}
             className="rounded-md bg-f-tx px-3 py-1.5 text-[11px] font-bold text-f-bg disabled:opacity-50"
           >
-            {take.isPending ? "Placing…" : `Paper trade · ${lots} lot${lots === 1 ? "" : "s"}`}
+            {take.isPending ? "Placing…" : `Paper trade · ${SMALL} lots`}
           </button>
-        ) : c.would != null ? (
+        ) : c.small != null ? (
           <span className="text-f-mu">
-            If taken: <b className={Number(c.would) >= 0 ? "text-f-up" : "text-f-dn"}>{money(c.would)}</b>
+            At {SMALL} lots: <b className={Number(c.small) >= 0 ? "text-f-up" : "text-f-dn"}>{money(c.small)}</b>
           </span>
         ) : open ? (
-          <span className="text-f-z">{lots > 0 ? "Expired" : `Not for you: ${c.mine?.skip || "—"}`}</span>
+          <span className="text-f-z">{c.mine && c.mine.skip !== "paused" ? "Expired" : `Not for you: ${c.mine?.skip || "—"}`}</span>
         ) : null}
       </div>
     </div>

@@ -17,6 +17,7 @@ from backend.db.models import FnoWatchSend, FnoWatchSignal
 from backend.fno.backtest.strategy import Context, Signal, Strategy
 from backend.fno.calls import service as calls
 from backend.fno.paper import service
+from backend.services.series import Bar
 from tests.api import test_fno_calls as base
 from tests.api.test_fno_calls import DAY, RUN, TEST, friend_of, passed
 from tests.api.test_fno_paper import AUTH
@@ -171,3 +172,33 @@ def test_a_passed_strategy_shows_its_tier(
     page = ready.get("/api/fno/calls").json()
     [w] = page["watch"]
     assert w["strategies"][0]["tier"] == "pass" and w["call_id"] == page["calls"][0]["id"]
+
+
+def test_a_signal_is_tracked_to_its_target_and_shows_its_result_at_2_lots(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    assert w["status"] == "OPEN" and w["small"] is None and w["token"] and w["lot_size"] > 0
+    # Nifty reaches the signal's target in the 10:01 minute; the 10:03 run sees it
+    top = int(D(w["target_level"]) * 100) + 100
+    base.MARKET.bars1 = [Bar(at(10, 1, DAY), 2601000, top, 2600900, 2601500, 0)]
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 3, DAY, s=5))
+    ready.post(RUN, json={}, headers=AUTH)
+    page = ready.get("/api/fno/calls").json()
+    [done] = [x for x in page["watch"] if x["id"] == w["id"]]
+    assert done["status"] == "TARGET" and done["exit_ts"] == at(10, 2, DAY)
+    assert D(done["exit_price"]) == D(w["target"]) and D(done["r"]) > 0
+    want = (D(w["target"]) - D(w["entry"])) * 2 * w["lot_size"]
+    assert D(done["small"]) == want and page["small_lots"] == 2
+
+
+def test_take_a_signal_at_2_lots_only_or_at_the_sized_lots(ready: TestClient) -> None:
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    bad = ready.post(f"/api/fno/calls/watch/{w['id']}/take", json={"lots": 3})
+    assert bad.status_code == 400 and "Lots must be 2" in bad.json()["error"]["message"]
+    took = ready.post(f"/api/fno/calls/watch/{w['id']}/take", json={"lots": 2}).json()
+    assert took["order_id"] > 0
+    [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
+    assert trip["lots"] == 2
