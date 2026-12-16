@@ -12,7 +12,7 @@
 | Friend onboarding (per-user SmartAPI keys) | ✅ Done (2026-11-28) |
 | 4.5 Candlestick trading system + Journal | ✅ Done (2026-12-01) |
 | UI redesign: Paper section | ✅ Done (2026-12-01); rest of the web after Phase 5 |
-| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d F&O redesign done (desktop 2026-12-10, phone 2026-12-11), 2e F&O paper engine done (2026-12-11, live-market check Mon 14 Dec), step 3 levels + context + payoff math done (2026-12-11), step 4 backtest + 5 strategies + report cards + Replay done (2026-12-13), steps 5 + 6 live calls + capital rules + paper page + journal done (2026-12-15; migration 0032 + worker deploy by the owner), step 7a 35 more strategies + backtest done (2026-12-15, 1 of 40 passes: Expiry day 5-min ORB), step 7b leaderboard + Watch on the Calls page done (2026-12-15, migration 0034 by the owner); next: 7c hedged selling |
+| 5.1 Nifty F&O calls + paper | 🟡 Steps 1-2 done, 2d F&O redesign done (desktop 2026-12-10, phone 2026-12-11), 2e F&O paper engine done (2026-12-11, live-market check Mon 14 Dec), step 3 levels + context + payoff math done (2026-12-11), step 4 backtest + 5 strategies + report cards + Replay done (2026-12-13), steps 5 + 6 live calls + capital rules + paper page + journal done (2026-12-15; migration 0032 + worker deploy by the owner), step 7a 35 more strategies + backtest done (2026-12-15, 1 of 40 passes: Expiry day 5-min ORB), step 7b leaderboard + Watch on the Calls page done (2026-12-15, migration 0034 by the owner), Calls cards show results at 2 lots (2026-12-16, migration 0035), 7c hedged selling dropped after its backtest lost (2026-12-16); next: 7d |
 | 5.2 F&O improvements (BTST / positional first) | — |
 | 6 Quarterly results + news | — |
 | 7 Bank Nifty, Sensex F&O | — |
