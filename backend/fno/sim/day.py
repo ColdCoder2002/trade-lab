@@ -22,7 +22,7 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.db.models import FnoContract, FnoSeries, FnoSimDay, utcnow
@@ -42,7 +42,6 @@ from backend.services.series import Bar
 
 VERSION = 4
 CLOSE_WINDOW_S = 1800  # NSE's closing price: the average of the last 30 minutes
-PACKETS_KEPT = 60  # packed days kept in fno_sim_days (rebuilt when asked again)
 MIN_MINUTES = 300  # a full session has 375; fewer = special / broken day
 STRIKES_AROUND = 10  # strikes beyond the day's low / high on each side
 HISTORY_SESSIONS = 2  # earlier sessions on the chart (and for the levels)
@@ -118,6 +117,17 @@ def days(db: Session, today: date) -> list[date]:
         found = [d for d in found if d in full]
         _DAYS = (time.monotonic(), found)
     return [d for d in found if d < today]
+
+
+def packed_days(db: Session, today: date) -> list[date]:
+    """Days already packed at this version, before today (oldest first). The nightly job
+    (scripts/fno_packets.py) packs every day once, so the page never reads the long series."""
+    q = (
+        select(FnoSimDay.day)
+        .where(FnoSimDay.version == VERSION, FnoSimDay.day < today)
+        .order_by(FnoSimDay.day)
+    )
+    return list(db.scalars(q))
 
 
 def real_from(db: Session) -> date | None:
@@ -678,9 +688,6 @@ def load(db: Session, day: date) -> SimDay:
             db.add(row)
         else:
             row.version, row.payload, row.built_at = VERSION, pack(payload), utcnow()
-        db.flush()
-        keep = select(FnoSimDay.day).order_by(FnoSimDay.built_at.desc()).limit(PACKETS_KEPT)
-        db.execute(delete(FnoSimDay).where(FnoSimDay.day.not_in(keep)))
         db.commit()
     sd = SimDay(payload)
     if len(_MEMO) >= MEMO_DAYS:

@@ -60,8 +60,10 @@ class DaysOut(BaseModel):
 
 @router.get("/api/fno/sim/days", response_model=DaysOut)
 def days(found: Found, db: Db) -> DaysOut:
+    # packed days (a small list); the long Nifty series is read only before the first pack
+    days = sim_day.packed_days(db, _today()) or sim_day.days(db, _today())
     return DaysOut(
-        days=sim_day.days(db, _today()),
+        days=days,
         real_from=sim_day.real_from(db),
         bhav_from=bhav_store.first(db),
         packet=f"{sim_day.VERSION}.{bhav_store.stamp(db)}",

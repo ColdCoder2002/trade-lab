@@ -47,6 +47,10 @@ jobs:
         if: inputs.years == '' && inputs.start == ''
         continue-on-error: true # the simulator falls back to estimates; delivery still counts
         run: python scripts/sync_bhav.py --api "$API"
+      - name: Pack new simulator days (the page then reads one small packet a day)
+        if: inputs.years == '' && inputs.start == ''
+        continue-on-error: true # a missing packet is still built when the page asks
+        run: python scripts/fno_packets.py
       - name: Pattern checks of the newest scan day, now with delivery
         if: inputs.years == '' && inputs.start == ''
         run: |

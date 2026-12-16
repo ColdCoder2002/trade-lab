@@ -106,3 +106,18 @@ def test_load_caches_the_packet(db: Session) -> None:
     sd.clear_memo()
     again = sd.load(db, DAY)
     assert again.payload == first.payload
+
+
+def test_packed_days_lists_current_packets_only(db: Session) -> None:
+    assert sd.packed_days(db, date(2026, 1, 6)) == []
+    sd.load(db, DAY)
+    db.add(FnoSimDay(day=PREV, version=sd.VERSION - 1, payload=b"old"))
+    db.commit()
+    assert sd.packed_days(db, date(2026, 1, 6)) == [DAY]
+    assert sd.packed_days(db, DAY) == []  # never today or later
+
+
+def test_load_keeps_every_packet(db: Session) -> None:
+    sd.load(db, PREV)
+    sd.load(db, DAY)
+    assert sd.packed_days(db, date(2026, 1, 6)) == [PREV, DAY]
