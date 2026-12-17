@@ -5,16 +5,15 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter
 from pydantic import BaseModel
-from sqlalchemy import select
 
 from backend.analytics.patterns.confirm import Values, count, passed
 from backend.analytics.patterns.library import BY_ID
 from backend.analytics.patterns.rules import ABOUT, ALERTS, APPROACHES
 from backend.api.deps import Db, Found
 from backend.core.errors import ApiError
-from backend.db.models import Instrument, PatternSignal
+from backend.db.models import PatternSignal
+from backend.services import instruments, pattern_week
 from backend.services import pattern_journal_view as view
-from backend.services import pattern_week
 
 router = APIRouter(prefix="/api/journal/patterns")
 
@@ -121,7 +120,7 @@ def _checks(s: PatternSignal) -> ChecksOut | None:
 
 @router.get("", response_model=JournalOut)
 def journal(_: Found, db: Db) -> JournalOut:
-    names = dict(db.execute(select(Instrument.symbol, Instrument.name)).tuples().all())
+    names = instruments.name_map(db)
     sigs, latest = view.listing(db, names)
     return JournalOut(
         updated=latest,

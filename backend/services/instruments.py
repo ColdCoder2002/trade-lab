@@ -1,6 +1,7 @@
 """Instrument lookups and the instrument master sync."""
 
-from collections.abc import Iterable
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from sqlalchemy import case, delete, func, or_, select
@@ -54,12 +55,46 @@ def memberships(db: Session, token: str) -> list[str]:
     return sorted(db.scalars(q))
 
 
-def preload_tokens(db: Session) -> list[str]:
+def _preload_tokens(db: Session) -> list[str]:
     """Index members plus the indices themselves, in a stable order."""
     toks = set(db.scalars(select(IndexMember.token)))
     toks |= {i.token for i in INDICES}
     known = set(db.scalars(select(Instrument.token).where(Instrument.token.in_(toks))))
     return sorted(known)
+
+
+# read by every batch of the nightly jobs; index membership changes a few times a year
+_KEPT: dict[str, tuple[float, object]] = {}
+KEEP_S = 30 * 60
+
+
+def _kept[T](key: str, ttl: float, load: Callable[[], T]) -> T:
+    hit = _KEPT.get(key)
+    if hit is not None and time.monotonic() - hit[0] < ttl:
+        return hit[1]  # type: ignore[return-value]
+    value = load()
+    _KEPT[key] = (time.monotonic(), value)
+    return value
+
+
+def preload_tokens(db: Session) -> list[str]:
+    """Index members plus the indices themselves, in a stable order (kept 30 min)."""
+    return list(_kept("preload", KEEP_S, lambda: _preload_tokens(db)))
+
+
+def name_map(db: Session) -> dict[str, str]:
+    """symbol -> name of every instrument (kept 6 h: the list changes once a day)."""
+    return dict(
+        _kept(
+            "names",
+            6 * 3600,
+            lambda: dict(db.execute(select(Instrument.symbol, Instrument.name)).tuples().all()),
+        )
+    )
+
+
+def forget() -> None:
+    _KEPT.clear()
 
 
 def search(db: Session, query: str, limit: int = 20) -> list[Instrument]:
@@ -87,6 +122,7 @@ def replace_master(
     db: Session, items: list[MasterItem], index_members: dict[str, list[str]]
 ) -> int:
     """Upsert all instruments and replace index member lists (members given as symbols)."""
+    forget()
     now = utcnow()
     rows = [
         {

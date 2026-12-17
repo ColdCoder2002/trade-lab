@@ -20,7 +20,6 @@ from backend.core.errors import ApiError
 from backend.db.models import (
     BoardDay,
     IndexMember,
-    Instrument,
     JournalEntry,
     PatternHit,
     StrategyProven,
@@ -30,6 +29,7 @@ from backend.services import (
     alerts,
     board,
     delivery,
+    instruments,
     pattern_alerts,
     pattern_edges,
     pattern_journal,
@@ -140,7 +140,7 @@ class PatternAlertsOut(BaseModel):
 def pattern_alerts_run(db: Annotated[Session, Depends(get_db)]) -> PatternAlertsOut:
     """After the Pattern Journal: Telegram alerts for new top-pattern signals, status edits and
     replies on the old ones, and the evening summary (nothing is sent twice)."""
-    names = dict(db.execute(select(Instrument.symbol, Instrument.name)).tuples().all())
+    names = instruments.name_map(db)
     res = pattern_alerts.run(db, datetime.now(IST).date(), names)
     return PatternAlertsOut(**vars(res))
 
@@ -154,7 +154,7 @@ class WeeklyOut(BaseModel):
 )
 def pattern_weekly(db: Annotated[Session, Depends(get_db)]) -> WeeklyOut:
     """Sunday morning: the Pattern Journal's week just ended, on Telegram."""
-    names = dict(db.execute(select(Instrument.symbol, Instrument.name)).tuples().all())
+    names = instruments.name_map(db)
     return WeeklyOut(sent=pattern_alerts.weekly(db, datetime.now(IST).date(), names))
 
 

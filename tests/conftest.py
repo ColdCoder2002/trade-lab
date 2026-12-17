@@ -150,6 +150,7 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.fno.data import store as fno_store
     from backend.fno.paper import service as fno_paper
     from backend.services import candles as candles_svc
+    from backend.services import instruments as instruments_svc
     from backend.services import movers as movers_svc
     from backend.services import mtf as mtf_svc
     from backend.services import pattern_scan as scan_svc
@@ -161,6 +162,7 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     scan_svc.forget_tails()
     patterns_route._DAILY.clear()
     movers_svc._MEMBERS.clear()
+    instruments_svc.forget()
     monkeypatch.setenv("ANGEL_API_KEY", API_KEY)
     monkeypatch.setenv("ALLOWED_CLIENT_CODES", "OWNER1, friend2")
     monkeypatch.setenv("SESSION_ENC_KEY", KEY_B64)

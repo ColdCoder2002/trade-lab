@@ -113,6 +113,12 @@ def sync_mtf(body: MtfIn, db: Annotated[Session, Depends(get_db)]) -> MtfOut:
 DeliveryPoint = tuple[date, Annotated[int, Field(ge=0)], Annotated[int, Field(ge=0, le=10000)]]
 
 
+def _symbol(db: Session, token: str) -> str:
+    """A failed stock's name for the report (read only when one fails)."""
+    inst = instruments.by_tokens(db, [token]).get(token)
+    return inst.symbol if inst else token
+
+
 class DeliveryIn(BaseModel):
     exchange: Literal["NSE"] = "NSE"
     # symbol -> [day, delivered qty, delivery % in basis points]
@@ -183,7 +189,6 @@ def sync_batch(
     )
     tokens = sorted(set(instruments.preload_tokens(db)) | set(candles.cached_tokens(db)), key=int)
     todo = [t for t in tokens if body.cursor is None or int(t) > int(body.cursor)]
-    names = instruments.by_tokens(db, todo)
 
     out = BatchOut(status="ok")
     started = time.monotonic()
@@ -210,11 +215,11 @@ def sync_batch(
             if str(exc) in SESSION_CODES:
                 log.info("cron_skipped", extra={"reason": "angel_session_expired"})
                 return BatchOut(status="skipped", reason="angel_session_expired")
-            out.failed.append(names[token].symbol if token in names else token)
+            out.failed.append(_symbol(db, token))
             log.warning("sync_rejected", extra={"token": token, "angel_code": str(exc)})
         except AngelError as exc:
             db.rollback()
-            out.failed.append(names[token].symbol if token in names else token)
+            out.failed.append(_symbol(db, token))
             log.warning("sync_failed", extra={"token": token, "error": str(exc)})
         out.next_cursor = token
     out.done = out.remaining == 0 and out.status == "ok"
