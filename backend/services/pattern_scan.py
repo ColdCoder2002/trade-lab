@@ -32,7 +32,7 @@ from backend.services import backtests, candles, delivery, holidays, series
 from backend.services.indices import BY_SYMBOL
 
 LOOKBACK = 60  # candles: enough for the trend and averages the rules use
-TAIL = "1d_tail"  # candle_series interval for the last daily candles
+TAIL = candles.TAIL  # candle_series interval for the last daily candles
 TAIL_BARS = 80
 MIN_WEEKS = 30  # weekly candles needed before a stock's weekly scan
 CONFIRM_BARS = 300  # candles for the confirmations (200-day average, 60-day support)

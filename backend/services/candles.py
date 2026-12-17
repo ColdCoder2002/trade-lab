@@ -279,20 +279,35 @@ def has_series(db: Session, token: str, interval: str) -> bool:
 
 
 _close_cache: dict[tuple[str, date], int | None] = {}
+TAIL = "1d_tail"  # the last daily candles of each stock, kept small by the pattern scan
 
 
-def close_on(db: Session, token: str, day: date) -> int | None:
-    """Close (paise) on `day` or the last session before it; cached per process."""
-    key = (token, day)
-    if key not in _close_cache:
-        bars = load(db, token, "1d") or []
-        found = None
-        for b in bars:
-            if series.ist(b.ts).date() > day:
-                break
-            found = b.c
-        _close_cache[key] = found
-    return _close_cache[key]
+def _close(bars: list[Bar], day: date) -> int | None:
+    found = None
+    for b in bars:
+        if series.ist(b.ts).date() > day:
+            break
+        found = b.c
+    return found
+
+
+def closes_on(db: Session, tokens: list[str], day: date) -> dict[str, int | None]:
+    """Close (paise) of each stock on `day` or the last session before it; cached per process.
+    Read from the short tail series (~1 KB each) in one query; the long daily series only when
+    the day is older than the tail."""
+    todo = [t for t in tokens if (t, day) not in _close_cache]
+    if todo:
+        q = select(CandleSeries.token, CandleSeries.data).where(
+            CandleSeries.interval == TAIL, CandleSeries.token.in_(todo)
+        )
+        for token, blob in db.execute(q):
+            bars = series.decode(blob)
+            if bars and series.ist(bars[0].ts).date() <= day <= series.ist(bars[-1].ts).date():
+                _close_cache[(token, day)] = _close(bars, day)
+        for t in todo:
+            if (t, day) not in _close_cache:
+                _close_cache[(t, day)] = _close(load(db, t, "1d") or [], day)
+    return {t: _close_cache[(t, day)] for t in tokens}
 
 
 ON_DEMAND_THROTTLE = 0.35  # seconds between Angel calls when filling a stock on first view

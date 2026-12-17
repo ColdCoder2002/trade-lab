@@ -148,3 +148,26 @@ def test_delivery_resend_writes_nothing_and_reads_from_disk(
         row = db.get(DeliverySeries, ("NSE", "380"))
         assert row is not None and row.updated_at != stamp
         assert [x.day for x in delivery.load(db, "380")] == [date(2026, 12, 16), date(2026, 12, 17)]
+
+
+def test_heatmap_closes_come_from_the_short_tail(
+    session_factory: sessionmaker[Session], blob_reads: list[str]
+) -> None:
+    candles._close_cache.clear()
+    full = bars(200)
+    with session_factory() as db:
+        for token in ("1", "2"):
+            candles.save(db, token, "1d", full)
+            candles.save(db, token, candles.TAIL, full[-80:])
+        candles.save(db, "3", "1d", full)  # no tail yet
+        db.commit()
+    recent = series.ist(full[150].ts).date()
+    old = series.ist(full[10].ts).date()
+    blob_reads.clear()
+    with session_factory() as db:
+        got = candles.closes_on(db, ["1", "2", "3"], recent)
+        assert got == {"1": full[150].c, "2": full[150].c, "3": full[150].c}
+        long_reads = [s for s in blob_reads if "candle_series.token = ?" in s]
+        assert len(long_reads) == 1  # only the stock without a tail
+        assert candles.closes_on(db, ["1"], old) == {"1": full[10].c}  # older than the tail
+    candles._close_cache.clear()

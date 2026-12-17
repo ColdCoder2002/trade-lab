@@ -416,8 +416,9 @@ def heat_cells(
     insts = [m for m in members if m.symbol in by_sym]
     closes: dict[str, float] = {}
     if snap:
+        got = candles.closes_on(db, [m.token for m in insts], snap.as_of)
         for m in insts:
-            c = candles.close_on(db, m.token, snap.as_of)
+            c = got.get(m.token)
             if c:
                 closes[m.symbol] = c / 100
     ltp = {s: float(q.ltp) for s, q in by_sym.items()}
