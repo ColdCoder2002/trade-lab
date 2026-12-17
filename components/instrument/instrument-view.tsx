@@ -3,12 +3,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { money } from "@/lib/format";
 import { endpoints, type Instrument, type Kind } from "@/lib/api";
-import { unlessStreaming, useLiveWindow, useQuotes, useStreamWindow, useTicked } from "@/hooks/live";
-import { MODE } from "@/lib/relay/packet";
+import { useQuotes } from "@/hooks/live";
 import { WatchButton } from "@/components/watchlist/watch-button";
 import { TradeButtons } from "@/components/paper/ticket-provider";
 import { Change, changeClass, LivePrice, Skeleton } from "@/components/common/price";
