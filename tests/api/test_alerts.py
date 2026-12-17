@@ -75,3 +75,36 @@ def test_auto_settings_kill_switch_and_job(client: TestClient) -> None:
     assert client.post("/api/paper/auto/kill").json()["enabled"] is False
     sent = client.post("/api/cron/telegram-board", headers={"Authorization": f"Bearer {SECRET}"})
     assert sent.json() == {"sent": 0}
+
+
+def test_board_message_goes_once_per_board_day(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import date as _date
+
+    from backend.services import alerts as alert_svc
+    from backend.services import board as board_svc
+    from backend.services import pattern_scan as scan_svc
+
+    client.post("/api/auth/login", json=OWNER)
+    sent: list[str] = []
+    day = {"d": _date(2026, 12, 16)}
+    inst = type("I", (), {"symbol": "RELIANCE"})()
+    row = type("R", (), {"score": 80, "close": 125000})()
+    monkeypatch.setattr(alert_svc, "enabled", lambda: True)
+
+    def notify(_db: object, _user: int, _kind: str, text: str) -> bool:
+        sent.append(text)
+        return True
+
+    monkeypatch.setattr(alert_svc, "notify", notify)
+    monkeypatch.setattr(board_svc, "latest_day", lambda _db: day["d"])
+    monkeypatch.setattr(board_svc, "rows", lambda *_a: [(row, inst)])
+    monkeypatch.setattr(scan_svc, "latest_day", lambda _db: None)
+    auth = {"Authorization": f"Bearer {SECRET}"}
+    assert client.post("/api/cron/telegram-board", headers=auth).json()["sent"] >= 1
+    n = len(sent)
+    assert client.post("/api/cron/telegram-board", headers=auth).json() == {"sent": 0}
+    assert len(sent) == n  # the late second job sends nothing
+    day["d"] = _date(2026, 12, 17)
+    assert client.post("/api/cron/telegram-board", headers=auth).json()["sent"] >= 1

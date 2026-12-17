@@ -24,7 +24,7 @@ from backend.api.deps import (
 from backend.api.routes.cron import require_cron
 from backend.core import config
 from backend.core.errors import ApiError
-from backend.db.models import PaperAuto, User
+from backend.db.models import PaperAuto, UsageMark, User, utcnow
 from backend.db.session import get_db
 from backend.integrations.angel import AngelError
 from backend.integrations.telegram import API as TELEGRAM_API
@@ -139,6 +139,9 @@ def telegram_setup(request: Request) -> SetupOut:
     return SetupOut(ok=bool(body.get("ok")), description=str(body.get("description", ""))[:200])
 
 
+BOARD_SENT = "telegram_board_day"  # usage_marks row: the last board day sent (as an ordinal)
+
+
 class SentOut(BaseModel):
     sent: int
 
@@ -151,6 +154,15 @@ def telegram_board(db: Annotated[Session, Depends(get_db)]) -> SentOut:
     day = board.latest_day(db)
     if day is None or not alerts.enabled():
         return SentOut(sent=0)
+    # once per board day: the job can run twice (late GitHub schedule + fallback)
+    mark = db.get(UsageMark, BOARD_SENT)
+    if mark is not None and mark.step >= day.toordinal():
+        return SentOut(sent=0)
+    if mark is None:
+        db.add(UsageMark(name=BOARD_SENT, step=day.toordinal(), updated_at=utcnow()))
+    else:
+        mark.step, mark.updated_at = day.toordinal(), utcnow()
+    db.commit()
     top = board.rows(db, day, "bull")[:10]
     if not top:
         return SentOut(sent=0)

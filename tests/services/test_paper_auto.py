@@ -76,3 +76,26 @@ def test_run_buys_new_signals_then_kill_switch_cancels(
     db.refresh(o)
     assert o.status == "CANCELLED" and paper_auto.settings(db, 1).enabled is False
     assert paper_auto.run(db, 1, prices, at(20, 0)).buys == []  # off: nothing happens
+
+
+def test_a_second_run_never_buys_twice(
+    db: Session,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paper_auto.update(
+        db, 1, enabled=True, strategy_ids=[SID], universe="NIFTY50", per_trade=D(25000)
+    )
+    prices = FakePrices()
+    prices.set("2885", 1000)
+    monkeypatch.setattr(
+        paper_auto,
+        "scan",
+        lambda *_: [Signal("2885", "RELIANCE", "buy", SID, D(1000), None, None)],
+    )
+    assert paper_auto.run(db, 1, prices, at(20, 0)).buys == [f"RELIANCE x25 ({SID})"]
+    assert paper_auto.run(db, 1, prices, at(20, 45)).buys == []  # same session: skipped
+    # a run that stopped before saving last_run: the waiting order still blocks a repeat
+    paper_auto.settings(db, 1).last_run = None
+    db.commit()
+    assert paper_auto.run(db, 1, prices, at(21, 0)).buys == []
+    assert len(db.scalars(select(PaperOrder).where(PaperOrder.source == "auto")).all()) == 1

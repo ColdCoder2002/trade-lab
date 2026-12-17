@@ -222,6 +222,20 @@ def auto_held(db: Session, user_id: int, day: date) -> dict[str, int]:
     return {t: book.qty(t, "CNC") for t in bought if book.qty(t, "CNC") > 0}
 
 
+def pending_auto_buys(db: Session, user_id: int) -> set[str]:
+    """Stocks with an auto buy order still waiting for the open (not bought twice)."""
+    return set(
+        db.scalars(
+            select(PaperOrder.token).where(
+                PaperOrder.user_id == user_id,
+                PaperOrder.source == "auto",
+                PaperOrder.side == "buy",
+                PaperOrder.status == "OPEN",
+            )
+        )
+    )
+
+
 def last_session(today: date) -> date:
     """Today if it is a trading day, else the trading day before."""
     d = today
@@ -236,7 +250,10 @@ def run(db: Session, user_id: int, prices: Prices, now: int) -> RunResult:
     if not row.enabled:
         return res
     last = last_session(clock.ist_day(now))
+    if row.last_run == last:
+        return res  # already ran for this session (the job can start twice)
     held = auto_held(db, user_id, last)
+    pending = pending_auto_buys(db, user_id)
     sigs = scan(db, user_id, row, last)
     sold: set[str] = set()
     for s in sigs:
@@ -260,7 +277,7 @@ def run(db: Session, user_id: int, prices: Prices, now: int) -> RunResult:
             res.skipped.append(f"{s.symbol}: {exc}")
     bought: set[str] = set()
     for s in sigs:
-        if s.side != "buy" or s.token in held or s.token in bought:
+        if s.side != "buy" or s.token in held or s.token in pending or s.token in bought:
             continue
         qty = math.floor(row.per_trade / s.close) if s.close > 0 else 0
         inst = db.get(Instrument, s.token)

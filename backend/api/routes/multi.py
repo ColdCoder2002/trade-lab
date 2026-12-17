@@ -22,12 +22,16 @@ router = APIRouter(prefix="/api/backtests")
 IST = ZoneInfo("Asia/Kolkata")
 
 
+MAX_SYMBOLS = 50  # per request; the page sends 25 at a time
+
+
 class MultiIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     strategy_id: Annotated[str, Field(max_length=60)]
     symbols: Annotated[
-        list[Annotated[str, Field(min_length=1, max_length=40)]], Field(min_length=1)
+        list[Annotated[str, Field(min_length=1, max_length=40)]],
+        Field(min_length=1, max_length=MAX_SYMBOLS),
     ]
     timeframe: Literal["1D", "1W"] = "1D"
     period: Period = "5Y"
