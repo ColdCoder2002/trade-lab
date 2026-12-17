@@ -1,6 +1,7 @@
 """Strategy report cards and Replay calls: login required, read from fno_backtests only,
 "not run" / "outdated" status, trades of one day across strategies."""
 
+import json
 from collections import Counter
 from datetime import date
 
@@ -16,6 +17,7 @@ OWNER = {"client_code": "OWNER1", "mpin": "1111", "totp": "123456"}
 
 
 def _seed(session_factory: sessionmaker[Session]) -> None:
+    store.clear_cache()
     ts = [trade(date(2023, 2, 1), "1.5", 1), trade(date(2025, 3, 4), "-1", 2)]
     ts += [trade(date(2025, 3, 4), "2", 3)]
     with session_factory() as db:
@@ -80,3 +82,49 @@ def test_card_shows_the_owners_switch(
     assert client.post("/api/fno/strategies/orb/alerts", json={"on": True}).status_code == 200
     items = {c["key"]: c for c in client.get("/api/fno/strategies").json()["items"]}
     assert items["orb"]["alerts"] is True and items["sweep"]["alerts"] is False
+
+
+def test_leaderboard_never_reads_the_trades(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    """The curve comes from the card: a broken trades column must not matter."""
+    _seed(session_factory)
+    with session_factory() as db:
+        row = db.get(FnoBacktest, "orb")
+        assert row is not None
+        row.trades = b"not zlib"
+        db.commit()
+    client.post("/api/auth/login", json=OWNER)
+    orb = next(c for c in client.get("/api/fno/strategies").json()["items"] if c["key"] == "orb")
+    assert orb["curve"] == [0.0, 1.5, 0.5, 2.5] and orb["split"] == 1
+
+
+def test_trades_are_kept_until_the_backtest_runs_again(
+    session_factory: sessionmaker[Session],
+) -> None:
+    _seed(session_factory)
+    with session_factory() as db:
+        assert len(store.trades_by_key(db, ["orb"])["orb"]) == 3
+        row = db.get(FnoBacktest, "orb")
+        assert row is not None
+        row.trades = b"not zlib"  # same ran_at: the kept copy is used, the column is not read
+        db.commit()
+        assert len(store.trades_by_key(db)["orb"]) == 3
+        store.save(
+            db, BY_KEY["orb"], [trade(date(2023, 2, 1), "1", 1)], Counter(), [date(2023, 2, 1)]
+        )
+        assert len(store.trades_by_key(db, ["orb"])["orb"]) == 1  # a new run is read again
+
+
+def test_add_curves_fills_old_cards(session_factory: sessionmaker[Session]) -> None:
+    _seed(session_factory)
+    with session_factory() as db:
+        row = db.get(FnoBacktest, "orb")
+        assert row is not None
+        card = json.loads(row.card)
+        del card["curve"], card["split"]
+        row.card = json.dumps(card)
+        db.commit()
+        assert store.add_curves(db) == 1
+        assert store.card_rows(db)["orb"].card["curve"] == [0.0, 1.5, 0.5, 2.5]
+        assert store.add_curves(db) == 0

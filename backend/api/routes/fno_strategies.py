@@ -1,21 +1,18 @@
 """F&O strategy report cards (from the GitHub backtest job) and the calls they made on a past
 day (the simulator's Replay). Read-only; nothing is computed here."""
 
-import json
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
 from backend.api.deps import Db, Found
 from backend.core import config
 from backend.core.errors import ApiError
-from backend.db.models import FnoBacktest
 from backend.fno.backtest import store
-from backend.fno.backtest.report import TRAIN_END, Summary, checks, tier
+from backend.fno.backtest.report import Summary, checks, tier
 from backend.fno.calls import service as live_calls
 from backend.fno.strategies import ALL, BY_KEY, GROUP
 
@@ -38,26 +35,6 @@ class CheckOut(BaseModel):
     ok: bool
     value: str
     need: str
-
-
-CURVE_POINTS = 80
-
-
-def _curve(trades: list[dict[str, Any]]) -> tuple[list[float], int | None]:
-    """Running R total after each trade, thinned to about 80 points, and the point where the
-    test years start (None: no test trade)."""
-    run, pts, split = 0.0, [0.0], None
-    end = TRAIN_END.isoformat()
-    for i, t in enumerate(trades):
-        run += float(t["r"])
-        pts.append(round(run, 2))
-        if split is None and t["day"] > end:
-            split = i
-    step = max(1, len(pts) // CURVE_POINTS)
-    keep = pts[::step]
-    if keep[-1] != pts[-1]:
-        keep.append(pts[-1])
-    return keep, None if split is None else split // step
 
 
 class TrendPartOut(BaseModel):
@@ -133,30 +110,14 @@ class CallsOut(BaseModel):
     calls: list[CallOut]
 
 
-_TRADES: dict[str, tuple[datetime, list[dict[str, Any]]]] = {}
-
-
-def _trades(row: FnoBacktest) -> list[dict[str, Any]]:
-    """Decompressed once per run (the job rewrites the row, which changes ran_at)."""
-    hit = _TRADES.get(row.strategy)
-    if hit is None or hit[0] != row.ran_at:
-        hit = (row.ran_at, store.trades_of(row))
-        _TRADES[row.strategy] = hit
-    return hit[1]
-
-
 def _summary(s: SummaryOut) -> Summary:
     return Summary(**s.model_dump())
-
-
-def _rows(db: Session) -> dict[str, FnoBacktest]:
-    return {r.strategy: r for r in store.rows(db)}
 
 
 @router.get("/api/fno/strategies", response_model=CardsOut)
 def cards(found: Found, db: Db) -> CardsOut:
     """`alerts`: the owner's live-call switch for each strategy (off unless switched on)."""
-    rows = _rows(db)
+    rows = store.card_rows(db)  # never the trades: the curve is stored in the card
     switches = live_calls.alert_switches(db)
     out: list[CardOut] = []
     for s in ALL:
@@ -174,10 +135,10 @@ def cards(found: Found, db: Db) -> CardsOut:
                 )
             )
             continue
-        c = json.loads(row.card)
+        c = row.card
         ok = row.version == store.version(s)
         train, test = SummaryOut(**c["train"]), SummaryOut(**c["test"])
-        curve, split = _curve(_trades(row))
+        curve, split = c.get("curve", []), c.get("split")
         out.append(
             CardOut(
                 key=s.key,
@@ -195,7 +156,7 @@ def cards(found: Found, db: Db) -> CardsOut:
                 reasons=c["reasons"],
                 train=train,
                 test=test,
-                skipped=json.loads(row.skipped),
+                skipped=row.skipped,
                 checks=[
                     CheckOut(label=k.label, ok=k.ok, value=k.value, need=k.need)
                     for k in checks(_summary(train), _summary(test))
@@ -212,8 +173,7 @@ def cards(found: Found, db: Db) -> CardsOut:
 def trades(strategy: str, found: Found, db: Db) -> TradesOut:
     if strategy not in BY_KEY:
         raise ApiError(404, "strategy_unknown", "No such strategy.")
-    row = db.get(FnoBacktest, strategy)
-    items = _trades(row) if row is not None else []
+    items = store.trades_by_key(db, [strategy]).get(strategy, [])
     return TradesOut(key=strategy, trades=[TradeOut(**t) for t in items])
 
 
@@ -222,11 +182,11 @@ def calls(found: Found, db: Db, date_: Annotated[date, Query(alias="date")]) -> 
     """Every strategy's trades on that past day, as the backtest made them (Replay)."""
     day = date_.isoformat()
     out: list[CallOut] = []
-    for key, row in _rows(db).items():
+    for key, trades in store.trades_by_key(db).items():
         s = BY_KEY.get(key)
         if s is None:
             continue
-        for t in _trades(row):
+        for t in trades:
             if t["day"] == day:
                 out.append(CallOut(strategy=key, name=s.name, **t))
     out.sort(key=lambda c: c.entry_ts)
