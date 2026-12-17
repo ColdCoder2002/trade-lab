@@ -130,8 +130,8 @@ def _lot(listed: list[Contract], fut: Contract | None) -> int:
 def previous_oi(db: Session, tokens: list[str], session_start: int) -> dict[str, int]:
     """Each recorded contract's open interest at the end of the previous session."""
     out: dict[str, int] = {}
-    for token in tokens:
-        before = [v for ts, v in store.load_oi(db, token, "5m") if ts < session_start]
+    for token, oi in store.load_oi_many(db, tokens, "5m").items():
+        before = [v for ts, v in oi if ts < session_start]
         if before:
             out[token] = before[-1]
     return out

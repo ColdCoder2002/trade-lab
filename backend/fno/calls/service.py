@@ -430,7 +430,7 @@ def _maybe_call(
         if alerting:
             notice(db, s, "stale", "No fresh Nifty candle from Angel: a call was skipped.", today)
         return 0
-    fut = near_future(store.contracts(db, NIFTY.key, today), today)
+    fut = near_future(store.futures(db, NIFTY.key, today), today)
     fut5 = market.fut5(fut.token, today) if fut else []
     spot, vix_pct = market.spot_vix()
     expiries = store.option_expiries(db, NIFTY.key, today)

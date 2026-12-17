@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import cast
 
-from sqlalchemy import Select, delete, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -113,10 +113,40 @@ def live_orders(db: Session, user_id: int, w: Wallet = PAPER) -> list[FnoOrderCo
     )
 
 
-def fills(db: Session, user_id: int, w: Wallet = PAPER) -> list[FnoFillCols]:
+# fills already read, per wallet and user: a fill is never changed, only added or (on a reset)
+# deleted, so each poll downloads only the new ones (Supabase counts every byte sent out)
+_FILLS: dict[tuple[str, int], list[FnoFillCols]] = {}
+
+
+def _fill_key(f: FnoFillCols, sim: bool) -> tuple[int, ...]:
     # the simulator may replay an earlier day after a later one: keep the order they happened in
-    order = (w.fill.id,) if w.sim else (w.fill.ts, w.fill.id)
-    return list(db.scalars(select(w.fill).where(w.fill.user_id == user_id).order_by(*order)))
+    return (f.id,) if sim else (f.ts, f.id)
+
+
+def fills(db: Session, user_id: int, w: Wallet = PAPER) -> list[FnoFillCols]:
+    key = ("sim" if w.sim else "paper", user_id)
+    count, last = db.execute(
+        select(func.count(w.fill.id), func.max(w.fill.id)).where(w.fill.user_id == user_id)
+    ).one()
+    held = _FILLS.get(key, [])
+    held_last = max((f.id for f in held), default=0)
+    if held and len(held) == count and held_last == last:
+        return list(held)
+    q = select(w.fill).where(w.fill.user_id == user_id)
+    if held and held_last <= (last or 0):
+        new = list(db.scalars(q.where(w.fill.id > held_last)))
+        if len(held) + len(new) == count:
+            rows = sorted([*held, *new], key=lambda f: _fill_key(f, w.sim))
+            _FILLS[key] = rows
+            return list(rows)
+    rows = sorted(db.scalars(q), key=lambda f: _fill_key(f, w.sim))
+    _FILLS[key] = rows
+    return list(rows)
+
+
+def forget_fills(user_id: int | None = None) -> None:
+    for key in [k for k in _FILLS if user_id is None or k[1] == user_id]:
+        del _FILLS[key]
 
 
 def run_from(db: Session, user_id: int, w: Wallet = PAPER) -> int | None:
@@ -187,6 +217,7 @@ def reset(db: Session, user_id: int, w: Wallet) -> FnoAccountCols:
         raise ValueError("the paper wallet has no reset")
     acc = lock(db, user_id, w)
     db.execute(delete(w.fill).where(w.fill.user_id == user_id))
+    forget_fills(user_id)
     db.execute(delete(w.order).where(w.order.user_id == user_id, w.order.parent_id.is_not(None)))
     db.execute(delete(w.order).where(w.order.user_id == user_id))
     acc.opening = w.opening

@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.db.models import FnoSeries
@@ -145,8 +146,17 @@ def test_owner_previous_oi(ready: TestClient, session_factory: sessionmaker[Sess
         )
         s.commit()
     ready.post("/api/auth/login", json=OWNER)
+    reads: list[str] = []
+
+    def spy(_c: Any, _cur: Any, sql: str, *_a: Any) -> None:
+        if "fno_series.data" in sql:
+            reads.append(sql)
+
+    event.listen(session_factory.kw["bind"], "before_cursor_execute", spy)
     res = ready.get("/api/fno/oi-prev", params={"expiry": SOON.isoformat()}).json()
+    event.remove(session_factory.kw["bind"], "before_cursor_execute", spy)
     assert res == {"available": True, "oi": {"1036": 4200}}
+    assert reads == []  # the open interest only, never the candles
 
 
 @pytest.fixture(autouse=True)

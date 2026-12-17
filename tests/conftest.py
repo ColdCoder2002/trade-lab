@@ -147,8 +147,10 @@ class FakeAngel:
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.fno.data import store as fno_store
+    from backend.fno.paper import service as fno_paper
 
     fno_store.clear_cache()
+    fno_paper.forget_fills()
     monkeypatch.setenv("ANGEL_API_KEY", API_KEY)
     monkeypatch.setenv("ALLOWED_CLIENT_CODES", "OWNER1, friend2")
     monkeypatch.setenv("SESSION_ENC_KEY", KEY_B64)

@@ -144,6 +144,20 @@ def chain_contracts(db: Session, underlying: str, expiry: date, today: date) -> 
     return _cached(("chain", underlying, expiry, today), load)
 
 
+def futures(db: Session, underlying: str, today: date) -> list[Contract]:
+    """The live futures only (a few rows, not every listed option)."""
+
+    def load() -> list[Contract]:
+        q = select(FnoContract).where(
+            FnoContract.underlying == underlying,
+            FnoContract.kind == "FUT",
+            FnoContract.expiry >= today,
+        )
+        return [_contract(r) for r in db.scalars(q)]
+
+    return _cached(("fut", underlying, today), load)
+
+
 # ---------- series ----------
 
 
@@ -153,8 +167,17 @@ def load(db: Session, token: str, interval: str) -> list[Bar]:
 
 
 def load_oi(db: Session, token: str, interval: str) -> list[points.Point]:
-    row = db.get(FnoSeries, (token, interval))
-    return points.decode(row.oi) if row and row.oi else []
+    return load_oi_many(db, [token], interval).get(token, [])
+
+
+def load_oi_many(db: Session, tokens: list[str], interval: str) -> dict[str, list[points.Point]]:
+    """Open interest of these contracts in one query, without their candles."""
+    if not tokens:
+        return {}
+    q = select(FnoSeries.token, FnoSeries.oi).where(
+        FnoSeries.interval == interval, FnoSeries.token.in_(tokens), FnoSeries.oi.is_not(None)
+    )
+    return {token: points.decode(oi) for token, oi in db.execute(q) if oi}
 
 
 def closed_at(day: date) -> datetime:

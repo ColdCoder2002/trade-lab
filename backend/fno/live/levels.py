@@ -35,6 +35,6 @@ def build(
     session = today if holidays.is_trading_day(today) else holidays.previous_trading_day(today)
     a = charts.first_day(today, 3)  # the chart's range, so both share one cached Angel call
     index = charts.cached_bars(client, user, "NSE", u.index_token, a, today)
-    fut = chain.near_future(store.contracts(db, u.key, session), session)
+    fut = chain.near_future(store.futures(db, u.key, session), session)
     futures = charts.cached_bars(client, user, "NFO", fut.token, session, today) if fut else []
     return levels.compute(_closed(index, now), _closed(futures, now), session, vix_change_pct)

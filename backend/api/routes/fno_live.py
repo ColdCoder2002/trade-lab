@@ -231,7 +231,11 @@ def oi_prev(
         return PrevOiOut(available=False, oi={})
     now = _now()
     start = int(datetime(now.year, now.month, now.day, 9, 15, tzinfo=IST).timestamp())
-    tokens = [c.token for c in store.contracts(db, u.key, from_expiry=expiry) if c.expiry == expiry]
+    tokens = [
+        c.token
+        for c in store.chain_contracts(db, u.key, expiry, min(expiry, now.date()))
+        if c.expiry == expiry
+    ]
     return PrevOiOut(available=True, oi=snapshot.previous_oi(db, tokens, start))
 
 
