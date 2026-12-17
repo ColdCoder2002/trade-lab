@@ -23,10 +23,24 @@ jobs:
             exit 1
           fi
           name="trade-lab-$(date -u +%Y%m%d).dump"
+          # Only our schema, and without the rows of the big tables that can be built again from
+          # NSE / Angel (Supabase counts every byte sent out). Their tables are still created.
+          # After a restore, rebuild them in this order:
+          #   candle_series    Daily candles job (a missing stock is fetched from Angel in full)
+          #   delivery_series  python scripts/sync_delivery.py --years 5
+          #   fno_bhav_days    python scripts/sync_bhav.py --from 2021-01-01
+          #   fno_sim_days     python scripts/fno_packets.py (after fno_bhav_days)
+          #   fno_backtests    F&O backtest job
           docker run --rm -e DATABASE_URL postgres:17 \
-            sh -c 'pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL"' > "$name"
+            sh -c 'pg_dump --format=custom --no-owner --no-privileges --schema=public \
+              --exclude-table-data=public.candle_series --exclude-table-data=public.delivery_series \
+              --exclude-table-data=public.fno_bhav_days --exclude-table-data=public.fno_sim_days \
+              --exclude-table-data=public.fno_backtests "$DATABASE_URL"' > "$name"
           size=$(stat -c %s "$name")
           if [ "$size" -lt 10000 ]; then echo "::error::Dump looks empty ($size bytes)"; exit 1; fi
+          echo "Tables with data in the dump:"
+          docker run --rm -i postgres:17 pg_restore --list < "$name" | grep "TABLE DATA" | awk '{print $7}' | tr '\n' ' '
+          echo
           gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
             --symmetric --cipher-algo AES256 -o "$name.gpg" "$name"
           rm "$name"
