@@ -133,8 +133,12 @@ def load_proven(db: Session, token: str) -> dict[str, Proven]:
 
 def board_day(db: Session, today: date) -> date:
     """The date of the last stored Nifty 50 daily candle (the scan uses data up to that day)."""
-    row = db.get(CandleSeries, (INDEX_DEFS["NIFTY50"].token, "1d"))
-    return series.ist(row.last_ts).date() if row else today
+    last = db.scalar(
+        select(CandleSeries.last_ts).where(
+            CandleSeries.token == INDEX_DEFS["NIFTY50"].token, CandleSeries.interval == "1d"
+        )
+    )
+    return series.ist(last).date() if last is not None else today
 
 
 @dataclass(frozen=True)

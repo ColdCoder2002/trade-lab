@@ -33,6 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/local-api
+        with:
+          blob-cache: "true"
       - name: Send delivery figures
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}

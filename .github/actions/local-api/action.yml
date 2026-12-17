@@ -4,9 +4,27 @@ description: >
   Vercel (whose free CPU quota is for the website). Sets API for the next steps. Needs the job
   env: DATABASE_URL, SESSION_ENC_KEY, ALLOWED_CLIENT_CODES, CRON_SECRET (+ TELEGRAM_* for alerts).
 
+inputs:
+  blob-cache:
+    description: >
+      Keep copies of the big candle/delivery series on this runner between jobs (actions/cache),
+      so only the series changed since the last job are downloaded from the database (egress).
+    default: "false"
+
 runs:
   using: composite
   steps:
+    - name: Restore series copies
+      if: inputs.blob-cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/blobs
+        key: blobs-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        restore-keys: blobs-
+    - name: Use series copies
+      if: inputs.blob-cache == 'true'
+      shell: bash
+      run: echo "BLOB_CACHE_DIR=$RUNNER_TEMP/blobs" >> "$GITHUB_ENV"
     - uses: actions/setup-python@v6
       with:
         python-version: "3.12"

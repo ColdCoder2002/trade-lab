@@ -6,12 +6,13 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import inspect, select
+from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm.attributes import set_committed_value
 
 from backend.db.models import CandleSeries, utcnow
 from backend.integrations.angel import AngelClient
-from backend.services import series, storage
+from backend.services import blob_cache, series, storage
 from backend.services.series import Bar
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -55,8 +56,38 @@ def fetch(
     return series.merge([], bars)
 
 
+CACHE_KIND = "candles"
+_NO_DATA = [defer(CandleSeries.data)]
+
+
+def _meta(db: Session, token: str, interval: str) -> CandleSeries | None:
+    """The row without its blob (enough to see if it exists, how fresh it is, or to replace it)."""
+    return db.get(CandleSeries, (token, interval), options=_NO_DATA)
+
+
+def _from_disk(row: CandleSeries) -> bool:
+    """Fill a row whose blob is not loaded from the runner's copy; False when there is none."""
+    if "data" not in inspect(row).unloaded:
+        return True
+    blob = blob_cache.get(CACHE_KIND, (row.token, row.interval), row.updated_at)
+    if blob is None:
+        return False
+    set_committed_value(row, "data", blob)
+    return True
+
+
+def _row(db: Session, token: str, interval: str) -> CandleSeries | None:
+    """The row with its blob: on a job runner from its disk copy while current, else the DB."""
+    if blob_cache.folder() is None:
+        return db.get(CandleSeries, (token, interval))
+    row = _meta(db, token, interval)
+    if row is not None and not _from_disk(row):
+        blob_cache.put(CACHE_KIND, (token, interval), row.updated_at, row.data)  # loads it
+    return row
+
+
 def load(db: Session, token: str, interval: str) -> list[Bar] | None:
-    row = db.get(CandleSeries, (token, interval))
+    row = _row(db, token, interval)
     return series.decode(row.data) if row else None
 
 
@@ -65,7 +96,7 @@ def save(
 ) -> None:
     if not bars:
         return
-    row = db.get(CandleSeries, (token, interval))
+    row = _meta(db, token, interval)
     blob = series.encode(bars)
     if row is None:
         row = CandleSeries(token=token, interval=interval)
@@ -77,6 +108,7 @@ def save(
     row.updated_at = utcnow()
     if fetched_from is not None:
         row.fetched_from = fetched_from
+    blob_cache.put(CACHE_KIND, (token, interval), row.updated_at, blob)
 
 
 def _cutoff(spec: FetchSpec, today: date) -> int:
@@ -90,7 +122,7 @@ def sync_interval(
     """Fetch what is missing: full history the first time, then from the last stored day
     (that day is fetched again so a partial candle gets corrected)."""
     spec = STORED[interval]
-    row = db.get(CandleSeries, (token, interval))
+    row = _row(db, token, interval)
     old = series.decode(row.data) if row else []
     want_from = today - timedelta(days=spec.keep_days)
     start = series.ist(old[-1].ts).date() if old else want_from
@@ -145,7 +177,7 @@ class SyncResult:
 def sync_instrument(db: Session, client: AngelClient, token: str, today: date) -> SyncResult:
     """Daily + 15m from Angel; 1h from Angel only the first time, later built from 15m."""
     daily = sync_interval(db, client, token, "1d", today)
-    has_hourly = db.get(CandleSeries, (token, "1h")) is not None
+    has_hourly = _meta(db, token, "1h") is not None
     quarter = sync_interval(db, client, token, "15m", today)
     if has_hourly:
         hourly = rebuild_hourly_tail(db, token, today)
@@ -160,8 +192,8 @@ def sync_instrument(db: Session, client: AngelClient, token: str, today: date) -
 
 def is_fresh(db: Session, token: str, last_trading_day: date) -> bool:
     """Already synced after the last session closed (lets a rerun skip it)."""
-    row = db.get(CandleSeries, (token, "15m"))
-    daily = db.get(CandleSeries, (token, "1d"))
+    row = _meta(db, token, "15m")
+    daily = _meta(db, token, "1d")
     if row is None or daily is None:
         return False
     updated = row.updated_at if row.updated_at.tzinfo else row.updated_at.replace(tzinfo=UTC)
@@ -186,10 +218,28 @@ def prefetch(
     session only holds weak references."""
     if not tokens:
         return []
+    cached = blob_cache.folder() is not None
     q = select(CandleSeries).where(CandleSeries.token.in_(tokens))
     if intervals:
         q = q.where(CandleSeries.interval.in_(intervals))
-    return list(db.scalars(q))
+    if cached:
+        q = q.options(*_NO_DATA)
+    rows = list(db.scalars(q))
+    if cached:
+        # on a runner: only the blobs that changed since its disk copy
+        by_interval: dict[str, dict[str, CandleSeries]] = {}
+        for r in rows:
+            if not _from_disk(r):
+                by_interval.setdefault(r.interval, {})[r.token] = r
+        for interval, want in by_interval.items():
+            fetch = select(CandleSeries.token, CandleSeries.data).where(
+                CandleSeries.interval == interval, CandleSeries.token.in_(want)
+            )
+            for token, blob in db.execute(fetch):
+                r = want[token]
+                set_committed_value(r, "data", blob)
+                blob_cache.put(CACHE_KIND, (token, interval), r.updated_at, blob)
+    return rows
 
 
 def cached_tokens(db: Session) -> list[str]:
@@ -225,7 +275,7 @@ def daily_bars(db: Session, token: str) -> list[DailyBar]:
 
 
 def has_series(db: Session, token: str, interval: str) -> bool:
-    return db.get(CandleSeries, (token, interval)) is not None
+    return _meta(db, token, interval) is not None
 
 
 _close_cache: dict[tuple[str, date], int | None] = {}

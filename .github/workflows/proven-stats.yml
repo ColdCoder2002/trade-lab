@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/local-api
+        with:
+          blob-cache: "true"
       - name: Every strategy on every stock, in batches
         run: |
           cursor=null

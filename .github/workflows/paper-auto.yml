@@ -24,6 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/local-api
+        with:
+          blob-cache: "true"
       - name: Morning-board Telegram message (top 10 buys)
         run: |
           curl -fsS --retry 2 --retry-delay 20 --max-time 60 -X POST \
