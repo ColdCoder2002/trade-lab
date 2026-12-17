@@ -15,7 +15,7 @@ from backend.api.deps import Db, Found
 from backend.api.routes.scan import ScanRowOut, row_out
 from backend.core.errors import ApiError
 from backend.reference.brokers import DEFAULT_PROFILE
-from backend.services import broker_profiles, instruments, multi
+from backend.services import broker_profiles, daily_cap, instruments, multi
 from backend.services.backtests import Period
 
 router = APIRouter(prefix="/api/backtests")
@@ -23,6 +23,8 @@ IST = ZoneInfo("Asia/Kolkata")
 
 
 MAX_SYMBOLS = 50  # per request; the page sends 25 at a time
+# stocks a user may run per day: ~33 KB of candles each, so 1,000 = ~33 MB (two Nifty 500 runs)
+DAILY_STOCKS = 1000
 
 
 class MultiIn(BaseModel):
@@ -114,6 +116,13 @@ def run_multi(body: MultiIn, found: Found, db: Db) -> MultiOut:
     except ValidationError as exc:
         raise ApiError(422, "invalid_input", "Unknown broker profile.") from exc
     today = datetime.now(IST).date()
+    if not daily_cap.take(db, "multi", user.id, today, len(symbols), DAILY_STOCKS):
+        left = DAILY_STOCKS - daily_cap.used(db, "multi", user.id, today)
+        raise ApiError(
+            403,
+            "daily_limit",
+            f"Daily limit reached: {DAILY_STOCKS} stocks a day ({left} left). Try again tomorrow.",
+        )
     lo = body.start.date() if body.start else None
     hi = body.end.date() if body.end else None
     stocks: list[StockOut] = []

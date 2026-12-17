@@ -115,13 +115,6 @@ def test_overview_heatmap_weights(logged_in: TestClient) -> None:
     assert cells == sorted(cells, key=lambda c: c["weight"], reverse=True)
 
 
-def test_index_heatmap(logged_in: TestClient) -> None:
-    body = logged_in.get("/api/indices/BANKNIFTY/heatmap").json()
-    assert [c["symbol"] for c in body["cells"]] == ["SBIN"]
-    assert body["cells"][0]["weight"] == 100 and body["cells"][0]["approx"] is True
-    assert logged_in.get("/api/indices/NOPE/heatmap").status_code == 404
-
-
 def test_delivery_series(logged_in: TestClient, session_factory: sessionmaker[Session]) -> None:
     empty = logged_in.get("/api/delivery", params={"symbol": "RELIANCE"}).json()
     assert empty == {"days": [], "qty": [], "pct": []}

@@ -1,7 +1,12 @@
+from datetime import date
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
+from backend.api.routes import multi as multi_route
+from backend.services import daily_cap
 from tests.conftest import FakeAngel
 from tests.helpers import OWNER, trading_rows
 
@@ -69,3 +74,27 @@ def test_members_at(client: TestClient, fake_angel: FakeAngel) -> None:
     now = client.get("/api/indices/NIFTY50/members-at?day=2015-01-01").json()
     assert now["dated"] is False and set(now["symbols"]) == {"RELIANCE", "TCS"}
     assert client.get("/api/indices/NOPE/members-at?day=2015-01-01").status_code == 404
+
+
+def test_daily_stock_limit(
+    client: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup(client, fake_angel)
+    monkeypatch.setattr(multi_route, "DAILY_STOCKS", 30)
+    batch = ["RELIANCE"] + [f"S{i}" for i in range(24)]
+    assert post(client, symbols=batch).status_code == 200  # 25 of 30 used
+    assert post(client, symbols=["RELIANCE", "TCS"]).status_code == 200  # 27
+    over = post(client, symbols=batch)
+    assert over.status_code == 403 and over.json()["error"]["code"] == "daily_limit"
+    assert "3 left" in over.json()["error"]["message"]
+    assert post(client, symbols=["RELIANCE", "TCS", "S1"]).status_code == 200  # exactly 30
+    assert post(client).status_code == 403
+
+
+def test_cap_starts_again_each_day(session_factory: sessionmaker[Session]) -> None:
+    with session_factory() as db:
+        assert daily_cap.take(db, "multi", 1, date(2026, 12, 17), 900, 1000)
+        assert not daily_cap.take(db, "multi", 1, date(2026, 12, 17), 101, 1000)
+        assert daily_cap.used(db, "multi", 1, date(2026, 12, 17)) == 900
+        assert daily_cap.used(db, "multi", 2, date(2026, 12, 17)) == 0  # each user their own
+        assert daily_cap.take(db, "multi", 1, date(2026, 12, 18), 1000, 1000)

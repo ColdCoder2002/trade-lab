@@ -746,38 +746,6 @@ export async function mockApi(
         { symbol: "BANKNIFTY", name: "Nifty Bank", kind: "sector", members: 0 },
       ]);
     }
-    if (path.startsWith("/api/indices/") && path.endsWith("/heatmap")) {
-      return json(200, {
-        index: "NIFTY50",
-        cells: [
-          {
-            symbol: "RELIANCE",
-            name: "Reliance",
-            industry: "Oil Gas",
-            token: "1000",
-            ltp: "1021.00",
-            prev_close: "1000.00",
-            change_pct: "2.10",
-            weight: 60,
-            approx: false,
-          },
-          {
-            symbol: "TCS",
-            name: "TCS",
-            industry: "IT",
-            token: "1001",
-            ltp: "987.00",
-            prev_close: "1000.00",
-            change_pct: "-1.30",
-            weight: 40,
-            approx: true,
-          },
-        ],
-        weights_as_of: "2026-09-30",
-        weights_source: "test",
-        time_ist,
-      });
-    }
     if (path === "/api/watchlists") return json(200, lists);
     const item = path.match(/^\/api\/watchlists\/(\d+)\/items(?:\/(.+))?$/);
     if (item) {

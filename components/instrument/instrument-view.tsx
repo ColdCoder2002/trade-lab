@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { money } from "@/lib/format";
 import { endpoints, type Instrument, type Kind } from "@/lib/api";
-import { Heatmap } from "@/components/markets/heatmap";
 import { unlessStreaming, useLiveWindow, useQuotes, useStreamWindow, useTicked } from "@/hooks/live";
 import { MODE } from "@/lib/relay/packet";
 import { WatchButton } from "@/components/watchlist/watch-button";
@@ -246,23 +245,6 @@ export function Constituents({ index }: { index: string }) {
   const [industry, setIndustry] = useState<string>("All");
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<"symbol" | "gain" | "loss">("symbol");
-  const [view, setView] = useState<"list" | "heatmap">("list");
-  const live = useLiveWindow();
-  const stream = useStreamWindow();
-  const canHeat = (members.data?.length ?? 0) > 0 && (members.data?.length ?? 0) <= 100;
-  const heatStreaming = useRef(false);
-  const heat = useQuery({
-    queryKey: ["heatmap", index],
-    // with live ticks the colours move by themselves; tile sizes (weights) refresh each minute
-    queryFn: (ctx) => unlessStreaming(heatStreaming.current, ctx, () => endpoints.heatmap(index), 60_000),
-    enabled: canHeat && view === "heatmap",
-    refetchInterval: live ? 5000 : false,
-  });
-  const heatLive = useTicked(heat.data?.cells, stream && view === "heatmap", MODE.ltp);
-  useEffect(() => {
-    heatStreaming.current = heatLive.streaming;
-  }, [heatLive.streaming]);
-
   const all = useMemo(() => members.data ?? [], [members.data]);
   const industries = useMemo(
     () => ["All", ...Array.from(new Set(all.map((m) => m.industry).filter(Boolean))).sort()],
@@ -292,19 +274,7 @@ export function Constituents({ index }: { index: string }) {
           Constituents <span className="text-sm font-normal text-zinc-500">({filtered.length})</span>
         </h2>
         <div className="flex flex-wrap gap-1 text-xs">
-          {canHeat &&
-            (["list", "heatmap"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                aria-pressed={view === v}
-                className={`rounded-md px-2.5 py-1 capitalize ${view === v ? "bg-emerald-500/15 text-emerald-300" : "text-zinc-500 hover:text-zinc-200"}`}
-              >
-                {v}
-              </button>
-            ))}
-          {canHeat && <span className="mx-1 w-px bg-zinc-800" />}
-          {view === "list" && (["symbol", "gain", "loss"] as const).map((s) => (
+          {(["symbol", "gain", "loss"] as const).map((s) => (
             <button
               key={s}
               onClick={() => setSort(s)}
@@ -316,24 +286,6 @@ export function Constituents({ index }: { index: string }) {
           ))}
         </div>
       </div>
-      {view === "heatmap" && (
-        <div className="mt-4">
-          {heat.isLoading && <Skeleton className="h-[420px]" />}
-          {heat.error && <p className="text-sm text-red-400">{(heat.error as Error).message}</p>}
-          {heat.data && <Heatmap cells={heatLive.rows ?? heat.data.cells} grouped={index === "NIFTY50" || index === "NIFTYNXT50" || index === "NIFTYMID100"} />}
-          {heat.data && (
-            <p className="mt-2 text-[10px] text-zinc-600">
-              Tile size = index weight (
-              {heat.data.weights_as_of
-                ? `free-float, as of ${heat.data.weights_as_of}${heat.data.cells.some((c) => c.approx) ? ", some approximate" : ""}`
-                : heat.data.weights_source}
-              ).
-            </p>
-          )}
-        </div>
-      )}
-      {view === "list" && (
-      <>
       {industries.length > 2 && (
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {industries.map((i) => (
@@ -377,7 +329,7 @@ export function Constituents({ index }: { index: string }) {
           );
         })}
       </div>
-      {pages > 1 && view === "list" && (
+      {pages > 1 && (
         <div className="mt-3 flex items-center justify-center gap-2 text-sm">
           <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="rounded-md px-3 py-1 text-zinc-400 hover:text-white disabled:opacity-30">
             ← Prev
@@ -389,8 +341,6 @@ export function Constituents({ index }: { index: string }) {
             Next →
           </button>
         </div>
-      )}
-      </>
       )}
     </Card>
   );

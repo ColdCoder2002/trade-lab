@@ -194,14 +194,6 @@ export type Overview = {
   time_ist: string;
 };
 
-export type IndexHeatmap = {
-  index: string;
-  cells: HeatCell[];
-  weights_as_of: string | null;
-  weights_source: string;
-  time_ist: string;
-};
-
 export type Watchlist = { id: number; name: string; symbols: string[] };
 
 const q = encodeURIComponent;
@@ -230,8 +222,6 @@ export const endpoints = {
   delivery: (symbol: string) =>
     api<DeliveryData>(`/api/delivery?symbol=${q(symbol)}`),
   overview: () => api<Overview>("/api/market/overview"),
-  heatmap: (index: string) =>
-    api<IndexHeatmap>(`/api/indices/${q(index)}/heatmap`),
   posts: () => api<Post[]>("/api/posts"),
   createPost: (body: PostIn) => api<Post>("/api/posts", json("POST", body)),
   editPost: (id: number, body: PostIn) => api<Post>(`/api/posts/${id}`, json("PUT", body)),
