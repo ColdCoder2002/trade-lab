@@ -1,6 +1,7 @@
 """Market movers for a stock universe: every member's live quote with volume and 52-week range,
 fetched in FULL mode, 50 stocks per Angel call."""
 
+import time
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
@@ -38,12 +39,23 @@ class Row:
     low52: Decimal | None
 
 
+# index membership changes a few times a year: each process reads a universe at most every
+# few hours, not on every poll (up to 500 rows; Supabase counts every byte sent out)
+_MEMBERS: dict[str, tuple[float, list[Instrument]]] = {}
+MEMBERS_TTL_S = 6 * 3600
+
+
 def members(db: Session, universe: Universe) -> list[Instrument]:
+    hit = _MEMBERS.get(universe)
+    if hit is not None and time.monotonic() - hit[0] < MEMBERS_TTL_S:
+        return list(hit[1])
     seen: dict[str, Instrument] = {}
     for idx in UNIVERSES[universe]:
         for i in instruments.members(db, idx):
             seen.setdefault(i.token, i)
-    return sorted(seen.values(), key=lambda i: i.symbol)
+    out = sorted(seen.values(), key=lambda i: i.symbol)
+    _MEMBERS[universe] = (time.monotonic(), out)
+    return list(out)
 
 
 def _dec(v: Any) -> Decimal | None:

@@ -35,9 +35,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          today=$(TZ=Asia/Kolkata date +%F)
+          # a run that finished in the last 12 hours (a schedule can start after midnight)
+          since=$(( $(date +%s) - 12 * 3600 ))
           n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow fno-data.yml --status success --limit 20 --json createdAt \
-            --jq "[.[] | select((.createdAt | fromdateiso8601 + 19800 | strftime(\"%Y-%m-%d\")) == \"$today\")] | length")
+            --jq "[.[] | select((.createdAt | fromdateiso8601) >= $since)] | length")
           if [ "$n" -gt 0 ]; then
             echo "Already done today; cancelling this fallback run."
             gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"

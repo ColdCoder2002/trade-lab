@@ -148,3 +148,54 @@ def test_delivery_resend_writes_nothing_and_reads_from_disk(
         row = db.get(DeliverySeries, ("NSE", "380"))
         assert row is not None and row.updated_at != stamp
         assert [x.day for x in delivery.load(db, "380")] == [date(2026, 12, 16), date(2026, 12, 17)]
+
+
+def test_website_polls_read_the_series_once(
+    session_factory: sessionmaker[Session],
+    blob_reads: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(blob_cache.ENV, raising=False)
+    with session_factory() as db:
+        candles.save(db, "2885", "15m", bars(5))
+        db.commit()
+    blob_reads.clear()
+    for _ in range(3):  # a chart polling every 30 s
+        with session_factory() as db:
+            assert candles.load(db, "2885", "15m") == bars(5)
+    assert len(blob_reads) == 1
+    with session_factory() as db:
+        candles.save(db, "2885", "15m", bars(6))
+        db.commit()
+    with session_factory() as db:
+        got = candles.load(db, "2885", "15m")
+        assert got == bars(6)
+        got.clear()  # a caller changing its list never changes the kept copy
+    with session_factory() as db:
+        assert candles.load(db, "2885", "15m") == bars(6)
+    assert len(blob_reads) == 2
+
+
+def test_tails_are_read_again_only_after_the_nightly_scan(
+    session_factory: sessionmaker[Session],
+    blob_reads: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.services import pattern_scan
+
+    monkeypatch.delenv(blob_cache.ENV, raising=False)
+    with session_factory() as db:
+        for token in ("1", "2"):
+            candles.save(db, token, candles.TAIL, bars(80))
+        db.commit()
+    blob_reads.clear()
+    for _ in range(3):  # the live patterns page, every minute
+        with session_factory() as db:
+            assert pattern_scan.tails(db, ["1", "2", "9"]) == {"1": bars(80), "2": bars(80)}
+    assert len(blob_reads) == 1
+    with session_factory() as db:
+        candles.save(db, "2", candles.TAIL, bars(80, start=1))  # the nightly scan
+        db.commit()
+    with session_factory() as db:
+        assert pattern_scan.tails(db, ["1", "2"])["2"] == bars(80, start=1)
+    assert len(blob_reads) == 2 and "IN (?)" in blob_reads[-1]  # only the changed one

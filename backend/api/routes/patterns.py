@@ -3,7 +3,7 @@ page and its chart), pattern marks for the pro chart, and today's screener."""
 
 import time
 from datetime import date, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
@@ -659,13 +659,31 @@ CAP_INDICES = {
 }
 
 
+# index membership changes a few times a year: read once a day per process (egress)
+_DAILY: dict[str, tuple[date, Any]] = {}
+
+
 def _caps(db: Db) -> dict[str, str]:
-    rows = db.execute(
-        select(IndexMember.token, IndexMember.index_symbol).where(
-            IndexMember.index_symbol.in_(list(CAP_INDICES))
+    today = _now().date()
+    hit = _DAILY.get("caps")
+    if hit is None or hit[0] != today:
+        rows = db.execute(
+            select(IndexMember.token, IndexMember.index_symbol).where(
+                IndexMember.index_symbol.in_(list(CAP_INDICES))
+            )
         )
-    )
-    return {token: CAP_INDICES[idx] for token, idx in rows}
+        hit = (today, {token: CAP_INDICES[idx] for token, idx in rows})
+        _DAILY["caps"] = hit
+    return dict(hit[1])
+
+
+def _universe(db: Db, today: date) -> list[Instrument]:
+    """The Nifty 500 (read once a day; the objects are only read, never changed)."""
+    hit = _DAILY.get("n500")
+    if hit is None or hit[0] != today:
+        hit = (today, instruments.members(db, "NIFTY500"))
+        _DAILY["n500"] = hit
+    return list(hit[1])
 
 
 def _watched(db: Db, user_id: int) -> set[str]:
@@ -710,7 +728,7 @@ def live(found: Found, db: Db, angel: Angel) -> LiveOut:
         if hit and time.monotonic() - hit[0] < LIVE_TTL:
             found_now = hit[1]
         else:
-            insts = instruments.members(db, "NIFTY500")
+            insts = _universe(db, today)
             tail = pattern_scan.tails(db, [i.token for i in insts])
             with angel_errors(user, "patterns_live"):
                 found_now = pattern_scan.forming(angel_client(angel, session), insts, tail, now)

@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from backend.db.models import FnoContract, FnoSeries
 from backend.fno import config
@@ -77,6 +77,7 @@ class RunResult:
 
 
 SESSION_CODES = {"AG8001", "AG8002", "AG8003"}
+_NO_DATA = [defer(FnoSeries.data), defer(FnoSeries.oi)]
 
 
 def run(
@@ -86,7 +87,8 @@ def run(
     out = RunResult()
     for group in (base_targets, option_targets):
         for t in group(db, today, last_closed):
-            row = db.get(FnoSeries, (t.token, t.interval))
+            # only filled_to is needed here: the series itself is read just when it is synced
+            row = db.get(FnoSeries, (t.token, t.interval), options=_NO_DATA)
             if store.is_current(row, last_closed):
                 out.current += 1
                 continue

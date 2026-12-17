@@ -1,5 +1,6 @@
 """Candle download (Angel -> compact series in the DB) and reads."""
 
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -86,9 +87,33 @@ def _row(db: Session, token: str, interval: str) -> CandleSeries | None:
     return row
 
 
+# decoded series kept by this process while their row is unchanged: a chart polling every
+# 30 s then costs one tiny query (the row's updated_at), not its whole series (egress)
+_MEM: OrderedDict[tuple[str, str], tuple[datetime, list[Bar]]] = OrderedDict()
+MEM_SERIES = 48
+
+
 def load(db: Session, token: str, interval: str) -> list[Bar] | None:
-    row = _row(db, token, interval)
-    return series.decode(row.data) if row else None
+    row = _meta(db, token, interval)
+    if row is None:
+        return None
+    key = (token, interval)
+    hit = _MEM.get(key)
+    if hit is not None and hit[0] == row.updated_at:
+        _MEM.move_to_end(key)
+        return list(hit[1])
+    if blob_cache.folder() is not None and not _from_disk(row):
+        blob_cache.put(CACHE_KIND, key, row.updated_at, row.data)
+    bars = series.decode(row.data)
+    _MEM[key] = (row.updated_at, bars)
+    _MEM.move_to_end(key)
+    while len(_MEM) > MEM_SERIES:
+        _MEM.popitem(last=False)
+    return list(bars)
+
+
+def forget_memory() -> None:
+    _MEM.clear()
 
 
 def save(

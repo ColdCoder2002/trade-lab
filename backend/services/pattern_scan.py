@@ -305,13 +305,34 @@ def for_days(db: Session, days: list[date]) -> list[tuple[PatternHit, Instrument
     )
 
 
+# tails kept by the process: they change only when the nightly scan writes them, so a page
+# polling every minute re-reads them only after that (Supabase counts every byte sent out)
+_TAILS: dict[str, tuple[datetime, list[series.Bar]]] = {}
+
+
 def tails(db: Session, tokens: list[str]) -> dict[str, list[series.Bar]]:
-    rows = db.execute(
-        select(CandleSeries.token, CandleSeries.data).where(
-            CandleSeries.interval == TAIL, CandleSeries.token.in_(tokens)
+    stamps = dict(
+        db.execute(
+            select(CandleSeries.token, CandleSeries.updated_at).where(
+                CandleSeries.interval == TAIL, CandleSeries.token.in_(tokens)
+            )
         )
-    ).all()
-    return {t: series.decode(d) for t, d in rows}
+        .tuples()
+        .all()
+    )
+    stale = [t for t, at in stamps.items() if t not in _TAILS or _TAILS[t][0] != at]
+    for i in range(0, len(stale), 500):
+        part = stale[i : i + 500]
+        q = select(CandleSeries.token, CandleSeries.data).where(
+            CandleSeries.interval == TAIL, CandleSeries.token.in_(part)
+        )
+        for t, d in db.execute(q):
+            _TAILS[t] = (stamps[t], series.decode(d))
+    return {t: list(_TAILS[t][1]) for t in stamps if t in _TAILS}
+
+
+def forget_tails() -> None:
+    _TAILS.clear()
 
 
 def _paise(v: Any) -> int | None:

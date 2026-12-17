@@ -31,7 +31,7 @@ from backend.paper.types import (
 from backend.reference import paper as rules
 from backend.reference.brokers import PROFILES, BrokerProfile
 from backend.reference.charges import GST
-from backend.services import alerts, broker_profiles
+from backend.services import alerts, append_only, broker_profiles
 from backend.services import mtf as mtf_rates
 from backend.services.paper_prices import CATCH_UP_S, LiveQuote, Prices
 
@@ -57,6 +57,7 @@ def reset(db: Session, user_id: int) -> PaperAccount:
     """Start again with a fresh wallet: every order and trade of this user is removed."""
     acc = account(db, user_id)
     db.execute(delete(PaperFill).where(PaperFill.user_id == user_id))
+    append_only.forget(user_id)
     db.execute(
         delete(PaperOrder).where(PaperOrder.user_id == user_id, PaperOrder.parent_id.is_not(None))
     )
@@ -85,13 +86,7 @@ def live_orders(db: Session, user_id: int) -> list[PaperOrder]:
 
 
 def fills(db: Session, user_id: int) -> list[PaperFill]:
-    return list(
-        db.scalars(
-            select(PaperFill)
-            .where(PaperFill.user_id == user_id)
-            .order_by(PaperFill.ts, PaperFill.id)
-        )
-    )
+    return append_only.rows(db, PaperFill, user_id, lambda f: (f.ts, f.id))
 
 
 def ledger_fills(db: Session, user_id: int) -> list[ledger.LedgerFill]:

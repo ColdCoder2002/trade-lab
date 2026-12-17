@@ -146,11 +146,21 @@ class FakeAngel:
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.api.routes import patterns as patterns_route
     from backend.fno.data import store as fno_store
     from backend.fno.paper import service as fno_paper
+    from backend.services import candles as candles_svc
+    from backend.services import movers as movers_svc
+    from backend.services import mtf as mtf_svc
+    from backend.services import pattern_scan as scan_svc
 
     fno_store.clear_cache()
     fno_paper.forget_fills()
+    candles_svc.forget_memory()
+    mtf_svc._MEMO.clear()
+    scan_svc.forget_tails()
+    patterns_route._DAILY.clear()
+    movers_svc._MEMBERS.clear()
     monkeypatch.setenv("ANGEL_API_KEY", API_KEY)
     monkeypatch.setenv("ALLOWED_CLIENT_CODES", "OWNER1, friend2")
     monkeypatch.setenv("SESSION_ENC_KEY", KEY_B64)
