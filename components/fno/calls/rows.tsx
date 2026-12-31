@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { AutoNote, Dots, hm, Pnl, price, rupees, StatusText, Strategies, StrategyList, Tags } from "@/components/fno/calls/bits";
-import { type CallItem, moneyUsed, pnlOf } from "@/lib/fno/calls";
+import { type CallItem, moneyUsed, pnlOf, qtyOf } from "@/lib/fno/calls";
 
 const COLS = "grid-cols-[36px_154px_minmax(100px,1fr)_70px_114px_94px] gap-3";
 const WIDE = "hidden @min-[640px]:grid"; // the table; narrower panels and phones get the short row
@@ -79,20 +79,19 @@ export function Row({ i, lots, table = false }: { i: CallItem; lots: number; tab
 }
 
 function Detail({ i, lots, table }: { i: CallItem; lots: number; table: boolean }) {
-  const at = (p: number | null) => (p === null || i.entry === null ? null : (p - i.entry) * lots * i.lotSize);
-  const t = i.trade;
+  const at = (p: number | null) => (p === null || i.entry === null ? null : (p - i.entry) * qtyOf(i, lots));
   const facts: [string, string, number | null][] = [
-    ["Entry", price(i.entry), null],
-    ["Exit", price(i.exitPrice), null],
+    [i.own ? `Bought · ${i.own.qty / i.lotSize} lots` : "Entry", price(i.entry), null],
+    [i.own ? "Sold" : "Exit", price(i.exitPrice), null],
     ["Stop loss", price(i.stop), at(i.stop)],
     ["Target", price(i.target), at(i.target)],
   ];
-  if (t) facts.push([`Your trade · ${t.qty / i.lotSize} lots`, t.exit === null ? `${price(Number(t.price))}, still open` : `${price(Number(t.price))} → ${price(Number(t.exit))}`, t.exit === null ? null : (Number(t.exit) - Number(t.price)) * t.qty]);
+  if (i.own && i.own.charges !== null && i.own.net !== null) facts.push(["Before charges", "", i.own.net + i.own.charges], ["Charges", rupees(i.own.charges), null]);
   return (
     <div className={`pb-3.5 pl-12 pt-1 ${table ? "@min-[640px]:pl-14" : ""}`} data-testid="call-detail">
       <dl className={`mb-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] tabular-nums ${table ? "@min-[640px]:flex @min-[640px]:flex-wrap @min-[640px]:gap-x-8" : ""}`}>
         {facts.map(([k, v, m]) => (
-          <div key={k} className={k.startsWith("Your") ? "col-span-2" : ""}>
+          <div key={k}>
             <dt className="text-xs text-f-z">{k}</dt>
             <dd className="font-semibold">
               {v} {m !== null && <Pnl v={m} />}

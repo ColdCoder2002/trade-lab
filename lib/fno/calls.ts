@@ -2,6 +2,7 @@
 // used, win rate, the most money used at once, and live target / stop hits.
 
 import type { FnoCall, FnoCalls, FnoHistory, FnoTrade, FnoWatch, WatchWhy } from "./book";
+import type { FnoPaper, FnoPosition } from "./paper";
 
 export const NIFTY_TOKEN = "99926000";
 export const VALID_S = 600; // a call can be bought this long
@@ -25,6 +26,8 @@ export type CallItem = {
   exitTs: number | null;
   exitPrice: number | null;
   trade: FnoTrade | null; // the user's own paper trade
+  testing: boolean; // false: its strategies are off in Testing, it is only in the wallet
+  own?: { qty: number; auto: boolean; net: number | null; charges: number | null; closedBy: string | null }; // set by walletItems
   live?: {
     token: string | null;
     max: number | null;
@@ -68,6 +71,7 @@ function fromCall(c: FnoCall, why: WatchWhy[]): CallItem {
     exitTs: c.exit_ts,
     exitPrice: num(c.exit_price),
     trade: c.mine?.trade ?? null,
+    testing: c.testing ?? true,
     live: {
       token: c.token ?? null,
       max: Number(c.max_entry),
@@ -102,6 +106,7 @@ function fromWatch(w: FnoWatch, day: string): CallItem {
     exitTs: w.exit_ts ?? null,
     exitPrice: num(w.exit_price),
     trade: w.mine.trade ?? null,
+    testing: w.testing ?? true,
     live: {
       token: w.token ?? null,
       max: num(w.max_entry),
@@ -153,8 +158,47 @@ export function historyItems(h: FnoHistory): CallItem[] {
       exitTs: i.exit_ts,
       exitPrice: num(i.exit_price),
       trade: i.trade ?? null,
+      testing: true,
     }))
     .sort(newest);
+}
+
+const OWN_STATUS: Record<string, FnoCall["status"]> = { TARGET: "TARGET", STOP: "STOP" };
+
+/** The ones the user's paper wallet bought, with its own prices, lots and result after
+ * charges. `positions`: the wallet's live stop loss and target (the user can move them). */
+export function walletItems(items: CallItem[], positions: FnoPosition[] = []): CallItem[] {
+  return items
+    .flatMap((i): CallItem[] => {
+      const t = i.trade;
+      if (!t) return [];
+      const p = t.exit === null ? positionOf(i, positions) : undefined;
+      return [
+        {
+          ...i,
+          ts: t.ts,
+          entry: Number(t.price),
+          stop: p ? num(p.stop) : i.stop,
+          target: p ? num(p.target) : i.target,
+          status: t.exit === null ? "OPEN" : (OWN_STATUS[t.closed_by ?? ""] ?? "CLOSE"),
+          exitTs: t.exit_ts,
+          exitPrice: num(t.exit),
+          own: { qty: t.qty, auto: t.auto, net: num(t.net), charges: num(t.charges), closedBy: t.closed_by },
+        },
+      ];
+    })
+    .sort(newest);
+}
+
+export const positionOf = (i: CallItem, positions: FnoPosition[]): FnoPosition | undefined => positions.find((p) => p.qty > 0 && p.token === i.live?.token);
+
+/** The paper wallet's value after charges, and the money in open trades and pending orders. */
+export function walletMoney(p: FnoPaper): { now: number; inTrades: number } {
+  const w = p.wallet;
+  return {
+    now: paise(Number(w.opening) - Number(w.locked ?? 0) + Number(w.realized) - Number(w.charges)),
+    inTrades: paise(Number(w.premium_held) + Number(w.margin_held) + Number(w.blocked)),
+  };
 }
 
 export const byDay = (items: CallItem[]): { day: string; items: CallItem[] }[] =>
@@ -167,11 +211,16 @@ export const byDay = (items: CallItem[]): { day: string; items: CallItem[] }[] =
 
 const paise = (v: number) => Math.round(v * 100) / 100;
 
-/** Money needed to buy `lots` lots at the entry. */
-export const moneyUsed = (i: CallItem, lots: number): number => paise((i.entry ?? 0) * lots * i.lotSize);
+/** Units bought: the wallet's own, or `lots` lots. */
+export const qtyOf = (i: CallItem, lots: number): number => i.own?.qty ?? lots * i.lotSize;
 
-/** P&L before charges of `lots` lots, bought at the entry and sold at the exit; null until then. */
+/** Money needed to buy `lots` lots at the entry (or what the wallet paid). */
+export const moneyUsed = (i: CallItem, lots: number): number => paise((i.entry ?? 0) * qtyOf(i, lots));
+
+/** P&L before charges of `lots` lots, bought at the entry and sold at the exit; null until then.
+ * A wallet trade gives its own result, after charges. */
 export function pnlOf(i: CallItem, lots: number): number | null {
+  if (i.own) return i.own.net;
   if (i.entry === null || i.exitPrice === null || i.status === "OPEN") return null;
   return paise((i.exitPrice - i.entry) * lots * i.lotSize);
 }

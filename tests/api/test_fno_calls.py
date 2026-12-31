@@ -15,7 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.api.routes import fno_calls as routes
-from backend.api.routes import fno_journal
 from backend.db.models import FnoBacktest, FnoCall, TelegramLink, User
 from backend.fno.backtest import store as bt_store
 from backend.fno.backtest.strategy import Context, Signal, Strategy
@@ -103,7 +102,6 @@ def ready(
     monkeypatch.setattr(calls, "ALL", (TEST,))
     monkeypatch.setattr(calls, "BY_KEY", {TEST.key: TEST})
     monkeypatch.setattr(routes, "BY_KEY", {TEST.key: TEST})
-    monkeypatch.setattr(fno_journal, "BY_KEY", {TEST.key: TEST})
     MARKET.bars5 = (
         five(holidays.previous_trading_day(holidays.previous_trading_day(DAY)), 75)
         + five(holidays.previous_trading_day(DAY), 75)

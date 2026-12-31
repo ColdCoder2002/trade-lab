@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { AutoNote, hm, Pnl, price, rupees, Seg, Strategies, StrategyList, Tags, toneOf } from "@/components/fno/calls/bits";
 import { useCallsLive } from "@/components/fno/calls/hits";
 import { endpoints } from "@/lib/api";
-import { type CallItem, countdown, moneyUsed, onTrack, VALID_S } from "@/lib/fno/calls";
+import { type CallItem, countdown, moneyUsed, onTrack, qtyOf, VALID_S } from "@/lib/fno/calls";
 
 /** Seconds left to buy, ticking; 0 once over. */
 function useLeft(till: number): number {
@@ -27,8 +27,9 @@ const pct = (now: number, from: number) => {
 };
 
 /** A running call: money used, live profit, where the price is between stop and target, and the
- * paper trade button while it can be bought. Once bought it shows the user's own trade. */
-export function RunningCard({ i, small, desktop }: { i: CallItem; small: number; desktop: boolean }) {
+ * paper trade button while it can be bought. A wallet trade (`i.own`) shows its own money and
+ * takes its price from the wallet (`now`). */
+export function RunningCard({ i, small, desktop, now: own = null, onWallet }: { i: CallItem; small: number; desktop: boolean; now?: number | null; onWallet?: () => void }) {
   const qc = useQueryClient();
   const { ltp } = useCallsLive();
   const [pick, setPick] = useState(small);
@@ -46,18 +47,17 @@ export function RunningCard({ i, small, desktop }: { i: CallItem; small: number;
     },
   });
 
-  const t = i.trade;
-  const entry = t ? Number(t.price) : i.entry!;
-  const qty = t ? t.qty : pick * i.lotSize;
+  const mine = i.own !== undefined;
+  const entry = i.entry!;
+  const qty = qtyOf(i, pick);
   const lots = i.lotSize ? qty / i.lotSize : 0;
-  const sold = t?.exit != null ? Number(t.exit) : null;
-  const now = sold ?? ltp(live.token) ?? null;
+  const now = own ?? ltp(live.token) ?? null;
   const profit = now === null ? null : (now - entry) * qty;
   const paused = live.skip === "paused";
   const canBuy = !live.taken && !paused && left > 0;
   const tooHigh = now !== null && live.max !== null && now > live.max;
-  const profitName = sold !== null ? "Your profit" : t ? "Your profit now" : "Profit now";
-  const nowName = sold !== null ? "Sold at" : "Price now";
+  const profitName = mine ? "Your profit now" : "Profit now";
+  const nowName = "Price now";
 
   const clock = canBuy ? (
     <>
@@ -96,16 +96,23 @@ export function RunningCard({ i, small, desktop }: { i: CallItem; small: number;
   const over = (
     <span className="text-xs text-f-z">{paused ? "Paused today" : left > 0 && live.skip ? `Not for you: ${live.skip}` : "Time to buy is over"}</span>
   );
-  const paper = (
-    <Link href="/fno/paper" className={`rounded-[10px] border border-f-ln2 px-3.5 py-2.5 text-center text-[13px] font-semibold ${desktop ? "" : "mt-1 block"}`}>
-      Open in Paper
+  const link = `rounded-[10px] border border-f-ln2 px-3.5 py-2.5 text-center text-[13px] font-semibold ${desktop ? "" : "mt-1 block w-full"}`;
+  const paper = mine ? (
+    <Link href="/fno" className={link}>
+      Open on Live
     </Link>
+  ) : (
+    <button type="button" onClick={onWallet} className={link}>
+      See in My wallet
+    </button>
   );
   const more = open && (
     <div className="pb-3">
       <StrategyList i={i} />
       <p className="mt-2 text-xs text-f-z">
-        Closes when Nifty reaches {live.stopLevel.toLocaleString("en-IN")} or {live.targetLevel.toLocaleString("en-IN")}, or at 15:15.
+        {mine
+          ? "Sold when the option reaches its stop loss or target. Intraday trades are also sold at 15:15."
+          : `Closes when Nifty reaches ${live.stopLevel.toLocaleString("en-IN")} or ${live.targetLevel.toLocaleString("en-IN")}, or at 15:15.`}
       </p>
     </div>
   );
@@ -157,7 +164,7 @@ export function RunningCard({ i, small, desktop }: { i: CallItem; small: number;
         </div>
       )}
 
-      <Track i={i} entry={entry} now={now} qty={qty} bought={t !== null} />
+      <Track i={i} entry={entry} now={now} qty={qty} bought={mine} />
 
       {!desktop && (
         <>
@@ -242,9 +249,9 @@ function Track({ i, entry, now, qty, bought }: { i: CallItem; entry: number; now
         {now !== null && <i className={`absolute -top-[5px] size-3.5 -translate-x-1/2 rounded-full ring-[3px] ring-f-pn2 transition-[left] duration-500 ${color}`} style={{ left: `${c}%` }} />}
       </div>
       <div className="relative mt-3 h-[68px]">
-        {mark("Stop loss", i.stop, "left-0", (i.stop! - entry) * qty)}
-        {mark(bought ? "You bought at" : "Entry", entry, "-translate-x-1/2 text-center", null, { left: `${Math.min(68, Math.max(32, e))}%` })}
-        {mark("Target", i.target, "right-0 text-right", (i.target! - entry) * qty)}
+        {mark("Stop loss", i.stop, "left-0", i.stop === null ? null : (i.stop - entry) * qty)}
+        {mark(bought ? "You bought at" : "Entry", entry, "-translate-x-1/2 text-center", null, { left: `${Math.min(63, Math.max(37, e))}%` })}
+        {mark("Target", i.target, "right-0 text-right", i.target === null ? null : (i.target - entry) * qty)}
       </div>
     </div>
   );

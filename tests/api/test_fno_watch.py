@@ -12,11 +12,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.api.routes import fno_calls as routes
-from backend.api.routes import fno_journal
 from backend.db.models import AuthSession, FnoWatchSend, FnoWatchSignal, User
 from backend.fno.backtest.strategy import Context, Signal, Strategy
 from backend.fno.calls import decide
 from backend.fno.calls import service as calls
+from backend.fno.calls.taken import origins, taken
 from backend.fno.paper import service
 from backend.services.series import Bar
 from tests.api import test_fno_calls as base
@@ -43,7 +43,6 @@ def two(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(calls, "ALL", both)
     monkeypatch.setattr(calls, "BY_KEY", by_key)
     monkeypatch.setattr(routes, "BY_KEY", by_key)
-    monkeypatch.setattr(fno_journal, "BY_KEY", by_key)
 
 
 def test_every_strategy_shows_in_the_app_never_on_telegram(
@@ -80,7 +79,7 @@ def test_take_a_watch_signal_once_while_valid(
     [mine] = ready.get("/api/fno/calls").json()["watch"]
     assert mine["mine"]["order_id"] == took["order_id"]
     [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
-    assert trip["call"] == "Watch signal" and trip["lots"] == w["mine"]["lots"]
+    assert trip["call"] == "Test up" and trip["lots"] == w["mine"]["lots"]
 
 
 def test_an_expired_signal_cannot_be_taken(
@@ -248,7 +247,56 @@ def test_the_users_own_trade_shows_on_the_card_and_in_the_history(
     assert ready.post("/api/fno/paper/orders", json=sell).status_code == 200
     h = ready.get(f"/api/fno/calls/history?from={DAY}&to={DAY}").json()
     [item] = h["items"]
-    assert D(item["trade"]["exit"]) == D("99.5")
+    t = item["trade"]
+    assert D(t["exit"]) == D("99.5") and t["closed_by"] == "ENTRY" and t["auto"] is False
+    [trip] = ready.get("/api/fno/paper/journal").json()["trips"]  # the wallet's own figures
+    assert D(t["net"]) == D(trip["net"]) and D(t["charges"]) == D(trip["charges"]) > 0
+
+
+def test_lots_of_one_option_share_the_exit_and_its_charges(
+    ready: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    ready.post(f"/api/fno/calls/watch/{w['id']}/take", json={"lots": 2})
+    order = {"token": base.CE, "product": "MIS", "kind": "MARKET"}
+    ready.post("/api/fno/paper/orders", json={**order, "side": "buy", "lots": 1})
+    ready.post("/api/fno/paper/orders", json={**order, "side": "sell", "lots": 3})
+    trips = ready.get("/api/fno/paper/journal").json()["trips"]
+    with session_factory() as db:
+        uid = db.scalar(select(User.id).where(User.client_code == "OWNER1"))
+        assert uid is not None
+        ids = [f.order_id for f in service.fills(db, uid) if f.side == "buy"]
+        parts = taken(db, uid, ids)
+        assert set(origins(db, uid, ids)) == {ids[0]}  # the second was the user's own order
+        assert taken(db, uid + 1, ids) == {} and origins(db, uid + 1, ids) == {}
+    assert [parts[i].qty for i in ids] == [2 * w["lot_size"], w["lot_size"]]
+    nets = [parts[i].net or D(0) for i in ids]
+    assert abs(sum(nets, D(0)) - sum((D(t["net"]) for t in trips), D(0))) <= D("0.02")
+
+
+def test_an_open_position_names_its_strategy(ready: TestClient, two: None) -> None:
+    friend = friend_of(ready)
+    friend.post(AUTO, json={"strategy": "test_also", "on": True})
+    ready.post(RUN, json={}, headers=AUTH)
+    order = {"token": base.CE, "side": "buy", "product": "MIS", "kind": "MARKET", "lots": 1}
+    ready.post("/api/fno/paper/orders", json=order)
+    [theirs] = friend.post("/api/fno/paper/sync").json()["positions"]
+    assert theirs["auto"] is True and theirs["strategy"] == "Test up +1"
+    [mine] = ready.post("/api/fno/paper/sync").json()["positions"]
+    assert mine["auto"] is False and mine["strategy"] == ""
+
+
+def test_a_bought_signal_stays_in_the_wallet_when_its_testing_is_off(ready: TestClient) -> None:
+    ready.post(RUN, json={}, headers=AUTH)
+    page = ready.get("/api/fno/calls").json()
+    [w] = page["watch"]
+    assert w["testing"] is True and page["testing"] == 1
+    ready.post(f"/api/fno/calls/watch/{w['id']}/take", json={"lots": 2})
+    ready.post("/api/fno/calls/testing", json={"on": False})
+    page = ready.get("/api/fno/calls").json()
+    [w] = page["watch"]
+    assert w["testing"] is False and w["mine"]["trade"] is not None and page["testing"] == 0
 
 
 def test_take_a_signal_at_2_lots_only_or_at_the_sized_lots(ready: TestClient) -> None:
@@ -276,7 +324,7 @@ def test_auto_buys_a_testing_strategy_for_the_friend_in_shadow_mode(
     assert page["shadow"] is True and w["mine"]["auto"] is True and w["mine"]["auto_note"] == ""
     assert w["mine"]["trade"]["qty"] == 2 * w["lot_size"] and sent == []
     [trip] = friend.get("/api/fno/paper/journal").json()["trips"]
-    assert trip["lots"] == 2 and trip["call"] == "Watch signal"
+    assert trip["lots"] == 2 and trip["call"] == "Test up"
     # the owner has no switch on: the signal is only shown, nothing in their wallet
     [own] = ready.get("/api/fno/calls").json()["watch"]
     assert own["mine"]["order_id"] is None and own["mine"]["auto"] is False

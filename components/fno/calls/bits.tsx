@@ -72,13 +72,15 @@ export function Legend() {
   );
 }
 
+const OWN_CLOSED: Record<string, string> = { SQUAREOFF: "Closed 15:15", SETTLE: "Expired" };
+
 export function StatusText({ i }: { i: CallItem }) {
   if (i.status === "OPEN") return <span className="text-f-mu">{i.entry === null ? "No price" : "Running"}</span>;
   const cls = i.status === "TARGET" ? "text-f-up" : i.status === "STOP" ? "text-f-dn" : "text-f-mu";
   return (
     <span className={`whitespace-nowrap ${cls}`}>
-      {CALL_STATUS[i.status]}
-      {i.status !== "CLOSE" && i.exitTs !== null && ` ${hm(i.exitTs)}`}
+      {i.own && i.status === "CLOSE" ? OWN_CLOSED[i.own.closedBy ?? ""] ?? "Sold by you" : CALL_STATUS[i.status]}
+      {(i.status !== "CLOSE" || i.own) && i.own?.closedBy !== "SQUAREOFF" && i.exitTs !== null && ` ${hm(i.exitTs)}`}
     </span>
   );
 }
@@ -89,7 +91,7 @@ export function Tags({ i }: { i: CallItem }) {
     <>
       {i.kind === "call" && <span className={`${tag} bg-f-tx text-f-bg`}>CALL</span>}
       {i.test && <span className={`${tag} text-amber-500 ring-1 ring-inset ring-amber-500/60`}>TEST</span>}
-      {(i.trade || i.live?.taken) && <span className={`${tag} text-f-up ring-1 ring-inset ring-f-up/60`}>{i.live?.auto ? "Auto" : "Taken"}</span>}
+      {(i.trade || i.live?.taken) && <span className={`${tag} whitespace-nowrap text-f-up ring-1 ring-inset ring-f-up/60`}>{i.own ? (i.own.auto ? "Auto" : "By you") : "In wallet"}</span>}
     </>
   );
 }

@@ -11,15 +11,24 @@ export function WinBar({ won, lost, className = "h-1.5" }: { won: number; lost: 
   );
 }
 
-/** P&L, win rate and money per trade. `wide`: side by side (the desktop's Today). */
-export function Summary({ s, label, wide = false }: { s: Sum; label: string; wide?: boolean }) {
-  if (s.closed === 0) return null;
+/** P&L, win rate and money per trade. `wide`: side by side (the desktop's Today). `wallet`: the
+ * paper wallet's own money, shown even before the first trade closes. */
+export function Summary({ s, label, wide = false, wallet }: { s: Sum; label: string; wide?: boolean; wallet?: { now: number; inTrades: number } }) {
+  if (s.closed === 0 && !wallet) return null;
   const facts: [string, React.ReactNode][] = [
-    ["Avg money per trade", rupees(s.avgMoney)],
-    ["Most used at once", rupees(s.most)],
+    ...(wallet
+      ? ([
+          ["Wallet now", rupees(wallet.now)],
+          ["In trades now", rupees(wallet.inTrades)],
+        ] as [string, React.ReactNode][])
+      : ([
+          ["Avg money per trade", rupees(s.avgMoney)],
+          ["Most used at once", rupees(s.most)],
+        ] as [string, React.ReactNode][])),
     ["Avg profit", <Pnl key="p" v={s.avgProfit} />],
     ["Avg loss", <Pnl key="l" v={s.avgLoss} />],
   ];
+  if (s.closed === 0) facts.length = 2; // nothing closed yet: only the wallet's money
   return (
     <div data-testid="calls-sum">
       <div className={wide ? "grid gap-x-9 gap-y-3 @min-[560px]:grid-cols-[auto_minmax(0,1fr)] @min-[560px]:items-end" : "grid gap-3"}>

@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 
 from backend.api.deps import require_user
 from backend.core.errors import ApiError
-from backend.db.models import FnoCall, FnoCallSend, FnoPaperNote, FnoPaperOrder, User, utcnow
+from backend.db.models import FnoPaperNote, FnoPaperOrder, User, utcnow
 from backend.db.session import get_db
+from backend.fno.calls.taken import origins
 from backend.fno.paper import capital, history, service
 from backend.fno.paper.wallet import PAPER
-from backend.fno.strategies import BY_KEY
 from backend.paper import clock
 
 router = APIRouter()
@@ -61,7 +61,6 @@ class DayOut(BaseModel):
 
 class GateOut(BaseModel):
     blocked: str | None
-    until: int | None
     risk_pct: Decimal
     risk_rs: Decimal  # rupees at risk per trade right now
     day_pnl: Decimal
@@ -129,7 +128,6 @@ def summary(user: UserDep, db: Db) -> SummaryOut:
         days=[DayOut(day=d.day, net=d.net, trades=d.trades, wins=d.wins) for d in days],
         rules=GateOut(
             blocked=g.blocked,
-            until=g.until,
             risk_pct=g.risk_pct,
             risk_rs=(cap * g.risk_pct / 100).quantize(Decimal("1")),
             day_pnl=g.day_pnl,
@@ -179,30 +177,6 @@ class JournalOut(BaseModel):
     trips: list[TripOut]
 
 
-def _calls(db: Session, user_id: int, order_ids: list[int]) -> dict[int, str]:
-    if not order_ids:
-        return {}
-    q = (
-        select(FnoCallSend.order_id, FnoCall.strategy)
-        .join(FnoCall, FnoCall.id == FnoCallSend.call_id)
-        .where(FnoCallSend.user_id == user_id, FnoCallSend.order_id.in_(order_ids))
-    )
-    out: dict[int, str] = {}
-    for oid, key in db.execute(q):
-        if oid is not None:
-            s = BY_KEY.get(key)
-            out[oid] = s.name if s else key
-    # watch signals are cleared the next day: their trades keep a plain label
-    watch = select(FnoPaperOrder.id).where(
-        FnoPaperOrder.user_id == user_id,
-        FnoPaperOrder.id.in_(order_ids),
-        FnoPaperOrder.source.in_(("watch", "auto")),
-    )
-    for oid in db.scalars(watch):
-        out.setdefault(oid, "Watch signal")
-    return out
-
-
 @router.get("/api/fno/paper/journal", response_model=JournalOut)
 def journal(user: UserDep, db: Db) -> JournalOut:
     trips = history.trips(service.fills(db, user.id))[-JOURNAL_MAX:]
@@ -211,7 +185,7 @@ def journal(user: UserDep, db: Db) -> JournalOut:
         n.order_id: n
         for n in db.scalars(select(FnoPaperNote).where(FnoPaperNote.user_id == user.id))
     }
-    calls = _calls(db, user.id, ids)
+    why = origins(db, user.id, ids)
     out: list[TripOut] = []
     for t in reversed(trips):
         rt = t.trip
@@ -235,7 +209,7 @@ def journal(user: UserDep, db: Db) -> JournalOut:
                 gross=rt.gross,
                 charges=history.paise(rt.charges.total),
                 net=t.net,
-                call=calls.get(t.order_id),
+                call=why[t.order_id].strategy if t.order_id in why else None,
                 note=NoteOut(why=n.why, review=n.review) if n else None,
             )
         )

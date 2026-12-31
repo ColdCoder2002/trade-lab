@@ -29,7 +29,6 @@ export type FnoDay = { day: string; net: string; trades: number; wins: number };
 
 export type FnoRules = {
   blocked: string | null;
-  until: number | null;
   risk_pct: string;
   risk_rs: string;
   day_pnl: string;
@@ -69,7 +68,17 @@ export type FnoTrip = {
 };
 
 /** The user's own paper trade of a call or signal; `exit` is null while they hold it. */
-export type FnoTrade = { price: string; qty: number; exit: string | null };
+export type FnoTrade = {
+  ts: number;
+  price: string;
+  qty: number;
+  auto: boolean; // bought by the auto switch
+  exit: string | null; // average sell price, once closed
+  exit_ts: number | null;
+  closed_by: string | null; // a CLOSED_BY key
+  charges: string | null;
+  net: string | null; // after charges
+};
 
 export type FnoCall = {
   id: number;
@@ -102,6 +111,7 @@ export type FnoCall = {
   token?: string;
   lot_size?: number;
   small?: string | null; // closed: P&L before charges at `small_lots`
+  testing?: boolean; // false: only in the wallet, its strategies are off in Testing
 };
 
 /** Why a strategy gave a watch signal, with its leaderboard tier. */
@@ -132,6 +142,7 @@ export type FnoWatch = {
   exit_price?: string | null;
   r?: string | null;
   small?: string | null; // closed: P&L before charges at `small_lots`
+  testing?: boolean; // as on a call
 };
 
 export type FnoCalls = {
@@ -146,6 +157,7 @@ export type FnoCalls = {
   server_ts: number;
   auto?: string[]; // your strategies on auto paper trade
   small_lots?: number; // every card's result is shown at this many lots
+  testing?: number; // how many strategies are on in Testing
 };
 
 export const CALL_STATUS: Record<FnoCall["status"], string> = {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ExitsForm, ModifyForm, PaperPopup, TradeDetails } from "@/components/fno/live/paper-sheets";
+import { AutoTag, BoughtBy } from "@/components/fno/live/bought-by";
 import { ProductTag } from "@/components/fno/live/product-tag";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f2 } from "@/lib/fno/live";
@@ -104,8 +105,10 @@ function PositionRow({ p, paper, onOpen }: { p: FnoPosition; paper: FnoPaperApi;
         <b className="truncate text-[12.5px]">{optionName(p.strike, p.opt)}</b>
         <b className={p.qty > 0 ? "text-f-up" : p.qty < 0 ? "text-f-dn" : "text-f-z"}>{p.qty ? `${p.qty > 0 ? "+" : "−"}${lots} lot${lots === 1 ? "" : "s"}` : "closed"}</b>
         {p.qty !== 0 && <ProductTag product={p.product} />}
+        <AutoTag p={p} />
         <b className={`${NUM} ml-auto ${tone(pnl)}`}>{inr(pnl)}</b>
       </button>
+      <BoughtBy p={p} className="text-[11px]" />
       <div className="mt-1 flex items-center gap-1.5 whitespace-nowrap">
         <span className={`${NUM} min-w-0 flex-1 truncate text-[11px] text-f-z`}>
           {p.qty === 0 ? product(p.product) : p.avg !== null && `${f2(p.avg)} → ${price === null ? "—" : f2(price)}`}

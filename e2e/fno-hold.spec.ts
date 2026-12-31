@@ -8,7 +8,7 @@ function snapshot(product: "MIS" | "NRML") {
   const position = {
     token: "1010", symbol: "NIFTY15DEC2625900CE", opt: "CE", strike: "25900.00", expiry: "2026-12-15", lot_size: 65,
     product, qty: 65, avg: "100.50", ltp: "104.00", realized_today: "0", charges_today: "0",
-    stop: "80.00", target: "130.00", trail: null, opened_ts: 1765185600,
+    stop: "80.00", target: "130.00", trail: null, opened_ts: 1765185600, strategy: "VWAP reclaim +1", auto: true,
   };
   return {
     day: "2026-12-08", is_today: true,
@@ -33,6 +33,8 @@ test("an intraday position is held overnight from its row", async ({ page, isMob
   await setup(page);
   const where = isMobile ? page.getByTestId("position-card") : page.getByTestId("paper-panel");
   await expect(where.getByTestId("product-tag")).toHaveText("Closes 3:15 PM");
+  await expect(where.getByTestId("auto-tag")).toHaveText("Auto");
+  await expect(where.getByTestId("bought-by")).toHaveText("VWAP reclaim +1· ₹6,533 used");
   const hold = where.getByRole("button", { name: "Hold overnight" });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/hold-${isMobile ? "phone" : "pc"}-before.png` });
 

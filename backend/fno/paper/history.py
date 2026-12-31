@@ -122,4 +122,4 @@ def days(rows: list[FnoFillCols], all_trips: list[Trip]) -> list[DayPnl]:
 
 def gate(db: Session, user_id: int, now: int) -> capital.Gate:
     closed, charges = closes(service.fills(db, user_id))
-    return capital.check(closed, charges, clock.ist_day(now), now)
+    return capital.check(closed, charges, clock.ist_day(now))

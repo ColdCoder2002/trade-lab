@@ -37,6 +37,8 @@ export type FnoPosition = {
   target: string | null;
   trail: string | null;
   opened_ts: number | null;
+  strategy?: string; // bought for this strategy's signal; empty = placed by the user
+  auto?: boolean; // by the auto switch
 };
 
 export type FnoOrder = {

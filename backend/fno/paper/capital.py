@@ -2,8 +2,8 @@
 traders"). Pure: the wallet's fills come in, a verdict comes out.
 
 - Risk per trade: 1% of the trading capital; 0.5% while the wallet is 5%+ below its peak.
-- No new trade after a loss of 2% today, 4% this week or 8% this month, after 3 stop-losses
-  in a row today, or for 15 minutes after a stop-loss.
+- No new trade after a loss of 2% today, 4% this week or 8% this month, or after 3 stop-losses
+  in a row today. (The 15-minute wait after a stop-loss was dropped, owner 2026-12-31.)
 - Exits are always allowed; only orders that open or add to a position are stopped.
 """
 
@@ -21,7 +21,6 @@ DAY_LOSS_PCT = Decimal(2)
 WEEK_LOSS_PCT = Decimal(4)
 MONTH_LOSS_PCT = Decimal(8)
 STOPS_IN_A_ROW = 3
-COOLDOWN_S = 15 * 60
 ZERO = Decimal(0)
 
 
@@ -38,7 +37,6 @@ class Close:
 @dataclass(frozen=True)
 class Gate:
     blocked: str | None  # why no new trade now, or None
-    until: int | None  # epoch s when a cooldown ends
     risk_pct: Decimal
     day_pnl: Decimal  # net of charges
     week_pnl: Decimal
@@ -56,7 +54,6 @@ def check(
     closes: list[Close],
     charges_by_day: dict[date, Decimal],
     today: date,
-    now: int,
     capital: Decimal = CAPITAL,
 ) -> Gate:
     net_by_day: dict[date, Decimal] = dict.fromkeys(charges_by_day, ZERO)
@@ -79,11 +76,9 @@ def check(
         if not c.stop:
             break
         streak += 1
-    last_stop = max((c.ts for c in closes if c.stop), default=None)
     risk = REDUCED_RISK_PCT if equity <= peak * (100 - DRAWDOWN_PCT) / 100 else RISK_PCT
 
     blocked: str | None = None
-    until: int | None = None
     if -day_pnl >= capital * DAY_LOSS_PCT / 100:
         blocked = f"Daily loss limit reached ({_rs(-day_pnl)}, limit 2%). No new trades today."
     elif -week >= capital * WEEK_LOSS_PCT / 100:
@@ -95,7 +90,4 @@ def check(
         )
     elif streak >= STOPS_IN_A_ROW:
         blocked = "3 stop-losses in a row today. No new trades today."
-    elif last_stop is not None and now < last_stop + COOLDOWN_S:
-        until = last_stop + COOLDOWN_S
-        blocked = "Cooling off for 15 minutes after a stop-loss."
-    return Gate(blocked, until, risk, day_pnl, week, month, streak, peak, equity)
+    return Gate(blocked, risk, day_pnl, week, month, streak, peak, equity)

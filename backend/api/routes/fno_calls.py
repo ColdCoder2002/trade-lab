@@ -3,6 +3,7 @@ trade, each user's pause, and the owner's switches (strategy alerts, shadow mode
 
 import json
 import logging
+from dataclasses import asdict
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated
@@ -135,9 +136,15 @@ def wake_watcher() -> None:
 class TradeOut(BaseModel):
     """The user's own paper trade of a call or signal."""
 
+    ts: int  # when it was bought
     price: Decimal
     qty: int
+    auto: bool  # by the user's auto switch
     exit: Decimal | None  # average sell price; None while they still hold it
+    exit_ts: int | None
+    closed_by: str | None  # TARGET, STOP, EXIT, SQUAREOFF, SETTLE
+    charges: Decimal | None
+    net: Decimal | None  # after charges
 
 
 class MineOut(BaseModel):
@@ -180,6 +187,7 @@ class CallOut(BaseModel):
     token: str = ""
     lot_size: int = 0
     small: Decimal | None = None  # closed: P&L before charges at SMALL_LOTS
+    testing: bool = True  # False: all its strategies are off in Testing (only in the wallet)
 
 
 class ScoreOut(BaseModel):
@@ -237,6 +245,7 @@ class WatchSignalOut(BaseModel):
     exit_price: Decimal | None = None
     r: Decimal | None = None
     small: Decimal | None = None  # closed: P&L before charges at SMALL_LOTS
+    testing: bool = True  # as on a call
 
 
 class CallsOut(BaseModel):
@@ -251,11 +260,12 @@ class CallsOut(BaseModel):
     server_ts: int
     auto: list[str] = []  # the user's strategies on auto paper trade
     small_lots: int = SMALL_LOTS
+    testing: int = 0  # how many strategies the user has on in Testing
 
 
-def _trade(mine: dict[int, Taken], order_id: int | None) -> TradeOut | None:
+def _trade(mine: dict[int, Taken], order_id: int | None, auto: bool = False) -> TradeOut | None:
     t = mine.get(order_id) if order_id is not None else None
-    return TradeOut(price=t.price, qty=t.qty, exit=t.exit) if t else None
+    return TradeOut(**{**asdict(t), "auto": t.auto or auto}) if t else None
 
 
 def _skip(skip: str) -> tuple[str, str]:
@@ -265,7 +275,9 @@ def _skip(skip: str) -> tuple[str, str]:
     return skip, ""
 
 
-def _call_out(c: FnoCall, mine: FnoCallSend | None, trades: dict[int, Taken]) -> CallOut:
+def _call_out(
+    c: FnoCall, mine: FnoCallSend | None, trades: dict[int, Taken], testing: bool
+) -> CallOut:
     return CallOut(
         id=c.id,
         day=c.day,
@@ -299,7 +311,7 @@ def _call_out(c: FnoCall, mine: FnoCallSend | None, trades: dict[int, Taken]) ->
                 order_id=mine.order_id,
                 auto=mine.auto,
                 auto_note=_skip(mine.skip)[1],
-                trade=_trade(trades, mine.order_id),
+                trade=_trade(trades, mine.order_id, mine.auto),
             )
             if mine
             else None
@@ -308,6 +320,7 @@ def _call_out(c: FnoCall, mine: FnoCallSend | None, trades: dict[int, Taken]) ->
         token=c.token,
         lot_size=c.lot_size,
         small=_small(c.entry, c.exit_price, c.lot_size),
+        testing=testing,
     )
 
 
@@ -323,7 +336,9 @@ def _why(w: FnoWatchSignal, reason: bool = True) -> list[WhyOut]:
     ]
 
 
-def _watch_out(w: FnoWatchSignal, mine: FnoWatchSend, trades: dict[int, Taken]) -> WatchSignalOut:
+def _watch_out(
+    w: FnoWatchSignal, mine: FnoWatchSend, trades: dict[int, Taken], testing: bool
+) -> WatchSignalOut:
     return WatchSignalOut(
         id=w.id,
         at_ts=w.at_ts,
@@ -359,6 +374,7 @@ def _watch_out(w: FnoWatchSignal, mine: FnoWatchSend, trades: dict[int, Taken]) 
             else None
         ),
         small=_small(w.entry, w.exit_price, w.lot_size),
+        testing=testing,
     )
 
 
@@ -401,24 +417,30 @@ def list_calls(found: Found, db: Db) -> CallsOut:
     on = calls.alert_switches(db)
     db.commit()
     sc = calls.score([c for c, _ in rows])
-    off = calls.testing_off(db, user.id)  # hidden, unless bought or on Telegram
+    off = calls.testing_off(db, user.id)  # hidden in Testing, unless on Telegram
     watch = [
-        (w, m)
+        (w, m, any(x["k"] not in off for x in json.loads(w.strategies)))
         for w, m in calls.watch_for(db, user.id, today)
-        if m.order_id is not None or any(x["k"] not in off for x in json.loads(w.strategies))
     ]
     todays = [
-        (c, m)
+        (c, m, c.strategy not in off or on.get(c.strategy, False))
         for c, m in rows
         if c.day == today
-        and (c.strategy not in off or on.get(c.strategy) or (m and m.order_id is not None))
     ]
     trades = taken(
-        db, user.id, [m.order_id for _, m in todays if m] + [m.order_id for _, m in watch]
+        db, user.id, [m.order_id for _, m, _ in todays if m] + [m.order_id for _, m, _ in watch]
     )
     return CallsOut(
-        calls=[_call_out(c, m, trades) for c, m in todays],
-        watch=[_watch_out(w, m, trades) for w, m in watch],
+        calls=[
+            _call_out(c, m, trades, shown)
+            for c, m, shown in todays
+            if shown or (m and m.order_id is not None)
+        ],
+        watch=[
+            _watch_out(w, m, trades, shown)
+            for w, m, shown in watch
+            if shown or m.order_id is not None
+        ],
         score=ScoreOut(calls=sc.calls, wins=sc.wins, avg_r=sc.avg_r, total_r=sc.total_r),
         switches=[
             SwitchOut(key=k, name=st.name, alerts=on.get(k, False)) for k, st in BY_KEY.items()
@@ -429,6 +451,7 @@ def list_calls(found: Found, db: Db) -> CallsOut:
         today=today,
         server_ts=now,
         auto=sorted(calls.auto_on(db, user.id)),
+        testing=len(BY_KEY.keys() - off),
     )
 
 
@@ -517,7 +540,7 @@ def history(
                 r=c.r,
                 small=_small(c.entry, c.exit_price, c.lot_size),
                 test=c.test,
-                trade=_trade(trades, m.order_id if m else None),
+                trade=_trade(trades, m.order_id if m else None, bool(m and m.auto)),
             )
         )
     for w, s in signals:

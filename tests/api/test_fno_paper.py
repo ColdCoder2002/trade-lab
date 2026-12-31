@@ -92,10 +92,7 @@ def test_order_flow(
     )
     assert snap["positions"][0]["qty"] == 0
 
-    # right after a stop-loss: 15 minutes' cool-off (capital rules)
-    cool = ready.post("/api/fno/paper/orders", json=BUY).json()
-    assert "Cooling off" in cool["error"]["message"]
-    monkeypatch.setattr(service, "now_ts", lambda: at(10, 16))
+    # a new trade is allowed right after a stop-loss
     again = ready.post("/api/fno/paper/orders", json=BUY).json()
     out = ready.post("/api/fno/paper/exit", json={"token": CE, "product": "MIS"}).json()
     assert again["order"]["status"] == "FILLED"

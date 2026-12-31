@@ -104,9 +104,15 @@ test("F&O calls: money used, one-tap paper trade, then the user's own trade", as
   await expect(open).toContainText("₹18,057");
   await open.getByRole("button", { name: "2 lots", exact: true }).click();
   await open.getByRole("button", { name: /^Paper trade/ }).click();
+  // Testing keeps its own numbers; the trade itself is one tap away
+  await expect(open).toContainText("In wallet");
+  await expect(open).not.toContainText("You bought at");
+  await open.getByRole("button", { name: "See in My wallet" }).click();
   await expect(open).toContainText("You bought at");
   await expect(open).toContainText("₹93.00");
-  await expect(open.getByRole("link", { name: "Open in Paper" })).toBeVisible();
+  await expect(open.getByText("By you")).toBeVisible();
+  await expect(open.getByRole("link", { name: "Open on Live" })).toBeVisible();
+  await page.getByTestId("calls-sections").getByRole("button", { name: /^Testing/ }).click();
   // a closed one opens to its details
   const done = page.getByTestId("call-11");
   await expect(done).toContainText("+₹4,511");
@@ -129,14 +135,14 @@ test("F&O calls: watch signals show their strategies; the day's win rate and mon
   await expect(w.getByText("Back above VWAP after a dip below")).toBeVisible();
   await w.getByRole("button", { name: "4 lots · 1% risk" }).click();
   await w.getByRole("button", { name: /^Paper trade/ }).click();
-  await expect(w).toContainText("You bought at");
+  await expect(w).toContainText("In wallet");
   await expect(w.getByTestId("auto-note")).toHaveCount(0);
   // the signal that made a call shows on the call; the one against the trend is hidden
   await expect(page.getByTestId("watch-40")).toHaveCount(0);
   await expect(page.getByTestId("watch-39")).toHaveCount(0);
   const auto = page.getByTestId("watch-38");
   await expect(auto).toContainText("Target hit 11:42");
-  await expect(auto.getByText("Auto", { exact: true }).locator("visible=true")).toBeVisible();
+  await expect(auto.getByText("In wallet", { exact: true }).locator("visible=true")).toBeVisible();
   const sum = page.getByTestId("calls-sum").first();
   await expect(sum).toContainText("+₹8,151"); // 4,511 + 3,640
   await expect(sum).toContainText("100% win rate");
@@ -145,6 +151,35 @@ test("F&O calls: watch signals show their strategies; the day's win rate and mon
   await expect(w).toHaveCount(0);
   await expect(sum).toContainText("+₹4,511");
   await fits(page);
+});
+
+test("F&O calls: My wallet shows only what was bought, after charges; History follows", async ({ page, isMobile }) => {
+  await mockApi(page, { user: OWNER });
+  await page.goto("/fno/calls");
+  const tabs = page.getByTestId("calls-sections");
+  await expect(tabs.getByRole("button", { name: /^Testing/ })).toHaveText("Testing All 3 strategies");
+  await expect(page.getByTestId("watch-38")).toContainText("+₹3,640"); // 2 lots, before charges
+  await tabs.getByRole("button", { name: "My wallet 1" }).click();
+  const wallet = page.getByTestId("calls-wallet");
+  await expect(wallet.locator("article")).toHaveCount(1);
+  const mine = wallet.getByTestId("watch-38");
+  await expect(mine).toContainText("+₹3,440");
+  await expect(mine).toContainText("Target hit 11:44");
+  await expect(mine.getByText("Auto", { exact: true }).locator("visible=true")).toBeVisible();
+  await expect(wallet.getByTestId("calls-sum")).toContainText("Wallet now");
+  await expect(wallet.getByTestId("calls-sum")).toContainText("after charges");
+  await expect(page.getByTestId("calls-filter")).toHaveCount(0);
+  await mine.getByRole("button").click();
+  await expect(mine.getByTestId("call-detail")).toContainText("Charges₹70");
+  await fits(page);
+  if (isMobile) await page.getByRole("button", { name: "History" }).click();
+  await expect(page.getByTestId("history-2026-12-14")).toHaveCount(0); // nothing bought that day
+  const day = page.getByTestId("history-2026-12-11");
+  await expect(day).toContainText("+₹4,340");
+  await day.getByRole("button").first().click();
+  await expect(day.getByTestId("call-8")).toContainText("Sold by you");
+  await tabs.getByRole("button", { name: /^Testing/ }).click();
+  await expect(page.getByTestId("history-2026-12-14")).toBeVisible();
 });
 
 test("F&O: a live tick at the target shows the hit at once, on any F&O page", async ({ page }) => {

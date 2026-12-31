@@ -40,7 +40,7 @@ def test_a_losing_trade_shows_on_the_day_and_in_the_journal(
     # (78.50 - 100.50) * 65 = -1430, then charges
     assert -1500 < float(day["net"]) < -1430
     assert s["totals"]["net"] == day["net"] and s["totals"]["red_days"] == 1
-    assert "Cooling off" in s["rules"]["blocked"]
+    assert s["rules"]["blocked"] is None and s["rules"]["stops_in_a_row"] == 1
 
     [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
     assert trip["closed_by"] == "STOP" and trip["lots"] == 1 and trip["note"] is None

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ExitsForm, ModifyForm, PaperPopup, TradeDetails } from "@/components/fno/live/paper-sheets";
+import { AutoTag, BoughtBy } from "@/components/fno/live/bought-by";
 import { ProductTag } from "@/components/fno/live/product-tag";
 import { NUM, pnlText, pnlTone } from "@/components/fno/phone/ui";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
@@ -30,7 +31,10 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
     <div className="mb-2.5 rounded-2xl border border-f-ln bg-f-pn p-3.5" data-testid="position-card">
       <button type="button" onClick={onOpen} className="flex w-full items-start justify-between gap-3 text-left">
         <div className="min-w-0">
-          <b className="block truncate text-[15px]">{optionName(p.strike, p.opt)}</b>
+          <span className="flex items-center gap-2">
+            <b className="truncate text-[15px]">{optionName(p.strike, p.opt)}</b>
+            <AutoTag p={p} />
+          </span>
           <span className="text-xs text-f-z">
             <span className={long ? "text-f-up" : "text-f-dn"}>{long ? "Bought" : "Sold"}</span> {lotsText(p.qty, p.lot_size)} <ProductTag product={p.product} />
           </span>
@@ -42,6 +46,7 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
           </span>
         </div>
       </button>
+      <BoughtBy p={p} className="mt-1 text-xs" />
       {at !== null && p.stop !== null && p.target !== null && (
         <div className="mt-3">
           <div className="relative h-1.5 rounded-full bg-gradient-to-r from-f-dn via-f-ln2 to-f-up">

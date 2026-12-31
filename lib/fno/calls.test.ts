@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { FnoCall, FnoCalls, FnoHistory, FnoWatch } from "./book";
-import { byDay, countdown, hitBy, historyItems, moneyUsed, onTrack, pnlOf, splitLabel, summary, todayItems, withHits, type CallItem } from "./calls";
+import type { FnoCall, FnoCalls, FnoHistory, FnoTrade, FnoWatch } from "./book";
+import { byDay, countdown, hitBy, historyItems, moneyUsed, onTrack, pnlOf, splitLabel, summary, todayItems, walletItems, walletMoney, withHits, type CallItem } from "./calls";
 
 const call = (over: Partial<FnoCall> = {}): FnoCall =>
   ({
@@ -20,7 +20,7 @@ const page = (calls: FnoCall[], w: FnoWatch[]): FnoCalls => ({ calls, watch: w, 
 /** A closed item: entry and exit prices, times in minutes. */
 const done = (entry: number, exit: number, from: number, to: number, day = "2026-12-31"): CallItem => ({
   key: `watch-${from}`, kind: "watch", id: from, day, ts: from * 60, name: "NIFTY 25100", expiry: "05 Jan", side: "CE", test: false, why: [],
-  entry, stop: entry - 10, target: entry + 20, lotSize: 65, status: exit > entry ? "TARGET" : "STOP", exitTs: to * 60, exitPrice: exit, trade: null,
+  entry, stop: entry - 10, target: entry + 20, lotSize: 65, status: exit > entry ? "TARGET" : "STOP", exitTs: to * 60, exitPrice: exit, trade: null, testing: true,
 });
 
 describe("today", () => {
@@ -86,6 +86,38 @@ describe("history", () => {
     expect(byDay(items).map((d) => [d.day, d.items.map((i) => i.key)])).toEqual([["2026-12-30", ["call-1"]], ["2026-12-29", ["watch-1"]]]);
     expect(items[0].trade?.price).toBe("101");
     expect(pnlOf(items[1], 2)).toBe(-1300);
+  });
+});
+
+describe("wallet", () => {
+  const trade = (over: Partial<FnoTrade> = {}): FnoTrade => ({ ts: 2310, price: "145.80", qty: 130, auto: true, exit: null, exit_ts: null, closed_by: null, charges: null, net: null, ...over });
+  const sold = trade({ exit: "184", exit_ts: 2900, closed_by: "TARGET", charges: "75.40", net: "4890.60" });
+  const mine = (t: FnoTrade) => ({ lots: 5, skip: "", order_id: 7, trade: t });
+
+  it("only what was bought, at the wallet's own prices, after charges", () => {
+    const items = walletItems(todayItems(page([call()], [watch({ mine: mine(sold) })])));
+    expect(items.map((i) => i.key)).toEqual(["watch-1"]);
+    expect(items[0]).toMatchObject({ ts: 2310, entry: 145.8, exitPrice: 184, status: "TARGET", own: { auto: true, qty: 130 } });
+    expect([moneyUsed(items[0], 2), pnlOf(items[0], 2)]).toEqual([18954, 4890.6]);
+    expect(summary(items, 2)).toMatchObject({ closed: 1, won: 1, pnl: 4890.6 });
+  });
+
+  it("stays open until the wallet sells, whatever the signal did, with the wallet's stop", () => {
+    const today = todayItems(page([], [watch({ status: "TARGET", exit_price: "184", exit_ts: 2500, mine: mine(trade()) })]));
+    const [i] = walletItems(today, [{ token: "9", qty: 130, stop: "150.00", target: null } as never]);
+    expect(i).toMatchObject({ status: "OPEN", exitPrice: null, stop: 150, target: null });
+    expect(pnlOf(i, 2)).toBeNull();
+    expect(pnlOf(today[0], 2)).toBe(5096); // Testing keeps its own result
+  });
+
+  it("sold by hand or at 15:15 is closed", () => {
+    const status = (closed_by: string) => walletItems(todayItems(page([], [watch({ mine: mine({ ...sold, closed_by }) })])))[0].status;
+    expect(["EXIT", "SQUAREOFF", "STOP"].map(status)).toEqual(["CLOSE", "CLOSE", "STOP"]);
+  });
+
+  it("the wallet's value and the money in trades", () => {
+    const wallet = { opening: "1000000", locked: "0", cash: "0", premium_held: "18954.00", margin_held: "0", blocked: "100.5", realized: "1500.25", charges: "152.25", resets: 0 };
+    expect(walletMoney({ wallet } as never)).toEqual({ now: 1001348, inTrades: 19054.5 });
   });
 });
 

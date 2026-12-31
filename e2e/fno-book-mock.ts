@@ -89,8 +89,7 @@ function summary(blocked: boolean) {
     },
     days: DAYS.map(([day, n, t, w]) => ({ day, net: n.toFixed(2), trades: t, wins: w })),
     rules: {
-      blocked: blocked ? "Cooling off for 15 minutes after a stop-loss." : null,
-      until: blocked ? ist(TODAY, 11, 20) : null,
+      blocked: blocked ? "3 stop-losses in a row today. No new trades today." : null,
       risk_pct: "1",
       risk_rs: "10000",
       day_pnl: "1650.00",
@@ -150,6 +149,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
   const auto = new Set<string>();
   const watchTaken = new Set<number>();
   const why = (key: string, name: string, tier: string, reason: string) => ({ key, name, tier, reason });
+  const trade = (ts: number, price: string, qty: number, over: Record<string, unknown> = {}) => ({ ts, price, qty, auto: false, exit: null, exit_ts: null, closed_by: null, charges: null, net: null, ...over });
   const watch = () => [
     {
       id: 38,
@@ -167,7 +167,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       max_entry: "84.00",
       stop: "66.00",
       target: "108.00",
-      mine: { lots: 4, skip: "", order_id: 955, auto: true, trade: { price: "80.50", qty: 130, exit: "107.50" } },
+      mine: { lots: 4, skip: "", order_id: 955, auto: true, trade: trade(ist(TODAY, 11, 5), "80.50", 130, { auto: true, exit: "107.50", exit_ts: ist(TODAY, 11, 44), closed_by: "TARGET", charges: "70.00", net: "3440.00" }) },
       token: "4100",
       lot_size: 65,
       status: "TARGET",
@@ -195,7 +195,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       max_entry: "60.50",
       stop: "45.90",
       target: "83.40",
-      mine: { lots: 4, skip: "", auto_note: watchTaken.has(41) ? "" : "Log in to Angel for the day.", order_id: watchTaken.has(41) ? 960 : null, trade: watchTaken.has(41) ? { price: "58.00", qty: 260, exit: null } : null },
+      mine: { lots: 4, skip: "", auto_note: watchTaken.has(41) ? "" : "Log in to Angel for the day.", order_id: watchTaken.has(41) ? 960 : null, trade: watchTaken.has(41) ? trade(ist(TODAY, 13, 8), "58.00", 260) : null },
       token: "4101",
       lot_size: 65,
     },
@@ -262,7 +262,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       exit_spot: null,
       exit_price: null,
       r: null,
-      mine: { lots: 3, skip: "", order_id: taken.has(12) ? 950 : null, trade: taken.has(12) ? { price: "93.00", qty: 130, exit: null } : null },
+      mine: { lots: 3, skip: "", order_id: taken.has(12) ? 950 : null, trade: taken.has(12) ? trade(ist(TODAY, 13, 12), "93.00", 130) : null },
     });
     return {
       calls: [open, call(11, { would: "4518.00", small: "4511.00" })],
@@ -321,6 +321,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
         r: c.r,
         small: (c as { small?: string }).small ?? null,
         test: c.test,
+        trade: c.id === 8 ? trade(c.at_ts + 300, "116.00", 130, { auto: true, exit: "150.00", exit_ts: c.exit_ts, closed_by: "EXIT", charges: "80.00", net: "4340.00" }) : null,
       }));
       const watchPast = [
         { kind: "watch", id: 70, day: "2026-12-14", at_ts: ist("2026-12-14", 11, 0), side: "CE", label: "NIFTY 22 DEC 26300 CE", strategies: [why("vwap_reclaim", "VWAP reclaim", "near", ""), why("ema_cross", "EMA 9/21 cross", "fail", "")], entry: "80.00", stop: "70.00", target: "100.00", lot_size: 65, status: "TARGET", exit_ts: ist("2026-12-14", 11, 30), exit_price: "100.00", r: "2.00", small: "2600.00" },

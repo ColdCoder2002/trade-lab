@@ -256,7 +256,6 @@ function Rules({ s }: { s: FnoSummary }) {
       {r.blocked ? (
         <p className="mb-3 rounded-lg border border-f-dn/40 bg-f-dn/10 px-3 py-2 text-xs font-semibold text-f-dn" data-testid="fno-blocked">
           {r.blocked}
-          {r.until ? ` Until ${new Date(r.until * 1000).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })}.` : ""}
         </p>
       ) : (
         <p className="mb-3 rounded-lg border border-f-up/30 bg-f-up/10 px-3 py-2 text-xs font-semibold text-f-up">New trades allowed</p>
@@ -280,7 +279,7 @@ function Rules({ s }: { s: FnoSummary }) {
           ))}
         </span>
       </div>
-      <p className="mt-3 text-[11px] leading-relaxed text-f-z">15-min cool-off after a stop-loss · risk halves to 0.5% when 5% below the peak ({money(r.peak)})</p>
+      <p className="mt-3 text-[11px] leading-relaxed text-f-z">Risk halves to 0.5% when 5% below the peak ({money(r.peak)})</p>
     </Panel>
   );
 }

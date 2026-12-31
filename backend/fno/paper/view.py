@@ -10,7 +10,8 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from backend.analytics.backtest.charges import Charges
-from backend.db.models import FnoAccountCols, FnoOrderCols
+from backend.db.models import FnoAccountCols, FnoFillCols, FnoOrderCols
+from backend.fno.calls.taken import Origin, origins
 from backend.fno.paper import ledger, service
 from backend.fno.paper.prices import OptionQuote
 from backend.fno.paper.trades import TradeFill, round_trips
@@ -60,6 +61,8 @@ class PositionOut(BaseModel):
     target: Decimal | None
     trail: Decimal | None
     opened_ts: int | None
+    strategy: str = ""  # bought for this strategy's signal; empty = placed by the user
+    auto: bool = False  # by the auto switch
 
 
 class OrderOut(BaseModel):
@@ -148,7 +151,8 @@ def _positions(
     book: ledger.Book,
     live: list[FnoOrderCols],
     quotes: dict[str, OptionQuote],
-    opened: dict[tuple[str, str], int],
+    opened: dict[tuple[str, str], FnoFillCols],
+    why: dict[int, Origin],
 ) -> list[PositionOut]:
     out: list[PositionOut] = []
     for (token, product), p in book.positions.items():
@@ -158,6 +162,8 @@ def _positions(
         stop = next((r for r in legs if r.role == "STOP"), None)
         target = next((r for r in legs if r.role == "TARGET"), None)
         q = quotes.get(token)
+        first = opened.get((token, product)) if p.qty else None
+        by = why.get(first.order_id) if first else None
         out.append(
             PositionOut(
                 token=token,
@@ -175,7 +181,9 @@ def _positions(
                 stop=stop.trigger if stop else None,
                 target=target.price if target else None,
                 trail=stop.trail if stop else None,
-                opened_ts=opened.get((token, product)) if p.qty else None,
+                opened_ts=first.ts if first else None,
+                strategy=by.strategy if by else "",
+                auto=by.auto if by else False,
             )
         )
     out.sort(key=lambda x: (x.qty == 0, -(x.opened_ts or 0)))
@@ -219,14 +227,16 @@ def snapshot(
         )
         .order_by(o.id.desc())
     )
-    opened: dict[tuple[str, str], int] = {}  # when each position last opened from flat
+    opened: dict[tuple[str, str], FnoFillCols] = {}  # the fill that last opened it from flat
     running: dict[tuple[str, str], int] = {}
     for f in all_fills:
         key = (f.token, f.product)
         was = running.get(key, 0)
         running[key] = was + (f.qty if f.side == "buy" else -f.qty)
         if was == 0 and running[key]:
-            opened[key] = f.ts
+            opened[key] = f
+    held = [opened[k].order_id for k, p in book.positions.items() if p.qty and k in opened]
+    why = origins(db, user_id, held) if w is PAPER else {}
     positions = book.positions.values()
     since = now - MARK_DAYS * 86400
     return SnapshotOut(
@@ -248,7 +258,7 @@ def snapshot(
             wins=sum(1 for p in positions for x in p.closes_today if x > 0),
             stops=sum(p.stops_today for p in positions),
         ),
-        positions=_positions(book, live, quotes, opened),
+        positions=_positions(book, live, quotes, opened, why),
         orders=[order_out(r) for r in shown if r.role != "SETTLE" or r.status == "FILLED"],
         marks=[
             MarkOut(

@@ -9,7 +9,7 @@ import { Summary, WinBar } from "@/components/fno/calls/summary";
 import { Loading } from "@/components/fno/book/shell";
 import { endpoints } from "@/lib/api";
 import { CALL_RANGES, type HeatRange, rangeStart } from "@/lib/fno/book";
-import { byDay, type CallItem, historyItems, summary } from "@/lib/fno/calls";
+import { byDay, type CallItem, historyItems, summary, walletItems } from "@/lib/fno/calls";
 
 /** The day before `day` ("YYYY-MM-DD"): today has its own panel. */
 function yesterday(day: string): string {
@@ -20,8 +20,9 @@ function yesterday(day: string): string {
 
 const dayName = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" });
 
-/** Earlier days, kept for ever: pick a range; each day opens to its calls. */
-export function History({ today, lots, title }: { today: string; lots: number; title?: string }) {
+/** Earlier days, kept for ever: pick a range; each day opens to its calls. `wallet`: only the
+ * trades the paper wallet bought, after charges. */
+export function History({ today, lots, title, wallet }: { today: string; lots: number; title?: string; wallet: boolean }) {
   const [range, setRange] = useState<HeatRange>("1m");
   const [show, setShow] = useState<"all" | "calls">("all");
   const [from, setFrom] = useState(() => rangeStart("1m", today));
@@ -33,23 +34,28 @@ export function History({ today, lots, title }: { today: string; lots: number; t
     queryFn: () => endpoints.fnoCallsHistory(start, end),
     staleTime: 5 * 60_000,
   });
-  const items = useMemo(() => (q.data ? historyItems(q.data) : []).filter((i) => show === "all" || i.kind === "call"), [q.data, show]);
+  const items = useMemo(() => {
+    const all = q.data ? historyItems(q.data) : [];
+    return wallet ? walletItems(all) : all.filter((i) => show === "all" || i.kind === "call");
+  }, [q.data, show, wallet]);
   const days = useMemo(() => byDay(items), [items]);
   const pick = "rounded-lg border border-f-ln bg-f-pn2 px-2 py-1.5 text-xs font-semibold text-f-tx";
   return (
     <div>
       <div className="mb-3 flex items-center gap-2.5">
         {title && <h2 className="mr-auto text-sm font-semibold">{title}</h2>}
-        <Seg
-          label="Show"
-          testId="history-filter"
-          value={show}
-          onChange={setShow}
-          options={[
-            ["all", "All"],
-            ["calls", "Calls"],
-          ]}
-        />
+        {!wallet && (
+          <Seg
+            label="Show"
+            testId="history-filter"
+            value={show}
+            onChange={setShow}
+            options={[
+              ["all", "All"],
+              ["calls", "Calls"],
+            ]}
+          />
+        )}
         <select aria-label="History range" value={range} onChange={(e) => setRange(e.target.value as HeatRange)} className={`${pick} ${title ? "" : "ml-auto"}`}>
           {CALL_RANGES.map(([k, label]) => (
             <option key={k} value={k}>
@@ -69,10 +75,10 @@ export function History({ today, lots, title }: { today: string; lots: number; t
       {!q.data ? (
         <Loading error={q.error} />
       ) : days.length === 0 ? (
-        <p className="py-6 text-sm text-f-mu">No calls in this range.</p>
+        <p className="py-6 text-sm text-f-mu">{wallet ? "Your wallet bought nothing in this range." : "No calls in this range."}</p>
       ) : (
         <>
-          <Summary s={summary(items, lots)} label={`${days.length} day${days.length === 1 ? "" : "s"} · ${lots} lots each, before charges`} />
+          <Summary s={summary(items, lots)} label={`${days.length} day${days.length === 1 ? "" : "s"} · ${wallet ? "after charges" : `${lots} lots each, before charges`}`} />
           {days.map((d) => (
             <Day key={d.day} day={d.day} items={d.items} lots={lots} />
           ))}
