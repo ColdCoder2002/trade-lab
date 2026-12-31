@@ -4,9 +4,13 @@ Runs in the GitHub job (never on Vercel) against DATABASE_URL. Each day's simula
 built from the stored series once and kept in --cache (the job keeps that folder between
 runs), so later runs read the database only for days added since.
 
+--append (nightly, after the packets job) plays only the days newer than each stored result, from
+fno_sim_days, and adds them; a strategy whose rule changed is left for a full run.
+
 Usage:
   DATABASE_URL=... python scripts/fno_backtest.py [--only orb] [--from 2021-01-01]
       [--to 2026-12-12] [--cache .cache/fno-days]
+  DATABASE_URL=... python scripts/fno_backtest.py --append
 """
 
 import argparse
@@ -30,6 +34,7 @@ from backend.fno import config  # noqa: E402
 from backend.fno.backtest import store  # noqa: E402
 from backend.fno.backtest.engine import Trade, run_day  # noqa: E402
 from backend.fno.backtest.report import card  # noqa: E402
+from backend.fno.backtest.strategy import Strategy  # noqa: E402
 from backend.fno.sim import day as sim_day  # noqa: E402
 from backend.fno.sim.day import SimDay, SimDayMissingError  # noqa: E402
 from backend.fno.strategies import ALL, BY_KEY  # noqa: E402
@@ -49,6 +54,33 @@ def packet(db: Session, d: date, cache: Path) -> SimDay | None:
     return SimDay(payload)
 
 
+def append_new(db: Session, strategies: list[Strategy], today: date) -> int:
+    """Play the packed days newer than each stored result; returns the trades added."""
+    rows = store.card_rows(db)
+    ready = [s for s in strategies if s.key in rows and rows[s.key].version == store.version(s)]
+    for s in strategies:
+        if s not in ready:
+            print(f"::warning::{s.name}: no result for its current rule, run the full backtest")
+    if not ready:
+        return 0
+    first = min(rows[s.key].last_day for s in ready)
+    days = [d for d in sim_day.packed_days(db, today) if d > first]
+    trades: dict[str, list[Trade]] = {s.key: [] for s in ready}
+    skipped: dict[str, Counter[str]] = {s.key: Counter() for s in ready}
+    for d in days:
+        sd = sim_day.load(db, d)
+        for s in ready:
+            if d > rows[s.key].last_day:
+                res = run_day(sd, s)
+                trades[s.key] += res.trades
+                skipped[s.key] += res.skipped
+    for s in ready:
+        store.append(db, s, trades[s.key], skipped[s.key], days)
+    added = sum(len(t) for t in trades.values())
+    print(f"{len(days)} new days, {added} trades added", flush=True)
+    return added
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", action="append", choices=sorted(BY_KEY), help="strategy key")
@@ -56,13 +88,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--to", dest="end", type=date.fromisoformat, default=None)
     ap.add_argument("--cache", type=Path, default=ROOT / ".cache" / "fno-days")
     ap.add_argument("--dry-run", action="store_true", help="print the cards, save nothing")
+    ap.add_argument("--append", action="store_true", help="add only the new packed days")
     args = ap.parse_args(argv)
     engine = get_engine()
     if engine is None:
         print("DATABASE_URL is not set", file=sys.stderr)
         return 2
-    args.cache.mkdir(parents=True, exist_ok=True)
     strategies = [BY_KEY[k] for k in args.only] if args.only else list(ALL)
+    if args.append:
+        with Session(engine) as db:
+            append_new(db, strategies, clock.ist_day(int(time.time())))
+        return 0
+    args.cache.mkdir(parents=True, exist_ok=True)
     trades: dict[str, list[Trade]] = {s.key: [] for s in strategies}
     skipped: dict[str, Counter[str]] = {s.key: Counter() for s in strategies}
     played: list[date] = []

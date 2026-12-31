@@ -815,6 +815,10 @@ export async function mockApi(
       const b = req.postDataJSON();
       return json(200, fnoBook.setAuto(b.strategy, b.on));
     }
+    if (path === "/api/fno/calls/testing") {
+      const b = req.postDataJSON();
+      return json(200, fnoBook.setTesting(b.strategy, b.on));
+    }
     const watch = path.match(/^\/api\/fno\/calls\/watch\/(\d+)\/take$/);
     if (watch) return json(200, fnoBook.takeWatch(Number(watch[1])));
     const take = path.match(/^\/api\/fno\/calls\/(\d+)\/take$/);
@@ -823,7 +827,7 @@ export async function mockApi(
     if (flip) return json(200, fnoBook.setAlert(flip[1], req.postDataJSON().on));
     if (path === "/api/fno/strategies") {
       const cards = fnoStrategiesMock.cards();
-      return json(200, { ...cards, owner: true, items: cards.items.map((c) => ({ ...c, alerts: !!fnoBook.alerts[c.key] })) });
+      return json(200, { ...cards, owner: user?.client_code === OWNER.client_code, items: cards.items.map((c) => ({ ...c, alerts: !!fnoBook.alerts[c.key], testing: !fnoBook.testOff.has(c.key), auto: fnoBook.auto.has(c.key) })) });
     }
     if (path.startsWith("/api/fno/strategies/")) return json(200, fnoStrategiesMock.trades());
     if (path === "/api/fno/paper/sync") return json(200, fnoPaper.sync());

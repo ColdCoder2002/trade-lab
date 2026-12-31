@@ -44,6 +44,17 @@ class TrendPartOut(BaseModel):
     reasons: list[str]
 
 
+class MoneyOut(BaseModel):
+    """The test years in rupees after charges."""
+
+    avg_win: Decimal
+    avg_loss: Decimal
+    avg_used: Decimal
+    avg_lots: Decimal
+    worst_fall: Decimal
+    curve: list[int]
+
+
 class CardOut(BaseModel):
     key: str
     name: str
@@ -62,8 +73,9 @@ class CardOut(BaseModel):
     test: SummaryOut | None = None
     skipped: dict[str, int] = {}
     checks: list[CheckOut] = []
-    curve: list[float] = []  # running R total (thinned)
-    split: int | None = None  # curve index where the test years start
+    money: MoneyOut | None = None  # None: saved before these figures were kept
+    testing: bool = True  # the user's switch: signals listed on their Calls page
+    auto: bool = False  # the user's switch: bought in their paper wallet
     by_trend: dict[str, TrendPartOut] = {}  # with / against the day's trend, range, forming
 
 
@@ -116,8 +128,12 @@ def _summary(s: SummaryOut) -> Summary:
 
 @router.get("/api/fno/strategies", response_model=CardsOut)
 def cards(found: Found, db: Db) -> CardsOut:
-    """`alerts`: the owner's live-call switch for each strategy (off unless switched on)."""
-    rows = store.card_rows(db)  # never the trades: the curve is stored in the card
+    """`alerts`: the owner's live-call switch for each strategy (off unless switched on);
+    `testing` and `auto` are the user's own."""
+    user, _ = found
+    rows = store.card_rows(db)  # never the trades
+    off = live_calls.testing_off(db, user.id)
+    auto = live_calls.auto_on(db, user.id)
     switches = live_calls.alert_switches(db)
     out: list[CardOut] = []
     for s in ALL:
@@ -132,13 +148,14 @@ def cards(found: Found, db: Db) -> CardsOut:
                     alerts=switches.get(s.key, False),
                     tier=tier(None, switches.get(s.key, False)),
                     group=GROUP.get(s.key, ""),
+                    testing=s.key not in off,
+                    auto=s.key in auto,
                 )
             )
             continue
         c = row.card
         ok = row.version == store.version(s)
         train, test = SummaryOut(**c["train"]), SummaryOut(**c["test"])
-        curve, split = c.get("curve", []), c.get("split")
         out.append(
             CardOut(
                 key=s.key,
@@ -161,12 +178,13 @@ def cards(found: Found, db: Db) -> CardsOut:
                     CheckOut(label=k.label, ok=k.ok, value=k.value, need=k.need)
                     for k in checks(_summary(train), _summary(test))
                 ],
-                curve=curve,
-                split=split,
+                money=MoneyOut(**c["money"]) if "money" in c else None,
+                testing=s.key not in off,
+                auto=s.key in auto,
                 by_trend={k: TrendPartOut(**v) for k, v in c.get("by_trend", {}).items()},
             )
         )
-    return CardsOut(items=out, owner=found[0].client_code == config.owner_client_code())
+    return CardsOut(items=out, owner=user.client_code == config.owner_client_code())
 
 
 @router.get("/api/fno/strategies/{strategy}/trades", response_model=TradesOut)

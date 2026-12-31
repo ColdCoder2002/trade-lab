@@ -145,6 +145,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
   let paused = false;
   let shadow = true;
   const alerts: Record<string, boolean> = { orb: true };
+  const testOff = new Set<string>();
   const taken = new Set<number>();
   const auto = new Set<string>();
   const watchTaken = new Set<number>();
@@ -291,6 +292,8 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
   }
   return {
     alerts,
+    auto,
+    testOff,
     summary: () => summary(false),
     journal: () => ({ trips: trips().map((t) => (notes.has(t.order_id) ? { ...t, note: notes.get(t.order_id)! } : t)) }),
     saveNote: (id: number, body: { why: string; review: string }) => {
@@ -344,6 +347,13 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
     shadow: (on: boolean) => {
       shadow = on;
       return calls();
+    },
+    setTesting: (key: string | null, on: boolean) => {
+      for (const k of key ? [key] : ["orb", "sweep", "rejection"]) {
+        if (on) testOff.delete(k);
+        else testOff.add(k);
+      }
+      return { off: [...testOff] };
     },
     setAlert: (key: string, on: boolean) => {
       alerts[key] = on;

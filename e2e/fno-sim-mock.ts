@@ -155,6 +155,8 @@ export const fnoStrategiesMock = {
       idea: "Idea",
       status: "ok",
       alerts: false,
+      testing: true,
+      auto: false,
       ran_at: "2026-12-13T20:00:00Z",
       days: 1461,
       first_day: "2021-01-01",
@@ -168,8 +170,7 @@ export const fnoStrategiesMock = {
         { label: "Profit in 2021-24", ok: true, value: "Rs 150000.00", need: "> 0" },
         { label: "Test average", ok: passed, value: passed ? "0.25R" : "0.05R", need: ">= 0.15R" },
       ],
-      curve: [0, 3, 1, 6, 9, passed ? 14 : 7],
-      split: 3,
+      money: { avg_win: "9000.00", avg_loss: "-4500.00", avg_used: "20000.00", avg_lots: "3.40", worst_fall: "38000.00", curve: [0, 30000, 12000, passed ? 90000 : -4000] },
       by_trend: {
         with: { train: sum(80, "0.30", "60000.00"), test: sum(40, "0.40", "50000.00"), passed: true, reasons: [] },
         against: { train: sum(20, "-0.50", "-30000.00"), test: sum(10, "-0.42", "-20000.00"), passed: false, reasons: ["x"] },
@@ -181,12 +182,12 @@ export const fnoStrategiesMock = {
       items: [
         { ...card("orb", "Opening range breakout", true), tier: "pass", group: "Breakouts" },
         { ...card("sweep", "Liquidity sweep (fake breakout)", false), tier: "near", group: "Reversal" },
-        { ...card("rejection", "Rejection wick at a level", false), status: "not_run", train: null, test: null, tier: "untested", group: "Reversal" },
+        { ...card("rejection", "Rejection wick at a level", false), status: "not_run", train: null, test: null, money: null, last_day: null, tier: "untested", group: "Reversal" },
       ],
     };
   },
   trades: () => ({
     key: "orb",
-    trades: [CALL, { ...CALL, day: "2025-06-02", entry_ts: CALL.entry_ts - 86400 * 200, r: "-1.02", pnl: "-4900.00", exit_kind: "STOP" }],
+    trades: [{ ...CALL, day: "2025-06-02", entry_ts: CALL.entry_ts - 86400 * 200, r: "-1.02", pnl: "-4900.00", exit_kind: "STOP" }, CALL],
   }),
 };

@@ -16,7 +16,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal, Protocol, cast
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.core import config
@@ -27,6 +27,7 @@ from backend.db.models import (
     FnoCallSend,
     FnoCallSettings,
     FnoStrategyAlert,
+    FnoTestOff,
     FnoWatchSend,
     FnoWatchSignal,
     User,
@@ -132,6 +133,26 @@ def set_auto(db: Session, user_id: int, key: str, on: bool) -> None:
     elif not on and row is not None:
         db.delete(row)
     db.commit()
+
+
+def testing_off(db: Session, user_id: int) -> set[str]:
+    """The strategies whose signals the user hid from the Calls page."""
+    return set(db.scalars(select(FnoTestOff.strategy).where(FnoTestOff.user_id == user_id)))
+
+
+def set_testing(db: Session, user_id: int, keys: list[str], on: bool) -> set[str]:
+    """Show (on) or hide these strategies' signals for the user; returns the hidden ones."""
+    off = testing_off(db, user_id)
+    if on:
+        db.execute(
+            delete(FnoTestOff).where(FnoTestOff.user_id == user_id, FnoTestOff.strategy.in_(keys))
+        )
+        off -= set(keys)
+    else:
+        db.add_all(FnoTestOff(user_id=user_id, strategy=k) for k in keys if k not in off)
+        off |= set(keys)
+    db.commit()
+    return off
 
 
 # A user's own prices for the auto paper trade (their own Angel session), or None.

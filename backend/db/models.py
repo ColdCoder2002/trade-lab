@@ -983,6 +983,18 @@ class FnoCallAuto(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class FnoTestOff(Base):
+    """A strategy the user hides from testing: its signals are not listed on their Calls page
+    (no row = shown). Recording, Telegram and auto buy do not look at this."""
+
+    __tablename__ = "fno_test_offs"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    strategy: Mapped[str] = mapped_column(String(40), primary_key=True)
+
+
 class FnoCallPause(Base):
     """A user's own pause: no calls to them on that day (Telegram /pause or the app)."""
 

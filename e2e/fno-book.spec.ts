@@ -176,18 +176,6 @@ test("F&O: a live tick at the target shows the hit at once, on any F&O page", as
   await expect(w).toContainText("Target hit"); // stays, though the server still says open
 });
 
-test("F&O strategies: the owner switches live alerts; a failing one says Not passed", async ({ page, isMobile }) => {
-  test.skip(isMobile, "desktop detail pane");
-  await mockApi(page, { user: OWNER });
-  await page.goto("/fno/strategies");
-  await page.getByTestId("card-sweep").getByRole("button").click();
-  const sw = page.getByTestId("alerts-sweep").getByRole("switch", { name: "Live alerts" });
-  await expect(sw).toHaveAttribute("aria-checked", "false");
-  await sw.click();
-  await expect(sw).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("alerts-sweep")).toContainText("Not passed");
-});
-
 test("F&O: the bell counts today's calls; a call is only bought when tapped", async ({ page, isMobile }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/fno");

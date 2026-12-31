@@ -53,6 +53,10 @@ jobs:
         if: inputs.years == '' && inputs.start == ''
         continue-on-error: true # a missing packet is still built when the page asks
         run: python scripts/fno_packets.py
+      - name: Add the new days to the strategy results
+        if: inputs.years == '' && inputs.start == ''
+        continue-on-error: true # the next run adds them
+        run: python scripts/fno_backtest.py --append
       - name: Pattern checks of the newest scan day, now with delivery
         if: inputs.years == '' && inputs.start == ''
         run: |

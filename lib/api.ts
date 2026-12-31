@@ -320,6 +320,8 @@ export const endpoints = {
   fnoStrategies: () => api<{ items: StrategyCard[]; owner: boolean }>("/api/fno/strategies"),
   fnoStrategyAlerts: (key: string, on: boolean) =>
     api<FnoCalls>(`/api/fno/strategies/${q(key)}/alerts`, json("POST", { on })),
+  fnoTesting: (strategy: string | null, on: boolean) =>
+    api<{ off: string[] }>("/api/fno/calls/testing", json("POST", { strategy, on })),
   fnoPaperSummary: () => api<FnoSummary>("/api/fno/paper/summary"),
   fnoJournal: () => api<{ trips: FnoTrip[] }>("/api/fno/paper/journal"),
   fnoSaveNote: (orderId: number, note: FnoNote) =>

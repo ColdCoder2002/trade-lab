@@ -401,8 +401,18 @@ def list_calls(found: Found, db: Db) -> CallsOut:
     on = calls.alert_switches(db)
     db.commit()
     sc = calls.score([c for c, _ in rows])
-    watch = calls.watch_for(db, user.id, today)
-    todays = [(c, m) for c, m in rows if c.day == today]
+    off = calls.testing_off(db, user.id)  # hidden, unless bought or on Telegram
+    watch = [
+        (w, m)
+        for w, m in calls.watch_for(db, user.id, today)
+        if m.order_id is not None or any(x["k"] not in off for x in json.loads(w.strategies))
+    ]
+    todays = [
+        (c, m)
+        for c, m in rows
+        if c.day == today
+        and (c.strategy not in off or on.get(c.strategy) or (m and m.order_id is not None))
+    ]
     trades = taken(
         db, user.id, [m.order_id for _, m in todays if m] + [m.order_id for _, m in watch]
     )
@@ -633,6 +643,26 @@ def set_auto(body: AutoIn, found: Found, db: Db) -> CallsOut:
         raise ApiError(404, "no_strategy", "Unknown strategy.")
     calls.set_auto(db, user.id, body.strategy, body.on)
     return list_calls(found, db)
+
+
+class TestingIn(BaseModel):
+    strategy: str | None = Field(default=None, max_length=40)  # None: every strategy
+    on: bool
+
+
+class TestingOut(BaseModel):
+    off: list[str]  # hidden from the user's Calls page
+
+
+@router.post("/api/fno/calls/testing", response_model=TestingOut)
+def set_testing(body: TestingIn, found: Found, db: Db) -> TestingOut:
+    """The user's own switch: off = this strategy's signals are not listed on their Calls page.
+    Telegram and auto buy have their own switches."""
+    user, _ = found
+    if body.strategy is not None and body.strategy not in BY_KEY:
+        raise ApiError(404, "no_strategy", "Unknown strategy.")
+    keys = list(BY_KEY) if body.strategy is None else [body.strategy]
+    return TestingOut(off=sorted(calls.set_testing(db, user.id, keys, body.on)))
 
 
 @router.post("/api/fno/strategies/{strategy}/alerts", response_model=CallsOut)

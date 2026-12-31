@@ -48,7 +48,6 @@ def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> No
     ticks = {k["label"]: k["ok"] for k in orb["checks"]}
     assert ticks["Profit in 2021-24"] and ticks["Profit in 2025 on"]
     assert not ticks["Test trades"] and len(ticks) == 6
-    assert orb["curve"] == [0.0, 1.5, 0.5, 2.5] and orb["split"] == 1
     assert items["sweep"]["status"] == "outdated"
     assert items["rejection"]["status"] == "not_run" and items["rejection"]["train"] is None
     assert set(orb["by_trend"]) == {"with", "against", "range", "forming"}
@@ -87,7 +86,7 @@ def test_card_shows_the_owners_switch(
 def test_leaderboard_never_reads_the_trades(
     client: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
-    """The curve comes from the card: a broken trades column must not matter."""
+    """Everything comes from the card: a broken trades column must not matter."""
     _seed(session_factory)
     with session_factory() as db:
         row = db.get(FnoBacktest, "orb")
@@ -96,7 +95,7 @@ def test_leaderboard_never_reads_the_trades(
         db.commit()
     client.post("/api/auth/login", json=OWNER)
     orb = next(c for c in client.get("/api/fno/strategies").json()["items"] if c["key"] == "orb")
-    assert orb["curve"] == [0.0, 1.5, 0.5, 2.5] and orb["split"] == 1
+    assert orb["test"]["trades"] == 2 and orb["money"]["curve"] == [0, -5000, 5000]
 
 
 def test_trades_are_kept_until_the_backtest_runs_again(
@@ -116,15 +115,67 @@ def test_trades_are_kept_until_the_backtest_runs_again(
         assert len(store.trades_by_key(db, ["orb"])["orb"]) == 1  # a new run is read again
 
 
-def test_add_curves_fills_old_cards(session_factory: sessionmaker[Session]) -> None:
+def test_money_of_the_test_years(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
     _seed(session_factory)
-    with session_factory() as db:
+    client.post("/api/auth/login", json=OWNER)
+    items = {c["key"]: c for c in client.get("/api/fno/strategies").json()["items"]}
+    m = items["orb"]["money"]  # since 2025: lost 5,000, then made 10,000
+    assert (m["avg_win"], m["avg_loss"], m["worst_fall"]) == ("10000.00", "-5000.00", "5000.00")
+    assert (m["avg_used"], m["avg_lots"], m["curve"]) == ("6500.00", "1.00", [0, -5000, 5000])
+    assert items["rejection"]["money"] is None
+    with session_factory() as db:  # a card saved before these figures
         row = db.get(FnoBacktest, "orb")
         assert row is not None
-        card = json.loads(row.card)
-        del card["curve"], card["split"]
-        row.card = json.dumps(card)
+        c = json.loads(row.card)
+        del c["money"]
+        row.card = json.dumps(c)
         db.commit()
-        assert store.add_curves(db) == 1
-        assert store.card_rows(db)["orb"].card["curve"] == [0.0, 1.5, 0.5, 2.5]
-        assert store.add_curves(db) == 0
+    got = client.get("/api/fno/strategies").json()["items"]
+    assert next(c for c in got if c["key"] == "orb")["money"] is None
+
+
+def test_append_adds_only_newer_days(session_factory: sessionmaker[Session]) -> None:
+    """Adding day by day gives the same result as one full run."""
+    store.clear_cache()
+    orb, d1, d2 = BY_KEY["orb"], date(2025, 3, 4), date(2025, 3, 5)
+    old, new = [trade(d1, "1", 1)], [trade(d2, "-1", 1)]
+    with session_factory() as db:
+        assert store.append(db, orb, new, Counter(), [d2]) is False  # nothing to add to
+        store.save(db, orb, old, Counter({"too_risky": 1}), [d1])
+        assert store.append(db, orb, old + new, Counter({"too_risky": 2}), [d1, d2])
+        row = store.card_rows(db)["orb"]
+        assert (row.days, row.last_day, row.skipped) == (2, d2, {"too_risky": 3})
+        added, trades = row.card, store.trades_by_key(db)["orb"]
+        assert store.append(db, orb, new, Counter(), [d2])  # run twice: no change
+        assert store.trades_by_key(db)["orb"] == trades and len(trades) == 2
+        full = store.save(db, orb, old + new, Counter(), [d1, d2])
+        assert json.loads(full.card) == added
+        full.version = 0
+        db.commit()
+        assert store.append(db, orb, new, Counter(), [date(2025, 3, 6)]) is False  # rule changed
+
+
+def test_switch_testing_and_auto_buy(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    _seed(session_factory)
+    url = "/api/fno/calls/testing"
+    assert client.post(url, json={"on": False}).status_code == 401
+    client.post("/api/auth/login", json=OWNER)
+
+    def flags(field: str) -> set[str]:
+        got = client.get("/api/fno/strategies").json()["items"]
+        return {c["key"] for c in got if c[field]}
+
+    assert len(flags("testing")) == 40 and flags("auto") == set()
+    assert client.post(url, json={"strategy": "orb", "on": False}).json() == {"off": ["orb"]}
+    assert len(flags("testing")) == 39
+    assert len(client.post(url, json={"on": False}).json()["off"]) == 40
+    assert client.post(url, json={"strategy": "orb", "on": True}).status_code == 200
+    assert flags("testing") == {"orb"}
+    client.post("/api/fno/calls/auto", json={"strategy": "orb", "on": True})
+    assert flags("auto") == {"orb"}
+    assert client.post(url, json={"on": True}).json() == {"off": []}
+    assert client.post(url, json={"strategy": "nope", "on": True}).status_code == 404

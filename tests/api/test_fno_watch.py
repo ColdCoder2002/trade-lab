@@ -107,6 +107,29 @@ def test_both_users_see_every_signal_and_their_trades_stay_apart(ready: TestClie
     assert own["trade"] is not None and other["trade"] is None and own["id"] == other["id"]
 
 
+def test_testing_off_hides_the_signals_for_that_user_only(ready: TestClient) -> None:
+    friend = friend_of(ready)
+    url = "/api/fno/calls/testing"
+    assert ready.post(url, json={"on": False}).json() == {"off": ["test_up"]}
+    ready.post(RUN, json={}, headers=AUTH)
+    assert ready.get("/api/fno/calls").json()["watch"] == []
+    [w] = friend.get("/api/fno/calls").json()["watch"]  # the friend's own switch is on
+    day = f"/api/fno/calls/history?from={DAY}&to={DAY}"
+    assert len(ready.get(day).json()["items"]) == 1  # still recorded
+    assert ready.post(url, json={"on": True}).json() == {"off": []}
+    assert [x["id"] for x in ready.get("/api/fno/calls").json()["watch"]] == [w["id"]]
+    ready.post(f"/api/fno/calls/watch/{w['id']}/take", json={"lots": 2})
+    ready.post(url, json={"strategy": "test_up", "on": False})
+    assert len(ready.get("/api/fno/calls").json()["watch"]) == 1  # bought: never hidden
+
+
+def test_testing_off_keeps_auto_buy_and_telegram_calls(ready: TestClient, sent: list[Any]) -> None:
+    ready.post("/api/fno/calls/testing", json={"on": False})
+    ready.post("/api/fno/strategies/test_up/alerts", json={"on": True})
+    assert ready.post(RUN, json={}, headers=AUTH).json()["made"] == 1 and len(sent) == 1
+    assert len(ready.get("/api/fno/calls").json()["calls"]) == 1
+
+
 def test_the_friend_gets_their_own_after_shadow_mode(
     ready: TestClient, session_factory: sessionmaker[Session]
 ) -> None:

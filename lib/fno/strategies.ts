@@ -11,12 +11,24 @@ export type BtSummary = {
   max_dd_r: string;
 };
 
+/** The test years (2025 on) in rupees after charges. */
+export type BtMoney = {
+  avg_win: string;
+  avg_loss: string; // negative
+  avg_used: string; // premium paid per trade
+  avg_lots: string;
+  worst_fall: string;
+  curve: number[]; // running total, thinned
+};
+
 export type StrategyCard = {
   key: string;
   name: string;
   idea: string;
   status: "ok" | "outdated" | "not_run";
-  alerts: boolean; // false = watch only, never sent live
+  alerts: boolean; // Telegram, set by the owner
+  testing: boolean; // yours: its signals are listed on the Calls page
+  auto: boolean; // yours: bought in your paper wallet
   ran_at: string | null;
   days: number;
   first_day: string | null;
@@ -27,8 +39,7 @@ export type StrategyCard = {
   test: BtSummary | null;
   skipped: Record<string, number>;
   checks: PassCheck[];
-  curve: number[]; // running R total, thinned
-  split: number | null; // curve index where the test years start
+  money: BtMoney | null;
   by_trend?: Record<string, TrendPart>; // with / against the day's trend, range day, before 09:30
   tier?: Tier; // leaderboard: how far it can be trusted
   group?: string; // Breakouts | Trend | Reversal | Patterns
@@ -52,57 +63,46 @@ export function tierTone(t: string): "up" | "am" | "z" {
   return t === "live" || t === "pass" ? "up" : t === "near" ? "am" : "z";
 }
 
-export type RankKey = "avg" | "pf" | "win" | "dd" | "pnl" | "trades" | "train";
+export const FILTERS = ["All", "Alert or buy on", "Passed", "Close miss"] as const;
+export type Filter = (typeof FILTERS)[number];
 
-export const RANK_BY: [RankKey, string][] = [
-  ["avg", "Test average R"],
-  ["pf", "Profit factor"],
+export const TYPES = ["All types", "Breakouts", "Trend", "Reversal", "Patterns"] as const;
+export type StrategyType = (typeof TYPES)[number];
+
+export type SortKey = "avg" | "pnl" | "win" | "fall" | "trades";
+
+export const SORTS: [SortKey, string][] = [
+  ["avg", "Best average"],
+  ["pnl", "Profit"],
   ["win", "Win rate"],
-  ["dd", "Smallest drawdown"],
-  ["pnl", "Test P&L"],
-  ["trades", "Test trades"],
-  ["train", "Train average R"],
+  ["fall", "Smallest fall"],
+  ["trades", "Most trades"],
 ];
 
-export const BOARD_FILTERS = ["All", "Passed", "Close misses", "Breakouts", "Trend", "Reversal", "Patterns"] as const;
-export type BoardFilter = (typeof BOARD_FILTERS)[number];
-
-export function inFilter(c: StrategyCard, f: BoardFilter): boolean {
-  if (f === "All") return true;
+function inFilter(c: StrategyCard, f: Filter): boolean {
+  if (f === "Alert or buy on") return c.alerts || c.auto;
   if (f === "Passed") return c.tier === "live" || c.tier === "pass";
-  if (f === "Close misses") return c.tier === "near";
-  return c.group === f;
+  return f === "All" || c.tier === "near";
 }
 
-function rankValue(c: StrategyCard, k: RankKey): number {
+function sortValue(c: StrategyCard, k: SortKey): number {
   const t = c.test;
   if (!t) return -Infinity;
-  switch (k) {
-    case "avg":
-      return Number(t.avg_r);
-    case "pf":
-      return t.profit_factor === null ? Infinity : Number(t.profit_factor);
-    case "win":
-      return Number(t.win_rate);
-    case "dd":
-      return -Number(t.max_dd_r);
-    case "pnl":
-      return Number(t.pnl);
-    case "trades":
-      return t.trades;
-    case "train":
-      return c.train ? Number(c.train.avg_r) : -Infinity;
-  }
+  if (k === "avg") return Number(t.avg_r);
+  if (k === "pnl") return Number(t.pnl);
+  if (k === "win") return Number(t.win_rate);
+  if (k === "fall") return c.money ? -Number(c.money.worst_fall) : -Infinity;
+  return t.trades;
 }
 
 export type BoardRow = { c: StrategyCard; rank: number | null };
 
-/** The leaderboard: best first by `k`; under 40 test trades or untested go last, unranked
- * (their numbers are luck or missing). */
-export function leaderboard(items: StrategyCard[], k: RankKey, f: BoardFilter = "All"): BoardRow[] {
+/** Best first by `k`; under 40 test trades or untested go last, unranked (their numbers are
+ * luck or missing). */
+export function leaderboard(items: StrategyCard[], k: SortKey, f: Filter = "All", type: StrategyType = "All types"): BoardRow[] {
   const unranked = (c: StrategyCard) => c.tier === "few" || c.tier === "untested" || !c.test;
-  const rows = items.filter((c) => inFilter(c, f));
-  rows.sort((a, b) => Number(unranked(a)) - Number(unranked(b)) || rankValue(b, k) - rankValue(a, k));
+  const rows = items.filter((c) => inFilter(c, f) && (type === "All types" || c.group === type));
+  rows.sort((a, b) => Number(unranked(a)) - Number(unranked(b)) || sortValue(b, k) - sortValue(a, k));
   let n = 0;
   return rows.map((c) => ({ c, rank: unranked(c) ? null : ++n }));
 }
@@ -117,16 +117,6 @@ export const DAY_TYPES: [string, string][] = [
   ["range", "Range day"],
   ["forming", "Before 09:30"],
 ];
-
-export type DayTypeRow = { key: string; label: string; part: TrendPart | null; empty: boolean };
-
-/** One row per day-type group; `empty` when it has no trades in either period. */
-export function dayTypeRows(c: StrategyCard): DayTypeRow[] {
-  return DAY_TYPES.map(([key, label]) => {
-    const part = c.by_trend?.[key] ?? null;
-    return { key, label, part, empty: !part || part.train.trades + part.test.trades === 0 };
-  });
-}
 
 export type PassCheck = { label: string; ok: boolean; value: string; need: string };
 
@@ -166,19 +156,6 @@ export const EXIT_LABEL: Record<BtTrade["exit_kind"], string> = {
   CLOSE: "Closed at 15:15",
 };
 
-const SKIP_LABEL: Record<string, string> = {
-  too_risky: "one lot risked more than 1.5%",
-  no_cash: "not enough cash for one lot",
-  bad_levels: "stop / target on the wrong side at entry",
-  no_option: "no ATM option that day",
-  no_risk: "no risk to measure",
-  counter_trend: "against the day's trend",
-};
-
-export function skipLabel(key: string): string {
-  return SKIP_LABEL[key] ?? key;
-}
-
 export type CallView = SimCall & { done: boolean };
 
 /** Replay: only calls made by the simulated time, and an outcome only once it happened. */
@@ -188,21 +165,22 @@ export function revealed(calls: SimCall[], ts: number): CallView[] {
     .map((c) => ({ ...c, done: c.exit_ts <= ts }));
 }
 
-/** Years present in the trades, newest first. */
-export function years(trades: BtTrade[]): string[] {
-  return [...new Set(trades.map((t) => t.day.slice(0, 4)))].sort().reverse();
-}
+/** Trades of a year or month, their winners and net P&L after charges. */
+export type Period = { key: string; trades: BtTrade[]; won: number; pnl: number };
 
-/** Net P&L (after charges) of each year's trades, in rupees. */
-export function yearPnl(trades: BtTrade[]): Record<string, number> {
-  const out: Record<string, number> = {};
+/** Trades grouped by "YYYY" (n = 4) or "YYYY-MM" (n = 7), oldest first. */
+export function periods(trades: BtTrade[], n: 4 | 7): Period[] {
+  const by = new Map<string, Period>();
   for (const t of trades) {
-    const y = t.day.slice(0, 4);
-    out[y] = (out[y] ?? 0) + Number(t.pnl);
+    const key = t.day.slice(0, n);
+    const p = by.get(key) ?? { key, trades: [], won: 0, pnl: 0 };
+    p.trades.push(t);
+    p.won += Number(t.pnl) > 0 ? 1 : 0;
+    p.pnl += Number(t.pnl);
+    by.set(key, p);
   }
-  return out;
+  return [...by.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
-
 
 /** A check's value for display: "Rs 1234.5" becomes "+₹1,234.50". */
 export function checkValue(v: string): string {
@@ -212,14 +190,25 @@ export function checkValue(v: string): string {
   return `${n < 0 ? "-" : "+"}₹${abs}`;
 }
 
-/** SVG path points for the R curve in a w x h box (y grows down), and the zero line's y. */
-export function curvePath(curve: number[], w: number, h: number, pad = 4): { d: string; zero: number; xs: number[] } {
-  if (curve.length < 2) return { d: "", zero: h / 2, xs: [] };
-  const lo = Math.min(0, ...curve);
-  const hi = Math.max(0, ...curve);
-  const span = hi - lo || 1;
-  const y = (v: number) => pad + (h - 2 * pad) * (1 - (v - lo) / span);
-  const xs = curve.map((_, i) => (i / (curve.length - 1)) * w);
-  const d = curve.map((v, i) => `${i ? "L" : "M"}${xs[i]!.toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  return { d, zero: y(0), xs };
+/** What a check asks for: ">= 40" becomes "at least 40". */
+export function checkNeed(need: string): string {
+  if (need === "> 0") return "a profit";
+  return need.replace(">=", "at least").replace("<=", "at most");
+}
+
+/** "+₹1.15L" / "−₹11.6k", for tight places. */
+export function shortMoney(v: number): string {
+  const a = Math.abs(v);
+  const n = a >= 1e5 ? `${(a / 1e5).toFixed(2)}L` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}k` : `${Math.round(a)}`;
+  return `${v < 0 ? "−" : v > 0 ? "+" : ""}₹${n}`;
+}
+
+/** SVG path of a line through the points, filling a w x h box (y grows down). */
+export function sparkPath(points: number[], w: number, h: number, pad = 2): string {
+  if (points.length < 2) return "";
+  const lo = Math.min(...points);
+  const span = Math.max(...points) - lo || 1;
+  return points
+    .map((v, i) => `${i ? "L" : "M"}${((i / (points.length - 1)) * w).toFixed(1)},${(pad + (h - 2 * pad) * (1 - (v - lo) / span)).toFixed(1)}`)
+    .join(" ");
 }

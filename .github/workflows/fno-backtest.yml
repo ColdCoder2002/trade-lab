@@ -1,8 +1,9 @@
 name: F&O backtest
 
 # Plays every F&O strategy over every stored day (2021 on) and saves the report cards
-# (fno_backtests). Manual only: run it after a strategy or the engine changes. The day packets
-# are kept in the Actions cache, so only new days are read from the database next time.
+# (fno_backtests). Manual only: run it after a strategy or the engine changes (new days are
+# added every night by delivery.yml). The day packets are kept in the Actions cache, so
+# only new days are read from the database next time.
 on:
   workflow_dispatch:
     inputs:
