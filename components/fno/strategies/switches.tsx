@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 
 import { endpoints } from "@/lib/api";
-import type { StrategyCard } from "@/lib/fno/strategies";
+import { lostYears, type StrategyCard } from "@/lib/fno/strategies";
 
 export type Kind = "testing" | "alerts" | "auto";
 export type Cards = { items: StrategyCard[]; owner: boolean };
@@ -147,7 +147,7 @@ export function SwitchCards({ c }: { c: StrategyCard }) {
       </div>
       {(c.auto || c.alerts) && !c.passed && (
         <p className="mt-2.5 text-xs text-amber-500">
-          This strategy has not passed its test{Number(c.test?.pnl ?? 0) < 0 ? " and lost money since 2025" : ""}.
+          This strategy has not passed its test{lostYears(c) && ` and lost money in ${lostYears(c)}`}.
         </p>
       )}
     </div>

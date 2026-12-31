@@ -37,22 +37,23 @@ class CheckOut(BaseModel):
     need: str
 
 
-class TrendPartOut(BaseModel):
-    train: SummaryOut
-    test: SummaryOut
-    passed: bool
-    reasons: list[str]
+class DayTypeOut(BaseModel):
+    trades: int
+    wins: int
+    pnl: Decimal
 
 
-class MoneyOut(BaseModel):
-    """The test years in rupees after charges."""
+class YearOut(BaseModel):
+    """One test year in rupees after charges."""
 
+    trades: int
+    wins: int
+    pnl: Decimal
     avg_win: Decimal
     avg_loss: Decimal
     avg_used: Decimal
-    avg_lots: Decimal
     worst_fall: Decimal
-    curve: list[int]
+    by_trend: dict[str, DayTypeOut]  # with / against the day's trend, range, forming
 
 
 class CardOut(BaseModel):
@@ -73,10 +74,9 @@ class CardOut(BaseModel):
     test: SummaryOut | None = None
     skipped: dict[str, int] = {}
     checks: list[CheckOut] = []
-    money: MoneyOut | None = None  # None: saved before these figures were kept
+    years: dict[str, YearOut] = {}  # test years with a trade: "2025", "2026", ...
     testing: bool = True  # the user's switch: signals listed on their Calls page
     auto: bool = False  # the user's switch: bought in their paper wallet
-    by_trend: dict[str, TrendPartOut] = {}  # with / against the day's trend, range, forming
 
 
 class CardsOut(BaseModel):
@@ -178,10 +178,9 @@ def cards(found: Found, db: Db) -> CardsOut:
                     CheckOut(label=k.label, ok=k.ok, value=k.value, need=k.need)
                     for k in checks(_summary(train), _summary(test))
                 ],
-                money=MoneyOut(**c["money"]) if "money" in c else None,
+                years={y: YearOut(**v) for y, v in c.get("years", {}).items()},
                 testing=s.key not in off,
                 auto=s.key in auto,
-                by_trend={k: TrendPartOut(**v) for k, v in c.get("by_trend", {}).items()},
             )
         )
     return CardsOut(items=out, owner=user.client_code == config.owner_client_code())

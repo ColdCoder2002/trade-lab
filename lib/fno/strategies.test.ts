@@ -5,10 +5,12 @@ import {
   checkValue,
   fmtR,
   leaderboard,
+  lostYears,
   periods,
   revealed,
   shortMoney,
-  sparkPath,
+  sorts,
+  testYears,
   tierTone,
   type BtSummary,
   type BtTrade,
@@ -80,11 +82,6 @@ describe("strategies", () => {
     expect([shortMoney(114900), shortMoney(-11600), shortMoney(0)]).toEqual(["+₹1.15L", "−₹11.6k", "₹0"]);
   });
 
-  it("draws the line of the running total inside its box", () => {
-    expect(sparkPath([0, 200, -200], 100, 40, 0)).toBe("M0.0,20.0 L50.0,0.0 L100.0,40.0");
-    expect(sparkPath([5, 5], 10, 10, 0)).toBe("M0.0,10.0 L10.0,10.0");
-    expect(sparkPath([0], 100, 40)).toBe("");
-  });
 });
 
 describe("leaderboard", () => {
@@ -131,10 +128,16 @@ describe("leaderboard", () => {
     expect(keys(on, "avg", "Alert or buy on", "Breakouts")).toEqual([]);
   });
 
-  it("sorts by the smallest fall; one without the figure goes after them", () => {
-    const fall = (x: StrategyCard, v: string) => ({ ...x, money: { worst_fall: v } }) as StrategyCard;
-    const some = [fall(items[0]!, "900"), items[2]!, fall(items[3]!, "300")];
-    expect(leaderboard(some, "fall").map((r) => r.c.key)).toEqual(["d", "a", "c"]);
+  it("sorts by the smallest fall in R, or by one year's profit; without a trade that year last", () => {
+    const fall = (x: StrategyCard, dd: string) => ({ ...x, test: { ...x.test!, max_dd_r: dd } });
+    expect(leaderboard([fall(items[0]!, "9"), fall(items[3]!, "3")], "fall").map((r) => r.c.key)).toEqual(["d", "a"]);
+    const year = (x: StrategyCard, y: Record<string, string>) => ({ ...x, years: Object.fromEntries(Object.entries(y).map(([k, pnl]) => [k, { pnl }])) }) as unknown as StrategyCard;
+    const some = [year(items[0]!, { 2026: "500" }), year(items[2]!, { 2026: "-20", 2027: "10" }), year(items[3]!, { 2025: "9" })];
+    expect(leaderboard(some, "pnl-2026").map((r) => r.c.key)).toEqual(["a", "c", "d"]);
+    expect(some.map(lostYears)).toEqual(["", "2026", ""]);
+    expect(lostYears(year(items[0]!, { 2025: "-1", 2026: "-2", 2027: "-3" }))).toBe("2025, 2026 and 2027");
+    expect(testYears(some)).toEqual(["2025", "2026", "2027"]);
+    expect(sorts(["2026", "2027"]).map(([, l]) => l).slice(0, 3)).toEqual(["Best average", "Profit 2027", "Profit 2026"]);
   });
 
   it("tier colours", () => {

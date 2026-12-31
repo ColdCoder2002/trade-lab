@@ -4,11 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Pnl, rupees } from "@/components/fno/calls/bits";
-import { WinBar } from "@/components/fno/calls/summary";
 import { Result } from "@/components/fno/strategies/list";
 import { SwitchCards, SwitchError } from "@/components/fno/strategies/switches";
 import { Trades } from "@/components/fno/strategies/trades";
-import { checkNeed, checkValue, DAY_TYPES, type StrategyCard, TEST_SIZE } from "@/lib/fno/strategies";
+import { type BtYear, checkNeed, checkValue, DAY_TYPES, type StrategyCard, TEST_SIZE, testYears } from "@/lib/fno/strategies";
 
 /** One strategy on its own page: switches and figures, then every trade. */
 export function StrategyPage({ c, desktop }: { c: StrategyCard | undefined; desktop: boolean }) {
@@ -50,7 +49,7 @@ export function StrategyPage({ c, desktop }: { c: StrategyCard | undefined; desk
   return (
     <>
       {back}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(300px,1fr)_minmax(0,1.35fr)] grid-rows-1 gap-4" data-testid="strategy-page">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(340px,1fr)_minmax(0,1.35fr)] grid-rows-1 gap-4" data-testid="strategy-page">
         <section className={box} data-testid="strategy-about">
           {top}
           <Rules c={c} />
@@ -63,41 +62,59 @@ export function StrategyPage({ c, desktop }: { c: StrategyCard | undefined; desk
   );
 }
 
+/** Each test year in its own column: never added up, the lots differ. */
 function Figures({ c }: { c: StrategyCard }) {
-  const t = c.test!;
-  const m = c.money;
-  const lost = t.trades - t.wins;
-  const facts: [string, React.ReactNode][] = m
-    ? [
-        ["Avg money per trade", rupees(Number(m.avg_used))],
-        ["Avg profit", <Pnl key="p" v={Number(m.avg_win)} />],
-        ["Avg loss", <Pnl key="l" v={Number(m.avg_loss)} />],
-        ["Biggest fall", <Pnl key="f" v={-Number(m.worst_fall)} />],
-      ]
-    : [];
+  const years = testYears([c]);
+  if (years.length === 0) return <p className="text-sm text-f-mu">No trades since 2025.</p>;
+  const row = (name: string, show: (y: BtYear) => React.ReactNode): YearRow => [name, (y) => show(c.years[y]!)];
   return (
-    <div data-testid="strategy-figures">
-      <p className="text-xs text-f-z">Since 2025 · after charges</p>
-      <p className="text-[30px] font-bold leading-tight tracking-tight tabular-nums">
-        <Pnl v={Number(t.pnl)} />
-      </p>
-      <p className="mb-1.5 mt-3 flex justify-between gap-2 text-xs font-semibold tabular-nums">
-        <span className="text-f-up">{t.wins} won</span>
-        <span className="font-medium text-f-z">{Math.round(Number(t.win_rate))}% win rate</span>
-        <span className="text-f-dn">{lost} lost</span>
-      </p>
-      <WinBar won={t.wins} lost={lost} />
-      {facts.length > 0 && (
-        <dl className="mt-3.5 grid grid-cols-2 gap-x-5 gap-y-3 border-t border-f-ln pt-3.5">
-          {facts.map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-xs text-f-z">{k}</dt>
-              <dd className="text-[15px] font-semibold tabular-nums">{v}</dd>
-            </div>
+    <YearTable
+      id="strategy-figures"
+      corner="After charges"
+      years={years}
+      rows={[
+        row("Profit", (y) => <Pnl v={Number(y.pnl)} />),
+        row("Won", (y) => `${Math.round((y.wins * 100) / y.trades)}%`),
+        row("Trades", (y) => y.trades),
+        row("Avg money", (y) => rupees(Number(y.avg_used))),
+        row("Avg profit", (y) => <Pnl v={Number(y.avg_win)} />),
+        row("Avg loss", (y) => <Pnl v={Number(y.avg_loss)} />),
+        row("Biggest fall", (y) => <Pnl v={-Number(y.worst_fall)} />),
+      ]}
+    />
+  );
+}
+
+type YearRow = [name: string, show: (year: string) => React.ReactNode];
+
+function YearTable({ id, corner = "", years, rows }: { id?: string; corner?: string; years: string[]; rows: YearRow[] }) {
+  return (
+    <table className="w-full text-right text-[13px] tabular-nums" data-testid={id}>
+      <thead>
+        <tr className="border-b border-f-ln text-f-z">
+          <td className="py-2 text-left text-xs">{corner}</td>
+          {years.map((y) => (
+            <th key={y} scope="col" className="py-2 pl-2 text-sm font-semibold text-f-tx">
+              {y}
+            </th>
           ))}
-        </dl>
-      )}
-    </div>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([name, show]) => (
+          <tr key={name} className="border-b border-f-ln last:border-0">
+            <th scope="row" className="py-2 text-left font-normal text-f-mu">
+              {name}
+            </th>
+            {years.map((y) => (
+              <td key={y} className={`whitespace-nowrap py-2 pl-2 font-semibold ${name === "Profit" ? "text-[15px]" : ""}`}>
+                {show(y)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -121,6 +138,7 @@ function Fold({ name, sub, id, children }: { name: string; sub: string; id: stri
 
 function Rules({ c }: { c: StrategyCard }) {
   if (!c.test) return null;
+  const years = testYears([c]);
   return (
     <div className="mt-5">
       <Fold id="test-rules" name="Test rules" sub={`${c.checks.filter((k) => k.ok).length} of ${c.checks.length} met`}>
@@ -135,18 +153,26 @@ function Rules({ c }: { c: StrategyCard }) {
           </div>
         ))}
       </Fold>
-      {c.by_trend && (
-        <Fold id="by-day-type" name="By day type" sub="since 2025">
-          {DAY_TYPES.map(([key, label]) => {
-            const t = c.by_trend?.[key]?.test;
-            return (
-              <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto_112px] items-center gap-2 py-1">
-                <span className="text-f-mu">{label}</span>
-                <b className="font-semibold">{t?.trades ? <Pnl v={Number(t.pnl)} /> : <span className="text-f-z">—</span>}</b>
-                <span className="text-right text-xs text-f-z">{t?.trades ? `${t.trades} trades, ${Math.round(Number(t.win_rate))}% won` : "no trades"}</span>
-              </div>
-            );
-          })}
+      {years.length > 0 && (
+        <Fold id="by-day-type" name="By day type" sub="each year">
+          <YearTable
+            years={years}
+            rows={DAY_TYPES.map(([key, label]) => [
+              label,
+              (y) => {
+                const t = c.years[y]?.by_trend[key];
+                if (!t) return <span className="text-f-z">—</span>;
+                return (
+                  <>
+                    <Pnl v={Number(t.pnl)} />
+                    <span className="block text-[11px] font-normal text-f-z">
+                      {t.wins} of {t.trades} won
+                    </span>
+                  </>
+                );
+              },
+            ])}
+          />
         </Fold>
       )}
       <p className="border-t border-f-ln pt-3 text-xs text-f-z">

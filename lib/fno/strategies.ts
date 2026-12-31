@@ -11,14 +11,16 @@ export type BtSummary = {
   max_dd_r: string;
 };
 
-/** The test years (2025 on) in rupees after charges. */
-export type BtMoney = {
+/** One test year in rupees after charges. */
+export type BtYear = {
+  trades: number;
+  wins: number;
+  pnl: string;
   avg_win: string;
   avg_loss: string; // negative
   avg_used: string; // premium paid per trade
-  avg_lots: string;
   worst_fall: string;
-  curve: number[]; // running total, thinned
+  by_trend: Record<string, { trades: number; wins: number; pnl: string }>; // DAY_TYPES with a trade
 };
 
 export type StrategyCard = {
@@ -39,8 +41,7 @@ export type StrategyCard = {
   test: BtSummary | null;
   skipped: Record<string, number>;
   checks: PassCheck[];
-  money: BtMoney | null;
-  by_trend?: Record<string, TrendPart>; // with / against the day's trend, range day, before 09:30
+  years: Record<string, BtYear>; // test years with a trade: "2025", "2026", ...
   tier?: Tier; // leaderboard: how far it can be trusted
   group?: string; // Breakouts | Trend | Reversal | Patterns
 };
@@ -69,11 +70,22 @@ export type Filter = (typeof FILTERS)[number];
 export const TYPES = ["All types", "Breakouts", "Trend", "Reversal", "Patterns"] as const;
 export type StrategyType = (typeof TYPES)[number];
 
-export type SortKey = "avg" | "pnl" | "win" | "fall" | "trades";
+export type SortKey = "avg" | "win" | "fall" | "trades" | `pnl-${string}`;
 
-export const SORTS: [SortKey, string][] = [
+/** The newest three test years of all the strategies, oldest first. */
+export function testYears(items: StrategyCard[]): string[] {
+  return [...new Set(items.flatMap((c) => Object.keys(c.years)))].sort().slice(-3);
+}
+
+/** The shown years that ended in a loss: "2025", "2025 and 2026", "2025, 2026 and 2027". */
+export function lostYears(c: StrategyCard): string {
+  const lost = testYears([c]).filter((y) => Number(c.years[y]!.pnl) < 0);
+  return lost.length < 2 ? lost.join("") : `${lost.slice(0, -1).join(", ")} and ${lost.at(-1)}`;
+}
+
+export const sorts = (years: string[]): [SortKey, string][] => [
   ["avg", "Best average"],
-  ["pnl", "Profit"],
+  ...[...years].reverse().map((y): [SortKey, string] => [`pnl-${y}`, `Profit ${y}`]),
   ["win", "Win rate"],
   ["fall", "Smallest fall"],
   ["trades", "Most trades"],
@@ -89,10 +101,11 @@ function sortValue(c: StrategyCard, k: SortKey): number {
   const t = c.test;
   if (!t) return -Infinity;
   if (k === "avg") return Number(t.avg_r);
-  if (k === "pnl") return Number(t.pnl);
   if (k === "win") return Number(t.win_rate);
-  if (k === "fall") return c.money ? -Number(c.money.worst_fall) : -Infinity;
-  return t.trades;
+  if (k === "fall") return -Number(t.max_dd_r); // in R: the same scale whatever the lots
+  if (k === "trades") return t.trades;
+  const y = c.years[k.slice(4)];
+  return y ? Number(y.pnl) : -Infinity;
 }
 
 export type BoardRow = { c: StrategyCard; rank: number | null };
@@ -106,9 +119,6 @@ export function leaderboard(items: StrategyCard[], k: SortKey, f: Filter = "All"
   let n = 0;
   return rows.map((c) => ({ c, rank: unranked(c) ? null : ++n }));
 }
-
-/** The trades of one day-type group, judged by the same pass rule. */
-export type TrendPart = { train: BtSummary; test: BtSummary; passed: boolean; reasons: string[] };
 
 /** Day-type groups in display order. */
 export const DAY_TYPES: [string, string][] = [
@@ -201,16 +211,6 @@ export function shortMoney(v: number): string {
   const a = Math.abs(v);
   const n = a >= 1e5 ? `${(a / 1e5).toFixed(2)}L` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}k` : `${Math.round(a)}`;
   return `${v < 0 ? "−" : v > 0 ? "+" : ""}₹${n}`;
-}
-
-/** SVG path of a line through the points, filling a w x h box (y grows down). */
-export function sparkPath(points: number[], w: number, h: number, pad = 2): string {
-  if (points.length < 2) return "";
-  const lo = Math.min(...points);
-  const span = Math.max(...points) - lo || 1;
-  return points
-    .map((v, i) => `${i ? "L" : "M"}${((i / (points.length - 1)) * w).toFixed(1)},${(pad + (h - 2 * pad) * (1 - (v - lo) / span)).toFixed(1)}`)
-    .join(" ");
 }
 
 /** The size of the tested trades (the engine's own rule). */

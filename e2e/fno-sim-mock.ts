@@ -170,19 +170,16 @@ export const fnoStrategiesMock = {
         { label: "Profit in 2021-24", ok: true, value: "Rs 150000.00", need: "> 0" },
         { label: "Test average", ok: passed, value: passed ? "0.25R" : "0.05R", need: ">= 0.15R" },
       ],
-      money: { avg_win: "9000.00", avg_loss: "-4500.00", avg_used: "20000.00", avg_lots: "3.40", worst_fall: "38000.00", curve: [0, 30000, 12000, passed ? 90000 : -4000] },
-      by_trend: {
-        with: { train: sum(80, "0.30", "60000.00"), test: sum(40, "0.40", "50000.00"), passed: true, reasons: [] },
-        against: { train: sum(20, "-0.50", "-30000.00"), test: sum(10, "-0.42", "-20000.00"), passed: false, reasons: ["x"] },
-        range: { train: sum(200, "0.20", "120000.00"), test: sum(70, "0.10", "60000.00"), passed: false, reasons: ["x"] },
-        forming: { train: sum(0, "0", "0.00"), test: sum(0, "0", "0.00"), passed: false, reasons: ["x"] },
+      years: {
+        2025: { trades: 50, wins: 20, pnl: "-12000.00", avg_win: "9000.00", avg_loss: "-4500.00", avg_used: "20000.00", worst_fall: "38000.00", by_trend: { with: { trades: 50, wins: 20, pnl: "-12000.00" } } },
+        2026: { trades: 70, wins: 38, pnl: passed ? "102000.00" : "8000.00", avg_win: "9100.00", avg_loss: "-4400.00", avg_used: "21000.00", worst_fall: "21000.00", by_trend: { with: { trades: 40, wins: 28, pnl: "20000.00" }, range: { trades: 30, wins: 10, pnl: "-12000.00" } } },
       },
     });
     return {
       items: [
         { ...card("orb", "Opening range breakout", true), tier: "pass", group: "Breakouts" },
         { ...card("sweep", "Liquidity sweep (fake breakout)", false), tier: "near", group: "Reversal" },
-        { ...card("rejection", "Rejection wick at a level", false), status: "not_run", train: null, test: null, money: null, last_day: null, tier: "untested", group: "Reversal" },
+        { ...card("rejection", "Rejection wick at a level", false), status: "not_run", train: null, test: null, years: {}, last_day: null, tier: "untested", group: "Reversal" },
       ],
     };
   },

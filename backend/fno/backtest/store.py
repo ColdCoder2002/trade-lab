@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from backend.db.models import FnoBacktest, utcnow
 from backend.fno.backtest.engine import Trade
-from backend.fno.backtest.report import card, money
+from backend.fno.backtest.report import card, years
 from backend.fno.backtest.strategy import Strategy
 
 ENGINE_VERSION = 2  # bump when the engine's rules change
@@ -49,7 +49,7 @@ def _trade(d: dict[str, Any]) -> Trade:
 
 def _fill(row: FnoBacktest, trades: list[Trade], skipped: Counter[str]) -> None:
     c = _plain(asdict(card(trades)))
-    c["money"] = _plain(asdict(money(trades)))
+    c["years"] = {y: _plain(asdict(m)) for y, m in years(trades).items()}
     row.card = json.dumps(c)
     row.trades = zlib.compress(json.dumps(_plain([asdict(t) for t in trades])).encode(), 9)
     row.skipped = json.dumps(dict(skipped))
@@ -80,13 +80,14 @@ def append(
         return False
     last = row.last_day
     new = [d for d in days if d > last]
-    if not new:
+    if not new and "years" in json.loads(row.card):
         return True
+    # no new day but a card from before the yearly figures: written again with them
     old = Counter(json.loads(row.skipped))
     both = [_trade(t) for t in trades_of(row)] + [t for t in trades if t.day > last]
     row.days += len(new)
-    row.last_day = max(new)
-    _fill(row, both, old + skipped)
+    row.last_day = max([last, *new])
+    _fill(row, both, old + skipped if new else old)
     db.commit()
     return True
 

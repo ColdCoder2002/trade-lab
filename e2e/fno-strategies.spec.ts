@@ -20,17 +20,17 @@ test("F&O strategies on desktop: the table, and a strategy's own page with every
   const orb = page.getByTestId("card-orb");
   await expect(orb).toContainText("Passed");
   await expect(orb).toContainText("48%");
-  await expect(orb).toContainText("+₹9,000");
-  await expect(orb).toContainText("−₹4,500");
-  await expect(orb).toContainText("+₹90,000");
+  await expect(orb.getByTestId("pnl-2025")).toHaveText("−₹12,000"); // each year on its own
+  await expect(orb.getByTestId("pnl-2026")).toHaveText("+₹1,02,000");
   await expect(page.getByTestId("card-rejection")).toContainText("Not tested");
 
   await orb.click({ position: { x: 300, y: 20 } }); // anywhere on the row
   await expect(page).toHaveURL(/\/fno\/strategies\?s=orb$/);
   const one = page.getByTestId("strategy-page");
   await expect(one.getByRole("heading", { name: "Opening range breakout" })).toBeVisible();
-  await expect(page.getByTestId("strategy-figures")).toContainText("60 won48% win rate60 lost");
-  await expect(page.getByTestId("strategy-figures")).toContainText("Biggest fall−₹38,000");
+  await expect(page.getByTestId("strategy-figures")).toContainText("Profit−₹12,000+₹1,02,000");
+  await expect(page.getByTestId("strategy-figures")).toContainText("Won40%54%");
+  await expect(page.getByTestId("strategy-figures")).toContainText("Biggest fall−₹38,000−₹21,000");
   const trades = page.getByTestId("strategy-trades");
   await expect(page.getByTestId("month-2026-01")).toContainText("26000CE"); // the newest month is open
   await expect(page.getByTestId("month-2026-01")).toContainText("₹15,665");
@@ -45,7 +45,7 @@ test("F&O strategies on desktop: the table, and a strategy's own page with every
   await page.getByTestId("test-rules").getByRole("button").click();
   await expect(page.getByTestId("test-rules")).toContainText("Test average0.25Rneeds at least 0.15R");
   await page.getByTestId("by-day-type").getByRole("button").click();
-  await expect(page.getByTestId("by-day-type")).toContainText("Before 09:30—no trades");
+  await expect(page.getByTestId("by-day-type")).toContainText("With the trend−₹12,00020 of 50 won+₹20,00028 of 40 won");
   await noSideScroll(page);
   await page.getByRole("link", { name: "‹ Strategies" }).click();
   await expect(orb).toBeVisible();
@@ -73,7 +73,7 @@ test("F&O strategies: ranked, filters, type and order", async ({ page }) => {
   await tools.getByRole("button", { name: "All", exact: true }).click();
   await tools.getByLabel("Type").selectOption("Reversal");
   await expect(cards).toHaveCount(2);
-  await tools.getByLabel("Sort by").selectOption("trades");
+  await tools.getByLabel("Sort by").selectOption("Profit 2026");
   await expect(page.getByTestId("card-sweep")).toBeVisible();
 });
 
@@ -100,7 +100,7 @@ test("F&O strategies: testing, Telegram and auto buy are three separate switches
   await expect(buy).toContainText("Buys 2 lots from your wallet on every signal");
   await expect(sw(page, "Telegram alert")).toHaveAttribute("aria-checked", "false");
   await expect(sw(page, "Testing")).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByTestId("strategy-page")).toContainText("has not passed its test and lost money since 2025");
+  await expect(page.getByTestId("strategy-page")).toContainText("has not passed its test and lost money in 2025");
   await page.goto("/fno/calls"); // the same switch as in Call settings
   await page.getByRole("button", { name: "Call settings" }).click();
   await expect(page.getByRole("switch", { name: "Auto paper trade: Liquidity sweep (fake breakout)" })).toHaveAttribute("aria-checked", "true");
@@ -131,9 +131,9 @@ test("F&O strategies on the phone: cards; a tap opens the strategy, Back returns
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/strategies");
   const orb = page.getByTestId("card-orb");
-  await expect(orb).toContainText("Since 2025+₹90,000");
+  await expect(orb.getByTestId("pnl-2025")).toHaveText("2025−₹12,000");
+  await expect(orb.getByTestId("pnl-2026")).toHaveText("2026+₹1,02,000");
   await expect(orb).toContainText("48% won, 120 trades");
-  await expect(orb.getByTestId("spark")).toBeVisible();
   await noSideScroll(page);
   await page.getByTestId("card-rejection").scrollIntoViewIfNeeded();
   const top = () => page.getByTestId("strategy-list").evaluate((e) => Math.round(e.getBoundingClientRect().top));

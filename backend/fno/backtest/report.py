@@ -173,48 +173,69 @@ def summary_of(d: Mapping[str, Any]) -> Summary:
     )
 
 
-CURVE_POINTS = 40
+@dataclass(frozen=True)
+class DayTypeMoney:
+    """A year's trades on one type of day, in rupees after charges."""
+
+    trades: int
+    wins: int
+    pnl: Decimal
 
 
 @dataclass(frozen=True)
-class Money:
-    """The test years in rupees after charges, for the Strategies page."""
+class YearMoney:
+    """One test year in rupees after charges, for the Strategies page. The years are never added
+    up: the trades grew or shrank with the test size (2 lots from 2027)."""
 
+    trades: int
+    wins: int
+    pnl: Decimal
     avg_win: Decimal
     avg_loss: Decimal  # negative
     avg_used: Decimal  # premium paid per trade
-    avg_lots: Decimal
-    worst_fall: Decimal  # deepest fall from a peak of the running total
-    curve: list[int]  # running total, thinned
+    worst_fall: Decimal  # deepest fall from a peak of the year's running total
+    by_trend: dict[str, DayTypeMoney]  # with / against / range / forming, those with a trade
 
 
-def money(trades: Iterable[Trade]) -> Money:
-    ts = sorted((t for t in trades if t.day > TRAIN_END), key=lambda t: t.entry_ts)
+def _day_types(ts: list[Trade]) -> dict[str, DayTypeMoney]:
+    out: dict[str, DayTypeMoney] = {}
+    for g in TREND_GROUPS:
+        pnl = [t.pnl for t in ts if trend_group(t) == g]
+        if pnl:
+            out[g] = DayTypeMoney(len(pnl), sum(1 for p in pnl if p > 0), _q(sum(pnl, ZERO)))
+    return out
+
+
+def _year_money(ts: list[Trade]) -> YearMoney:
     wins = [t.pnl for t in ts if t.pnl > 0]
     losses = [t.pnl for t in ts if t.pnl <= 0]
     run = peak = fall = ZERO
-    points = [0]
     for t in ts:
         run += t.pnl
         peak = max(peak, run)
         fall = max(fall, peak - run)
-        points.append(int(run))
-    step = -(-len(points) // CURVE_POINTS)
-    curve = points[::step]
-    if curve[-1] != points[-1]:
-        curve.append(points[-1])
 
     def avg(xs: list[Decimal]) -> Decimal:
         return _q(sum(xs, ZERO) / len(xs)) if xs else ZERO
 
-    return Money(
+    return YearMoney(
+        trades=len(ts),
+        wins=len(wins),
+        pnl=_q(run),
         avg_win=avg(wins),
         avg_loss=avg(losses),
         avg_used=avg([t.entry * t.qty for t in ts]),
-        avg_lots=avg([Decimal(t.lots) for t in ts]),
         worst_fall=_q(fall),
-        curve=curve,
+        by_trend=_day_types(ts),
     )
+
+
+def years(trades: Iterable[Trade]) -> dict[str, YearMoney]:
+    """Each test year with a trade: "2025", "2026", ..."""
+    by: dict[str, list[Trade]] = {}
+    for t in sorted((t for t in trades if t.day > TRAIN_END), key=lambda t: t.entry_ts):
+        by.setdefault(str(t.day.year), []).append(t)
+    return {y: _year_money(ts) for y, ts in by.items()}
 
 
 Tier = Literal["live", "pass", "near", "few", "fail", "untested"]
