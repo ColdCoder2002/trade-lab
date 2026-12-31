@@ -69,6 +69,26 @@ def taken(db: Session, user_id: int, order_ids: Iterable[int | None]) -> dict[in
     }
 
 
+def both(a: Taken | None, b: Taken | None, closed_by: str | None) -> Taken | None:
+    """A pair's two buys as one trade: prices added up. `closed_by`: how the pair ended, when
+    it was sold with it (None = the user sold it)."""
+    if a is None or b is None:
+        return a or b
+    if a.exit is None or b.exit is None:  # still holds at least one of the two
+        return Taken(a.ts, a.price + b.price, a.qty, a.auto)
+    return Taken(
+        a.ts,
+        a.price + b.price,
+        a.qty,
+        a.auto,
+        exit=a.exit + b.exit,
+        exit_ts=max(a.exit_ts or 0, b.exit_ts or 0),
+        closed_by=closed_by or b.closed_by,
+        charges=(a.charges or ZERO) + (b.charges or ZERO),
+        net=(a.net or ZERO) + (b.net or ZERO),
+    )
+
+
 @dataclass(frozen=True)
 class Origin:
     strategy: str  # "VWAP reclaim", "+1" when one more agreed
@@ -90,15 +110,19 @@ def origins(db: Session, user_id: int, order_ids: Iterable[int]) -> dict[int, Or
     for oid, auto, key in db.execute(q):
         if oid is not None:
             out[oid] = Origin(strategy_name(key), bool(auto))
-    w = (
-        select(FnoWatchSend.order_id, FnoPaperOrder.source, FnoWatchSignal.strategies)
+    w = (  # a pair has two orders
+        select(FnoPaperOrder.id, FnoPaperOrder.source, FnoWatchSignal.strategies)
+        .select_from(FnoWatchSend)
         .join(FnoWatchSignal, FnoWatchSignal.id == FnoWatchSend.signal_id)
-        .join(FnoPaperOrder, FnoPaperOrder.id == FnoWatchSend.order_id)
-        .where(FnoWatchSend.user_id == user_id, FnoWatchSend.order_id.in_(ids))
+        .join(
+            FnoPaperOrder,
+            FnoPaperOrder.id.in_((FnoWatchSend.order_id, FnoWatchSend.order2_id)),
+        )
+        .where(FnoWatchSend.user_id == user_id, FnoPaperOrder.id.in_(ids))
     )
     for oid, source, raw in db.execute(w):
         keys = [x["k"] for x in json.loads(raw)]
-        if oid is None or not keys:
+        if not keys:
             continue
         more = f" +{len(keys) - 1}" if len(keys) > 1 else ""
         out[oid] = Origin(strategy_name(keys[0]) + more, source == "auto")

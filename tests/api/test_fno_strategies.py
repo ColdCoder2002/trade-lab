@@ -38,7 +38,7 @@ def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> No
     _seed(session_factory)
     client.post("/api/auth/login", json=OWNER)
     items = {c["key"]: c for c in client.get("/api/fno/strategies").json()["items"]}
-    assert len(items) == 40
+    assert len(items) == 42
     orb = items["orb"]
     assert orb["status"] == "ok" and orb["passed"] is False
     assert not any(c["alerts"] for c in items.values())  # all watch only until switched on
@@ -53,7 +53,13 @@ def test_cards(client: TestClient, session_factory: sessionmaker[Session]) -> No
     # leaderboard: 2 test trades = luck; outdated / not run = untested; every one has a group
     assert orb["tier"] == "few" and items["sweep"]["tier"] == "untested"
     assert items["rejection"]["tier"] == "untested"
-    assert {c["group"] for c in items.values()} == {"Breakouts", "Trend", "Reversal", "Patterns"}
+    assert {c["group"] for c in items.values()} == {
+        "Breakouts",
+        "Trend",
+        "Reversal",
+        "Patterns",
+        "Straddle",
+    }
 
 
 def test_trades_and_replay_calls(
@@ -186,10 +192,10 @@ def test_switch_testing_and_auto_buy(
         got = client.get("/api/fno/strategies").json()["items"]
         return {c["key"] for c in got if c[field]}
 
-    assert len(flags("testing")) == 40 and flags("auto") == set()
+    assert len(flags("testing")) == 42 and flags("auto") == set()
     assert client.post(url, json={"strategy": "orb", "on": False}).json() == {"off": ["orb"]}
-    assert len(flags("testing")) == 39
-    assert len(client.post(url, json={"on": False}).json()["off"]) == 40
+    assert len(flags("testing")) == 41
+    assert len(client.post(url, json={"on": False}).json()["off"]) == 42
     assert client.post(url, json={"strategy": "orb", "on": True}).status_code == 200
     assert flags("testing") == {"orb"}
     client.post("/api/fno/calls/auto", json={"strategy": "orb", "on": True})

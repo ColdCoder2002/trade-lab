@@ -1,5 +1,4 @@
-import { CALL_STATUS } from "@/lib/fno/book";
-import type { CallItem } from "@/lib/fno/calls";
+import { type CallItem, statusLabel } from "@/lib/fno/calls";
 import { type Tier, TIER_LABEL, tierTone } from "@/lib/fno/strategies";
 
 const abs = (v: number) => Math.round(Math.abs(v) + 1e-6).toLocaleString("en-IN");
@@ -10,6 +9,17 @@ export const toneOf = (v: number) => (v > 0 ? "text-f-up" : v < 0 ? "text-f-dn" 
 
 export function hm(ts: number): string {
   return new Date(ts * 1000).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Phone rows: CE, PE, or both for a straddle / strangle. */
+export function SideIcon({ side, className = "bg-f-ln/70" }: { side: string; className?: string }) {
+  return (
+    <span className={`grid size-9 flex-none place-content-center rounded-[10px] text-center text-xs font-bold leading-[13px] text-f-mu ${className}`}>
+      {side.split(" + ").map((s) => (
+        <span key={s}>{s}</span>
+      ))}
+    </span>
+  );
 }
 
 /** Money made or lost, green or red. */
@@ -79,7 +89,7 @@ export function StatusText({ i }: { i: CallItem }) {
   const cls = i.status === "TARGET" ? "text-f-up" : i.status === "STOP" ? "text-f-dn" : "text-f-mu";
   return (
     <span className={`whitespace-nowrap ${cls}`}>
-      {i.own && i.status === "CLOSE" ? OWN_CLOSED[i.own.closedBy ?? ""] ?? "Sold by you" : CALL_STATUS[i.status]}
+      {i.own && i.status === "CLOSE" ? OWN_CLOSED[i.own.closedBy ?? ""] ?? "Sold by you" : i.pair && i.status === "TARGET" ? "Profit" : statusLabel(i)}
       {(i.status !== "CLOSE" || i.own) && i.own?.closedBy !== "SQUAREOFF" && i.exitTs !== null && ` ${hm(i.exitTs)}`}
     </span>
   );

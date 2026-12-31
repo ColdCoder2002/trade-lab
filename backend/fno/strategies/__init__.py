@@ -6,6 +6,7 @@ from dataclasses import replace
 from backend.fno.backtest.strategy import Strategy
 from backend.fno.strategies.breakouts import BREAKOUTS
 from backend.fno.strategies.first5 import FIRST5
+from backend.fno.strategies.pairs import PAIRS
 from backend.fno.strategies.patterns import PATTERNS
 from backend.fno.strategies.reversal import REVERSAL
 from backend.fno.strategies.trend import TREND
@@ -19,7 +20,7 @@ BREAKOUT_KEYS = frozenset(
 )
 ALL: tuple[Strategy, ...] = tuple(
     replace(s, kind="breakout") if s.key in BREAKOUT_KEYS else s
-    for s in FIRST5 + BREAKOUTS + TREND + REVERSAL + PATTERNS
+    for s in FIRST5 + BREAKOUTS + TREND + REVERSAL + PATTERNS + PAIRS
 )
 BY_KEY = {s.key: s for s in ALL}
 
@@ -37,4 +38,5 @@ GROUP: dict[str, str] = {
     **{s.key: "Trend" for s in TREND},
     **{s.key: "Reversal" for s in REVERSAL},
     **{s.key: "Patterns" for s in PATTERNS},
+    **{s.key: "Straddle" for s in PAIRS},
 }

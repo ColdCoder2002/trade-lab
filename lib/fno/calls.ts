@@ -1,7 +1,8 @@
 // The Calls page's numbers: one shape for calls and watch signals (today and history), money
 // used, win rate, the most money used at once, and live target / stop hits.
 
-import type { FnoCall, FnoCalls, FnoHistory, FnoTrade, FnoWatch, WatchWhy } from "./book";
+import { CALL_STATUS, type FnoCall, type FnoCalls, type FnoHistory, type FnoPair, type FnoTrade, type FnoWatch, type WatchSide, type WatchWhy } from "./book";
+import { pairFloor, type PairRule } from "./pair";
 import type { FnoPaper, FnoPosition } from "./paper";
 
 export const NIFTY_TOKEN = "99926000";
@@ -15,7 +16,7 @@ export type CallItem = {
   ts: number; // the 5-minute close it came at
   name: string; // "NIFTY 25200"
   expiry: string; // "05 Jan"
-  side: "CE" | "PE";
+  side: "CE" | "PE" | "CE + PE"; // the last: a straddle / strangle, prices are both added up
   test: boolean;
   why: WatchWhy[];
   entry: number | null;
@@ -26,6 +27,7 @@ export type CallItem = {
   exitTs: number | null;
   exitPrice: number | null;
   trade: FnoTrade | null; // the user's own paper trade
+  pair?: { token2: string; entry: number; peak: number; rule: PairRule }; // `entry`: the signal's own
   testing: boolean; // false: its strategies are off in Testing, it is only in the wallet
   own?: { qty: number; auto: boolean; net: number | null; charges: number | null; closedBy: string | null }; // set by walletItems
   live?: {
@@ -45,12 +47,32 @@ export type CallItem = {
 const num = (v: string | null | undefined) => (v == null ? null : Number(v));
 const BAR_S = 300;
 
-/** "NIFTY 05 JAN 25200 CE" -> name "NIFTY 25200", expiry "05 Jan" */
+/** "NIFTY 05 JAN 25200 CE" -> name "NIFTY 25200", expiry "05 Jan"; a pair at two strikes
+ * ("... 25300 CE + 25100 PE") -> "NIFTY 25300/25100". */
 export function splitLabel(label: string): { name: string; expiry: string } {
-  const m = label.match(/^(\S+) (\d{2}) ([A-Z]{3}) (\d+) (CE|PE)$/);
+  const m = label.match(/^(\S+) (\d{2}) ([A-Z]{3}) (\d+) (?:CE|PE)(?: \+ (\d+) PE)?$/);
   if (!m) return { name: label.replace(/ (CE|PE)$/, ""), expiry: "" };
-  return { name: `${m[1]} ${m[4]}`, expiry: `${m[2]} ${m[3][0]}${m[3].slice(1).toLowerCase()}` };
+  const strike = m[5] && m[5] !== m[4] ? `${m[4]}/${m[5]}` : m[4];
+  return { name: `${m[1]} ${strike}`, expiry: `${m[2]} ${m[3][0]}${m[3].slice(1).toLowerCase()}` };
 }
+
+const sideOf = (s: WatchSide): CallItem["side"] => (s === "CE" || s === "PE" ? s : "CE + PE");
+
+/** A pair's exit, and its stop now: the floor under its best price so far. */
+function pairOf(p: FnoPair | null | undefined, entry: string | null, stop: string | null): Pick<CallItem, "pair" | "stop"> {
+  if (!p) return { stop: num(stop) };
+  const rule = { stop_pct: Number(p.stop_pct), arm_pct: Number(p.arm_pct), give_pct: Number(p.give_pct) };
+  return { pair: { token2: p.token2, entry: Number(entry), peak: Number(p.peak), rule }, stop: paise(pairFloor(Number(entry), Number(p.peak), rule)) };
+}
+
+/** The same item with the best price seen in this browser (the server's comes every 5 minutes). */
+export function withPeak(i: CallItem, price: number | null | undefined): CallItem {
+  if (!i.pair || !price || price <= i.pair.peak) return i;
+  // the floor follows the signal's own entry, also for a wallet that paid a little more or less
+  return { ...i, pair: { ...i.pair, peak: price }, stop: paise(pairFloor(i.pair.entry, price, i.pair.rule)) };
+}
+
+export const statusLabel = (i: CallItem): string => (i.pair && i.status === "TARGET" ? "Profit booked" : CALL_STATUS[i.status]);
 
 function fromCall(c: FnoCall, why: WatchWhy[]): CallItem {
   return {
@@ -95,11 +117,11 @@ function fromWatch(w: FnoWatch, day: string): CallItem {
     day,
     ts: w.at_ts + BAR_S,
     ...splitLabel(w.label),
-    side: w.side,
+    side: sideOf(w.side),
     test: false,
     why: w.strategies,
     entry: num(w.entry),
-    stop: num(w.stop),
+    ...pairOf(w.pair, w.entry, w.stop),
     target: num(w.target),
     lotSize: w.lot_size ?? 0,
     status: w.status ?? "OPEN",
@@ -147,11 +169,11 @@ export function historyItems(h: FnoHistory): CallItem[] {
       day: i.day,
       ts: i.at_ts + BAR_S,
       ...splitLabel(i.label),
-      side: i.side,
+      side: sideOf(i.side),
       test: i.test ?? false,
       why: i.strategies,
       entry: Number(i.entry),
-      stop: num(i.stop),
+      ...pairOf(i.pair, i.entry, i.stop),
       target: num(i.target),
       lotSize: i.lot_size,
       status: i.status,
@@ -172,7 +194,7 @@ export function walletItems(items: CallItem[], positions: FnoPosition[] = []): C
     .flatMap((i): CallItem[] => {
       const t = i.trade;
       if (!t) return [];
-      const p = t.exit === null ? positionOf(i, positions) : undefined;
+      const p = t.exit === null && !i.pair ? positionsOf(i, positions)?.[0] : undefined;
       return [
         {
           ...i,
@@ -190,7 +212,20 @@ export function walletItems(items: CallItem[], positions: FnoPosition[] = []): C
     .sort(newest);
 }
 
-export const positionOf = (i: CallItem, positions: FnoPosition[]): FnoPosition | undefined => positions.find((p) => p.qty > 0 && p.token === i.live?.token);
+/** The wallet's position behind the item (a pair has two); null unless all are still held. */
+export function positionsOf(i: CallItem, positions: FnoPosition[]): FnoPosition[] | null {
+  const held = tokensOf(i).map((t) => positions.find((p) => p.qty > 0 && p.token === t));
+  return held.length > 0 && held.every((p) => p !== undefined) ? held : null;
+}
+
+/** The option it bought, or a pair's two. */
+export const tokensOf = (i: CallItem): string[] => [i.live?.token, i.pair?.token2].filter((t) => t != null);
+
+/** The price now: a pair's is both added up, known once both are. */
+export function priceNow(i: CallItem, ltp: (token: string) => number | undefined): number | null {
+  const all = tokensOf(i).map(ltp);
+  return all.length === 0 || all.some((v) => v === undefined) ? null : paise(all.reduce<number>((a, v) => a + v!, 0));
+}
 
 /** The paper wallet's value after charges, and the money in open trades and pending orders. */
 export function walletMoney(p: FnoPaper): { now: number; inTrades: number } {
@@ -280,10 +315,23 @@ export function summary(items: CallItem[], lots: number): Summary {
   };
 }
 
-/** Where `price` sits between the stop (0) and the target (100). */
-export function onTrack(i: CallItem, price: number): number {
-  if (i.stop === null || i.target === null || i.target <= i.stop) return 0;
-  return Math.max(0, Math.min(100, ((price - i.stop) / (i.target - i.stop)) * 100));
+/** Where `price` sits between two prices, 0 to 100. */
+export function onTrack(low: number | null, high: number | null, price: number): number {
+  if (low === null || high === null || high <= low) return 0;
+  return Math.max(0, Math.min(100, ((price - low) / (high - low)) * 100));
+}
+
+export type Mark = { name: string; price: number | null; money: boolean };
+
+/** The running card's line, left to right. A pair has no target: until its stop loss starts to
+ * follow, the right end is where that begins; after it, the best price so far. */
+export function track(i: CallItem, bought = false): [Mark, Mark, Mark] {
+  const entry: Mark = { name: bought ? "You bought at" : "Entry", price: i.entry, money: false };
+  const stop: Mark = { name: "Stop loss", price: i.stop, money: true };
+  if (!i.pair) return [stop, entry, { name: "Target", price: i.target, money: true }];
+  const from = paise((i.pair.entry * (100 + i.pair.rule.arm_pct)) / 100);
+  if (i.pair.peak < from) return [stop, entry, { name: "Stop starts to follow", price: from, money: true }];
+  return [entry, stop, { name: "Best so far", price: i.pair.peak, money: true }];
 }
 
 /** "6:12" */
@@ -300,7 +348,7 @@ export const running = (i: CallItem): boolean => i.status === "OPEN" && i.entry 
 
 /** What this Nifty price does to a running call (the server's own rule). */
 export function hitBy(i: CallItem, nifty: number): Hit["status"] | null {
-  if (!running(i) || !i.live) return null;
+  if (!running(i) || !i.live || i.pair) return null; // a pair is closed by its own price
   const { stopLevel, targetLevel } = i.live;
   if (i.side === "CE") return nifty <= stopLevel ? "STOP" : nifty >= targetLevel ? "TARGET" : null;
   return nifty >= stopLevel ? "STOP" : nifty <= targetLevel ? "TARGET" : null;

@@ -15,7 +15,7 @@ import { Summary } from "@/components/fno/calls/summary";
 import { useFnoPaper } from "@/hooks/use-fno-paper";
 import { endpoints } from "@/lib/api";
 import type { FnoCalls } from "@/lib/fno/book";
-import { type CallItem, positionOf, running, summary, todayItems, walletItems, walletMoney, withHits } from "@/lib/fno/calls";
+import { type CallItem, positionsOf, running, summary, todayItems, walletItems, walletMoney, withHits } from "@/lib/fno/calls";
 import type { ChainRow } from "@/lib/fno/live";
 import { markPrice } from "@/lib/fno/paper";
 import { fmtR } from "@/lib/fno/strategies";
@@ -222,8 +222,8 @@ function Wallet({ d, desktop }: { d: FnoCalls; desktop: boolean }) {
   }, [held, qc]);
 
   const priceOf = (i: CallItem) => {
-    const p = positionOf(i, paper?.positions ?? []);
-    return p ? markPrice(p, prices) : null;
+    const held = positionsOf(i, paper?.positions ?? [])?.map((p) => markPrice(p, prices));
+    return held && held.every((v) => v !== null) ? held.reduce((a, v) => a + v, 0) : null;
   };
   return (
     <div data-testid="calls-wallet">

@@ -7,16 +7,18 @@ import { Pnl } from "@/components/fno/calls/bits";
 import { useStreamWindow } from "@/hooks/live";
 import { relay, useTicks } from "@/hooks/use-relay";
 import { endpoints } from "@/lib/api";
-import { CALL_STATUS, type FnoCalls } from "@/lib/fno/book";
-import { type CallItem, type Hit, hitBy, NIFTY_TOKEN, pnlOf, running, todayItems, withHits } from "@/lib/fno/calls";
+import type { FnoCalls } from "@/lib/fno/book";
+import { type CallItem, type Hit, hitBy, NIFTY_TOKEN, pnlOf, priceNow, running, statusLabel, todayItems, tokensOf, withHits, withPeak } from "@/lib/fno/calls";
 import { EXCHANGE, keyOf, MODE } from "@/lib/relay/packet";
 
 type Live = {
   hits: Record<string, Hit>;
   /** The option's live price. */
-  ltp: (token: string | null | undefined) => number | undefined;
+  ltp: (token: string) => number | undefined;
+  /** The best price seen here of each running straddle / strangle. */
+  peaks: Record<string, number>;
 };
-const Ctx = createContext<Live>({ hits: {}, ltp: () => undefined });
+const Ctx = createContext<Live>({ hits: {}, ltp: () => undefined, peaks: {} });
 export const useCallsLive = () => useContext(Ctx);
 
 type Note = { key: string; title: string; body: string; pnl: number | null; good: boolean };
@@ -24,12 +26,13 @@ type Note = { key: string; title: string; body: string; pnl: number | null; good
 const SHOW_MS = 7000;
 const CONFIRM_MS = [2000, 6000, 15_000]; // the server closes it too: read its result
 const NIFTY = keyOf(EXCHANGE.nse_cm, NIFTY_TOKEN);
+const optionKey = (token: string) => keyOf(EXCHANGE.nse_fo, token);
 
 function note(i: CallItem, lots: number): Note {
   const own = i.trade && i.trade.exit === null && i.exitPrice !== null ? i.trade : null;
   return {
     key: i.key,
-    title: CALL_STATUS[i.status],
+    title: statusLabel(i),
     body: `${i.name} ${i.side} · ${own ? "your trade" : `${lots} lots`}`,
     pnl: own ? (i.exitPrice! - Number(own.price)) * own.qty : pnlOf(i, lots),
     good: i.status === "TARGET",
@@ -45,7 +48,9 @@ export function CallHits({ children }: { children: React.ReactNode }) {
   const stream = useStreamWindow();
   const [hits, setHits] = useState<Record<string, Hit>>({});
   const [notes, setNotes] = useState<Note[]>([]);
+  const [peaks, setPeaks] = useState<Record<string, number>>({});
   const told = useRef(new Set<string>());
+  const top = useRef(new Map<string, number>());
   const lots = q.data?.small_lots ?? 2;
 
   const tell = useCallback((i: CallItem, n: number) => {
@@ -57,7 +62,7 @@ export function CallHits({ children }: { children: React.ReactNode }) {
   }, []);
 
   const open = useMemo(() => (q.data ? todayItems(q.data).filter(running) : []), [q.data]);
-  const options = useMemo(() => [...new Set(open.flatMap((i) => (i.live?.token ? [keyOf(EXCHANGE.nse_fo, i.live.token)] : [])))].sort(), [open]);
+  const options = useMemo(() => [...new Set(open.flatMap(tokensOf).map(optionKey))].sort(), [open]);
   const { ticks } = useTicks(options, MODE.ltp, stream && options.length > 0, 1000);
 
   // Nifty's own ticks, each one checked
@@ -71,7 +76,7 @@ export function CallHits({ children }: { children: React.ReactNode }) {
         const status = seen.has(i.key) ? null : hitBy(i, nifty);
         if (!status || !i.live) continue;
         seen.add(i.key);
-        const ltp = i.live.token ? relay().tick(keyOf(EXCHANGE.nse_fo, i.live.token))?.ltp : undefined;
+        const ltp = i.live.token ? relay().tick(optionKey(i.live.token))?.ltp : undefined;
         const hit: Hit = { status, ts: Math.floor(Date.now() / 1000), price: ltp || (status === "TARGET" ? i.target! : i.stop!) };
         setHits((h) => (h[i.key] ? h : { ...h, [i.key]: hit }));
         tell(withHits([i], { [i.key]: hit })[0], lots);
@@ -79,6 +84,27 @@ export function CallHits({ children }: { children: React.ReactNode }) {
       }
     });
   }, [open, stream, lots, qc, tell]);
+
+  // a straddle / strangle: keep its best price; at its stop loss the server sells, so ask it
+  useEffect(() => {
+    const pairs = open.filter((i) => i.pair);
+    if (!stream || pairs.length === 0) return;
+    const best = top.current;
+    const asked = new Set<string>();
+    return relay().subscribe(pairs.flatMap(tokensOf).map(optionKey), MODE.ltp, () => {
+      for (const i of pairs) {
+        const now = priceNow(i, (t) => relay().tick(optionKey(t))?.ltp || undefined);
+        if (now === null) continue;
+        if (now > (best.get(i.key) ?? i.pair!.peak)) {
+          best.set(i.key, now);
+          setPeaks((p) => (now > (p[i.key] ?? 0) ? { ...p, [i.key]: now } : p));
+        }
+        if (now > withPeak(i, best.get(i.key)).stop! || asked.has(i.key)) continue;
+        asked.add(i.key);
+        for (const ms of CONFIRM_MS) setTimeout(() => void qc.invalidateQueries({ queryKey: ["fno-calls"] }), ms);
+      }
+    });
+  }, [open, stream, qc]);
 
   // no live line: the notice comes with the server's next answer
   useEffect(() => {
@@ -96,9 +122,10 @@ export function CallHits({ children }: { children: React.ReactNode }) {
   const live = useMemo<Live>(
     () => ({
       hits,
-      ltp: (token) => (token ? ticks.get(keyOf(EXCHANGE.nse_fo, token))?.ltp || undefined : undefined),
+      ltp: (token) => ticks.get(optionKey(token))?.ltp || undefined,
+      peaks,
     }),
-    [hits, ticks],
+    [hits, ticks, peaks],
   );
   return (
     <Ctx.Provider value={live}>

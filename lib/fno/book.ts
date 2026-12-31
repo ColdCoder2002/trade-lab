@@ -119,11 +119,16 @@ export type FnoCall = {
 /** Why a strategy gave a watch signal, with its leaderboard tier. */
 export type WatchWhy = { key: string; name: string; tier: string; reason: string };
 
+/** A straddle (SD) or strangle (SG): the put beside the signal's own `token`, and the numbers
+ * of its exit. Every price on the signal is both options added up. */
+export type FnoPair = { token2: string; peak: string; stop_pct: string; arm_pct: string; give_pct: string; order2_id: number | null };
+export type WatchSide = "CE" | "PE" | "SD" | "SG";
+
 /** A signal from any strategy at a 5-minute close: in the app only, today only. */
 export type FnoWatch = {
   id: number;
   at_ts: number;
-  side: "CE" | "PE";
+  side: WatchSide;
   skipped: boolean; // against the day's trend
   call_id: number | null; // the same signal made a call
   strategies: WatchWhy[];
@@ -145,6 +150,7 @@ export type FnoWatch = {
   r?: string | null;
   small?: string | null; // closed: P&L before charges at `small_lots`
   testing?: boolean; // as on a call
+  pair?: FnoPair | null;
 };
 
 export type FnoCalls = {
@@ -289,7 +295,7 @@ export type FnoHistoryItem = {
   id: number;
   day: string;
   at_ts: number;
-  side: "CE" | "PE";
+  side: WatchSide;
   label: string;
   strategies: WatchWhy[];
   entry: string;
@@ -303,6 +309,7 @@ export type FnoHistoryItem = {
   small: string | null; // P&L before charges at the small lot size
   test?: boolean;
   trade?: FnoTrade | null;
+  pair?: FnoPair | null;
 };
 export type FnoHistory = { start: string; end: string; items: FnoHistoryItem[] };
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FnoCall, FnoCalls, FnoHistory, FnoTrade, FnoWatch } from "./book";
-import { byDay, countdown, hitBy, historyItems, moneyUsed, onTrack, pnlOf, splitLabel, summary, todayItems, walletItems, walletMoney, withHits, type CallItem } from "./calls";
+import { byDay, countdown, hitBy, historyItems, moneyUsed, onTrack, pnlOf, positionsOf, priceNow, splitLabel, statusLabel, summary, todayItems, tokensOf, track, walletItems, walletMoney, withHits, withPeak, type CallItem } from "./calls";
 
 const call = (over: Partial<FnoCall> = {}): FnoCall =>
   ({
@@ -139,7 +139,44 @@ describe("live", () => {
   });
 
   it("places a price on the track and counts down", () => {
-    expect([126.7, 155.35, 184, 200].map((p) => Math.round(onTrack(ce, p)))).toEqual([0, 50, 100, 100]);
+    expect([126.7, 155.35, 184, 200].map((p) => Math.round(onTrack(ce.stop, ce.target, p)))).toEqual([0, 50, 100, 100]);
     expect([372, 9.7, -3].map(countdown)).toEqual(["6:12", "0:09", "0:00"]);
+  });
+});
+
+describe("straddle and strangle", () => {
+  const pair = { token2: "8", peak: "180", stop_pct: "30", arm_pct: "50", give_pct: "30", order2_id: null };
+  const both = (over: Partial<FnoWatch> = {}) =>
+    todayItems(page([], [watch({ side: "SD", label: "NIFTY 05 JAN 25200 CE + 25200 PE", entry: "180", stop: "126", target: null, pair, ...over })]))[0];
+
+  it("is one item: both options, one price", () => {
+    const i = both();
+    expect(i).toMatchObject({ name: "NIFTY 25200", expiry: "05 Jan", side: "CE + PE", stop: 126, target: null });
+    expect(both({ side: "SG", label: "NIFTY 05 JAN 25300 CE + 25100 PE" }).name).toBe("NIFTY 25300/25100");
+    expect(tokensOf(i)).toEqual(["9", "8"]);
+    expect(moneyUsed(i, 2)).toBe(23400);
+    expect(priceNow(i, (t) => ({ 9: 120.5, 8: 70.25 })[t])).toBe(190.75);
+    expect(priceNow(i, (t) => ({ 9: 120.5 })[t])).toBeNull();
+    expect(hitBy(i, 1)).toBeNull(); // Nifty's level says nothing about it
+  });
+
+  it("the stop loss follows the best price once half is made", () => {
+    const names = (i: CallItem) => track(i).map((m) => [m.name, m.price]);
+    expect(names(both())).toEqual([["Stop loss", 126], ["Entry", 180], ["Stop starts to follow", 270]]);
+    const up = withPeak(both(), 280);
+    expect(names(up)).toEqual([["Entry", 180], ["Stop loss", 250], ["Best so far", 280]]);
+    expect(withPeak(up, 260)).toBe(up); // never back down
+    expect(names(both({ pair: { ...pair, peak: "280" } }))).toEqual(names(up)); // the server's own
+    expect(statusLabel(both({ status: "TARGET" }))).toBe("Profit booked");
+  });
+
+  it("in the wallet: one trade, priced from both positions", () => {
+    const trade = { ts: 2400, price: "181", qty: 130, auto: true, exit: null, exit_ts: null, closed_by: null, charges: null, net: null };
+    const [own] = walletItems([both({ mine: { lots: 0, skip: "", order_id: 4, trade } })], []);
+    expect(own).toMatchObject({ entry: 181, stop: 126, status: "OPEN" });
+    expect(withPeak(own, 280).stop).toBe(250); // the signal's own floor, whatever was paid
+    const held = (token: string) => ({ token, qty: 130 }) as never;
+    expect(positionsOf(own, [held("9"), held("8")])).toHaveLength(2);
+    expect(positionsOf(own, [held("9")])).toBeNull();
   });
 });

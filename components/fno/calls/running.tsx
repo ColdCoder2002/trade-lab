@@ -4,10 +4,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { AutoNote, hm, Pnl, price, rupees, Seg, Strategies, StrategyList, Tags, toneOf } from "@/components/fno/calls/bits";
+import { AutoNote, hm, Pnl, price, rupees, Seg, SideIcon, Strategies, StrategyList, Tags, toneOf } from "@/components/fno/calls/bits";
 import { useCallsLive } from "@/components/fno/calls/hits";
 import { endpoints } from "@/lib/api";
-import { type CallItem, countdown, moneyUsed, onTrack, qtyOf, VALID_S } from "@/lib/fno/calls";
+import { type CallItem, countdown, type Mark, moneyUsed, onTrack, priceNow, qtyOf, track, VALID_S, withPeak } from "@/lib/fno/calls";
 
 /** Seconds left to buy, ticking; 0 once over. */
 function useLeft(till: number): number {
@@ -29,9 +29,10 @@ const pct = (now: number, from: number) => {
 /** A running call: money used, live profit, where the price is between stop and target, and the
  * paper trade button while it can be bought. A wallet trade (`i.own`) shows its own money and
  * takes its price from the wallet (`now`). */
-export function RunningCard({ i, small, desktop, now: own = null, onWallet }: { i: CallItem; small: number; desktop: boolean; now?: number | null; onWallet?: () => void }) {
+export function RunningCard({ i: item, small, desktop, now: own = null, onWallet }: { i: CallItem; small: number; desktop: boolean; now?: number | null; onWallet?: () => void }) {
   const qc = useQueryClient();
-  const { ltp } = useCallsLive();
+  const { ltp, peaks } = useCallsLive();
+  const i = withPeak(item, peaks[item.key]);
   const [pick, setPick] = useState(small);
   const [open, setOpen] = useState(false);
   const live = i.live!;
@@ -51,7 +52,7 @@ export function RunningCard({ i, small, desktop, now: own = null, onWallet }: { 
   const entry = i.entry!;
   const qty = qtyOf(i, pick);
   const lots = i.lotSize ? qty / i.lotSize : 0;
-  const now = own ?? ltp(live.token) ?? null;
+  const now = own ?? priceNow(i, ltp);
   const profit = now === null ? null : (now - entry) * qty;
   const paused = live.skip === "paused";
   const canBuy = !live.taken && !paused && left > 0;
@@ -110,7 +111,9 @@ export function RunningCard({ i, small, desktop, now: own = null, onWallet }: { 
     <div className="pb-3">
       <StrategyList i={i} />
       <p className="mt-2 text-xs text-f-z">
-        {mine
+        {i.pair
+          ? `Both are sold together when their price falls to the stop loss, or at 15:15. Once up ${i.pair.rule.arm_pct}%, the stop loss follows the best price and gives back ${i.pair.rule.give_pct}% of the profit.`
+          : mine
           ? "Sold when the option reaches its stop loss or target. Intraday trades are also sold at 15:15."
           : `Closes when Nifty reaches ${live.stopLevel.toLocaleString("en-IN")} or ${live.targetLevel.toLocaleString("en-IN")}, or at 15:15.`}
       </p>
@@ -129,11 +132,11 @@ export function RunningCard({ i, small, desktop, now: own = null, onWallet }: { 
     <article className="relative mb-3 overflow-hidden rounded-2xl border border-f-ln bg-f-pn2 px-4 pb-4 pt-[18px]" data-testid={i.key}>
       {canBuy && <i className="absolute left-0 top-0 h-[3px] bg-f-up transition-[width] duration-1000 ease-linear" style={{ width: `${Math.min(100, (left / VALID_S) * 100)}%` }} aria-hidden />}
       <div className="flex items-center gap-3">
-        {!desktop && <span className="grid size-9 flex-none place-items-center rounded-[10px] bg-f-ln text-xs font-bold text-f-mu">{i.side}</span>}
+        {!desktop && <SideIcon side={i.side} className="bg-f-ln" />}
         <div className={`min-w-0 flex-1 ${desktop ? "flex flex-wrap items-center gap-2" : ""}`}>
           <p className="flex items-center gap-2" data-testid="card-title">
             <b className="whitespace-nowrap text-base font-semibold leading-tight">{i.name}</b>
-            {desktop && <span className="rounded border border-f-ln2 px-1 text-[11px] font-semibold text-f-mu">{i.side}</span>}
+            {desktop && <span className="whitespace-nowrap rounded border border-f-ln2 px-1 text-[11px] font-semibold text-f-mu">{i.side}</span>}
             <Tags i={i} />
           </p>
           <p className={`text-f-mu ${desktop ? "text-[13px]" : "text-xs"}`}>
@@ -164,7 +167,7 @@ export function RunningCard({ i, small, desktop, now: own = null, onWallet }: { 
         </div>
       )}
 
-      <Track i={i} entry={entry} now={now} qty={qty} bought={mine} />
+      <Track marks={track(i, mine)} entry={entry} now={now} qty={qty} />
 
       {!desktop && (
         <>
@@ -225,33 +228,35 @@ function Big({ k, v, cls = "", testId }: { k: React.ReactNode; v: React.ReactNod
   );
 }
 
-/** The line from the stop (left) to the target (right), with the entry mark and the live price. */
-function Track({ i, entry, now, qty, bought }: { i: CallItem; entry: number; now: number | null; qty: number; bought: boolean }) {
-  const e = onTrack(i, entry);
-  const c = now === null ? e : onTrack(i, now);
+/** The line between the two end prices, with the mark between them, the entry and the live price. */
+function Track({ marks: [left, mid, right], entry, now, qty }: { marks: [Mark, Mark, Mark]; entry: number; now: number | null; qty: number }) {
+  const at = (v: number) => onTrack(left.price, right.price, v);
+  const e = at(entry);
+  const m = at(mid.price ?? entry);
+  const c = now === null ? e : at(now);
   const color = now !== null && now < entry ? "bg-f-dn" : "bg-f-up";
-  const mark = (k: string, v: number | null, cls: string, m: number | null, style?: React.CSSProperties) => (
+  const mark = (k: Mark, cls: string, style?: React.CSSProperties) => (
     <div className={`absolute whitespace-nowrap ${cls}`} style={style}>
-      <p className="text-xs text-f-z">{k}</p>
-      <p className="text-sm font-semibold">{price(v)}</p>
-      {m !== null && (
+      <p className="text-xs text-f-z">{k.name}</p>
+      <p className="text-sm font-semibold">{price(k.price)}</p>
+      {k.money && k.price !== null && (
         <p className="text-xs font-semibold">
-          <Pnl v={m} />
+          <Pnl v={(k.price - entry) * qty} />
         </p>
       )}
     </div>
   );
   return (
-    <div className="mt-5 tabular-nums">
+    <div className="mt-5 tabular-nums" data-testid="call-track">
       <div className="relative mx-1.5 h-1 rounded bg-f-ln2" aria-hidden>
         <i className={`absolute top-0 h-1 transition-all duration-500 ${color}`} style={{ left: `${Math.min(e, c)}%`, width: `${Math.abs(c - e)}%` }} />
-        <i className="absolute -top-1 h-3 w-0.5 -translate-x-1/2 bg-f-mu" style={{ left: `${e}%` }} />
+        <i className="absolute -top-1 h-3 w-0.5 -translate-x-1/2 bg-f-mu" style={{ left: `${m}%` }} />
         {now !== null && <i className={`absolute -top-[5px] size-3.5 -translate-x-1/2 rounded-full ring-[3px] ring-f-pn2 transition-[left] duration-500 ${color}`} style={{ left: `${c}%` }} />}
       </div>
       <div className="relative mt-3 h-[68px]">
-        {mark("Stop loss", i.stop, "left-0", i.stop === null ? null : (i.stop - entry) * qty)}
-        {mark(bought ? "You bought at" : "Entry", entry, "-translate-x-1/2 text-center", null, { left: `${Math.min(63, Math.max(37, e))}%` })}
-        {mark("Target", i.target, "right-0 text-right", i.target === null ? null : (i.target - entry) * qty)}
+        {mark(left, "left-0")}
+        {mark(mid, "-translate-x-1/2 text-center", { left: `${Math.min(63, Math.max(37, m))}%` })}
+        {mark(right, "right-0 text-right")}
       </div>
     </div>
   );

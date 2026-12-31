@@ -11,6 +11,8 @@ One fixed rule set for every strategy:
 - Exit when Nifty reaches the stop or the target (both in one minute: the stop), or at 15:15.
   A gap past a level exits at that minute's open. Stop and 15:15 exits pay slippage.
 - Option prices come from the simulator packet, so a trade here is what the Sim page shows.
+- A pair (straddle / strangle) is played only on expiry days with recorded option prices (from
+  Dec 2026): earlier days' estimated premiums are far too low on an expiry morning.
 - Charges from the dated F&O tables; the result in rupees and in R (1R = the planned risk).
 """
 
@@ -25,6 +27,7 @@ from backend.fno.backtest.strategy import (
     TREND_UP,
     Candle,
     Context,
+    PairRule,
     Signal,
     Strategy,
     counter_trend,
@@ -79,6 +82,9 @@ class Trade:
     source: str  # recorded / bhav / model (the packet's option prices)
     day_type: str = "FORMING"  # the day type when the signal came: TREND_UP, TREND_DOWN, RANGE
     early_trend: bool = False  # a breakout before the day type turned, on a day with a trend sign
+    # a pair: the put's strike (`strike` is the call's; prices are the two added up, stop and
+    # target the premium it was sold under and 0); 0 = a single option
+    strike2: int = 0
 
 
 @dataclass
@@ -223,8 +229,87 @@ def _close(
     )
 
 
+PAIR_ENTRY_S = 5 * 60  # after the open: 09:20
+
+
+def _run_pair(sd: SimDay, pair: PairRule, rules: Rules) -> DayResult:
+    """One pair on the expiry day, looked at every minute; always LIVE_LOTS."""
+    out = DayResult()
+    p = sd.payload
+    if sd.day != sd.expiry:
+        return out
+    if p.get("source") != "recorded":
+        return out
+    step, square_off = int(p["step"]), int(p["square_off_ts"])
+    ms = [m for m in sd.minutes if m.ts >= sd.open_ts + PAIR_ENTRY_S]
+    chain = {(o.strike, o.opt): t for t, o in sd.options.items()}
+    atm = round(ms[0].o / step) * step if ms else 0
+    ce, pe = chain.get((atm + pair.width, "CE")), chain.get((atm - pair.width, "PE"))
+
+    def legs(m: Minute, spot: float) -> tuple[Decimal, Decimal] | None:
+        if ce is None or pe is None:
+            return None
+        a, b = sd.premium_at(ce, m.ts, spot), sd.premium_at(pe, m.ts, spot)
+        return None if a is None or b is None else (a, b)
+
+    first = legs(ms[0], ms[0].o) if ms else None
+    if first is None:
+        out.skipped["no_option"] += 1
+        return out
+    bought = [slip_price(x, True, rules.slippage) for x in first]
+    entry = peak = sum(bought, Decimal(0))
+    kind: Exit = "CLOSE"
+    now, last = first, ms[0]
+    floor = pair.floor(entry, peak)
+    for m in ms[1:]:
+        now, last = legs(m, m.o) or now, m
+        if m.ts >= square_off:
+            break
+        value = now[0] + now[1]
+        peak = max(peak, value)
+        floor = pair.floor(entry, peak)
+        if value <= floor:
+            kind = "TARGET" if value > entry else "STOP"
+            break
+    sold = [slip_price(x, False, rules.slippage) for x in now]
+    price = sum(sold, Decimal(0))
+    qty = LIVE_LOTS * sd.lot_size
+    charges = sum((option_charges("buy", qty, x, sd.day).total for x in bought), Decimal(0)) + sum(
+        (option_charges("sell", qty, x, sd.day).total for x in sold), Decimal(0)
+    )
+    pnl = (price - entry) * qty - charges
+    risk = (entry - pair.floor(entry, entry)) * qty
+    out.trades.append(
+        Trade(
+            day=sd.day,
+            side="CE",
+            strike=atm + pair.width,
+            strike2=atm - pair.width,
+            reason="",
+            stop=floor.quantize(R_PLACES, ROUND_HALF_UP),
+            target=Decimal(0),
+            entry_ts=ms[0].ts,
+            entry=entry,
+            exit_ts=last.ts,
+            exit=price,
+            exit_kind=kind,
+            lots=LIVE_LOTS,
+            qty=qty,
+            risk=risk.quantize(R_PLACES, ROUND_HALF_UP),
+            charges=charges,
+            pnl=pnl.quantize(R_PLACES, ROUND_HALF_UP),
+            r=(pnl / risk).quantize(R_PLACES, ROUND_HALF_UP),
+            expiry_day=True,
+            source="recorded",
+        )
+    )
+    return out
+
+
 def run_day(sd: SimDay, strategy: Strategy, rules: Rules | None = None) -> DayResult:
     rules = rules or Rules()
+    if strategy.pair is not None:
+        return _run_pair(sd, strategy.pair, rules)
     p = sd.payload
     five = [_candle(b) for b in series.intraday(_bars(p["minutes"]), 5)]
     history = tuple(_candle(b) for b in _bars(p["history"]))

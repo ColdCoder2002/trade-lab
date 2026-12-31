@@ -5,9 +5,9 @@ changes its product) is watched with `mark`. Supabase counts every byte sent out
 pages poll every few seconds."""
 
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import Session
 
 
@@ -20,6 +20,14 @@ class _Row(Protocol):
 type Mark[T] = tuple[ColumnElement[int], Callable[[list[T]], int]]
 
 _HELD: dict[tuple[str, int], list[Any]] = {}
+
+
+def _own[T](db: Session, q: Select[T]) -> list[T]:
+    """Read, then taken out of the session: a rollback there would empty the kept copies."""
+    out = cast(list[T], list(db.scalars(q)))
+    for r in out:
+        db.expunge(r)
+    return out
 
 
 def rows[T: _Row](
@@ -44,12 +52,12 @@ def rows[T: _Row](
         return list(held)
     q = select(model).where(model.user_id == user_id)
     if held and held_last <= (last or 0):
-        new = list(db.scalars(q.where(model.id > held_last)))
+        new = _own(db, q.where(model.id > held_last))
         if same([*held, *new]):
             out = sorted([*held, *new], key=key)
             _HELD[name] = out
             return list(out)
-    out = sorted(db.scalars(q), key=key)
+    out = sorted(_own(db, q), key=key)
     _HELD[name] = out
     return list(out)
 

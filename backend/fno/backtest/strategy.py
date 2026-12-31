@@ -59,6 +59,24 @@ class Signal:
 
 
 @dataclass(frozen=True)
+class PairRule:
+    """Buy a call and a put together on the expiry day, right after 09:20, and sell both
+    together: a big move either way pays. Every price here is the two premiums added up. The
+    best price of the day is only known afterwards, so the exit trails it."""
+
+    width: int  # points from the ATM strike: 0 = straddle, 100 = strangle
+    stop_pct: Decimal = Decimal(30)  # sold when down this much from the entry
+    arm_pct: Decimal = Decimal(50)  # once up this much ...
+    give_pct: Decimal = Decimal(30)  # ... sold when this share of the best profit is gone
+
+    def floor(self, entry: Decimal, peak: Decimal) -> Decimal:
+        """Both are sold at or under this price."""
+        if peak >= entry * (100 + self.arm_pct) / 100:
+            return peak - (peak - entry) * self.give_pct / 100
+        return entry * (100 - self.stop_pct) / 100
+
+
+@dataclass(frozen=True)
 class Strategy:
     key: str
     name: str
@@ -67,6 +85,7 @@ class Strategy:
     version: int = 1  # bump when the rule changes (its stored results are then redone)
     alerts: bool = False  # live calls only when the owner switches it on (and it passes)
     kind: str = ""  # "breakout": fires on the break itself, before the day type can say trend
+    pair: PairRule | None = None  # a straddle / strangle: `decide` is not used
 
 
 TREND_UP, TREND_DOWN = "TREND_UP", "TREND_DOWN"

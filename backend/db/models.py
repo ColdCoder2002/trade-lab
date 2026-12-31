@@ -925,6 +925,8 @@ class FnoWatchSignal(Base):
     strategies that agree (JSON [{"k": key, "r": reason, "t": tier}]), the levels of the first
     one, and the ATM option with its premiums. Shown in the app only (watch), never sent;
     `skipped` = against the day's trend. Tracked to its stop / target / 15:15 like a call.
+    A pair (straddle SD, strangle SG) buys a call and a put: `token` / `strike` are the call,
+    `token2` / `strike2` the put, every premium is the two added up and there is no target.
     Kept for ever (the Calls page history)."""
 
     __tablename__ = "fno_watch_signals"
@@ -933,7 +935,7 @@ class FnoWatchSignal(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     day: Mapped[date] = mapped_column(Date, index=True)
     at_ts: Mapped[int] = mapped_column(BigInteger)  # the 5-minute candle it came from
-    side: Mapped[str] = mapped_column(String(2))  # CE | PE
+    side: Mapped[str] = mapped_column(String(2))  # CE | PE | SD | SG
     strategies: Mapped[str] = mapped_column(Text, default="[]")
     skipped: Mapped[bool] = mapped_column(Boolean, default=False)
     call_id: Mapped[int | None] = mapped_column(ForeignKey("fno_calls.id", ondelete="SET NULL"))
@@ -950,6 +952,9 @@ class FnoWatchSignal(Base):
     max_entry: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     stop: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     target: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    token2: Mapped[str | None] = mapped_column(String(16))  # a pair's put
+    strike2: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    peak: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))  # a pair's best price so far
     # result as if bought at `entry`: OPEN | STOP | TARGET | CLOSE (15:15)
     status: Mapped[str] = mapped_column(String(8), default="OPEN", server_default="OPEN")
     exit_ts: Mapped[int | None] = mapped_column(BigInteger)
@@ -972,6 +977,11 @@ class FnoWatchSend(Base):
     order_id: Mapped[int | None] = mapped_column(
         ForeignKey("fno_paper_orders.id", ondelete="SET NULL")
     )
+    # a pair: the put's order, and whether both were sold again after the signal closed
+    order2_id: Mapped[int | None] = mapped_column(
+        ForeignKey("fno_paper_orders.id", ondelete="SET NULL")
+    )
+    sold: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class FnoCallAuto(Base):

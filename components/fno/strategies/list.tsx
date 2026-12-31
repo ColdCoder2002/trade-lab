@@ -121,7 +121,7 @@ function TableRow({ c, rank, years }: { c: StrategyCard; rank: number | null; ye
       <span className={WON}>
         {t && t.trades > 0 ? (
           <span className="flex items-center gap-2">
-            <span className="w-[30px] flex-none text-right">{winRate(c)}%</span>
+            <span className="w-9 flex-none text-right">{winRate(c)}%</span>
             <WinBar won={t.wins} lost={t.trades - t.wins} className="hidden h-[5px] w-[52px] @min-[950px]:flex" />
           </span>
         ) : (

@@ -57,6 +57,19 @@ def packet(db: Session, d: date, cache: Path) -> SimDay | None:
 def append_new(db: Session, strategies: list[Strategy], today: date) -> int:
     """Play the packed days newer than each stored result; returns the trades added."""
     rows = store.card_rows(db)
+    new_pairs = [
+        s
+        for s in strategies
+        if s.pair and (s.key not in rows or rows[s.key].version != store.version(s))
+    ]
+    if new_pairs:  # they need only the days with recorded option prices: played here in full
+        real = sim_day.real_from(db)
+        days = [d for d in sim_day.packed_days(db, today) if real is not None and d >= real]
+        for s in new_pairs if days else []:
+            played = [run_day(sim_day.load(db, d), s) for d in days]
+            skips = sum((r.skipped for r in played), Counter[str]())
+            store.save(db, s, [t for r in played for t in r.trades], skips, days)
+        rows = store.card_rows(db)
     ready = [s for s in strategies if s.key in rows and rows[s.key].version == store.version(s)]
     for s in strategies:
         if s not in ready:
@@ -140,8 +153,11 @@ def main(argv: list[str] | None = None) -> int:
                 f"PF {c.test.profit_factor} DD {c.test.max_dd_r}R Rs {c.test.pnl} | {verdict}",
                 flush=True,
             )
-            if not args.dry_run:
-                store.save(db, s, trades[s.key], skipped[s.key], played)
+            if args.dry_run:
+                continue
+            real = sim_day.real_from(db) if s.pair else None
+            tested = [d for d in played if real is None or d >= real]
+            store.save(db, s, trades[s.key], skipped[s.key], tested or played)
     print(f"done in {time.monotonic() - started:.0f} s", flush=True)
     return 0
 

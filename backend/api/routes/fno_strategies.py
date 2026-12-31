@@ -12,7 +12,7 @@ from backend.api.deps import Db, Found
 from backend.core import config
 from backend.core.errors import ApiError
 from backend.fno.backtest import store
-from backend.fno.backtest.report import Summary, checks, tier
+from backend.fno.backtest.report import TRAIN_CHECK, Summary, checks, tier
 from backend.fno.calls import service as live_calls
 from backend.fno.strategies import ALL, BY_KEY, GROUP
 
@@ -63,7 +63,8 @@ class CardOut(BaseModel):
     status: Literal["ok", "outdated", "not_run"]  # outdated: the rule changed since the run
     alerts: bool  # False = watch only: shown here and in Replay, never sent live
     tier: str = "untested"  # live | pass | near | few | fail | untested (leaderboard)
-    group: str = ""  # Breakouts | Trend | Reversal | Patterns
+    group: str = ""  # Breakouts | Trend | Reversal | Patterns | Straddle
+    pair: bool = False  # straddle / strangle: tested only on recorded option prices
     ran_at: datetime | None = None
     days: int = 0
     first_day: date | None = None
@@ -88,6 +89,7 @@ class TradeOut(BaseModel):
     day: date
     side: Literal["CE", "PE"]
     strike: int
+    strike2: int = 0  # a pair's put
     reason: str
     stop: Decimal
     target: Decimal
@@ -148,6 +150,7 @@ def cards(found: Found, db: Db) -> CardsOut:
                     alerts=switches.get(s.key, False),
                     tier=tier(None, switches.get(s.key, False)),
                     group=GROUP.get(s.key, ""),
+                    pair=s.pair is not None,
                     testing=s.key not in off,
                     auto=s.key in auto,
                 )
@@ -165,6 +168,7 @@ def cards(found: Found, db: Db) -> CardsOut:
                 status="ok" if ok else "outdated",
                 tier=tier(c if ok else None, switches.get(s.key, False)),
                 group=GROUP.get(s.key, ""),
+                pair=s.pair is not None,
                 ran_at=row.ran_at,
                 days=row.days,
                 first_day=row.first_day,
@@ -177,6 +181,7 @@ def cards(found: Found, db: Db) -> CardsOut:
                 checks=[
                     CheckOut(label=k.label, ok=k.ok, value=k.value, need=k.need)
                     for k in checks(_summary(train), _summary(test))
+                    if s.pair is None or k.label != TRAIN_CHECK  # no real prices then
                 ],
                 years={y: YearOut(**v) for y, v in c.get("years", {}).items()},
                 testing=s.key not in off,
@@ -201,7 +206,7 @@ def calls(found: Found, db: Db, date_: Annotated[date, Query(alias="date")]) -> 
     out: list[CallOut] = []
     for key, trades in store.trades_by_key(db).items():
         s = BY_KEY.get(key)
-        if s is None:
+        if s is None or s.pair is not None:  # the chart's Replay shows single options
             continue
         for t in trades:
             if t["day"] == day:

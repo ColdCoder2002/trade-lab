@@ -20,11 +20,11 @@ from backend.api.routes.fno import owner_client
 from backend.core import config
 from backend.core.errors import ApiError
 from backend.db.models import FnoCall, FnoCallSend, FnoWatchSend, FnoWatchSignal, User, utcnow
-from backend.fno.calls import decide
+from backend.fno.calls import decide, pairs
 from backend.fno.calls import service as calls
 from backend.fno.calls.market import AngelMarket
 from backend.fno.calls.service import SMALL_LOTS
-from backend.fno.calls.taken import Taken, taken
+from backend.fno.calls.taken import Taken, both, taken
 from backend.fno.paper import service as paper
 from backend.fno.paper.orders import OrderError
 from backend.fno.paper.prices import AngelFnoPrices
@@ -45,10 +45,19 @@ def _is_owner(user: User) -> bool:
 # ---------- the watcher's run ----------
 
 
+class PairSeen(BaseModel):
+    """A running straddle / strangle as the watcher sees it, from the options' own ticks."""
+
+    id: int
+    peak: Decimal = Field(gt=0, lt=1_000_000)  # the best combined price so far
+    last: Decimal | None = Field(default=None, gt=0, lt=1_000_000)  # it fell to the floor
+
+
 class RunIn(BaseModel):
     tick: Decimal | None = Field(default=None, gt=0, lt=1_000_000)  # Nifty crossed a level
     backup: bool = False  # sent by the 1-minute alarm because the watcher is down
     ticket: bool = False  # the watcher needs the owner's Angel tokens for its socket
+    pairs: list[PairSeen] = Field(default=[], max_length=20)
 
 
 class WatchOut(BaseModel):
@@ -59,13 +68,29 @@ class WatchOut(BaseModel):
     target: Decimal
 
 
+class PairWatchOut(BaseModel):
+    id: int
+    tokens: list[str]
+    entry: Decimal
+    peak: Decimal
+    stop_pct: Decimal
+    arm_pct: Decimal
+    give_pct: Decimal
+
+
 class RunOut(BaseModel):
     active: bool
     watch: list[WatchOut]
+    pairs: list[PairWatchOut] = []
     made: int
     closed: int
     note: str
     ticket: str | None = None
+
+
+def _rule(w: FnoWatchSignal) -> dict[str, Decimal]:
+    r = pairs.rule_of(w)
+    return {"stop_pct": r.stop_pct, "arm_pct": r.arm_pct, "give_pct": r.give_pct}
 
 
 def _ticket(db: Session) -> str | None:
@@ -98,18 +123,30 @@ def run(body: RunIn, db: Db, angel: Angel) -> RunOut:
         c.throttle(BULK_THROTTLE)
         return AngelFnoPrices(c, calls.NIFTY.index_token)
 
-    res = calls.run(db, market, paper.now_ts(), body.tick, body.backup, prices_for)
+    seen = {p.id: pairs.Seen(p.peak, p.last) for p in body.pairs}
+    res = calls.run(db, market, paper.now_ts(), body.tick, body.backup, prices_for, seen)
     out = RunOut(
         active=res.active,
         watch=[
             WatchOut(kind=w.kind, id=w.id, side=w.side, stop=w.stop, target=w.target)
             for w in res.watch
         ],
+        pairs=[
+            PairWatchOut(
+                id=w.id,
+                tokens=[t for t in (w.token, w.token2) if t],
+                entry=w.entry,
+                peak=w.peak or w.entry,
+                **_rule(w),
+            )
+            for w in res.pairs
+            if w.entry is not None
+        ],
         made=res.made,
         closed=res.closed,
         note=res.note,
     )
-    if body.ticket and res.watch:
+    if body.ticket and (res.watch or res.pairs):
         out.ticket = _ticket(db)
     log.info("fno_calls_run", extra={"made": res.made, "closed": res.closed, "note": res.note})
     return out
@@ -219,6 +256,18 @@ class WatchMineOut(BaseModel):
     trade: TradeOut | None = None
 
 
+class PairOut(BaseModel):
+    """A straddle / strangle: the put beside the signal's own `token` (the call). It is sold
+    when both together fall to the floor worked out from `peak` and these three numbers."""
+
+    token2: str
+    peak: Decimal
+    stop_pct: Decimal
+    arm_pct: Decimal
+    give_pct: Decimal
+    order2_id: int | None  # the user's order for the put
+
+
 class WatchSignalOut(BaseModel):
     """A signal from any strategy at a 5-minute close (watch: app only, today only)."""
 
@@ -246,6 +295,7 @@ class WatchSignalOut(BaseModel):
     r: Decimal | None = None
     small: Decimal | None = None  # closed: P&L before charges at SMALL_LOTS
     testing: bool = True  # as on a call
+    pair: PairOut | None = None
 
 
 class CallsOut(BaseModel):
@@ -266,6 +316,15 @@ class CallsOut(BaseModel):
 def _trade(mine: dict[int, Taken], order_id: int | None, auto: bool = False) -> TradeOut | None:
     t = mine.get(order_id) if order_id is not None else None
     return TradeOut(**{**asdict(t), "auto": t.auto or auto}) if t else None
+
+
+def _watch_trade(w: FnoWatchSignal, m: FnoWatchSend | None, mine: dict[int, Taken]) -> Taken | None:
+    if m is None or m.order_id is None:
+        return None
+    first = mine.get(m.order_id)
+    if m.order2_id is None:
+        return first
+    return both(first, mine.get(m.order2_id), w.status if m.sold else None)
 
 
 def _skip(skip: str) -> tuple[str, str]:
@@ -336,6 +395,17 @@ def _why(w: FnoWatchSignal, reason: bool = True) -> list[WhyOut]:
     ]
 
 
+def _pair_out(w: FnoWatchSignal, mine: FnoWatchSend | None) -> PairOut | None:
+    if w.token2 is None or w.entry is None:
+        return None
+    return PairOut(
+        token2=w.token2,
+        peak=w.peak or w.entry,
+        order2_id=mine.order2_id if mine else None,
+        **_rule(w),
+    )
+
+
 def _watch_out(
     w: FnoWatchSignal, mine: FnoWatchSend, trades: dict[int, Taken], testing: bool
 ) -> WatchSignalOut:
@@ -361,7 +431,7 @@ def _watch_out(
             order_id=mine.order_id,
             auto=mine.order_id in trades and trades[mine.order_id].auto,
             auto_note=_skip(mine.skip)[1],
-            trade=_trade(trades, mine.order_id),
+            trade=TradeOut(**asdict(t)) if (t := _watch_trade(w, mine, trades)) else None,
         ),
         token=w.token,
         lot_size=w.lot_size,
@@ -375,6 +445,7 @@ def _watch_out(
         ),
         small=_small(w.entry, w.exit_price, w.lot_size),
         testing=testing,
+        pair=_pair_out(w, mine),
     )
 
 
@@ -428,7 +499,10 @@ def list_calls(found: Found, db: Db) -> CallsOut:
         if c.day == today
     ]
     trades = taken(
-        db, user.id, [m.order_id for _, m, _ in todays if m] + [m.order_id for _, m, _ in watch]
+        db,
+        user.id,
+        [m.order_id for _, m, _ in todays if m]
+        + [x for _, m, _ in watch for x in (m.order_id, m.order2_id)],
     )
     return CallsOut(
         calls=[
@@ -474,6 +548,7 @@ class HistoryItemOut(BaseModel):
     small: Decimal | None  # P&L before charges at SMALL_LOTS
     test: bool = False
     trade: TradeOut | None = None  # the user's own, if they took it
+    pair: PairOut | None = None
 
 
 class HistoryOut(BaseModel):
@@ -516,7 +591,8 @@ def history(
         )
     ).all()
     agreed = {w.call_id: _why(w, reason=False) for w, _ in signals if w.call_id is not None}
-    orders = [m.order_id for _, m in sent if m] + [s.order_id for _, s in signals if s]
+    orders = [m.order_id for _, m in sent if m]
+    orders += [x for _, s in signals if s for x in (s.order_id, s.order2_id)]
     trades = taken(db, user.id, orders)
     items: list[HistoryItemOut] = []
     for c, m in sent:
@@ -568,7 +644,8 @@ def history(
                     else None
                 ),
                 small=_small(w.entry, w.exit_price, w.lot_size),
-                trade=_trade(trades, s.order_id if s else None),
+                trade=TradeOut(**asdict(t)) if (t := _watch_trade(w, s, trades)) else None,
+                pair=_pair_out(w, s),
             )
         )
     items.sort(key=lambda i: (i.at_ts, i.kind == "call"), reverse=True)

@@ -3,17 +3,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
-import { hm, Pnl, rupees } from "@/components/fno/calls/bits";
+import { hm, Pnl, rupees, SideIcon } from "@/components/fno/calls/bits";
 import { WinBar } from "@/components/fno/calls/summary";
 import { endpoints } from "@/lib/api";
-import { type BtTrade, type Period, periods, shortMoney, yearSize } from "@/lib/fno/strategies";
+import { type BtTrade, type Period, periods, shortMoney, strikeOf, yearSize } from "@/lib/fno/strategies";
 
 const utc = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", ...o });
 const dayMonth = (iso: string) => utc(iso, { day: "2-digit", month: "short" });
 export const fullDay = (iso: string) => utc(iso, { day: "2-digit", month: "short", year: "numeric" });
 
 /** Every trade since 2021: pick a year, then open a month. */
-export function Trades({ k, lastDay, desktop }: { k: string; lastDay: string | null; desktop: boolean }) {
+export function Trades({ k, lastDay, desktop, pair = false }: { k: string; lastDay: string | null; desktop: boolean; pair?: boolean }) {
   const q = useQuery({ queryKey: ["fno-strategy-trades", k], queryFn: () => endpoints.fnoStrategyTrades(k), staleTime: 10 * 60_000 });
   const years = useMemo(() => periods(q.data?.trades ?? [], 4), [q.data]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -75,12 +75,12 @@ export function Trades({ k, lastDay, desktop }: { k: string; lastDay: string | n
         ))}
       </div>
       <p className="py-3 text-[13px] text-f-mu tabular-nums" data-testid="year-sum">
-        <b className="font-semibold text-f-tx">{y.key}</b> · {y.trades.length} trades · {Math.round((y.won * 100) / y.trades.length)}% won ·{" "}
+        <b className="font-semibold text-f-tx">{y.key}</b> · {y.trades.length} trade{y.trades.length === 1 ? "" : "s"} · {Math.round((y.won * 100) / y.trades.length)}% won ·{" "}
         <b className="font-semibold">
           <Pnl v={y.pnl} />
         </b>
         <span className="block text-xs text-f-z" data-testid="year-size">
-          {yearSize(y.key)}
+          {pair ? "2 lots per trade" : yearSize(y.key)}
         </span>
       </p>
       {months.map((m) => (
@@ -136,6 +136,8 @@ const EXIT = { TARGET: "Target hit", STOP: "SL hit", CLOSE: "Closed" } as const;
 const EXIT_TONE = { TARGET: "text-f-up", STOP: "text-f-dn", CLOSE: "text-f-mu" } as const;
 
 function TradeRow({ t, desktop }: { t: BtTrade; desktop: boolean }) {
+  const both = !!t.strike2;
+  const side = both ? "CE + PE" : t.side;
   const used = rupees(Number(t.entry) * t.qty);
   const pnl = (
     <span className="block whitespace-nowrap">
@@ -143,7 +145,7 @@ function TradeRow({ t, desktop }: { t: BtTrade; desktop: boolean }) {
         <Pnl v={Number(t.pnl)} />
       </b>
       <span className={`block text-xs ${EXIT_TONE[t.exit_kind]}`}>
-        {EXIT[t.exit_kind]} {hm(t.exit_ts)}
+        {both && t.exit_kind === "TARGET" ? "Profit" : EXIT[t.exit_kind]} {hm(t.exit_ts)}
       </span>
     </span>
   );
@@ -153,9 +155,9 @@ function TradeRow({ t, desktop }: { t: BtTrade; desktop: boolean }) {
         <div className={`${WIDE} ${COLS} items-center`}>
           <span className="whitespace-nowrap text-f-mu">{dayMonth(t.day)}</span>
           <span className="text-f-z">{hm(t.entry_ts)}</span>
-          <span className="flex items-center gap-2">
-            <b className="font-semibold">{t.strike}</b>
-            <span className="rounded border border-f-ln2 px-1 text-[11px] font-semibold text-f-mu">{t.side}</span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <b className="font-semibold">{strikeOf(t)}</b>
+            <span className="whitespace-nowrap rounded border border-f-ln2 px-1 text-[11px] font-semibold text-f-mu">{side}</span>
           </span>
           <span>
             {used}
@@ -170,9 +172,9 @@ function TradeRow({ t, desktop }: { t: BtTrade; desktop: boolean }) {
         </div>
       )}
       <div className={`${desktop ? "flex @min-[560px]:hidden" : "flex"} items-center gap-3`}>
-        <span className="grid size-9 flex-none place-items-center rounded-[10px] bg-f-ln/70 text-xs font-bold text-f-mu">{t.side}</span>
+        <SideIcon side={side} />
         <span className="min-w-0 flex-1">
-          <b className="block text-sm font-semibold">{t.strike}</b>
+          <b className="block text-sm font-semibold">{strikeOf(t)}</b>
           <span className="block text-xs text-f-mu">
             {dayMonth(t.day)}, {hm(t.entry_ts)} · {used} used
           </span>

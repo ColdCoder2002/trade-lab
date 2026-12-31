@@ -43,7 +43,8 @@ export type StrategyCard = {
   checks: PassCheck[];
   years: Record<string, BtYear>; // test years with a trade: "2025", "2026", ...
   tier?: Tier; // leaderboard: how far it can be trusted
-  group?: string; // Breakouts | Trend | Reversal | Patterns
+  group?: string; // Breakouts | Trend | Reversal | Patterns | Straddle
+  pair?: boolean; // straddle / strangle: tested only on real option prices
 };
 
 /** live = Telegram on; pass = passed; near = made money in the test years, misses 1-2 rules;
@@ -67,7 +68,7 @@ export function tierTone(t: string): "up" | "am" | "z" {
 export const FILTERS = ["All", "Alert or buy on", "Passed", "Close miss"] as const;
 export type Filter = (typeof FILTERS)[number];
 
-export const TYPES = ["All types", "Breakouts", "Trend", "Reversal", "Patterns"] as const;
+export const TYPES = ["All types", "Breakouts", "Trend", "Reversal", "Patterns", "Straddle"] as const;
 export type StrategyType = (typeof TYPES)[number];
 
 export type SortKey = "avg" | "win" | "fall" | "trades" | `pnl-${string}`;
@@ -134,6 +135,7 @@ export type BtTrade = {
   day: string;
   side: "CE" | "PE";
   strike: number;
+  strike2?: number; // a straddle / strangle's put (`strike` is its call); 0 = a single option
   reason: string;
   stop: string;
   target: string;
@@ -212,6 +214,10 @@ export function shortMoney(v: number): string {
   const n = a >= 1e5 ? `${(a / 1e5).toFixed(2)}L` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}k` : `${Math.round(a)}`;
   return `${v < 0 ? "−" : v > 0 ? "+" : ""}₹${n}`;
 }
+
+/** "26000", or both strikes of a strangle: "26100/25900". */
+export const strikeOf = (t: BtTrade): string => (t.strike2 && t.strike2 !== t.strike ? `${t.strike}/${t.strike2}` : `${t.strike}`);
+export const PAIR_SIZE = "Expiry days with real option prices only, from 3 Dec 2026. 2 lots per trade.";
 
 /** The size of the tested trades (the engine's own rule). */
 export const TEST_SIZE = "2021 to 2026: ₹5 lakh capital, 1% risk per trade. From 1 Jan 2027: 2 lots per trade.";

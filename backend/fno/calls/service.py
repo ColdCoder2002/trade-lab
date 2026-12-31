@@ -10,7 +10,7 @@ locked for the whole run, so two runs never make the same call twice.
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -38,7 +38,7 @@ from backend.fno.backtest import store as bt_store
 from backend.fno.backtest.engine import LIVE_LOTS
 from backend.fno.backtest.report import Tier, tier
 from backend.fno.backtest.strategy import Context, Strategy
-from backend.fno.calls import decide
+from backend.fno.calls import decide, pairs
 from backend.fno.data import store
 from backend.fno.data.contracts import Contract
 from backend.fno.live.chain import near_future
@@ -232,6 +232,7 @@ class RunResult:
     made: int = 0
     closed: int = 0
     note: str = ""
+    pairs: list[FnoWatchSignal] = field(default_factory=list)  # open straddles / strangles
 
 
 def _watch(db: Session, day: date) -> list[Watch]:
@@ -257,7 +258,9 @@ def run(
     tick: Decimal | None = None,
     backup: bool = False,
     prices_for: PricesFor | None = None,
+    seen: Mapping[int, pairs.Seen] | None = None,
 ) -> RunResult:
+    """`seen`: the open pairs' best prices from the live watcher."""
     today = clock.ist_day(now)
     if not holidays.is_trading_day(today):
         return RunResult(False, note="holiday")
@@ -277,7 +280,9 @@ def run(
         stops = "; ".join(f"{c.symbol} SL Nifty {c.stop_level}" for c in calls)
         if not alerting:
             db.commit()
-            return RunResult(True, _watch(db, today), note="no session")
+            return RunResult(
+                True, _watch(db, today), note="no session", pairs=pairs.open_on(db, today)
+            )
         notice(
             db,
             s,
@@ -287,10 +292,15 @@ def run(
             today,
         )
         db.commit()
-        return RunResult(True, _watch(db, today), note="no session")
+        return RunResult(True, _watch(db, today), note="no session", pairs=pairs.open_on(db, today))
     out = RunResult(True)
     try:
         out.closed = _track(db, market, calls, now, tick, sess.square_off, open_watch(db, today))
+        if tick is None:  # a Nifty tick says nothing about a pair's own price
+            both = pairs.open_on(db, today)
+            for w in pairs.track(market, both, now, sess.square_off, seen or {}):
+                _tell_pair(db, s, w, alerting, pairs.exit_text(label(w), w, s.shadow))
+            db.flush()
         if tick is None:
             cards = bt_store.current_cards(db, BY_KEY)  # the cards only, never the trades
             on = calling(db, alerting, cards)
@@ -312,9 +322,14 @@ def run(
             )
         db.commit()
         log.exception("fno_calls_run_failed")
-        return RunResult(True, _watch(db, today), note="angel error")
+        return RunResult(
+            True, _watch(db, today), note="angel error", pairs=pairs.open_on(db, today)
+        )
     db.commit()
+    if prices_for is not None:
+        pairs.sell_closed(db, today, now, sess.square_off, prices_for)
     out.watch = _watch(db, today)
+    out.pairs = pairs.open_on(db, today)
     return out
 
 
@@ -331,6 +346,7 @@ def open_watch(db: Session, day: date) -> list[FnoWatchSignal]:
         FnoWatchSignal.skipped.is_(False),
         FnoWatchSignal.call_id.is_(None),
         FnoWatchSignal.token.is_not(None),
+        FnoWatchSignal.token2.is_(None),  # a pair is watched by its own price
     )
     return list(db.scalars(q))
 
@@ -508,7 +524,23 @@ def _maybe_call(
                 close_ts,
                 prices_for,
             )
-    rows = _save_watch(db, s, market, hits, call, spot, expiry, today, now, close_ts, tier_of or {})
+    tiers_now = tier_of or {}
+    rows = _save_watch(db, s, market, hits, call, spot, expiry, today, now, close_ts, tiers_now)
+    for st in pairs.due(close_ts, today == expiry, seen):
+        t = tiers_now.get(st.key, "untested")
+        try:
+            pair = pairs.build(db, market, st, t, spot, expiry, today, now, close_ts)
+        except Exception:  # a missing price never stops the run: tried again at the next close
+            log.warning("fno_pair_price_failed", extra={"strategy": st.key}, exc_info=True)
+            continue
+        if pair is None:
+            continue
+        db.add(pair)
+        db.flush()
+        for user in audience(db):
+            db.add(_watch_send(db, pair, user, now))
+        _tell_pair(db, s, pair, alerting, pairs.entry_text(label(pair), pair, st.name, s.shadow))
+        rows.append((pair, {st.key}))
     db.commit()  # the signals are saved before any auto paper trade (that commits on its own)
     for row, keys in rows:
         for user in audience(db):
@@ -747,6 +779,19 @@ def _priced(
     row.entry, row.max_entry, row.stop, row.target = entry, max_entry, stop, target
 
 
+def _tell_pair(
+    db: Session, s: FnoCallSettings, w: FnoWatchSignal, alerting: set[str], text: str
+) -> None:
+    """Telegram for a straddle / strangle, when its strategy's alert switch is on."""
+    if json.loads(w.strategies)[0]["k"] not in alerting:
+        return
+    for user in recipients(db, s.shadow):
+        link = alerts.link_of(db, user.id)
+        if link is None or link.chat_id is None or paused(db, user.id, w.day):
+            continue
+        telegram.send_message(link.chat_id, text, [[("Open Calls", f"{SITE_URL}/fno/calls")]])
+
+
 def _watch_send(db: Session, w: FnoWatchSignal, user: User, now: int) -> FnoWatchSend:
     send = FnoWatchSend(signal_id=w.id, user_id=user.id, lots=0, skip="")
     if w.call_id is not None:
@@ -851,10 +896,13 @@ def _lots_for(
 
 
 def label(c: FnoCall | FnoWatchSignal) -> str:
-    """NIFTY 23 DEC 24500 CE"""
+    """NIFTY 23 DEC 24500 CE; a pair: NIFTY 23 DEC 24500 CE + 24500 PE"""
     if c.expiry is None or c.strike is None:
         return f"NIFTY {c.side}"
-    return f"NIFTY {c.expiry:%d %b}".upper() + f" {c.strike:.0f} {c.side}"
+    head = f"NIFTY {c.expiry:%d %b}".upper()
+    if isinstance(c, FnoWatchSignal) and c.strike2 is not None:
+        return f"{head} {c.strike:.0f} CE + {c.strike2:.0f} PE"
+    return f"{head} {c.strike:.0f} {c.side}"
 
 
 def _send_call(
@@ -996,6 +1044,9 @@ def take_watch(
         raise OrderError("Take it from its call.")
     if now > w.valid_till:
         raise OrderError("This signal has expired (valid for 10 minutes).")
+    if w.token2 is not None:
+        size = _size(send.lots, send.skip, lots)
+        return pairs.take(db, user_id, w, send, size, prices, now, source)
     if w.token is None or w.stop is None or w.target is None or w.max_entry is None:
         raise OrderError("This signal has no option price.")
     size = _size(send.lots, send.skip, lots)

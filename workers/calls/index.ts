@@ -76,7 +76,7 @@ export class CallWatcher {
     if ((await this.state.storage.getAlarm()) === null && inSession(Date.now())) {
       await this.state.storage.setAlarm(Date.now() + 1000);
     }
-    return Response.json({ socket: this.watcher.socketUp, watch: this.watcher.watch.length });
+    return Response.json({ socket: this.watcher.socketUp, watch: this.watcher.watch.length + this.watcher.pairs.length });
   }
 
   async alarm(): Promise<void> {

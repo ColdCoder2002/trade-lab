@@ -36,7 +36,7 @@ test("F&O strategies on desktop: the table, and a strategy's own page with every
   await expect(page.getByTestId("month-2026-01")).toContainText("₹15,665");
   await expect(page.getByTestId("month-2026-01")).toContainText("Target hit 10:30");
   await page.getByTestId("year-2025").click();
-  await expect(page.getByTestId("year-sum")).toContainText("2025 · 1 trades · 0% won · −₹4,900");
+  await expect(page.getByTestId("year-sum")).toContainText("2025 · 1 trade · 0% won · −₹4,900");
   await expect(page.getByTestId("year-size")).toHaveText("₹5 lakh capital, 1% risk per trade");
   await expect(trades).toContainText("SL hit");
   await page.getByTestId("month-2025-06").getByRole("button").click();

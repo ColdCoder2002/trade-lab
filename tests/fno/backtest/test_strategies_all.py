@@ -27,7 +27,7 @@ def contexts() -> list[Context]:
 def test_registry() -> None:
     keys = [s.key for s in ALL]
     assert keys[:5] == FIRST5  # first five keep their order (the live call priority)
-    assert len(ALL) == 40 and len(BY_KEY) == 40
+    assert len(ALL) == 42 and len(BY_KEY) == 42
     assert all(s.name and s.idea and not s.alerts for s in ALL)
 
 
@@ -49,7 +49,7 @@ def test_every_signal_keeps_the_rules(contexts: list[Context]) -> None:
             assert sig.reason, s.key
             if n % 7 == 0:
                 assert s.decide(replace(ctx, trades_today=1)) is None, s.key
-    dead = [s.key for s in ALL if fired[s.key] == 0]
+    dead = [s.key for s in ALL if fired[s.key] == 0 and s.pair is None]
     assert not dead, f"never fired on 60 random days: {dead}"
 
 

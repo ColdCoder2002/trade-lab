@@ -70,11 +70,14 @@ class Check:
     need: str  # what the rule asks
 
 
+TRAIN_CHECK = "Profit in 2021-24"
+
+
 def checks(train: Summary, test: Summary) -> list[Check]:
     """The pass rule, one line per condition (the report card shows them as ticks)."""
     pf = test.profit_factor
     return [
-        Check("Profit in 2021-24", train.pnl > 0, f"Rs {train.pnl}", "> 0"),
+        Check(TRAIN_CHECK, train.pnl > 0, f"Rs {train.pnl}", "> 0"),
         Check("Profit in 2025 on", test.pnl > 0, f"Rs {test.pnl}", "> 0"),
         Check("Test trades", test.trades >= MIN_TRADES, str(test.trades), f">= {MIN_TRADES}"),
         Check("Test average", test.avg_r >= MIN_AVG_R, f"{test.avg_r}R", f">= {MIN_AVG_R}R"),

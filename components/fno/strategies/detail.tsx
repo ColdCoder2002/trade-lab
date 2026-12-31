@@ -7,7 +7,7 @@ import { Pnl, rupees } from "@/components/fno/calls/bits";
 import { Result } from "@/components/fno/strategies/list";
 import { SwitchCards, SwitchError } from "@/components/fno/strategies/switches";
 import { Trades } from "@/components/fno/strategies/trades";
-import { type BtYear, checkNeed, checkValue, DAY_TYPES, type StrategyCard, TEST_SIZE, testYears } from "@/lib/fno/strategies";
+import { type BtYear, checkNeed, checkValue, DAY_TYPES, PAIR_SIZE, type StrategyCard, TEST_SIZE, testYears } from "@/lib/fno/strategies";
 
 /** One strategy on its own page: switches and figures, then every trade. */
 export function StrategyPage({ c, desktop }: { c: StrategyCard | undefined; desktop: boolean }) {
@@ -35,7 +35,7 @@ export function StrategyPage({ c, desktop }: { c: StrategyCard | undefined; desk
       {c.test ? <Figures c={c} /> : <p className="text-sm text-f-mu">{c.status === "outdated" ? "The rule changed. Results come after the next backtest." : "Not tested yet."}</p>}
     </>
   );
-  const trades = c.test && <Trades key={c.key} k={c.key} lastDay={c.last_day} desktop={desktop} />;
+  const trades = c.test && <Trades key={c.key} k={c.key} lastDay={c.last_day} pair={c.pair} desktop={desktop} />;
   if (!desktop)
     return (
       <section data-testid="strategy-page">
@@ -153,7 +153,7 @@ function Rules({ c }: { c: StrategyCard }) {
           </div>
         ))}
       </Fold>
-      {years.length > 0 && (
+      {years.length > 0 && !c.pair && (
         <Fold id="by-day-type" name="By day type" sub="each year">
           <YearTable
             years={years}
@@ -176,7 +176,7 @@ function Rules({ c }: { c: StrategyCard }) {
         </Fold>
       )}
       <p className="border-t border-f-ln pt-3 text-xs text-f-z">
-        {TEST_SIZE}
+        {c.pair ? PAIR_SIZE : TEST_SIZE}
       </p>
     </div>
   );

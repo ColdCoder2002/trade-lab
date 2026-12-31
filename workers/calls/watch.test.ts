@@ -12,6 +12,7 @@ import {
   RETRY_MS,
   Watcher,
   type AngelEvents,
+  type Pair,
   type RunIn,
   type RunOut,
   type Watch,
@@ -20,6 +21,7 @@ import {
 // Monday 5 Jan 2026 in IST
 const ist = (h: number, m: number, s = 0) => Date.UTC(2026, 0, 5, h, m, s) - 330 * 60_000;
 const creds: Creds = { u: 1, c: "A1", k: "key", j: "jwt", f: "feed", e: 9e9 };
+const PAIR: Pair = { id: 7, tokens: ["501", "502"], entry: "180.00", peak: "180.00", stop_pct: "30", arm_pct: "50", give_pct: "30" };
 const CALL: Watch = { id: 7, side: "CE", stop: 26000, target: 26060 };
 
 function setup(answers: RunOut[]) {
@@ -44,6 +46,7 @@ function setup(answers: RunOut[]) {
     bodies,
     sent,
     tick: (ltp: number) => events?.message(makePacket({ mode: 1, exchange: 1, token: NIFTY, ltp }) as ArrayBuffer),
+    option: (token: string, ltp: number) => events?.message(makePacket({ mode: 1, exchange: 2, token, ltp }) as ArrayBuffer),
     closed: () => closed,
     at: (ms: number) => (now = ms),
   };
@@ -129,6 +132,45 @@ describe("Watcher", () => {
     f.at(ist(10, 0, 3) + RETRY_MS);
     f.tick(26062);
     expect(f.run).toHaveBeenCalledTimes(3);
+  });
+
+  it("streams both options of a straddle, keeps the best price and posts the fall to its floor", async () => {
+    const f = setup([{ active: true, watch: [], pairs: [PAIR], ticket: "T" }, { active: true, watch: [], pairs: [] }]);
+    await f.w.alarm();
+    expect(JSON.parse(f.sent[1])).toMatchObject({ action: 1, params: { tokenList: [{ exchangeType: 2, tokens: ["501", "502"] }] } });
+    f.tick(1); // Nifty's price says nothing about it
+    f.option("501", 150); // the other one's price is not known yet
+    f.option("502", 60);
+    f.option("501", 260); // 320: the floor is now 278
+    f.option("501", 220); // 280
+    expect(f.bodies).toHaveLength(1);
+    f.option("501", 217.5);
+    f.option("501", 210); // posted once
+    await vi.waitFor(() => expect(f.closed()).toBe(1));
+    expect(f.bodies.slice(1)).toEqual([{ pairs: [{ id: 7, peak: 320, last: 277.5 }] }]);
+  });
+
+  it("sends a straddle's best price with every 5-minute post and keeps the higher one", async () => {
+    const f = setup([{ active: true, watch: [], pairs: [PAIR], ticket: "T" }, { active: true, watch: [], pairs: [{ ...PAIR, peak: "190" }] }]);
+    await f.w.alarm();
+    f.option("501", 100);
+    f.option("502", 110);
+    f.option("502", 95);
+    f.at(ist(10, 5, 3));
+    await f.w.alarm();
+    expect(f.bodies[1]).toEqual({ backup: false, ticket: false, pairs: [{ id: 7, peak: 210 }] });
+    f.at(ist(10, 10, 3));
+    await f.w.alarm();
+    expect(f.bodies[2].pairs).toEqual([{ id: 7, peak: 210 }]);
+    expect(f.sent).toHaveLength(2); // asked for its options once
+  });
+
+  it("checks a straddle every minute when the socket is down", async () => {
+    const f = setup([{ active: true, watch: [], pairs: [PAIR], ticket: "bad" }]);
+    await f.w.alarm();
+    f.at(ist(10, 1, 3));
+    await f.w.alarm();
+    expect(f.bodies[1]).toEqual({ backup: false, ticket: true, pairs: [{ id: 7, peak: 180 }] });
   });
 
   it("without a socket checks every minute (1-minute candles on the API)", async () => {

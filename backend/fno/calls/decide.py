@@ -252,11 +252,11 @@ def r_multiple(entry: Decimal, stop: Decimal, exit_price: Decimal) -> Decimal:
 # ---------- messages (Telegram HTML) ----------
 
 
-def _hm(ts: int) -> str:
+def hm(ts: int) -> str:
     return datetime.fromtimestamp(ts, clock.IST).strftime("%H:%M")
 
 
-def _n(x: Decimal) -> str:
+def money(x: Decimal) -> str:
     return f"{x:,.2f}".rstrip("0").rstrip(".") if x % 1 else f"{x:,.0f}"
 
 
@@ -285,11 +285,11 @@ def call_text(c: CallText) -> str:
     agree = f" · {c.agree + 1} strategies agree" if c.agree else ""
     return (
         f"{head}{arrow} <b>BUY {c.symbol}</b>\n"
-        f"Entry ₹{_n(c.entry)} (max ₹{_n(c.max_entry)})\n"
+        f"Entry ₹{money(c.entry)} (max ₹{money(c.max_entry)})\n"
         f"Lots {c.lots} ({c.qty} qty)\n"
-        f"SL ₹{_n(c.stop)} · Nifty {_n(c.stop_level)}\n"
-        f"Target ₹{_n(c.target)} · Nifty {_n(c.target_level)}\n"
-        f"Valid till {_hm(c.valid_till)}\n"
+        f"SL ₹{money(c.stop)} · Nifty {money(c.stop_level)}\n"
+        f"Target ₹{money(c.target)} · Nifty {money(c.target_level)}\n"
+        f"Valid till {hm(c.valid_till)}\n"
         f"<i>{c.strategy}{agree}: {c.reason}</i>"
     )
 
@@ -302,5 +302,5 @@ def exit_text(symbol: str, kind: str, price: Decimal, spot: Decimal, r: Decimal,
     sign = "+" if r > 0 else ""
     return (
         f"{head}<b>{EXIT_HEAD.get(kind, kind)}</b> · {symbol}\n"
-        f"Exit ₹{_n(price)} · Nifty {_n(spot)} · {sign}{r}R"
+        f"Exit ₹{money(price)} · Nifty {money(spot)} · {sign}{r}R"
     )

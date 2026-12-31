@@ -204,8 +204,10 @@ def exit_position(
     prices: FnoPrices,
     now: int,
     w: Wallet = PAPER,
+    qty: int | None = None,
 ) -> FnoOrderCols:
-    """Close a position at market (after hours: at the next open) and drop its exit orders."""
+    """Close a position at market (after hours: at the next open) and drop its exit orders.
+    `qty`: sell only so many units (never more than held); its exit orders stay for the rest."""
     service.sync(db, user_id, prices, now, extra=(token,), commit=False, w=w)
     acc = service.account(db, user_id, w)
     book = service.build_book(db, user_id, acc.opening, clock.ist_day(now), w)
@@ -215,7 +217,8 @@ def exit_position(
     c = pos.contract
     day, _ = _window(product, now, c)
     stamp = w.stamp(now)
-    for r in service.live_orders(db, user_id, w):
+    units = abs(pos.qty) if qty is None else min(qty, abs(pos.qty))
+    for r in service.live_orders(db, user_id, w) if units == abs(pos.qty) else []:
         if r.token == token and r.product == product and r.role in CLOSING_ROLES:
             r.status, r.reason, r.updated_at = "CANCELLED", "Position exited", stamp
     row = w.order(
@@ -230,7 +233,7 @@ def exit_position(
         product=product,
         kind="MARKET",
         role="EXIT",
-        qty=abs(pos.qty),
+        qty=units,
         ref_price=_quote(prices, token).ltp,
         status="OPEN",
         reason="",

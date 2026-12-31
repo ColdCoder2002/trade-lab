@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { AutoNote, Dots, hm, Pnl, price, rupees, StatusText, Strategies, StrategyList, Tags } from "@/components/fno/calls/bits";
+import { AutoNote, Dots, hm, Pnl, price, rupees, SideIcon, StatusText, Strategies, StrategyList, Tags } from "@/components/fno/calls/bits";
 import { type CallItem, moneyUsed, pnlOf, qtyOf } from "@/lib/fno/calls";
 
 const COLS = "grid-cols-[36px_154px_minmax(100px,1fr)_70px_114px_94px] gap-3";
@@ -35,7 +35,7 @@ export function Row({ i, lots, table = false }: { i: CallItem; lots: number; tab
       </span>
     </>
   );
-  const side = <span className="rounded border border-f-ln2 px-1 text-[11px] font-semibold text-f-mu">{i.side}</span>;
+  const side = <span className="whitespace-nowrap rounded border border-f-ln2 px-1 text-[11px] font-semibold text-f-mu">{i.side}</span>;
   return (
     <article className="border-t border-f-ln first:border-t-0" data-testid={i.key}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="block w-full rounded-lg py-2.5 text-left tabular-nums hover:bg-f-pn2">
@@ -43,7 +43,7 @@ export function Row({ i, lots, table = false }: { i: CallItem; lots: number; tab
           <span className={`${WIDE} ${COLS} items-center px-2 text-[13px] [&>:nth-child(n+4)]:text-right`}>
             <span className="text-f-z">{hm(i.ts)}</span>
             <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-              <span className="flex w-full items-center gap-2">
+              <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1">
                 <b className="whitespace-nowrap font-semibold">{i.name}</b>
                 {side}
               </span>
@@ -58,7 +58,7 @@ export function Row({ i, lots, table = false }: { i: CallItem; lots: number; tab
           </span>
         )}
         <span className={`${table ? SHORT : "flex"} items-center gap-3`}>
-          <span className="grid size-9 flex-none place-items-center rounded-[10px] bg-f-ln/70 text-xs font-bold text-f-mu">{i.side}</span>
+          <SideIcon side={i.side} />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
               <b className="whitespace-nowrap text-sm font-semibold">{i.name}</b>
@@ -84,7 +84,7 @@ function Detail({ i, lots, table }: { i: CallItem; lots: number; table: boolean 
     [i.own ? `Bought · ${i.own.qty / i.lotSize} lots` : "Entry", price(i.entry), null],
     [i.own ? "Sold" : "Exit", price(i.exitPrice), null],
     ["Stop loss", price(i.stop), at(i.stop)],
-    ["Target", price(i.target), at(i.target)],
+    i.pair ? ["Best price", price(i.pair.peak), at(i.pair.peak)] : ["Target", price(i.target), at(i.target)],
   ];
   if (i.own && i.own.charges !== null && i.own.net !== null) facts.push(["Before charges", "", i.own.net + i.own.charges], ["Charges", rupees(i.own.charges), null]);
   return (
