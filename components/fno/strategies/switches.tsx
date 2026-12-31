@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 
+import { Track } from "@/components/fno/switch-track";
 import { endpoints } from "@/lib/api";
 import { lostYears, type StrategyCard } from "@/lib/fno/strategies";
 
@@ -63,14 +64,6 @@ function useSwitches(): Switches {
 export function SwitchError() {
   const { error } = useSwitches();
   return error && <p className="mb-3 text-xs text-f-dn" role="alert">{error.message}</p>;
-}
-
-function Track({ on }: { on: boolean }) {
-  return (
-    <i className={`relative h-[22px] w-[38px] flex-none rounded-full transition-colors ${on ? "bg-f-up" : "bg-f-ln2"}`} aria-hidden>
-      <i className={`absolute top-[3px] size-4 rounded-full bg-[#fff] transition-all ${on ? "left-[19px]" : "left-[3px]"}`} />
-    </i>
-  );
 }
 
 function Tile({ kind, on, small = false }: { kind: Kind; on: boolean; small?: boolean }) {

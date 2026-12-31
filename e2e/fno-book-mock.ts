@@ -59,7 +59,8 @@ function trips(): Trip[] {
   });
 }
 
-function summary(blocked: boolean) {
+function summary(stops: number, keep: boolean) {
+  const blocked = stops >= 3 && !keep;
   const net = DAYS.reduce((n, d) => n + d[1], 0);
   const trades = DAYS.reduce((n, d) => n + d[2], 0);
   const wins = DAYS.reduce((n, d) => n + d[3], 0);
@@ -98,7 +99,9 @@ function summary(blocked: boolean) {
       day_limit: "20000.00",
       week_limit: "40000.00",
       month_limit: "80000.00",
-      stops_in_a_row: 0,
+      stops_in_a_row: stops,
+      stops_block: blocked,
+      keep_trading: keep,
       peak: "1013990.00",
     },
     today: TODAY,
@@ -139,7 +142,8 @@ function call(id: number, over: Record<string, unknown>) {
   };
 }
 
-export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
+export function fnoBookMock(now: () => number = () => Date.now() / 1000, stops = 0) {
+  let keep = false;
   const notes = new Map<number, { why: string; review: string }>();
   let paused = false;
   let shadow = true;
@@ -294,7 +298,11 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
     alerts,
     auto,
     testOff,
-    summary: () => summary(false),
+    summary: () => summary(stops, keep),
+    keepTrading: (on: boolean) => {
+      keep = on;
+      return summary(stops, keep).rules;
+    },
     journal: () => ({ trips: trips().map((t) => (notes.has(t.order_id) ? { ...t, note: notes.get(t.order_id)! } : t)) }),
     saveNote: (id: number, body: { why: string; review: string }) => {
       const n = { why: body.why.trim(), review: body.review.trim() };

@@ -8,6 +8,7 @@ export type Me = { client_code: string; name: string };
 export const OWNER: Me = { client_code: "OWNER1", name: "Test Owner" };
 
 type Options = {
+  fnoStops?: number; // stop-losses in a row today, F&O paper
   /** Signed-in user at page load; null means guest. */
   user?: Me | null;
   /** Login reply: a user on success, or an error message. */
@@ -483,7 +484,7 @@ export async function mockApi(
   ];
   const fnoPaper = fnoPaperMock();
   const fnoSim = fnoSimMock(() => fnoPaper.sync() as Record<string, unknown>);
-  const fnoBook = fnoBookMock();
+  const fnoBook = fnoBookMock(undefined, opts.fnoStops);
   type Run = {
     item: Record<string, unknown>;
     request: unknown;
@@ -804,6 +805,7 @@ export async function mockApi(
     if (path === "/api/fno/sim/reset") return json(200, fnoSim.reset());
     if (path === "/api/fno/sim/calls") return json(200, fnoStrategiesMock.calls());
     if (path === "/api/fno/paper/summary") return json(200, fnoBook.summary());
+    if (path === "/api/fno/paper/keep-trading") return json(200, fnoBook.keepTrading(req.postDataJSON().on));
     if (path === "/api/fno/paper/journal") return json(200, fnoBook.journal());
     const note = path.match(/^\/api\/fno\/paper\/journal\/(\d+)$/);
     if (note) return json(200, fnoBook.saveNote(Number(note[1]), req.postDataJSON()));

@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
@@ -715,6 +716,9 @@ class FnoPaperAccount(FnoAccountCols, Base):
     """A user's F&O paper wallet (separate from the equity one). Cash comes from the fills."""
 
     __tablename__ = "fno_paper_accounts"
+
+    # new trades go on after 3 stop-losses in a row (the user's own switch)
+    keep_trading: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class FnoPaperOrder(FnoOrderCols, Base):

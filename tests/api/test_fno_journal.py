@@ -59,3 +59,39 @@ def test_a_losing_trade_shows_on_the_day_and_in_the_journal(
     assert friend.get("/api/fno/paper/summary").json()["days"] == []
     res = friend.put(f"/api/fno/paper/journal/{trip['order_id']}", json={"why": "x"})
     assert res.status_code == 404
+
+
+def test_keep_trading_after_three_stop_losses(
+    ready: TestClient, fake_angel: FakeAngel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = "/api/fno/paper/keep-trading"
+    assert TestClient(ready.app).put(url, json={"on": True}).status_code == 401
+
+    def clock(minute: int) -> None:
+        monkeypatch.setattr(service, "now_ts", lambda: at(10, minute))
+
+    full = fake_angel.quotes[CE]
+    for n in range(3):
+        fake_angel.quotes[CE] = full
+        clock(10 * n)
+        assert ready.post("/api/fno/paper/orders", json=BUY | {"stop": "80"}).status_code == 200
+        fake_angel.quotes[CE] = {"ltp": 79, "close": 90, "depth": depth(78.5, 79.5)}
+        clock(10 * n + 5)
+        ready.post("/api/fno/paper/sync")
+    fake_angel.quotes[CE] = full
+    clock(40)
+    rules = ready.get("/api/fno/paper/summary").json()["rules"]
+    assert rules["stops_in_a_row"] == 3 and rules["stops_block"] and not rules["keep_trading"]
+    res = ready.post("/api/fno/paper/orders", json=BUY)
+    assert res.status_code == 400 and "3 stop-losses" in res.json()["error"]["message"]
+
+    on = ready.put(url, json={"on": True}).json()
+    assert on["blocked"] is None and on["keep_trading"] and on["stops_in_a_row"] == 3
+    # only the user's own wallet changed
+    friend = TestClient(ready.app, base_url="https://testserver")
+    friend.post("/api/auth/login", json=FRIEND)
+    assert friend.get("/api/fno/paper/summary").json()["rules"]["keep_trading"] is False
+    assert ready.post("/api/fno/paper/orders", json=BUY).status_code == 200
+
+    off = ready.put(url, json={"on": False}).json()
+    assert off["stops_block"] and not off["keep_trading"]

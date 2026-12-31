@@ -3,7 +3,8 @@ traders"). Pure: the wallet's fills come in, a verdict comes out.
 
 - Risk per trade: 1% of the trading capital; 0.5% while the wallet is 5%+ below its peak.
 - No new trade after a loss of 2% today, 4% this week or 8% this month, or after 3 stop-losses
-  in a row today. (The 15-minute wait after a stop-loss was dropped, owner 2026-12-31.)
+  in a row today, unless the user chose to keep trading after them; the loss limits always
+  hold. (The 15-minute wait after a stop-loss was dropped, owner 2026-12-31.)
 - Exits are always allowed; only orders that open or add to a position are stopped.
 """
 
@@ -44,6 +45,8 @@ class Gate:
     stops_in_a_row: int
     peak: Decimal  # highest trading equity reached (closed trades only)
     equity: Decimal  # trading capital + net P&L so far
+    stops_block: bool = False  # blocked by the stop-losses alone: the user may go on
+    keep_trading: bool = False  # the user's switch
 
 
 def _rs(v: Decimal) -> str:
@@ -55,6 +58,7 @@ def check(
     charges_by_day: dict[date, Decimal],
     today: date,
     capital: Decimal = CAPITAL,
+    keep_trading: bool = False,
 ) -> Gate:
     net_by_day: dict[date, Decimal] = dict.fromkeys(charges_by_day, ZERO)
     for c in closes:
@@ -79,6 +83,7 @@ def check(
     risk = REDUCED_RISK_PCT if equity <= peak * (100 - DRAWDOWN_PCT) / 100 else RISK_PCT
 
     blocked: str | None = None
+    stops_block = False
     if -day_pnl >= capital * DAY_LOSS_PCT / 100:
         blocked = f"Daily loss limit reached ({_rs(-day_pnl)}, limit 2%). No new trades today."
     elif -week >= capital * WEEK_LOSS_PCT / 100:
@@ -88,6 +93,9 @@ def check(
             f"Monthly loss limit reached ({_rs(-month)}, limit 8%). Trading stops until next "
             "month: review your trades."
         )
-    elif streak >= STOPS_IN_A_ROW:
+    elif streak >= STOPS_IN_A_ROW and not keep_trading:
+        stops_block = True
         blocked = "3 stop-losses in a row today. No new trades today."
-    return Gate(blocked, risk, day_pnl, week, month, streak, peak, equity)
+    return Gate(
+        blocked, risk, day_pnl, week, month, streak, peak, equity, stops_block, keep_trading
+    )

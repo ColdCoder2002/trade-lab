@@ -61,6 +61,17 @@ def test_three_stops_in_a_row_today() -> None:
     assert gate(mixed).blocked is None
 
 
+def test_the_user_may_keep_trading_after_three_stops_but_not_past_a_loss_limit() -> None:
+    stops = [Close(at(10, m), DAY, D(-100), True) for m in (0, 20, 40)]
+    assert gate(stops).stops_block
+    g = capital.check(stops, {}, DAY, FIVE_LAKH, keep_trading=True)
+    assert g.blocked is None and not g.stops_block and g.stops_in_a_row == 3
+    big = [Close(at(10, m), DAY, D(-4000), True) for m in (0, 20, 40)]
+    for on in (False, True):
+        g = capital.check(big, {}, DAY, FIVE_LAKH, keep_trading=on)
+        assert g.blocked is not None and "Daily loss limit" in g.blocked and not g.stops_block
+
+
 def test_no_wait_after_one_or_two_stops() -> None:
     stops = [Close(at(10, m), DAY, D(-100), True) for m in (0, 5)]
     assert gate(stops[:1]).blocked is None and gate(stops).blocked is None

@@ -5,7 +5,7 @@ import type { FnoChart, LiveSnapshot, PrevOi } from "@/lib/fno/live";
 import type { FnoLevels } from "@/lib/fno/levels";
 import type { SimDays, SimPayload } from "@/lib/fno/sim";
 import type { BtTrade, SimCall, StrategyCard } from "@/lib/fno/strategies";
-import type { FnoCalls, FnoHistory, FnoNote, FnoSummary, FnoTrip } from "@/lib/fno/book";
+import type { FnoCalls, FnoHistory, FnoNote, FnoRules, FnoSummary, FnoTrip } from "@/lib/fno/book";
 import type {
   FnoExits,
   FnoOrderRequest,
@@ -323,6 +323,7 @@ export const endpoints = {
   fnoTesting: (strategy: string | null, on: boolean) =>
     api<{ off: string[] }>("/api/fno/calls/testing", json("POST", { strategy, on })),
   fnoPaperSummary: () => api<FnoSummary>("/api/fno/paper/summary"),
+  fnoKeepTrading: (on: boolean) => api<FnoRules>("/api/fno/paper/keep-trading", json("PUT", { on })),
   fnoJournal: () => api<{ trips: FnoTrip[] }>("/api/fno/paper/journal"),
   fnoSaveNote: (orderId: number, note: FnoNote) =>
     api<FnoNote>(`/api/fno/paper/journal/${orderId}`, json("PUT", note)),

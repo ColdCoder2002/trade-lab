@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { CountUp } from "@/components/common/count-up";
 import { OpenNow } from "@/components/fno/book/open-now";
 import { BookShell, Loading, money, Panel, PaperTabs, tone } from "@/components/fno/book/shell";
+import { Track } from "@/components/fno/switch-track";
 import { endpoints } from "@/lib/api";
 import { capitalPct, HEAT_RANGES, heatmap, inRange, limitUsed, monthLabels, rangeStart, type Cell, type FnoSummary, type HeatRange } from "@/lib/fno/book";
 import { dayLabel } from "@/lib/fno/sim";
@@ -25,9 +26,10 @@ function Paper({ desktop }: { desktop: boolean }) {
       <div className="flex flex-col gap-3 pt-1">
         <PaperTabs on="Paper" />
         <Funds s={s} desktop={false} />
+        {s.rules.blocked && <Rules s={s} />}
         <OpenNow capital={s.funds.capital} desktop={false} />
         <Heat s={s} desktop={false} />
-        <Rules s={s} />
+        {!s.rules.blocked && <Rules s={s} />}
         <Totals s={s} desktop={false} />
       </div>
     );
@@ -251,14 +253,23 @@ function Bar({ label, pnl, limit }: { label: string; pnl: string; limit: string 
 /** 1% risk per trade, loss limits, stop-loss streak; why new trades are stopped. */
 function Rules({ s }: { s: FnoSummary }) {
   const r = s.rules;
+  const qc = useQueryClient();
+  const keep = useMutation({
+    mutationFn: endpoints.fnoKeepTrading,
+    onSuccess: (rules) => qc.setQueryData<FnoSummary>(["fno-paper-summary"], (old) => old && { ...old, rules }),
+  });
+  const on = keep.isPending ? keep.variables : r.keep_trading;
   return (
     <Panel title="Capital rules">
-      {r.blocked ? (
+      {r.blocked && (
         <p className="mb-3 rounded-lg border border-f-dn/40 bg-f-dn/10 px-3 py-2 text-xs font-semibold text-f-dn" data-testid="fno-blocked">
           {r.blocked}
         </p>
-      ) : (
-        <p className="mb-3 rounded-lg border border-f-up/30 bg-f-up/10 px-3 py-2 text-xs font-semibold text-f-up">New trades allowed</p>
+      )}
+      {r.stops_block && (
+        <button type="button" disabled={keep.isPending} onClick={() => keep.mutate(true)} className="-mt-1 mb-4 w-full rounded-lg bg-f-tx py-2.5 text-[13px] font-bold text-f-bg disabled:opacity-60">
+          Keep trading
+        </button>
       )}
       <div className="mb-3 flex items-baseline justify-between">
         <span className="text-xs text-f-mu">Risk per trade</span>
@@ -279,6 +290,26 @@ function Rules({ s }: { s: FnoSummary }) {
           ))}
         </span>
       </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="Keep trading after 3 stop-losses"
+        disabled={keep.isPending}
+        onClick={() => keep.mutate(!on)}
+        className="mt-3 flex w-full items-center gap-3 border-t border-f-ln pt-3 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <b className="block text-[13px] font-semibold">Keep trading after 3 stop-losses</b>
+          <span className="block text-xs text-f-mu">{on ? "New trades and auto buy go on" : "New trades and auto buy stop for the day"}</span>
+        </span>
+        <Track on={on} />
+      </button>
+      {keep.error && (
+        <p className="mt-2 text-xs text-f-dn" role="alert">
+          {keep.error.message}
+        </p>
+      )}
       <p className="mt-3 text-[11px] leading-relaxed text-f-z">Risk halves to 0.5% when 5% below the peak ({money(r.peak)})</p>
     </Panel>
   );

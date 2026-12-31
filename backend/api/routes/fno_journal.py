@@ -3,7 +3,7 @@ the trade journal with the user's own notes. Read from stored fills only (no Ang
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.api.deps import require_user
 from backend.core.errors import ApiError
-from backend.db.models import FnoPaperNote, FnoPaperOrder, User, utcnow
+from backend.db.models import FnoPaperAccount, FnoPaperNote, FnoPaperOrder, User, utcnow
 from backend.db.session import get_db
 from backend.fno.calls.taken import origins
 from backend.fno.paper import capital, history, service
@@ -70,6 +70,8 @@ class GateOut(BaseModel):
     week_limit: Decimal
     month_limit: Decimal
     stops_in_a_row: int
+    stops_block: bool  # blocked by the stop-losses alone: the user may go on
+    keep_trading: bool  # the user's switch
     peak: Decimal
 
 
@@ -79,6 +81,26 @@ class SummaryOut(BaseModel):
     days: list[DayOut]
     rules: GateOut
     today: date
+
+
+def _rules(db: Session, user_id: int, now: int) -> GateOut:
+    g = history.gate(db, user_id, now)
+    cap = capital.CAPITAL
+    return GateOut(
+        blocked=g.blocked,
+        risk_pct=g.risk_pct,
+        risk_rs=(cap * g.risk_pct / 100).quantize(Decimal("1")),
+        day_pnl=g.day_pnl,
+        week_pnl=g.week_pnl,
+        month_pnl=g.month_pnl,
+        day_limit=cap * capital.DAY_LOSS_PCT / 100,
+        week_limit=cap * capital.WEEK_LOSS_PCT / 100,
+        month_limit=cap * capital.MONTH_LOSS_PCT / 100,
+        stops_in_a_row=g.stops_in_a_row,
+        stops_block=g.stops_block,
+        keep_trading=g.keep_trading,
+        peak=g.peak,
+    )
 
 
 @router.get("/api/fno/paper/summary", response_model=SummaryOut)
@@ -97,8 +119,6 @@ def summary(user: UserDep, db: Db) -> SummaryOut:
     gross = sum((d.gross for d in days), ZERO)
     charges = sum((d.charges for d in days), ZERO)
     nets = [d.net for d in days]
-    g = history.gate(db, user.id, now)
-    cap = capital.CAPITAL
     return SummaryOut(
         funds=FundsOut(
             total=acc.opening,
@@ -126,21 +146,23 @@ def summary(user: UserDep, db: Db) -> SummaryOut:
             first_day=days[0].day if days else None,
         ),
         days=[DayOut(day=d.day, net=d.net, trades=d.trades, wins=d.wins) for d in days],
-        rules=GateOut(
-            blocked=g.blocked,
-            risk_pct=g.risk_pct,
-            risk_rs=(cap * g.risk_pct / 100).quantize(Decimal("1")),
-            day_pnl=g.day_pnl,
-            week_pnl=g.week_pnl,
-            month_pnl=g.month_pnl,
-            day_limit=cap * capital.DAY_LOSS_PCT / 100,
-            week_limit=cap * capital.WEEK_LOSS_PCT / 100,
-            month_limit=cap * capital.MONTH_LOSS_PCT / 100,
-            stops_in_a_row=g.stops_in_a_row,
-            peak=g.peak,
-        ),
+        rules=_rules(db, user.id, now),
         today=today,
     )
+
+
+class KeepTradingIn(BaseModel):
+    on: bool
+
+
+@router.put("/api/fno/paper/keep-trading", response_model=GateOut)
+def keep_trading(body: KeepTradingIn, user: UserDep, db: Db) -> GateOut:
+    """The user's switch: new trades and auto buy go on after 3 stop-losses in a row. The loss
+    limits are not touched."""
+    acc = cast(FnoPaperAccount, service.lock(db, user.id))
+    acc.keep_trading = body.on
+    db.commit()
+    return _rules(db, user.id, service.now_ts())
 
 
 # ---------- journal ----------

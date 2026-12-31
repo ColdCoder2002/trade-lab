@@ -38,6 +38,8 @@ export type FnoRules = {
   week_limit: string;
   month_limit: string;
   stops_in_a_row: number;
+  stops_block: boolean; // blocked by the stop-losses alone: the user may go on
+  keep_trading: boolean; // your switch
   peak: string;
 };
 

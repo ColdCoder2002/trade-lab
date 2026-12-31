@@ -23,11 +23,33 @@ test("F&O paper: ₹10 lakh wallet, daily P&L heatmap, capital rules", async ({ 
   await expect(heat.getByRole("link", { name: /2026-12-14: -₹4,870/ })).toHaveClass(/bg-f-dn/);
   await expect(heat.getByRole("link", { name: /2026-12-07: \+₹980/ })).toHaveClass(/bg-f-up\/25/);
   await expect(page.getByText("Risk per trade")).toBeVisible();
+  await expect(page.getByTestId("fno-blocked")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("New trades allowed");
   await expect(page.locator("body")).not.toContainText("Reset");
   await fits(page);
   await heat.getByRole("link", { name: /2026-12-14/ }).click();
   await expect(page).toHaveURL(/\/fno\/journal\?day=2026-12-14/);
   expect(crashes).toEqual([]);
+});
+
+test("F&O paper: after 3 stop-losses new trades stop; the user can keep trading, and switch it off again", async ({ page, isMobile }) => {
+  await mockApi(page, { user: OWNER, fnoStops: 3 });
+  await page.goto("/fno/paper");
+  const stop = page.getByTestId("fno-blocked");
+  const toggle = page.getByRole("switch", { name: "Keep trading after 3 stop-losses" });
+  await expect(stop).toHaveText("3 stop-losses in a row today. No new trades today.");
+  await expect(toggle).not.toBeChecked();
+  if (isMobile) {
+    const [rules, heat] = [await stop.boundingBox(), await page.getByTestId("fno-heatmap").boundingBox()];
+    expect(rules!.y).toBeLessThan(heat!.y); // the box moves up while it stops trades
+  }
+  await fits(page);
+  await page.getByRole("button", { name: "Keep trading", exact: true }).click();
+  await expect(toggle).toBeChecked();
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Keep trading", exact: true })).toHaveCount(0);
+  await toggle.click();
+  await expect(stop).toBeVisible();
 });
 
 test("F&O paper: heatmap range and open positions with their capital", async ({ page, isMobile }) => {

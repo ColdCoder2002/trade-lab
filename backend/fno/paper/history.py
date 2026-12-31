@@ -10,7 +10,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from sqlalchemy.orm import Session
 
 from backend.analytics.backtest.charges import Charges
-from backend.db.models import FnoFillCols
+from backend.db.models import FnoFillCols, FnoPaperAccount
 from backend.fno.paper import capital, ledger, service
 from backend.fno.paper.trades import RoundTrip, TradeFill, round_trips
 from backend.paper import clock
@@ -122,4 +122,6 @@ def days(rows: list[FnoFillCols], all_trips: list[Trip]) -> list[DayPnl]:
 
 def gate(db: Session, user_id: int, now: int) -> capital.Gate:
     closed, charges = closes(service.fills(db, user_id))
-    return capital.check(closed, charges, clock.ist_day(now))
+    acc = db.get(FnoPaperAccount, user_id)
+    keep = acc is not None and acc.keep_trading
+    return capital.check(closed, charges, clock.ist_day(now), keep_trading=keep)
