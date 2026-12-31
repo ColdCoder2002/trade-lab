@@ -35,15 +35,22 @@ export async function runApi(env: Env, body: RunIn, fetchFn: typeof fetch = fetc
   return (await res.json()) as RunOut;
 }
 
-async function dial(creds: Parameters<typeof angelHeaders>[0], events: AngelEvents): Promise<AngelLink | null> {
-  const res = await fetch(ANGEL_WS, { headers: angelHeaders(creds) });
-  const ws = (res as Response & { webSocket?: WebSocket & { accept(): void } }).webSocket;
-  if (!ws) return null;
+type Socket = Pick<WebSocket, "addEventListener" | "send" | "close" | "binaryType"> & { accept(): void };
+
+/** Cloudflare gives binary messages as Blob by default; the ticks are read from an ArrayBuffer. */
+export function link(ws: Socket, events: AngelEvents): AngelLink {
+  ws.binaryType = "arraybuffer";
   ws.accept();
-  ws.addEventListener("message", (e: MessageEvent) => events.message(e.data as string | ArrayBuffer));
+  ws.addEventListener("message", (e) => events.message((e as MessageEvent).data as string | ArrayBuffer));
   ws.addEventListener("close", () => events.closed());
   ws.addEventListener("error", () => events.closed());
   return { send: (d) => ws.send(d), close: () => ws.close() };
+}
+
+async function dial(creds: Parameters<typeof angelHeaders>[0], events: AngelEvents): Promise<AngelLink | null> {
+  const res = await fetch(ANGEL_WS, { headers: angelHeaders(creds) });
+  const ws = (res as Response & { webSocket?: Socket }).webSocket;
+  return ws ? link(ws, events) : null;
 }
 
 export class CallWatcher {

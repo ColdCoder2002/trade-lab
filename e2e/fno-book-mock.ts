@@ -194,7 +194,9 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       max_entry: "60.50",
       stop: "45.90",
       target: "83.40",
-      mine: { lots: 4, skip: "", order_id: watchTaken.has(41) ? 960 : null },
+      mine: { lots: 4, skip: "", order_id: watchTaken.has(41) ? 960 : null, trade: watchTaken.has(41) ? { price: "58.00", qty: 260, exit: null } : null },
+      token: "4101",
+      lot_size: 65,
     },
     {
       id: 40,
@@ -259,7 +261,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
       exit_spot: null,
       exit_price: null,
       r: null,
-      mine: { lots: 3, skip: "", order_id: taken.has(12) ? 950 : null },
+      mine: { lots: 3, skip: "", order_id: taken.has(12) ? 950 : null, trade: taken.has(12) ? { price: "93.00", qty: 130, exit: null } : null },
     });
     return {
       calls: [open, call(11, { would: "4518.00", small: "4511.00" })],
@@ -281,7 +283,7 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
   };
   function calls_past() {
     return [
-      call(9, { day: "2026-12-14", status: "STOP", r: "-1.00", label: "NIFTY 22 DEC 26150 PE", side: "PE", mine: { lots: 2, skip: "", order_id: null }, would: "-2236.00", small: "-1491.00" }),
+      call(9, { day: "2026-12-14", status: "STOP", r: "-1.00", exit_price: "106.93", label: "NIFTY 22 DEC 26150 PE", side: "PE", mine: { lots: 2, skip: "", order_id: null }, would: "-2236.00", small: "-1491.00" }),
       call(8, { day: "2026-12-11", r: "1.96", mine: { lots: 2, skip: "", order_id: 880, auto: true }, would: "4518.00", small: "4518.00" }),
       call(7, { day: "2026-12-10", status: "CLOSE", r: "0.42", mine: { lots: 1, skip: "", order_id: null }, would: "481.00", small: "962.00" }),
       call(6, { day: "2026-12-09", status: "STOP", r: "-1.00", mine: { lots: 0, skip: "Daily loss limit reached", order_id: null } }),
@@ -305,15 +307,20 @@ export function fnoBookMock(now: () => number = () => Date.now() / 1000) {
         at_ts: c.at_ts,
         side: c.side,
         label: c.label,
-        name: c.strategy_name,
-        agree: 1,
+        strategies: [why(c.strategy, c.strategy_name, "live", "")],
+        entry: c.entry,
+        stop: c.stop,
+        target: c.target,
+        lot_size: 65,
         status: c.status,
+        exit_ts: c.exit_ts,
+        exit_price: c.exit_price,
         r: c.r,
         small: (c as { small?: string }).small ?? null,
         test: c.test,
       }));
       const watchPast = [
-        { kind: "watch", id: 70, day: "2026-12-14", at_ts: ist("2026-12-14", 11, 0), side: "CE", label: "NIFTY 22 DEC 26300 CE", name: "VWAP reclaim", agree: 2, status: "TARGET", r: "2.00", small: "2600.00" },
+        { kind: "watch", id: 70, day: "2026-12-14", at_ts: ist("2026-12-14", 11, 0), side: "CE", label: "NIFTY 22 DEC 26300 CE", strategies: [why("vwap_reclaim", "VWAP reclaim", "near", ""), why("ema_cross", "EMA 9/21 cross", "fail", "")], entry: "80.00", stop: "70.00", target: "100.00", lot_size: 65, status: "TARGET", exit_ts: ist("2026-12-14", 11, 30), exit_price: "100.00", r: "2.00", small: "2600.00" },
       ];
       return { start: from, end: to, items: [...past, ...watchPast].filter((i) => i.day >= from && i.day <= to) };
     },

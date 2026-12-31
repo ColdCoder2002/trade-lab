@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Protocol, cast
+from typing import Literal, Protocol, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -189,6 +189,7 @@ def notice(db: Session, s: FnoCallSettings, kind: str, text: str, today: date) -
 
 @dataclass(frozen=True)
 class Watch:
+    kind: Literal["call", "watch"]  # ids of calls and watch signals overlap
     id: int
     side: str
     stop: Decimal
@@ -197,15 +198,27 @@ class Watch:
 
 @dataclass
 class RunResult:
-    active: bool  # anything to do today (a strategy switched on or a call open)
+    active: bool  # anything to do today
     watch: list[Watch] = field(default_factory=list)
     made: int = 0
     closed: int = 0
     note: str = ""
 
 
-def _watch(calls: list[FnoCall]) -> list[Watch]:
-    return [Watch(c.id, c.side, c.stop_level, c.target_level) for c in calls]
+def _watch(db: Session, day: date) -> list[Watch]:
+    """The levels the live watcher compares each Nifty tick with: open calls and the running
+    watch signals."""
+    rows: list[FnoCall | FnoWatchSignal] = [*open_calls(db), *open_watch(db, day)]
+    return [
+        Watch(
+            "call" if isinstance(x, FnoCall) else "watch",
+            x.id,
+            x.side,
+            x.stop_level,
+            x.target_level,
+        )
+        for x in rows
+    ]
 
 
 def run(
@@ -235,7 +248,7 @@ def run(
         stops = "; ".join(f"{c.symbol} SL Nifty {c.stop_level}" for c in calls)
         if not alerting:
             db.commit()
-            return RunResult(True, _watch(calls), note="no session")
+            return RunResult(True, _watch(db, today), note="no session")
         notice(
             db,
             s,
@@ -245,12 +258,10 @@ def run(
             today,
         )
         db.commit()
-        return RunResult(True, _watch(calls), note="no session")
+        return RunResult(True, _watch(db, today), note="no session")
     out = RunResult(True)
     try:
-        # watch signals are checked on the minute runs only (the watcher's ticks are for calls)
-        watch = open_watch(db, today) if tick is None else []
-        out.closed = _track(db, market, calls, now, tick, sess.square_off, watch)
+        out.closed = _track(db, market, calls, now, tick, sess.square_off, open_watch(db, today))
         if tick is None:
             cards = bt_store.current_cards(db, BY_KEY)  # the cards only, never the trades
             on = calling(db, alerting, cards)
@@ -272,9 +283,9 @@ def run(
             )
         db.commit()
         log.exception("fno_calls_run_failed")
-        return RunResult(True, _watch(open_calls(db)), note="angel error")
+        return RunResult(True, _watch(db, today), note="angel error")
     db.commit()
-    out.watch = _watch(open_calls(db))
+    out.watch = _watch(db, today)
     return out
 
 
@@ -305,11 +316,11 @@ def _track(
     now: int,
     tick: Decimal | None,
     square_off: int,
-    watch: list[FnoWatchSignal] | None = None,
+    watch: list[FnoWatchSignal],
 ) -> int:
     """Close the calls (and the watch signals) whose stop or target Nifty reached, or all of
     them at 15:15. Returns how many calls closed."""
-    items: list[Tracked] = [*calls, *(watch or [])]
+    items: list[Tracked] = [*calls, *watch]
     if not items:
         return 0
     found: dict[int, tuple[Decimal, decide.Exit, int]] = {}  # id() of the row

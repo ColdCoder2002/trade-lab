@@ -37,6 +37,7 @@
   --color-f-dn: var(--f-dn);
   --color-f-day: var(--f-day);
   --color-f-nite: var(--f-nite);
+  --color-f-seg: var(--f-seg);
   --color-ink-bg: var(--ink-bg);
   --color-ink-surface: var(--ink-surface);
   --color-ink-raised: var(--ink-raised);
@@ -151,6 +152,7 @@ body {
   --f-dn: #ef4444;
   --f-day: #fbbf24;
   --f-nite: #818cf8;
+  --f-seg: #313138;
 }
 
 :root[data-theme="light"] {
@@ -171,6 +173,7 @@ body {
   --f-dn: #dc2626;
   --f-day: #b45309;
   --f-nite: #4f46e5;
+  --f-seg: #ffffff;
   --background: #f6f7f9;
   --foreground: #18181b;
   color-scheme: light;
@@ -227,6 +230,25 @@ body {
 /* F&O pages have their own shell: hide the equity footer and background */
 body:has(.fno-root) footer {
   display: none;
+}
+/* a notice drops in, stays, and fades at the end of its time */
+.fno-notice {
+  animation: fno-notice linear both;
+}
+@keyframes fno-notice {
+  0% {
+    opacity: 0;
+    transform: translateY(-40px);
+    animation-timing-function: ease-out;
+  }
+  5%,
+  95% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 .fno-flash-up {
   animation: fno-up 0.45s;

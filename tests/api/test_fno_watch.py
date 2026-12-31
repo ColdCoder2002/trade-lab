@@ -143,7 +143,9 @@ def test_signals_are_kept_and_the_history_shows_them_per_user(
     assert all(x["id"] != w["id"] for x in ready.get("/api/fno/calls").json()["watch"])
     h = ready.get(f"/api/fno/calls/history?from={DAY}&to={nxt}").json()
     [item] = [x for x in h["items"] if x["day"] == str(DAY)]
-    assert item["kind"] == "watch" and item["id"] == w["id"] and item["name"] == "Test up"
+    assert item["kind"] == "watch" and item["id"] == w["id"]
+    assert [(x["name"], x["reason"]) for x in item["strategies"]] == [("Test up", "")]
+    assert D(item["entry"]) == D(w["entry"]) and item["trade"] is None
     assert item["status"] == "OPEN" and item["small"] is None
     # the friend sees none of the owner's (shadow mode)
     friend = friend_of(ready)
@@ -187,6 +189,35 @@ def test_a_signal_is_tracked_to_its_target_and_shows_its_result_at_2_lots(
     assert D(done["exit_price"]) == D(w["target"]) and D(done["r"]) > 0
     want = (D(w["target"]) - D(w["entry"])) * 2 * w["lot_size"]
     assert D(done["small"]) == want and page["small_lots"] == 2
+
+
+def test_a_tick_closes_a_running_signal_at_once(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = ready.post(RUN, json={}, headers=AUTH).json()["watch"]
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    assert [(x["kind"], x["id"]) for x in seen] == [("watch", w["id"])]  # the watcher's levels
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 1, DAY, s=20))
+    res = ready.post(RUN, json={"tick": w["stop_level"]}, headers=AUTH).json()
+    assert res["watch"] == [] and res["closed"] == 0  # `closed` counts calls
+    [done] = ready.get("/api/fno/calls").json()["watch"]
+    assert done["status"] == "STOP" and done["exit_ts"] == at(10, 1, DAY, s=20)
+
+
+def test_the_users_own_trade_shows_on_the_card_and_in_the_history(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    ready.post(f"/api/fno/calls/watch/{w['id']}/take", json={"lots": 2})
+    [mine] = [x["mine"]["trade"] for x in ready.get("/api/fno/calls").json()["watch"]]
+    assert D(mine["price"]) == D("100.5") and mine["qty"] == 2 * w["lot_size"]
+    assert mine["exit"] is None
+    sell = {"token": base.CE, "side": "sell", "product": "MIS", "kind": "MARKET", "lots": 2}
+    assert ready.post("/api/fno/paper/orders", json=sell).status_code == 200
+    h = ready.get(f"/api/fno/calls/history?from={DAY}&to={DAY}").json()
+    [item] = h["items"]
+    assert D(item["trade"]["exit"]) == D("99.5")
 
 
 def test_take_a_signal_at_2_lots_only_or_at_the_sized_lots(ready: TestClient) -> None:

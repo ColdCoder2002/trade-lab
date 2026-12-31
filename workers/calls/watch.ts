@@ -1,8 +1,8 @@
 // F&O calls watcher, the pure part (no Cloudflare APIs, tested with fakes).
 // A Durable Object wakes every minute in market hours. Just after each 5-minute close it asks
-// our API to run the strategies (the call arrives ~3 s after the candle). While a call is
-// open it holds Angel's socket for Nifty only and posts the tick that crosses the call's stop
-// or target. With no socket, the minute alarm asks the API to check 1-minute candles instead.
+// our API to run the strategies (the call arrives ~3 s after the candle). While a call or a
+// watch signal is running it holds Angel's socket for Nifty only and posts the tick that
+// crosses its stop or target. With no socket, the minute alarm asks the API to check 1-minute candles instead.
 
 import { MODE, parseTick, request } from "../../lib/relay/packet";
 import type { Creds } from "../live/ticket";
@@ -10,11 +10,13 @@ import type { Creds } from "../live/ticket";
 export const NIFTY = "99926000";
 export const NIFTY_EXCHANGE = 1;
 export const RUN_DELAY_S = 3; // after the minute: Angel has the closed candle
+export const RETRY_MS = 5000; // a crossing the API could not act on is posted again after this
 const IST_OFFSET_MS = 330 * 60_000;
 const OPEN_MIN = 9 * 60 + 15;
 const CLOSE_MIN = 15 * 60 + 36; // a little after 15:30 for the last checks
 
-export type Watch = { id: number; side: "CE" | "PE"; stop: number; target: number };
+/** `kind` is missing from an older API: a call. */
+export type Watch = { kind?: "call" | "watch"; id: number; side: "CE" | "PE"; stop: number; target: number };
 export type RunIn = { tick?: number; backup?: boolean; ticket?: boolean };
 export type RunOut = { active: boolean; watch: Watch[]; ticket?: string | null };
 
@@ -60,7 +62,9 @@ export function dayOf(ms: number): string {
   return ist(ms).day;
 }
 
-/** Calls whose stop or target this Nifty price reached. */
+const keyOf = (w: Watch) => `${w.kind ?? "call"}:${w.id}`;
+
+/** Calls and signals whose stop or target this Nifty price reached. */
 export function crossed(watch: Watch[], price: number): Watch[] {
   return watch.filter((w) =>
     w.side === "CE" ? price <= w.stop || price >= w.target : price >= w.stop || price <= w.target,
@@ -73,7 +77,8 @@ export class Watcher {
   failures = 0;
   private link: AngelLink | null = null;
   private connecting = false;
-  private sent = new Set<number>(); // calls whose crossing was posted already
+  private sent = new Set<string>(); // crossings being posted now
+  private retryAt = 0;
 
   constructor(private deps: Deps) {}
 
@@ -113,8 +118,6 @@ export class Watcher {
     }
     this.failures = 0;
     this.watch = res.watch;
-    const open = new Set(res.watch.map((w) => w.id));
-    for (const id of [...this.sent]) if (!open.has(id)) this.sent.delete(id);
     if (!res.active && res.watch.length === 0) this.sleepDay = dayOf(this.deps.now());
     if (res.watch.length === 0) this.close();
     else if (!this.link && res.ticket) await this.connect(res.ticket);
@@ -145,10 +148,17 @@ export class Watcher {
     if (typeof data === "string") return;
     const t = parseTick(data);
     if (!t || t.token !== NIFTY) return;
-    const hit = crossed(this.watch, t.ltp).filter((w) => !this.sent.has(w.id));
-    if (hit.length === 0) return;
-    hit.forEach((w) => this.sent.add(w.id));
-    void this.post({ tick: t.ltp });
+    if (this.deps.now() < this.retryAt) return;
+    const hit = crossed(this.watch, t.ltp).filter((w) => !this.sent.has(keyOf(w)));
+    if (hit.length > 0) void this.postHit(hit.map(keyOf), t.ltp);
+  }
+
+  /** Posts a crossing once; if it is still open afterwards (the API failed), later ticks try again. */
+  private async postHit(keys: string[], tick: number): Promise<void> {
+    keys.forEach((k) => this.sent.add(k));
+    await this.post({ tick });
+    keys.forEach((k) => this.sent.delete(k));
+    if (this.watch.some((w) => keys.includes(keyOf(w)))) this.retryAt = this.deps.now() + RETRY_MS;
   }
 
   ping(): void {

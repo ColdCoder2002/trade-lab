@@ -1,6 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 
+import { makePacket } from "../lib/relay/packet-fixture";
 import { mockApi, OWNER } from "./mock-api";
+
+const RELAY = "ws://relay.test/ws";
 
 async function fits(page: Page) {
   const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -88,52 +91,84 @@ test("F&O journal: write why a trade was taken", async ({ page, isMobile }) => {
   await fits(page);
 });
 
-test("F&O calls: today's calls, one-tap paper trade, pause", async ({ page }) => {
+test("F&O calls: money used, one-tap paper trade, then the user's own trade", async ({ page, isMobile }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/calls");
-  await expect(page.getByTestId("calls-on")).toContainText("Opening range breakout");
   const open = page.getByTestId("call-12");
-  await expect(open).toContainText("NIFTY 22 DEC 26150 PE");
-  await expect(open).toContainText("₹76.40");
-  await expect(open.getByRole("button", { name: "3 lots (1% risk)" })).toBeVisible();
-  await open.getByRole("button", { name: "Paper trade · 2 lots" }).click();
-  await expect(open.getByRole("link", { name: "Taken ✓" })).toBeVisible();
-  await expect(page.getByTestId("call-11")).toContainText("+2.02R");
-  // every card shows its result at 2 lots, taken or not
-  await expect(page.getByTestId("call-11").getByTestId("card-result")).toContainText("+₹4,511");
-  const pause = page.getByRole("switch", { name: "Pause today" });
-  await pause.click();
-  await expect(pause).toHaveAttribute("aria-checked", "true");
+  await expect(open).toContainText("NIFTY 26150");
+  await expect(open).toContainText("₹12,038"); // 92.60 x 2 lots x 65
+  await expect(open).toContainText("−₹2,106"); // at the stop, 2 lots
+  await expect(open).toContainText("+₹4,446"); // at the target
+  await expect(open.getByTestId("call-left")).toHaveText(/^\d+:\d\d$/);
+  await open.getByRole("button", { name: "3 lots · 1% risk" }).click();
+  await expect(open).toContainText("₹18,057");
+  await open.getByRole("button", { name: "2 lots", exact: true }).click();
+  await open.getByRole("button", { name: /^Paper trade/ }).click();
+  await expect(open).toContainText("You bought at");
+  await expect(open).toContainText("₹93.00");
+  await expect(open.getByRole("link", { name: "Open in Paper" })).toBeVisible();
+  // a closed one opens to its details
+  const done = page.getByTestId("call-11");
+  await expect(done).toContainText("+₹4,511");
+  await expect(done).toContainText("₹15,392");
+  await done.getByRole("button").click();
+  await expect(done.getByTestId("call-detail")).toContainText("Opening range breakout");
+  if (isMobile) await expect(page.getByLabel("History range")).toHaveCount(0); // its own tab
   await fits(page);
 });
 
-test("F&O calls: watch signals show dots, names open on tap, one-tap paper trade", async ({ page }) => {
+test("F&O calls: watch signals show their strategies; the day's win rate and money", async ({ page }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/calls");
   const w = page.getByTestId("watch-41");
-  await expect(w).toContainText("26250");
-  await expect(w).toContainText("2 strategies agree");
-  await expect(w.getByText("VWAP reclaim")).toBeHidden();
-  await w.getByRole("button", { expanded: false }).click();
-  await expect(w.getByText("VWAP reclaim")).toBeVisible();
-  await w.getByRole("button", { name: "4 lots (1% risk)" }).click();
-  await expect(w.getByRole("link", { name: /Taken ✓/ })).toBeVisible();
+  await expect(w).toContainText("VWAP reclaim");
+  await expect(w).toContainText("+1");
+  await w.getByRole("button", { name: "Strategies" }).click();
+  await expect(w.getByText("Back above VWAP after a dip below")).toBeVisible();
+  await w.getByRole("button", { name: "4 lots · 1% risk" }).click();
+  await w.getByRole("button", { name: /^Paper trade/ }).click();
+  await expect(w).toContainText("You bought at");
   // the signal that made a call shows on the call; the one against the trend is hidden
-  await expect(page.getByTestId("call-12")).toContainText("2 strategies agree");
   await expect(page.getByTestId("watch-40")).toHaveCount(0);
   await expect(page.getByTestId("watch-39")).toHaveCount(0);
-  // a signal is followed after it expires: target hit, result at 2 lots
-  const done = page.getByTestId("watch-38");
-  await expect(done).toContainText("Target hit");
-  await expect(done.getByTestId("card-result")).toContainText("+₹3,640");
-  // the strike is never cut (phone: on its own line)
-  for (const t of await page.getByTestId("card-title").all()) {
-    expect(await t.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
-    await expect(t).toContainText(/\d{5} (CE|PE)$/);
-  }
+  await expect(page.getByTestId("watch-38")).toContainText("Target hit 11:42");
+  const sum = page.getByTestId("calls-sum").first();
+  await expect(sum).toContainText("+₹8,151"); // 4,511 + 3,640
+  await expect(sum).toContainText("100% win rate");
+  await expect(sum).toContainText("Avg money per trade");
   await page.getByTestId("calls-filter").getByRole("button", { name: /^Calls/ }).click();
   await expect(w).toHaveCount(0);
+  await expect(sum).toContainText("+₹4,511");
   await fits(page);
+});
+
+test("F&O: a live tick at the target shows the hit at once, on any F&O page", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-15T13:08:00+05:30") });
+  await mockApi(page, { user: OWNER });
+  await page.route("**/api/live/ticket", (r) => r.fulfill({ json: { url: RELAY, ticket: "T", expires_at: "2026-12-15T08:00:00Z" } }));
+  let relay: WebSocketRoute | null = null;
+  let subscribed = "";
+  await page.routeWebSocket(RELAY, (ws) => {
+    relay = ws;
+    ws.onMessage((m) => (m === "ping" ? ws.send("pong") : void (subscribed += String(m))));
+  });
+  const tick = (exchange: number, token: string, ltp: number) => relay!.send(Buffer.from(makePacket({ mode: 1, exchange, token, ltp })));
+  await page.goto("/fno/calls");
+  const w = page.getByTestId("watch-41");
+  await expect.poll(async () => (await page.clock.runFor(500), subscribed.includes("4101") && subscribed.includes("99926000"))).toBe(true);
+  tick(2, "4101", 70);
+  await page.clock.runFor(1500);
+  await expect(w.getByTestId("call-profit")).toHaveText("+₹1,612"); // (70 - 57.60) x 130
+  tick(1, "99926000", 26291);
+  await page.clock.runFor(200);
+  await expect(page.getByTestId("call-hit")).toHaveCount(0);
+  tick(1, "99926000", 26292);
+  await expect(page.getByTestId("call-hit")).toContainText("Target hit");
+  await expect(page.getByTestId("call-hit")).toContainText("NIFTY 26250 CE");
+  await expect(w).toContainText("Target hit 13:08");
+  await page.clock.runFor(8000);
+  await expect(page.getByTestId("call-hit")).toHaveCount(0);
+  await expect(w).toContainText("Target hit"); // stays, though the server still says open
 });
 
 test("F&O strategies: the owner switches live alerts; a failing one says Not passed", async ({ page, isMobile }) => {
@@ -164,25 +199,32 @@ test("F&O: the bell counts today's calls; a call is only bought when tapped", as
   if (isMobile) await fits(page);
 });
 
-test("F&O calls: auto paper trade switch per strategy, and what a call would have made", async ({ page }) => {
+test("F&O calls: settings and history", async ({ page, isMobile }) => {
   await mockApi(page, { user: OWNER });
   await page.goto("/fno/calls");
-  const auto = page.getByRole("switch", { name: "Auto paper trade: Opening range breakout" });
+  await page.getByRole("button", { name: "Call settings" }).click();
+  const box = page.getByRole("dialog", { name: "Call settings" });
+  const auto = box.getByRole("switch", { name: "Auto paper trade: Opening range breakout" });
   await expect(auto).toHaveAttribute("aria-checked", "false");
   await auto.click();
   await expect(auto).toHaveAttribute("aria-checked", "true");
-  // history: each day opens to its calls with their P&L at 2 lots
+  const pause = box.getByRole("switch", { name: "Pause today" });
+  await pause.click();
+  await expect(pause).toHaveAttribute("aria-checked", "true");
+  await box.getByRole("button", { name: "Show all 3" }).click();
+  await expect(box.getByRole("switch", { name: "Auto paper trade: Rejection wick at a level" })).toBeVisible();
+  await page.mouse.click(20, 60);
+  await expect(auto).toHaveCount(0);
+
+  // history: each day opens to its calls with their money and P&L at 2 lots
+  if (isMobile) await page.getByRole("button", { name: "History" }).click();
   const day = page.getByTestId("history-2026-12-14");
-  await expect(day).toContainText("+₹1,109"); // the call -1,491 + the watch signal +2,600
-  await expect(page.getByText("-₹1,491")).toHaveCount(0);
-  await day.getByRole("button").click();
-  await expect(day.getByText("-₹1,491")).toBeVisible();
-  await expect(day).toContainText("VWAP reclaim +1");
+  await expect(day).toContainText("+₹1,109"); // the call −1,491 + the signal +2,600
+  await day.getByRole("button").first().click();
+  await expect(day.getByTestId("watch-70")).toContainText("+₹2,600");
+  await expect(day.getByTestId("watch-70")).toContainText("₹10,400 used");
   await page.getByTestId("history-filter").getByRole("button", { name: "Calls" }).click();
-  await expect(day).toContainText("-₹1,491");
-  // today's total at 2 lots (the open call is still running)
-  await expect(page.getByTestId("calls-sum").first()).toContainText("Today at 2 lots");
-  await expect(page.getByTestId("calls-sum").first()).toContainText("2 running");
+  await expect(day.getByTestId("watch-70")).toHaveCount(0);
   await page.getByLabel("History range").selectOption("custom");
   await expect(page.getByLabel("From date")).toBeVisible();
   await fits(page);

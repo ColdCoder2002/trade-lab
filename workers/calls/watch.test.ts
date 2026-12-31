@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { makePacket } from "../../lib/relay/packet-fixture";
 import type { Creds } from "../live/ticket";
-import { runApi } from "./index";
+import { link, runApi } from "./index";
 import {
   atFiveClose,
   crossed,
   inSession,
   nextAlarm,
   NIFTY,
+  RETRY_MS,
   Watcher,
   type AngelEvents,
   type RunIn,
@@ -105,6 +106,31 @@ describe("Watcher", () => {
     expect(f.w.socketUp).toBe(false);
   });
 
+  it("watches signals too: a call and a signal with the same id are both posted", async () => {
+    const signal: Watch = { kind: "watch", id: 7, side: "PE", stop: 26070, target: 25990 };
+    const both = [{ ...CALL, kind: "call" as const }, signal];
+    const f = setup([{ active: true, watch: both, ticket: "T" }, { active: true, watch: [signal] }]);
+    await f.w.alarm();
+    f.tick(26062); // the call's target
+    await vi.waitFor(() => expect(f.w.watch).toEqual([signal]));
+    f.tick(26071); // the signal's stop
+    expect(f.bodies.slice(1)).toEqual([{ tick: 26062 }, { tick: 26071 }]);
+  });
+
+  it("posts a crossing again when the API failed", async () => {
+    const f = setup([{ active: true, watch: [CALL], ticket: "T" }]);
+    await f.w.alarm();
+    f.run.mockRejectedValueOnce(new Error("down"));
+    f.tick(26062);
+    await vi.waitFor(() => expect(f.w.failures).toBe(1));
+    await Promise.resolve();
+    f.tick(26062); // too soon
+    expect(f.run).toHaveBeenCalledTimes(2);
+    f.at(ist(10, 0, 3) + RETRY_MS);
+    f.tick(26062);
+    expect(f.run).toHaveBeenCalledTimes(3);
+  });
+
   it("without a socket checks every minute (1-minute candles on the API)", async () => {
     const f = setup([{ active: true, watch: [CALL], ticket: "bad" }]);
     await f.w.alarm();
@@ -126,6 +152,15 @@ describe("Watcher", () => {
     f.run.mockRejectedValueOnce(new Error("down"));
     expect(await f.w.alarm()).toBe(ist(10, 1, 3));
     expect(f.w.failures).toBe(1);
+  });
+});
+
+describe("link", () => {
+  it("asks for ArrayBuffer messages before accepting (Cloudflare's default is Blob)", () => {
+    const seen: string[] = [];
+    const ws = { binaryType: "blob", accept: () => seen.push(ws.binaryType), addEventListener: vi.fn(), send: vi.fn(), close: vi.fn() };
+    link(ws as never, { message: vi.fn(), closed: vi.fn() });
+    expect(seen).toEqual(["arraybuffer"]);
   });
 });
 

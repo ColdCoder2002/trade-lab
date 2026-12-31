@@ -68,6 +68,9 @@ export type FnoTrip = {
   note: FnoNote | null;
 };
 
+/** The user's own paper trade of a call or signal; `exit` is null while they hold it. */
+export type FnoTrade = { price: string; qty: number; exit: string | null };
+
 export type FnoCall = {
   id: number;
   day: string;
@@ -94,7 +97,7 @@ export type FnoCall = {
   exit_price: string | null;
   r: string | null;
   test: boolean;
-  mine: { lots: number; skip: string; order_id: number | null; auto?: boolean } | null;
+  mine: { lots: number; skip: string; order_id: number | null; auto?: boolean; trade?: FnoTrade | null } | null;
   would?: string | null; // closed call: P&L before charges had your lots been bought
   token?: string;
   lot_size?: number;
@@ -121,7 +124,7 @@ export type FnoWatch = {
   max_entry: string | null;
   stop: string | null;
   target: string | null;
-  mine: { lots: number; skip: string; order_id: number | null };
+  mine: { lots: number; skip: string; order_id: number | null; trade?: FnoTrade | null };
   token?: string | null;
   lot_size?: number | null;
   status?: FnoCall["status"]; // as if bought at `entry`
@@ -145,11 +148,6 @@ export type FnoCalls = {
   small_lots?: number; // every card's result is shown at this many lots
 };
 
-/** P&L before charges of `lots` lots bought at `entry` and worth `price` now (or at the exit). */
-export function lotsPnl(entry: string | number, price: string | number, lots: number, lotSize: number): number {
-  return Math.round((Number(price) - Number(entry)) * lots * lotSize * 100) / 100;
-}
-
 export const CALL_STATUS: Record<FnoCall["status"], string> = {
   OPEN: "Open",
   TARGET: "Target hit",
@@ -157,33 +155,7 @@ export const CALL_STATUS: Record<FnoCall["status"], string> = {
   CLOSE: "Closed 15:15",
 };
 
-/** One card on the calls page's "Today": a call (with the strategies that agreed) or a watch signal. */
-export type TodayItem =
-  | { kind: "call"; ts: number; live: boolean; call: FnoCall; why: WatchWhy[] }
-  | { kind: "watch"; ts: number; live: boolean; watch: FnoWatch };
-
-/** Today's calls and watch signals, newest first, split into the ones that can still be
- * taken and the rest. A watch signal that made a call shows on the call; signals against
- * the trend are not shown. `callsOnly` hides the watch signals. */
-export function todayItems(d: FnoCalls, now: number, callsOnly = false): { live: TodayItem[]; earlier: TodayItem[] } {
-  const watch = d.watch ?? [];
-  const items: TodayItem[] = [];
-  for (const c of d.calls) {
-    if (c.day !== d.today) continue;
-    const linked = watch.find((w) => w.call_id === c.id);
-    const why = linked?.strategies ?? [{ key: c.strategy, name: c.strategy_name, tier: "live", reason: c.reason }];
-    items.push({ kind: "call", ts: c.at_ts, live: c.status === "OPEN" && now <= c.valid_till, call: c, why });
-  }
-  if (!callsOnly)
-    for (const w of watch) {
-      if (w.skipped || w.call_id !== null) continue;
-      items.push({ kind: "watch", ts: w.at_ts, live: now <= w.valid_till, watch: w });
-    }
-  items.sort((a, b) => b.ts - a.ts || (a.kind === "call" ? -1 : 1));
-  return { live: items.filter((i) => i.live), earlier: items.filter((i) => !i.live) };
-}
-
-/** Auto paper trade: the switches shown before "All 40" opens (the Telegram-on strategies,
+/** Auto paper trade: the switches shown before "Show all" opens (the Telegram-on strategies,
  * plus any the user has on). */
 export function autoShown(d: FnoCalls): FnoCalls["switches"] {
   const auto = new Set(d.auto ?? []);
@@ -305,47 +277,20 @@ export type FnoHistoryItem = {
   at_ts: number;
   side: "CE" | "PE";
   label: string;
-  name: string;
-  agree: number;
+  strategies: WatchWhy[];
+  entry: string;
+  stop: string | null;
+  target: string | null;
+  lot_size: number;
   status: FnoCall["status"];
+  exit_ts: number | null;
+  exit_price: string | null;
   r: string | null;
   small: string | null; // P&L before charges at the small lot size
   test?: boolean;
+  trade?: FnoTrade | null;
 };
 export type FnoHistory = { start: string; end: string; items: FnoHistoryItem[] };
 
 /** The history's ranges (the paper heatmap's, with "30 days" for the first). */
 export const CALL_RANGES: [HeatRange, string][] = HEAT_RANGES.map(([k, l]) => [k, k === "1m" ? "30 days" : l]);
-
-export type Tally = { pnl: number; won: number; lost: number; open: number; count: number };
-
-/** Total P&L of finished items (their `small`), how many won / lost, and how many still run. */
-export function tally(smalls: (string | null | undefined)[]): Tally {
-  const t: Tally = { pnl: 0, won: 0, lost: 0, open: 0, count: smalls.length };
-  for (const s of smalls) {
-    if (s == null) {
-      t.open += 1;
-      continue;
-    }
-    const n = Number(s);
-    t.pnl = Math.round((t.pnl + n) * 100) / 100;
-    if (n > 0) t.won += 1;
-    else if (n < 0) t.lost += 1;
-  }
-  return t;
-}
-
-/** History items by day, newest first, each day with its own tally. `callsOnly` drops the
- * watch signals. */
-export function historyDays(items: FnoHistoryItem[], callsOnly = false): { day: string; items: FnoHistoryItem[]; tally: Tally }[] {
-  const by = new Map<string, FnoHistoryItem[]>();
-  for (const i of items) {
-    if (callsOnly && i.kind !== "call") continue;
-    const list = by.get(i.day) ?? [];
-    list.push(i);
-    by.set(i.day, list);
-  }
-  return [...by.entries()]
-    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .map(([day, list]) => ({ day, items: list.sort((a, b) => b.at_ts - a.at_ts), tally: tally(list.map((i) => i.small)) }));
-}

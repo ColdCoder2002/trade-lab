@@ -23,6 +23,7 @@ from backend.fno.calls import decide
 from backend.fno.calls import service as calls
 from backend.fno.calls.market import AngelMarket
 from backend.fno.calls.service import SMALL_LOTS
+from backend.fno.calls.taken import Taken, taken
 from backend.fno.paper import service as paper
 from backend.fno.paper.orders import OrderError
 from backend.fno.paper.prices import AngelFnoPrices
@@ -50,6 +51,7 @@ class RunIn(BaseModel):
 
 
 class WatchOut(BaseModel):
+    kind: str  # call | watch: their ids overlap
     id: int
     side: str
     stop: Decimal
@@ -79,8 +81,8 @@ def _ticket(db: Session) -> str | None:
 
 @router.post("/api/cron/fno/calls/run", response_model=RunOut, dependencies=[Depends(require_cron)])
 def run(body: RunIn, db: Db, angel: Angel) -> RunOut:
-    """Just after each 5-minute close (and when a tick crosses an open call's level): check
-    open calls, then let the switched-on strategies look at the candle that just closed."""
+    """Just after each 5-minute close (and when a tick crosses an open level): check the
+    open calls and signals, then let the strategies look at the candle that just closed."""
     client = owner_client(db, angel)
     market = AngelMarket(client, calls.NIFTY.index_token) if client else None
 
@@ -98,7 +100,10 @@ def run(body: RunIn, db: Db, angel: Angel) -> RunOut:
     res = calls.run(db, market, paper.now_ts(), body.tick, body.backup, prices_for)
     out = RunOut(
         active=res.active,
-        watch=[WatchOut(id=w.id, side=w.side, stop=w.stop, target=w.target) for w in res.watch],
+        watch=[
+            WatchOut(kind=w.kind, id=w.id, side=w.side, stop=w.stop, target=w.target)
+            for w in res.watch
+        ],
         made=res.made,
         closed=res.closed,
         note=res.note,
@@ -127,11 +132,20 @@ def wake_watcher() -> None:
 # ---------- the calls page ----------
 
 
+class TradeOut(BaseModel):
+    """The user's own paper trade of a call or signal."""
+
+    price: Decimal
+    qty: int
+    exit: Decimal | None  # average sell price; None while they still hold it
+
+
 class MineOut(BaseModel):
     lots: int
     skip: str
     order_id: int | None
     auto: bool = False  # bought by the user's auto switch
+    trade: TradeOut | None = None
 
 
 class CallOut(BaseModel):
@@ -191,6 +205,7 @@ class WatchMineOut(BaseModel):
     lots: int
     skip: str
     order_id: int | None
+    trade: TradeOut | None = None
 
 
 class WatchSignalOut(BaseModel):
@@ -235,7 +250,12 @@ class CallsOut(BaseModel):
     small_lots: int = SMALL_LOTS
 
 
-def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
+def _trade(mine: dict[int, Taken], order_id: int | None) -> TradeOut | None:
+    t = mine.get(order_id) if order_id is not None else None
+    return TradeOut(price=t.price, qty=t.qty, exit=t.exit) if t else None
+
+
+def _call_out(c: FnoCall, mine: FnoCallSend | None, trades: dict[int, Taken]) -> CallOut:
     return CallOut(
         id=c.id,
         day=c.day,
@@ -263,7 +283,13 @@ def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
         r=c.r,
         test=c.test,
         mine=(
-            MineOut(lots=mine.lots, skip=mine.skip, order_id=mine.order_id, auto=mine.auto)
+            MineOut(
+                lots=mine.lots,
+                skip=mine.skip,
+                order_id=mine.order_id,
+                auto=mine.auto,
+                trade=_trade(trades, mine.order_id),
+            )
             if mine
             else None
         ),
@@ -274,17 +300,26 @@ def _call_out(c: FnoCall, mine: FnoCallSend | None) -> CallOut:
     )
 
 
-def _watch_out(w: FnoWatchSignal, mine: FnoWatchSend) -> WatchSignalOut:
+def _why(w: FnoWatchSignal, reason: bool = True) -> list[WhyOut]:
+    return [
+        WhyOut(
+            key=x["k"],
+            name=calls.strategy_name(x["k"]),
+            tier=x["t"],
+            reason=x["r"] if reason else "",
+        )
+        for x in json.loads(w.strategies)
+    ]
+
+
+def _watch_out(w: FnoWatchSignal, mine: FnoWatchSend, trades: dict[int, Taken]) -> WatchSignalOut:
     return WatchSignalOut(
         id=w.id,
         at_ts=w.at_ts,
         side=w.side,
         skipped=w.skipped,
         call_id=w.call_id,
-        strategies=[
-            WhyOut(key=x["k"], name=calls.strategy_name(x["k"]), tier=x["t"], reason=x["r"])
-            for x in json.loads(w.strategies)
-        ],
+        strategies=_why(w),
         valid_till=w.valid_till,
         spot=w.spot,
         stop_level=w.stop_level,
@@ -294,7 +329,12 @@ def _watch_out(w: FnoWatchSignal, mine: FnoWatchSend) -> WatchSignalOut:
         max_entry=w.max_entry,
         stop=w.stop,
         target=w.target,
-        mine=WatchMineOut(lots=mine.lots, skip=mine.skip, order_id=mine.order_id),
+        mine=WatchMineOut(
+            lots=mine.lots,
+            skip=mine.skip,
+            order_id=mine.order_id,
+            trade=_trade(trades, mine.order_id),
+        ),
         token=w.token,
         lot_size=w.lot_size,
         status=w.status,
@@ -345,9 +385,12 @@ def list_calls(found: Found, db: Db) -> CallsOut:
     on = calls.alert_switches(db)
     db.commit()
     sc = calls.score([c for c, _ in rows])
+    watch = calls.watch_for(db, user.id, today)
+    todays = [(c, m) for c, m in rows if c.day == today]
+    trades = taken(db, user.id, [m.order_id for _, m in todays] + [m.order_id for _, m in watch])
     return CallsOut(
-        calls=[_call_out(c, m) for c, m in rows if c.day == today],
-        watch=[_watch_out(w, m) for w, m in calls.watch_for(db, user.id, today)],
+        calls=[_call_out(c, m, trades) for c, m in todays],
+        watch=[_watch_out(w, m, trades) for w, m in watch],
         score=ScoreOut(calls=sc.calls, wins=sc.wins, avg_r=sc.avg_r, total_r=sc.total_r),
         switches=[
             SwitchOut(key=k, name=st.name, alerts=on.get(k, False)) for k, st in BY_KEY.items()
@@ -368,12 +411,18 @@ class HistoryItemOut(BaseModel):
     at_ts: int
     side: str
     label: str
-    name: str  # the call's strategy, or the watch signal's first one
-    agree: int  # strategies that agreed
+    strategies: list[WhyOut]  # that gave the signal (no reasons)
+    entry: Decimal
+    stop: Decimal | None
+    target: Decimal | None
+    lot_size: int
     status: str  # OPEN | TARGET | STOP | CLOSE
+    exit_ts: int | None
+    exit_price: Decimal | None
     r: Decimal | None
     small: Decimal | None  # P&L before charges at SMALL_LOTS
     test: bool = False
+    trade: TradeOut | None = None  # the user's own, if they took it
 
 
 class HistoryOut(BaseModel):
@@ -397,12 +446,27 @@ def history(
     user, _ = found
     if end < start or (end - start).days > MAX_HISTORY_DAYS:
         raise ApiError(400, "bad_range", "Pick a range of at most 3 years.")
-    items: list[HistoryItemOut] = []
-    for c, _m in db.execute(
+    sent = db.execute(
         select(FnoCall, FnoCallSend)
         .join(FnoCallSend, FnoCallSend.call_id == FnoCall.id)
         .where(FnoCallSend.user_id == user.id, FnoCall.day >= start, FnoCall.day <= end)
-    ):
+    ).all()
+    signals = db.execute(
+        select(FnoWatchSignal, FnoWatchSend)
+        .join(FnoWatchSend, FnoWatchSend.signal_id == FnoWatchSignal.id)
+        .where(
+            FnoWatchSend.user_id == user.id,
+            FnoWatchSignal.day >= start,
+            FnoWatchSignal.day <= end,
+            FnoWatchSignal.skipped.is_(False),
+            FnoWatchSignal.entry.is_not(None),
+        )
+    ).all()
+    agreed = {w.call_id: _why(w, reason=False) for w, _ in signals if w.call_id is not None}
+    trades = taken(db, user.id, [m.order_id for _, m in sent] + [s.order_id for _, s in signals])
+    items: list[HistoryItemOut] = []
+    for c, m in sent:
+        own = WhyOut(key=c.strategy, name=calls.strategy_name(c.strategy), tier="live", reason="")
         items.append(
             HistoryItemOut(
                 kind="call",
@@ -411,27 +475,23 @@ def history(
                 at_ts=c.at_ts,
                 side=c.side,
                 label=calls.label(c),
-                name=calls.strategy_name(c.strategy),
-                agree=1,
+                strategies=agreed.get(c.id) or [own],
+                entry=c.entry,
+                stop=c.stop,
+                target=c.target,
+                lot_size=c.lot_size,
                 status=c.status,
+                exit_ts=c.exit_ts,
+                exit_price=c.exit_price,
                 r=c.r,
                 small=_small(c.entry, c.exit_price, c.lot_size),
                 test=c.test,
+                trade=_trade(trades, m.order_id),
             )
         )
-    for w, _s in db.execute(
-        select(FnoWatchSignal, FnoWatchSend)
-        .join(FnoWatchSend, FnoWatchSend.signal_id == FnoWatchSignal.id)
-        .where(
-            FnoWatchSend.user_id == user.id,
-            FnoWatchSignal.day >= start,
-            FnoWatchSignal.day <= end,
-            FnoWatchSignal.skipped.is_(False),
-            FnoWatchSignal.call_id.is_(None),
-            FnoWatchSignal.entry.is_not(None),
-        )
-    ):
-        why = json.loads(w.strategies)
+    for w, s in signals:
+        if w.call_id is not None or w.entry is None or not w.lot_size:
+            continue  # shown on its call
         items.append(
             HistoryItemOut(
                 kind="watch",
@@ -440,15 +500,21 @@ def history(
                 at_ts=w.at_ts,
                 side=w.side,
                 label=calls.label(w),
-                name=calls.strategy_name(why[0]["k"]) if why else "",
-                agree=len(why),
+                strategies=_why(w, reason=False),
+                entry=w.entry,
+                stop=w.stop,
+                target=w.target,
+                lot_size=w.lot_size,
                 status=w.status,
+                exit_ts=w.exit_ts,
+                exit_price=w.exit_price,
                 r=(
                     decide.r_multiple(w.entry, w.stop, w.exit_price)
-                    if w.entry is not None and w.stop is not None and w.exit_price is not None
+                    if w.stop is not None and w.exit_price is not None
                     else None
                 ),
                 small=_small(w.entry, w.exit_price, w.lot_size),
+                trade=_trade(trades, s.order_id),
             )
         )
     items.sort(key=lambda i: (i.at_ts, i.kind == "call"), reverse=True)

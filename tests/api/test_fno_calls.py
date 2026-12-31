@@ -237,7 +237,8 @@ def test_calls_reach_the_friend_after_shadow_mode(
     ready.post(RUN, json={}, headers=AUTH)
     assert [m["chat"] for m in sent] == [11]  # the friend paused today
     [call] = friend.get("/api/fno/calls").json()["calls"]
-    assert call["mine"] == {"lots": 0, "skip": "paused", "order_id": None, "auto": False}
+    mine = call["mine"]
+    assert mine["lots"] == 0 and mine["skip"] == "paused" and mine["order_id"] is None
     assert "TEST" not in sent[0]["text"]
 
 
@@ -312,4 +313,5 @@ def test_a_closed_call_shows_its_result_at_2_lots(
     assert D(done["small"]) == want < 0
     [h] = ready.get(f"/api/fno/calls/history?from={DAY}&to={DAY}").json()["items"]
     assert h["kind"] == "call" and h["status"] == "STOP" and D(h["small"]) == want
-    assert h["name"] == "Test up" and h["test"] is True
+    assert [x["name"] for x in h["strategies"]] == ["Test up"] and h["test"] is True
+    assert h["exit_price"] == done["exit_price"] and h["exit_ts"] == done["exit_ts"]
