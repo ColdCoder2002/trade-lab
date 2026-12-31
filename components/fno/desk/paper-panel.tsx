@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ExitsForm, ModifyForm, PaperPopup, TradeDetails } from "@/components/fno/live/paper-sheets";
+import { ProductTag } from "@/components/fno/live/product-tag";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f2 } from "@/lib/fno/live";
 import { doneOrders, levelDistance, markPrice, openPnl, openTotal, optionName, pendingOrders, roleLabel, type FnoOrder, type FnoPosition } from "@/lib/fno/paper";
@@ -36,7 +37,7 @@ export function PaperPanel({
   if (!positions.length && !pending.length && !done.length) return null;
   const open = positions.filter((p) => p.qty !== 0).length;
   const total = openTotal(data, paper.prices);
-  const failed = paper.exit.error ?? paper.cancel.error;
+  const failed = paper.exit.error ?? paper.cancel.error ?? paper.convert.error;
 
   return (
     <section
@@ -93,55 +94,61 @@ function PositionRow({ p, paper, onOpen }: { p: FnoPosition; paper: FnoPaperApi;
   const live = p.qty ? openPnl(p, price) : 0;
   const pnl = live + Number(p.realized_today);
   const lots = Math.abs(p.qty) / p.lot_size;
-  const exiting = paper.exit.isPending && paper.exit.variables?.token === p.token;
+  const exiting = paper.exit.isPending && paper.exit.variables?.token === p.token && paper.exit.variables.product === p.product;
+  const holding = paper.convert.isPending && paper.convert.variables === p.token;
   const [sheet, setSheet] = useState<"exits" | "details" | null>(null);
   const small = "rounded-md border border-f-ln2 px-2 py-0.5 font-bold text-f-mu hover:text-f-tx";
   return (
-    <div className={`flex items-center gap-2 border-b border-f-ln py-1.5 text-xs last:border-0 ${p.qty ? "" : "opacity-70"}`}>
-      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left" title="Open its chart">
-        <b className="block truncate text-[12.5px]">
-          {optionName(p.strike, p.opt)}{" "}
-          <span className={p.qty > 0 ? "text-f-up" : p.qty < 0 ? "text-f-dn" : "text-f-z"}>{p.qty ? `${p.qty > 0 ? "+" : "−"}${lots} lot${lots === 1 ? "" : "s"}` : "closed"}</span>
-        </b>
-        <span className={`${NUM} text-[11px] text-f-z`}>
-          {product(p.product)}
-          {p.qty !== 0 && p.avg !== null && ` · ${f2(p.avg)} → ${price === null ? "—" : f2(price)}`}
-        </span>
-        {p.qty !== 0 && (p.stop !== null || p.target !== null) && (
-          <span className={`${NUM} block truncate text-[10.5px] text-f-z`}>
-            {p.stop !== null && (
-              <>
-                {p.trail !== null ? "Trail SL" : "SL"} {f2(p.stop)} <span className="text-f-dn">({levelDistance(p, p.stop)})</span>
-              </>
-            )}
-            {p.stop !== null && p.target !== null && " · "}
-            {p.target !== null && (
-              <>
-                T {f2(p.target)} <span className="text-f-up">({levelDistance(p, p.target)})</span>
-              </>
-            )}
-          </span>
-        )}
+    <div className={`border-b border-f-ln py-1.5 text-xs last:border-0 ${p.qty ? "" : "opacity-70"}`} data-testid="position-row">
+      <button type="button" onClick={onOpen} className="flex w-full items-center gap-1.5 whitespace-nowrap text-left" title="Open its chart">
+        <b className="truncate text-[12.5px]">{optionName(p.strike, p.opt)}</b>
+        <b className={p.qty > 0 ? "text-f-up" : p.qty < 0 ? "text-f-dn" : "text-f-z"}>{p.qty ? `${p.qty > 0 ? "+" : "−"}${lots} lot${lots === 1 ? "" : "s"}` : "closed"}</b>
+        {p.qty !== 0 && <ProductTag product={p.product} />}
+        <b className={`${NUM} ml-auto ${tone(pnl)}`}>{inr(pnl)}</b>
       </button>
-      <b className={`${NUM} ${tone(pnl)}`}>{inr(pnl)}</b>
-      {p.qty !== 0 ? (
-        <button type="button" onClick={() => setSheet("exits")} className={small} title="Stop loss / target">
-          SL/T
-        </button>
-      ) : (
-        <button type="button" onClick={() => setSheet("details")} className={small}>
-          Details
-        </button>
-      )}
-      {p.qty !== 0 && (
-        <button
-          type="button"
-          disabled={exiting}
-          onClick={() => paper.exit.mutate({ token: p.token, product: p.product })}
-          className="rounded-md border border-f-ln2 px-2 py-0.5 font-bold text-f-mu hover:border-f-dn hover:text-f-dn disabled:opacity-50"
-        >
-          {exiting ? "…" : "Exit"}
-        </button>
+      <div className="mt-1 flex items-center gap-1.5 whitespace-nowrap">
+        <span className={`${NUM} min-w-0 flex-1 truncate text-[11px] text-f-z`}>
+          {p.qty === 0 ? product(p.product) : p.avg !== null && `${f2(p.avg)} → ${price === null ? "—" : f2(price)}`}
+        </span>
+        {p.qty !== 0 && p.product === "MIS" && paper.canConvert && (
+          <button type="button" disabled={holding} onClick={() => paper.convert.mutate(p.token)} className={`${small} disabled:opacity-50`}>
+            {holding ? "…" : "Hold overnight"}
+          </button>
+        )}
+        {p.qty !== 0 ? (
+          <button type="button" onClick={() => setSheet("exits")} className={small} title="Stop loss / target">
+            SL/T
+          </button>
+        ) : (
+          <button type="button" onClick={() => setSheet("details")} className={small}>
+            Details
+          </button>
+        )}
+        {p.qty !== 0 && (
+          <button
+            type="button"
+            disabled={exiting}
+            onClick={() => paper.exit.mutate({ token: p.token, product: p.product })}
+            className="rounded-md border border-f-ln2 px-2 py-0.5 font-bold text-f-mu hover:border-f-dn hover:text-f-dn disabled:opacity-50"
+          >
+            {exiting ? "…" : "Exit"}
+          </button>
+        )}
+      </div>
+      {p.qty !== 0 && (p.stop !== null || p.target !== null) && (
+        <span className={`${NUM} block truncate text-[10.5px] text-f-z`}>
+          {p.stop !== null && (
+            <>
+              {p.trail !== null ? "Trail SL" : "SL"} {f2(p.stop)} <span className="text-f-dn">({levelDistance(p, p.stop)})</span>
+            </>
+          )}
+          {p.stop !== null && p.target !== null && " · "}
+          {p.target !== null && (
+            <>
+              T {f2(p.target)} <span className="text-f-up">({levelDistance(p, p.target)})</span>
+            </>
+          )}
+        </span>
       )}
       <PaperPopup open={sheet !== null} onClose={() => setSheet(null)} label={sheet === "exits" ? "Stop loss and target" : "Trade details"} phone={false}>
         {sheet === "exits" ? <ExitsForm p={p} ltp={price} paper={paper} onDone={() => setSheet(null)} /> : <TradeDetails token={p.token} product={p.product} strike={p.strike} opt={p.opt} />}

@@ -35,6 +35,8 @@
   --color-f-pe: var(--f-pe);
   --color-f-up: var(--f-up);
   --color-f-dn: var(--f-dn);
+  --color-f-day: var(--f-day);
+  --color-f-nite: var(--f-nite);
   --color-ink-bg: var(--ink-bg);
   --color-ink-surface: var(--ink-surface);
   --color-ink-raised: var(--ink-raised);
@@ -147,6 +149,8 @@ body {
   --f-pe: #34d399;
   --f-up: #22c55e;
   --f-dn: #ef4444;
+  --f-day: #fbbf24;
+  --f-nite: #818cf8;
 }
 
 :root[data-theme="light"] {
@@ -165,6 +169,8 @@ body {
   --f-pe: #059669;
   --f-up: #16a34a;
   --f-dn: #dc2626;
+  --f-day: #b45309;
+  --f-nite: #4f46e5;
   --background: #f6f7f9;
   --foreground: #18181b;
   color-scheme: light;

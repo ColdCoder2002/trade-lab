@@ -5,13 +5,28 @@ from datetime import date
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.analytics.patterns.edge import edges
-from backend.db.models import PatternAlert, PatternEdge, PatternHit, TelegramLink, User
+from backend.db.models import (
+    PatternAlert,
+    PatternEdge,
+    PatternHit,
+    PatternSignal,
+    TelegramLink,
+    User,
+)
 from backend.integrations import telegram
-from backend.services import alerts, candles, instruments, pattern_alerts, pattern_journal, series
+from backend.services import (
+    alerts,
+    candles,
+    instruments,
+    pattern_alerts,
+    pattern_journal,
+    pattern_scan,
+    series,
+)
 from backend.services.pattern_edges import bars_of, dumps
 from tests.api.test_patterns import history
 
@@ -126,6 +141,52 @@ def test_announce_then_bought_then_target(session_factory: sessionmaker[Session]
     with session_factory() as db:
         a = db.scalar(select(PatternAlert))
         assert a is not None and a.status == "target"
+
+
+def test_old_signals_cost_no_queries(session_factory: sessionmaker[Session], bot: Bot) -> None:
+    """A query and a commit per announced signal made the job time out (28-30 Dec 2026)."""
+    seed(session_factory, N)
+    night(session_factory, N, DAYS[N - 1])
+
+    def count(extra: int) -> int:
+        with session_factory() as db:
+            candles.save(db, "2885", pattern_scan.TAIL, ROWS[N - 80 : N])  # as the scan leaves it
+            for i in range(extra):  # more signals already announced, nothing new on them
+                sig = PatternSignal(
+                    token="2885",  # noqa: S106
+                    symbol="RELIANCE",
+                    pattern="hammer",
+                    formed=DAYS[i],
+                    rank=1,
+                    edge_avg=1,
+                    edge_trades=9,
+                    edge_win=60,
+                    checks=None,
+                    done=True,
+                )
+                db.add(sig)
+                db.flush()
+                key = pattern_alerts.status_key(None)
+                db.add(
+                    PatternAlert(
+                        signal_id=sig.id, user_id=1, chat_id=555, message_id=900 + i, status=key
+                    )
+                )
+            db.commit()
+        n = [0]
+
+        def spy(*_a: Any) -> None:
+            n[0] += 1
+
+        engine = session_factory.kw["bind"]
+        event.listen(engine, "before_cursor_execute", spy)
+        with session_factory() as db:
+            res = pattern_alerts.run(db, DAYS[N - 1], NAMES)
+        event.remove(engine, "before_cursor_execute", spy)
+        assert (res.sent, res.edited, res.replies) == (0, 0, 0)
+        return n[0]
+
+    assert count(0) == count(20)
 
 
 def test_late_linked_friend_gets_the_catch_up_and_summary_alone(

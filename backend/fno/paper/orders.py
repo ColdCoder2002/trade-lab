@@ -247,6 +247,57 @@ def exit_position(
     return row
 
 
+def _put_exits(
+    db: Session,
+    user_id: int,
+    c: Contract,
+    product: Product,
+    qty: int,
+    stop: Decimal | None,
+    target: Decimal | None,
+    trail: Decimal | None,
+    ltp: Decimal,
+    day: clock.Day,
+    now: int,
+    w: Wallet,
+) -> None:
+    """One stop loss and / or target covering a whole position (`qty` negative = short)."""
+    stamp = w.stamp(now)
+    legs: list[tuple[str, str, Decimal | None, Decimal | None, Decimal | None]] = []
+    if target is not None:
+        legs.append(("TARGET", "LIMIT", target, None, None))
+    if stop is not None:
+        legs.append(("STOP", "SLM", None, stop, trail))
+    for role, kind, price, trigger, step in legs:
+        db.add(
+            w.order(
+                user_id=user_id,
+                token=c.token,
+                symbol=c.symbol,
+                opt=c.opt,
+                strike=c.strike,
+                expiry=c.expiry,
+                lot_size=c.lot_size,
+                side="sell" if qty > 0 else "buy",
+                product=product,
+                kind=kind,
+                role=role,
+                qty=abs(qty),
+                price=price,
+                trigger=trigger,
+                trail=step,
+                ref_price=ltp,
+                status="OPEN",
+                reason="",
+                valid_day=day.day if product == "MIS" else None,
+                active_from=max(now, day.open),
+                source="manual",
+                placed_at=stamp,
+                updated_at=stamp,
+            )
+        )
+
+
 def convert(
     db: Session,
     user_id: int,
@@ -256,28 +307,59 @@ def convert(
     w: Wallet = PAPER,
 ) -> None:
     """Hold an intraday (MIS) position overnight: its fills of today, and its stop loss /
-    target, become NRML, so the 15:15 square-off leaves it open. Same margin, no charges."""
-    service.sync(db, user_id, prices, now, extra=(token,), commit=False, w=w)
+    target, become NRML, so the 15:15 square-off leaves it open. Same margin, no charges.
+    Lots of the same option already held overnight are joined: one position with one stop loss
+    and target, the overnight ones (the intraday ones when it had none)."""
+    first = service.sync(db, user_id, prices, now, extra=(token,), commit=False, w=w)
     acc = service.account(db, user_id, w)
     today = clock.ist_day(now)
     book = service.build_book(db, user_id, acc.opening, today, w)
     pos = book.positions.get((token, "MIS"))
     if pos is None or pos.qty == 0:
         raise OrderError("No open intraday position in this option.")
-    if book.qty(token, "NRML"):
-        raise OrderError("You already hold this option overnight. Exit one of the two first.")
+    held = book.qty(token, "NRML")
+    if held * pos.qty < 0:
+        raise OrderError("You hold the opposite side overnight. Exit one of the two first.")
     day, after_hours = clock.order_window(now)
     if after_hours or now >= day.square_off:
         raise OrderError("Intraday positions can be held overnight only before 15:15.")
     stamp = w.stamp(now)
-    for f in service.fills(db, user_id, w):
-        if f.token == token and f.product == "MIS" and f.day == today:
-            f.product = "NRML"
-            parent = db.get(w.order, f.order_id)
-            if parent is not None:
-                parent.product = "NRML"
-    for r in service.live_orders(db, user_id, w):
-        if r.token == token and r.product == "MIS" and r.role in CLOSING_ROLES:
+    # read here, not through service.fills: those are kept copies, a change to them is not saved
+    mine = select(w.fill).where(
+        w.fill.user_id == user_id,
+        w.fill.token == token,
+        w.fill.product == "MIS",
+        w.fill.day == today,
+    )
+    for f in db.scalars(mine):
+        f.product = "NRML"
+        parent = db.get(w.order, f.order_id)
+        if parent is not None:
+            parent.product = "NRML"
+    live = [r for r in service.live_orders(db, user_id, w) if r.token == token]
+    exits = [r for r in live if r.role in ("STOP", "TARGET")]
+    if held and exits:
+        keep = [r for r in exits if r.product == "NRML"] or exits
+        stop = next((r for r in keep if r.role == "STOP"), None)
+        target = next((r for r in keep if r.role == "TARGET"), None)
+        for r in exits:
+            r.status, r.reason, r.updated_at = "CANCELLED", "Joined with the overnight lots", stamp
+        _put_exits(
+            db,
+            user_id,
+            pos.contract,
+            "NRML",
+            held + pos.qty,
+            stop.trigger if stop else None,
+            target.price if target else None,
+            stop.trail if stop else None,
+            (first.quotes.get(token) or _quote(prices, token)).ltp,
+            day,
+            now,
+            w,
+        )
+    for r in live:
+        if r.status in LIVE and r.product == "MIS" and r.role in CLOSING_ROLES:
             r.product, r.updated_at = "NRML", stamp
             if r.role in ("STOP", "TARGET"):
                 r.valid_day = None  # good till the position closes, like other overnight exits
@@ -315,39 +397,7 @@ def set_exits(
     for r in service.live_orders(db, user_id, w):
         if r.token == token and r.product == product and r.role in ("STOP", "TARGET"):
             r.status, r.reason, r.updated_at = "CANCELLED", "Changed by you", stamp
-    legs: list[tuple[str, str, Decimal | None, Decimal | None, Decimal | None]] = []
-    if target is not None:
-        legs.append(("TARGET", "LIMIT", target, None, None))
-    if stop is not None:
-        legs.append(("STOP", "SLM", None, stop, trail))
-    for role, kind, price, trigger, step in legs:
-        db.add(
-            w.order(
-                user_id=user_id,
-                token=c.token,
-                symbol=c.symbol,
-                opt=c.opt,
-                strike=c.strike,
-                expiry=c.expiry,
-                lot_size=c.lot_size,
-                side="sell" if pos.qty > 0 else "buy",
-                product=product,
-                kind=kind,
-                role=role,
-                qty=abs(pos.qty),
-                price=price,
-                trigger=trigger,
-                trail=step,
-                ref_price=q.ltp,
-                status="OPEN",
-                reason="",
-                valid_day=day.day if product == "MIS" else None,
-                active_from=max(now, day.open),
-                source="manual",
-                placed_at=stamp,
-                updated_at=stamp,
-            )
-        )
+    _put_exits(db, user_id, c, product, pos.qty, stop, target, trail, q.ltp, day, now, w)
     db.flush()
     service.sync(db, user_id, prices, now, w=w)
 

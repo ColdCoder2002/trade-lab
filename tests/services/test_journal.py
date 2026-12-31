@@ -1,11 +1,13 @@
 """Signal Journal rule v2: results, exits, size segment, recording and own picks."""
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.db.models import BoardDay, BoardRow, Instrument, JournalEntry
@@ -202,3 +204,48 @@ def test_fill_and_own_picks(session_factory: sessionmaker[Session]) -> None:
         tcs = db.query(Instrument).filter_by(symbol="TCS").one()
         with pytest.raises(ValueError):
             journal.add_manual(db, 1, tcs, "bull", D(3), None, "no candles")
+
+
+@contextmanager
+def statements(factory: sessionmaker[Session]) -> Iterator[list[str]]:
+    """Every statement sent to the database (each one is a round trip for the nightly job)."""
+    seen: list[str] = []
+
+    def spy(_c: object, _cur: object, sql: str, *_a: object) -> None:
+        seen.append(sql)
+
+    engine = factory.kw["bind"]
+    event.listen(engine, "before_cursor_execute", spy)
+    try:
+        yield seen
+    finally:
+        event.remove(engine, "before_cursor_execute", spy)
+
+
+def test_nightly_fill_does_not_query_per_row(session_factory: sessionmaker[Session]) -> None:
+    """The job runs far from the database: with a query per open row it grew past its time
+    limit and held back that evening's Telegram messages (30 Dec 2026)."""
+    seed_instruments(session_factory)
+    days = trading_days(D0, 25)
+    with session_factory() as db:
+        for token in ("2885", "11536", "3045"):
+            candles.save(
+                db, token, "1d", [bar(days[0], 100, 101, 99, 100), *path(100, 1, 24, days[1])]
+            )
+        candles.save(db, "99926012", "1d", path(1000, 1, 25, D0))
+        db.commit()
+        for d in days[:12]:
+            board(db, d, {"2885": 80, "11536": 70, "3045": 60})
+            journal.record_board(db, d)
+    candles.forget_memory()
+    with session_factory() as db, statements(session_factory) as seen:
+        assert journal.fill(db) == 36
+    assert len(seen) <= 5, seen
+    with session_factory() as db:
+        rows = db.query(JournalEntry).order_by(JournalEntry.id).all()
+        first = rows[0]
+        assert (first.r5, first.r10, first.r20, first.status) == (500, 1000, 2000, "open")
+        assert first.updated_at is not None and all(e.entry_price for e in rows)
+    with session_factory() as db, statements(session_factory) as seen:
+        journal.fill(db)  # nothing new: nothing is written
+    assert not [q for q in seen if q.startswith("UPDATE")]

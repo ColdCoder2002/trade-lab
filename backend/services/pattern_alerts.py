@@ -246,23 +246,26 @@ def run(db: Session, today: date, names: dict[str, str]) -> AlertResult:
     views, latest = view.listing(db, names)
     sent = edited = replies = 0
     touched: set[int] = set()  # chats that got something tonight
+    # read once: a query or a commit per old signal made the job outgrow its time limit
+    known: dict[int, dict[int, PatternAlert]] = {}
+    for a in db.scalars(select(PatternAlert)):
+        known.setdefault(a.signal_id, {})[a.user_id] = a
     for v in views:
         s = v.signal
         fresh = (today - s.formed).days <= NEW_DAYS and not s.done
         key = status_key(v.trades.get(ALERTS))
-        have = {
-            a.user_id: a
-            for a in db.scalars(select(PatternAlert).where(PatternAlert.signal_id == s.id))
-        }
-        if not have and not fresh:
-            continue
+        have = known.get(s.id, {})
+        if not any(
+            have[user_id].status != key if user_id in have else fresh for user_id, _ in chats
+        ):
+            continue  # nothing to send or edit
         plan: Plan | None = None
         if v.trades.get(ALERTS) is None or v.trades[ALERTS].row.status == "waiting":
             plan = plan_for(db, s)
         text = alert_text(db, v, plan, why=False)
         for user_id, chat in chats:
-            a = have.get(user_id)
-            if a is None:
+            mine = have.get(user_id)
+            if mine is None:
                 if not fresh:
                     continue
                 mid = telegram.send_message(chat, text, buttons(s, False))
@@ -279,13 +282,13 @@ def run(db: Session, today: date, names: dict[str, str]) -> AlertResult:
                     sent += 1
                     touched.add(chat)
                 continue
-            if a.status == key:
+            if mine.status == key:
                 continue
-            before = a.status.split(":")[0]
+            before = mine.status.split(":")[0]
             after = key.split(":")[0]
-            if telegram.edit_message(a.chat_id, a.message_id, text, buttons(s, False)):
+            if telegram.edit_message(mine.chat_id, mine.message_id, text, buttons(s, False)):
                 edited += 1
-                touched.add(a.chat_id)
+                touched.add(mine.chat_id)
             notes = []
             if before == "waiting" and after != "waiting":
                 notes.append(bought_text(v))  # None when it was never bought
@@ -293,12 +296,12 @@ def run(db: Session, today: date, names: dict[str, str]) -> AlertResult:
                 notes.append(exit_text(v))
             for note in notes:
                 if note is not None and telegram.send_message(
-                    a.chat_id, note, reply_to=a.message_id
+                    mine.chat_id, note, reply_to=mine.message_id
                 ):
                     replies += 1
-                    touched.add(a.chat_id)
-            a.status = key
-            a.sent_at = utcnow()
+                    touched.add(mine.chat_id)
+            mine.status = key
+            mine.sent_at = utcnow()
         db.commit()
     summaries = 0
     if touched:

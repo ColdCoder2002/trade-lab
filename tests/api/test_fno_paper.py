@@ -1,12 +1,14 @@
 """F&O paper API: login required, orders with exits, cancel, exit, stop fills on a later
 sync, per-user isolation, reset rule, after-close reconciliation."""
 
+import copy
 from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.fno.paper import service
+from backend.services import append_only
 from tests.conftest import FakeAngel
 from tests.fno.helpers import chain
 from tests.fno.paper.helpers import DAY, at
@@ -232,12 +234,79 @@ def test_hold_an_intraday_position_overnight(
     assert {o["product"] for o in snap["orders"] if o["role"] == "ENTRY"} == {"NRML"}
     assert snap["wallet"] == before["snapshot"]["wallet"]  # same money: no charges, same margin
 
-    # nothing intraday is left, and a second intraday buy can't be merged into it
     again = ready.post(url, json={"token": CE}).json()
     assert "No open intraday position" in again["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("overnight", "intraday", "kept"),
+    [
+        ({"stop": "80", "target": "130"}, {"stop": "90"}, ("80.00", "130.00")),
+        ({}, {"stop": "90", "target": "120"}, ("90.00", "120.00")),
+        ({}, {}, (None, None)),
+    ],
+)
+def test_more_lots_join_the_ones_held_overnight(
+    ready: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_angel: FakeAngel,
+    overnight: dict[str, str],
+    intraday: dict[str, str],
+    kept: tuple[str | None, str | None],
+) -> None:
+    url = "/api/fno/paper/convert"
+    ready.post("/api/fno/paper/orders", json=BUY | {"lots": 4} | overnight)
+    ready.post(url, json={"token": CE})
+    ready.post("/api/fno/paper/orders", json=BUY | {"lots": 2} | intraday)
+    snap = ready.post(url, json={"token": CE}).json()
+    [pos] = [p for p in snap["positions"] if p["qty"]]
+    assert (pos["product"], pos["qty"], pos["stop"], pos["target"]) == ("NRML", 390, *kept)
+    live = [o for o in snap["orders"] if o["status"] == "OPEN"]
+    assert {o["qty"] for o in live} <= {390} and len(live) == sum(k is not None for k in kept)
+
+    # one stop loss closes all six and takes the target with it
+    fake_angel.quotes[CE] = {"ltp": 70, "close": 90, "depth": depth(69.5, 70.5)}
+    monkeypatch.setattr(service, "now_ts", lambda: at(10, 1))
+    snap = ready.post("/api/fno/paper/sync").json()
+    left = sum(p["qty"] for p in snap["positions"])
+    assert left == (390 if kept[0] is None else 0)
+    if not left:
+        assert not [o for o in snap["orders"] if o["status"] == "OPEN"]
+
+
+def test_opposite_sides_are_not_joined(ready: TestClient) -> None:
     ready.post("/api/fno/paper/orders", json=BUY)
-    both = ready.post(url, json={"token": CE}).json()
-    assert "already hold this option overnight" in both["error"]["message"]
+    ready.post("/api/fno/paper/convert", json={"token": CE})
+    ready.post("/api/fno/paper/orders", json=BUY | {"side": "sell"})
+    res = ready.post("/api/fno/paper/convert", json={"token": CE}).json()
+    assert "opposite side" in res["error"]["message"]
+
+
+@pytest.mark.parametrize("other", ["fresh", "stale"])
+def test_square_off_leaves_the_lots_held_overnight(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch, other: str
+) -> None:
+    """4 lots bought intraday and held overnight, then 2 more bought intraday: 15:15 closes
+    only the 2, also in another server process (a fresh one, or one that read the fills
+    before the change)."""
+    ready.post("/api/fno/paper/orders", json=BUY | {"lots": 4})
+    before = {
+        k: [copy.copy(r) for r in v]
+        for k, v in append_only._HELD.items()  # what the other process still holds
+    }
+    assert before
+    ready.post("/api/fno/paper/convert", json={"token": CE})
+    service.forget_fills()
+    if other == "stale":
+        append_only._HELD.update(before)
+    snap = ready.post("/api/fno/paper/orders", json=BUY | {"lots": 2}).json()["snapshot"]
+    assert {p["product"]: p["qty"] for p in snap["positions"]} == {"NRML": 260, "MIS": 130}
+
+    monkeypatch.setattr(service, "now_ts", lambda: at(15, 16))
+    snap = ready.post("/api/fno/paper/sync").json()
+    assert {p["product"]: p["qty"] for p in snap["positions"] if p["qty"]} == {"NRML": 260}
+    closed = [o for o in snap["orders"] if o["role"] == "SQUAREOFF"]
+    assert [(o["product"], o["qty"]) for o in closed] == [("MIS", 130)]
 
 
 def test_hold_overnight_only_before_the_square_off(

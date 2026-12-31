@@ -35,6 +35,8 @@ runs:
       run: pip install --quiet -r requirements.txt uvicorn==0.54.0
     - name: Start the API
       shell: bash
+      env:
+        DB_KEEP_OPEN: "1" # one connection for the whole job, not a new one per commit
       run: |
         log="$RUNNER_TEMP/api.log"
         nohup python -m uvicorn api.index:app --host 127.0.0.1 --port 8000 --log-level warning > "$log" 2>&1 &

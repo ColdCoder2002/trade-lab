@@ -194,14 +194,14 @@ test("F&O live page: phone home, chain, option sheet, order page and paper trade
   await expect(page.getByTestId("phone-pnl")).toHaveCount(0);
 
   // stop loss and target added to the open position
-  await card.getByRole("button", { name: "Add SL / Target" }).click();
+  await card.getByRole("button", { name: "SL / Target" }).click();
   const exits = page.getByTestId("exits-form");
   await exits.getByLabel("Stop loss", { exact: true }).fill("80");
   await exits.getByLabel("Target", { exact: true }).fill("130");
   await exits.getByTestId("save-exits").click();
   await expect(card).toContainText("Target 130.00");
 
-  await card.getByRole("button", { name: "Exit at market" }).click();
+  await card.getByRole("button", { name: "Exit", exact: true }).click();
   await expect(card).toHaveCount(0);
 
   // a closed trade opens its details: prices, what closed it, each charge

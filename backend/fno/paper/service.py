@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import cast
 
-from sqlalchemy import Select, delete, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -118,7 +118,10 @@ def fills(db: Session, user_id: int, w: Wallet = PAPER) -> list[FnoFillCols]:
     def order(f: FnoFillCols) -> tuple[int, ...]:
         return (f.id,) if w.sim else (f.ts, f.id)
 
-    return append_only.rows(db, w.fill, user_id, order)
+    # holding a position overnight changes its fills' product (orders.convert)
+    overnight = func.count(w.fill.id).filter(w.fill.product == "NRML")
+    mark = (overnight, lambda rs: sum(1 for f in rs if f.product == "NRML"))
+    return append_only.rows(db, w.fill, user_id, order, mark)
 
 
 def forget_fills(user_id: int | None = None) -> None:

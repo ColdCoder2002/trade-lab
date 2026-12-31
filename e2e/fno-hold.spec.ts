@@ -29,20 +29,15 @@ async function setup(page: Page) {
   await page.goto("/fno");
 }
 
-test("an intraday position is held overnight from its SL / target sheet", async ({ page, isMobile }) => {
+test("an intraday position is held overnight from its row", async ({ page, isMobile }) => {
   await setup(page);
-  if (isMobile) {
-    await page.getByTestId("position-card").getByRole("button", { name: /SL \/ Target/ }).click();
-  } else {
-    await page.getByTestId("paper-panel").getByRole("button", { name: "SL/T" }).click();
-  }
-  const hold = page.getByTestId("hold-overnight");
-  await expect(hold).toContainText("Closes by itself at 3:15 PM");
+  const where = isMobile ? page.getByTestId("position-card") : page.getByTestId("paper-panel");
+  await expect(where.getByTestId("product-tag")).toHaveText("Closes 3:15 PM");
+  const hold = where.getByRole("button", { name: "Hold overnight" });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/hold-${isMobile ? "phone" : "pc"}-before.png` });
 
-  await hold.getByRole("button", { name: "Hold overnight" }).click();
-  const where = isMobile ? page.getByTestId("position-card") : page.getByTestId("paper-panel");
-  await expect(where).toContainText("Overnight");
-  await expect(page.getByTestId("hold-overnight")).toHaveCount(0); // nothing intraday left
+  await hold.click();
+  await expect(where.getByTestId("product-tag")).toHaveText("Overnight");
+  await expect(hold).toHaveCount(0); // nothing intraday left
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/hold-${isMobile ? "phone" : "pc"}-after.png` });
 });

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ExitsForm, ModifyForm, PaperPopup, TradeDetails } from "@/components/fno/live/paper-sheets";
+import { ProductTag } from "@/components/fno/live/product-tag";
 import { NUM, pnlText, pnlTone } from "@/components/fno/phone/ui";
 import type { FnoPaperApi } from "@/hooks/use-fno-paper";
 import { f2 } from "@/lib/fno/live";
@@ -20,7 +21,9 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
   const price = markPrice(p, paper.prices);
   const pnl = openPnl(p, price) + Number(p.realized_today);
   const at = exitProgress(p, price);
-  const exiting = paper.exit.isPending && paper.exit.variables?.token === p.token;
+  const exiting = paper.exit.isPending && paper.exit.variables?.token === p.token && paper.exit.variables.product === p.product;
+  const hold = p.product === "MIS" && paper.canConvert;
+  const holding = paper.convert.isPending && paper.convert.variables === p.token;
   const long = p.qty > 0;
   const [edit, setEdit] = useState(false);
   return (
@@ -29,7 +32,7 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
         <div className="min-w-0">
           <b className="block truncate text-[15px]">{optionName(p.strike, p.opt)}</b>
           <span className="text-xs text-f-z">
-            <span className={long ? "text-f-up" : "text-f-dn"}>{long ? "Bought" : "Sold"}</span> {lotsText(p.qty, p.lot_size)} · {productText(p.product)}
+            <span className={long ? "text-f-up" : "text-f-dn"}>{long ? "Bought" : "Sold"}</span> {lotsText(p.qty, p.lot_size)} <ProductTag product={p.product} />
           </span>
         </div>
         <div className="text-right">
@@ -68,9 +71,14 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
           )}
         </div>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className={`mt-3 grid gap-2 whitespace-nowrap ${hold ? "grid-cols-3" : "grid-cols-2"}`}>
+        {hold && (
+          <button type="button" disabled={holding} onClick={() => paper.convert.mutate(p.token)} className="rounded-[11px] border border-f-ln2 py-2 text-[12.5px] font-bold text-f-mu disabled:opacity-50">
+            {holding ? "…" : "Hold overnight"}
+          </button>
+        )}
         <button type="button" onClick={() => setEdit(true)} className="rounded-[11px] border border-f-ln2 py-2 text-[13px] font-bold text-f-mu">
-          {p.stop !== null || p.target !== null ? "Edit SL / Target" : "Add SL / Target"}
+          {hold ? "SL / Target" : p.stop !== null || p.target !== null ? "Edit SL / Target" : "Add SL / Target"}
         </button>
         <button
           type="button"
@@ -78,7 +86,7 @@ export function PositionCard({ p, paper, onOpen }: { p: FnoPosition; paper: FnoP
           onClick={() => paper.exit.mutate({ token: p.token, product: p.product })}
           className="rounded-[11px] border border-f-ln2 py-2 text-[13px] font-bold text-f-mu disabled:opacity-50"
         >
-          {exiting ? "Exiting…" : "Exit at market"}
+          {exiting ? "Exiting…" : hold ? "Exit" : "Exit at market"}
         </button>
       </div>
       <PaperPopup open={edit} onClose={() => setEdit(false)} label="Stop loss and target" phone>

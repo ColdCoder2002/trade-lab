@@ -389,7 +389,7 @@ Build order (owner 2026-12-02): a thin but complete loop first (data → a few s
 - Paper fill slippage (owner 2026-11-27): optional small slippage (e.g. 0.05%) on paper fills so results are more realistic; off by default, shown in the trade details.
 - Telegram bot stays silent to strangers (owner 2026-11-28): reply only to linked chats and valid `/start CODE` messages; unknown chats get no answer.
 - Move existing equity code into its own `backend/equity/` folder (idea 2026-12-02); not during Phase 5, maybe with the UI redesign.
-- Faster paper fills (2026-12-09): fills are decided by the server on each sync (3 s while the market is open and the tab is in use), so a limit / SL order can show "filled" up to ~3 s after the price touched it; prices and P&L already move live. Real-time fills need something on the server holding a live line (e.g. the Durable Object watcher in `workers/watcher/`).
+- Faster paper fills (2026-12-09): fills are decided by the server on each sync (3 s while the market is open and the tab is in use), so a limit / SL order can show "filled" up to ~3 s after the price touched it; prices and P&L already move live. Real-time fills need something on the server holding a live line (e.g. a Durable Object like the one in `workers/calls/`).
 - Share one live line between tabs of the same browser (BroadcastChannel + Web Locks), only if Angel's 3 lines per client code ever get tight.
 - Some Playwright specs depend on the wall clock (e.g. `paper.spec.ts` during market hours) and several are flaky under parallel load: pin the clock in those specs and look at the slow ones.
 - _(add ideas here)_

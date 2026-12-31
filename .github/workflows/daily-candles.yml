@@ -57,11 +57,6 @@ jobs:
         run: |
           python -c "from datetime import datetime; from zoneinfo import ZoneInfo; from backend.services.holidays import is_trading_day; print('trading=' + str(is_trading_day(datetime.now(ZoneInfo('Asia/Kolkata')).date())).lower())" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
-      - name: Delivery data first, so tonight's pattern checks have it (a late file never blocks)
-        if: steps.day.outputs.trading == 'true' || inputs.force
-        continue-on-error: true
-        timeout-minutes: 10
-        run: python scripts/sync_delivery.py --api "$API"
       - name: Sync in batches until done
         if: steps.day.outputs.trading == 'true' || inputs.force
         env:
@@ -83,6 +78,11 @@ jobs:
             [ "$status" = "partial" ] && sleep 30
           done
           echo "::error::did not finish"; exit 1
+      - name: Delivery data after the candles (NSE's file is out by 19:00 IST) and before tonight's pattern checks; a late file never blocks
+        if: steps.day.outputs.trading == 'true' || inputs.force
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python scripts/sync_delivery.py --api "$API"
       - name: API log
         if: failure()
         run: cat "$API_LOG" || true

@@ -43,7 +43,7 @@ export function PhoneHome({
   const done = doneOrders(paper.paper);
   const counts: Record<HomeTab, number> = { explore: 0, positions: open.length, orders: pending.length };
   const card = (p: FnoPosition) => <PositionCard key={`${p.token}-${p.product}`} p={p} paper={paper} onOpen={() => go({ name: "chart", token: p.token })} />;
-  const failed = paper.exit.error ?? paper.cancel.error;
+  const failed = paper.exit.error ?? paper.cancel.error ?? paper.convert.error;
   const cards: { name: string; p: Price | null; chart?: boolean; onClick?: () => void }[] = [
     { name: "NIFTY 50", p: snap.spot, chart: true, onClick: () => go({ name: "nifty" }) },
     { name: "NIFTY FUT", p: snap.future },

@@ -7,7 +7,7 @@ from typing import Literal
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import NullPool, QueuePool
 
 from backend.core.errors import ApiError
 
@@ -30,7 +30,10 @@ def get_engine() -> Engine | None:
     url = sqlalchemy_url(raw)
     # a transaction pooler can't keep server-side prepared statements between calls
     args = {"prepare_threshold": None} if url.startswith("postgresql+psycopg://") else {}
-    return create_engine(url, poolclass=NullPool, pool_pre_ping=True, connect_args=args)
+    # On Vercel every request opens and closes its own connection. A job runner keeps its few
+    # open: far from the database, reconnecting after every commit costs about a second.
+    pool = QueuePool if os.environ.get("DB_KEEP_OPEN") == "1" else NullPool
+    return create_engine(url, poolclass=pool, pool_pre_ping=True, connect_args=args)
 
 
 def get_db() -> Iterator[Session]:

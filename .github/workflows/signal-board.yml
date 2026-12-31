@@ -63,9 +63,11 @@ jobs:
             cursor=$(echo "$resp" | jq -c .next_cursor)
             [ "$i" = "100" ] && { echo "::error::did not finish"; exit 1; }
           done
-      - name: Journal (record the top signals, fill results)
+      - name: Board Telegram message (top 10 buys, once per board day)
         run: |
-          curl -fsS --retry 3 --retry-delay 20 --max-time 90 -X POST             -H "Authorization: Bearer $CRON_SECRET" "$API"/api/cron/journal
+          curl -fsS --retry 2 --retry-delay 20 --max-time 60 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$API"/api/cron/telegram-board || echo "::warning::Telegram board message failed"
       - name: Pattern journal (top pattern signals, 4 paper trades each)
         run: |
           cursor=null
@@ -81,9 +83,13 @@ jobs:
           echo "::error::did not finish"; exit 1
       - name: Telegram pattern alerts (new signals, status updates, evening summary)
         run: |
-          curl -fsS --retry 2 --retry-delay 20 --max-time 90 -X POST \
+          curl -fsS --retry 2 --retry-delay 20 --max-time 240 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" \
             "$API"/api/cron/pattern-alerts || echo "::warning::Telegram pattern alerts failed"
+      - name: Journal (record the top signals, fill results); last, so it never holds back a message
+        run: |
+          curl -fsS --retry 2 --retry-delay 20 --max-time 240 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" "$API"/api/cron/journal
       - name: API log
         if: failure()
         run: cat "$API_LOG" || true

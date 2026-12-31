@@ -9,11 +9,12 @@ edited by users; only the nightly job fills their results.
 """
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from backend.analytics.indicators.trend import atr
@@ -44,6 +45,7 @@ MOOD_LOOKBACK = 20
 LARGE = ("NIFTY50", "NIFTYNXT50")
 SECTORS = tuple(i.symbol for i in INDICES if i.kind == "sector")
 TWO = Decimal("0.01")
+PRELOAD = 40  # stocks whose daily candles are read in one query
 
 
 def _day(b: Bar) -> date:
@@ -190,9 +192,17 @@ class Context:
     sector: str
 
 
-def context(db: Session, token: str) -> Context:
+def members(db: Session, tokens: Iterable[str]) -> dict[str, set[str]]:
+    """The index lists each stock is on."""
+    out: dict[str, set[str]] = {}
+    q = select(IndexMember.token, IndexMember.index_symbol)
+    for token, symbol in db.execute(q.where(IndexMember.token.in_(set(tokens)))):
+        out.setdefault(token, set()).add(symbol)
+    return out
+
+
+def context_of(member: set[str]) -> Context:
     """Size segment (and the index it is compared with) and sector index of a stock."""
-    member = set(db.scalars(select(IndexMember.index_symbol).where(IndexMember.token == token)))
     if member & set(LARGE):
         cap, bench = "large", "NIFTY100"
     elif "NIFTYMID100" in member:
@@ -203,12 +213,25 @@ def context(db: Session, token: str) -> Context:
     return Context(cap, bench, sector)
 
 
+def context(db: Session, token: str) -> Context:
+    return context_of(members(db, [token]).get(token, set()))
+
+
 class _Bars:
     """Daily candles per token, loaded once per job."""
 
     def __init__(self, db: Session) -> None:
         self.db = db
         self.cache: dict[str, list[Bar]] = {}
+
+    def preload(self, tokens: Iterable[str]) -> None:
+        """Read these in a few queries: one per stock outgrew the job's time limit."""
+        todo = sorted(set(tokens) - self.cache.keys())
+        for i in range(0, len(todo), PRELOAD):
+            chunk = todo[i : i + PRELOAD]
+            _keep = candles.prefetch(self.db, chunk, ("1d",))  # the session holds weak refs
+            for t in chunk:
+                self.token(t)
 
     def token(self, token: str) -> list[Bar]:
         if token not in self.cache:
@@ -219,8 +242,8 @@ class _Bars:
         return self.token(INDEX_DEFS[symbol].token) if symbol in INDEX_DEFS else []
 
 
-def _fill_context(e: JournalEntry, db: Session, bars: _Bars, day: date) -> None:
-    ctx = context(db, e.token)
+def _fill_context(e: JournalEntry, member: set[str], bars: _Bars, day: date) -> None:
+    ctx = context_of(member)
     e.cap, e.bench, e.sector = ctx.cap, ctx.bench, ctx.sector
     e.mood = market_mood(bars.index(ctx.bench), day)
     e.sector_mood = market_mood(bars.index(ctx.sector), day) if ctx.sector else ""
@@ -238,17 +261,23 @@ def record_board(db: Session, day: date) -> int:
     )
     if exists is not None:
         return 0
-    bars = _Bars(db)
-    added = 0
-    for side, top in TOP.items():
-        found = db.execute(
+    found = {
+        side: db.execute(
             select(BoardRow, Instrument)
             .join(Instrument, Instrument.token == BoardRow.token)
             .where(BoardRow.day == day, BoardRow.side == side, BoardRow.score >= MIN_SCORE)
             .order_by(BoardRow.score.desc(), Instrument.symbol)
             .limit(top)
-        )
-        for row, inst in found:
+        ).all()
+        for side, top in TOP.items()
+    }
+    tokens = [row.token for rows in found.values() for row, _ in rows]
+    member = members(db, tokens)
+    bars = _Bars(db)
+    bars.preload(tokens)
+    added = 0
+    for side, rows in found.items():
+        for row, inst in rows:
             a = atr_pct(bars.token(row.token), day)
             e = JournalEntry(
                 user_id=None,
@@ -268,7 +297,7 @@ def record_board(db: Session, day: date) -> int:
                 target_pct=None,
                 trail_pct=trail_pct(a),
             )
-            _fill_context(e, db, bars, day)
+            _fill_context(e, member.get(row.token, set()), bars, day)
             db.add(e)
             added += 1
     db.commit()
@@ -322,7 +351,7 @@ def add_manual(
         target_pct=target_pct,
         trail_pct=trail_pct(a),
     )
-    _fill_context(entry, db, bars, day)
+    _fill_context(entry, members(db, [inst.token]).get(inst.token, set()), bars, day)
     db.add(entry)
     db.commit()
     return entry
@@ -334,6 +363,9 @@ def fill(db: Session) -> int:
     if not todo:
         return 0
     bars = _Bars(db)
+    benches = [INDEX_DEFS[e.bench].token for e in todo if e.bench in INDEX_DEFS]
+    bars.preload([*(e.token for e in todo), *benches])
+    changed: list[dict[str, object]] = []
     for e in todo:
         r = evaluate(
             bars.token(e.token),
@@ -344,18 +376,26 @@ def fill(db: Session) -> int:
             e.trail_pct,
             e.target_pct,
         )
-        e.entry_day, e.entry_price = r.entry_day, r.entry_price
-        e.r5, e.r10, e.r20 = (r.returns.get(k) for k in HORIZONS)
-        e.n5, e.n10, e.n20 = (r.bench.get(k) for k in HORIZONS)
-        e.max_up, e.max_down = r.max_up, r.max_down
         ex = r.exit
-        e.exit_day = ex.day if ex else None
-        e.exit_price = ex.price if ex else None
-        e.exit_ret = _bp(ex.price, r.entry_price) if ex and r.entry_price else None
-        e.exit_reason = ex.reason if ex else None
-        e.held = ex.held if ex else None
-        e.status = r.status
-        e.updated_at = utcnow()
+        new: dict[str, object] = {
+            "entry_day": r.entry_day,
+            "entry_price": r.entry_price,
+            **{f"r{k}": r.returns.get(k) for k in HORIZONS},
+            **{f"n{k}": r.bench.get(k) for k in HORIZONS},
+            "max_up": r.max_up,
+            "max_down": r.max_down,
+            "exit_day": ex.day if ex else None,
+            "exit_price": ex.price if ex else None,
+            "exit_ret": _bp(ex.price, r.entry_price) if ex and r.entry_price else None,
+            "exit_reason": ex.reason if ex else None,
+            "held": ex.held if ex else None,
+            "status": r.status,
+        }
+        if any(getattr(e, k) != v for k, v in new.items()):
+            changed.append({"id": e.id, **new, "updated_at": utcnow()})
+            db.expire(e)  # written below, all rows in one statement
+    if changed:
+        db.execute(update(JournalEntry), changed)
     db.commit()
     return len(todo)
 
