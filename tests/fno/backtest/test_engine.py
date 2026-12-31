@@ -1,6 +1,7 @@
 """The backtest engine: no look-ahead, ATM entry at the next open, stop / target / 15:15 exits,
 1% risk sizing, one trade at a time, charges and R."""
 
+from datetime import date
 from decimal import Decimal
 from itertools import pairwise
 
@@ -107,6 +108,17 @@ def test_lots_from_one_percent_risk() -> None:
     unit_risk = t.risk / t.qty
     assert t.qty == t.lots * LOT
     assert t.risk <= D(5000) < t.risk + unit_risk * LOT  # as many lots as 1% allows
+
+
+def test_two_lots_from_2027_whatever_the_risk() -> None:
+    sd = make(path({}))
+    sd.day = date(2027, 1, 1)
+    (t,) = run_day(sd, once(UP, hm(9, 30))).trades
+    assert t.lots == 2 and t.qty == 2 * LOT
+    assert t.r == (t.pnl / t.risk).quantize(D("0.01"))  # 1R is the risk of these 2 lots
+    far = Signal("CE", stop=D(25000), target=D(27000))
+    (t,) = run_day(sd, once(far, hm(9, 30)), Rules(capital=D(100000))).trades
+    assert t.lots == 2  # never "too risky": auto buy takes it too
 
 
 def test_too_risky_and_bad_levels_are_skipped() -> None:

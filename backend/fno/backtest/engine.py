@@ -7,6 +7,7 @@ One fixed rule set for every strategy:
 - One trade at a time; no new trade in the last 15 minutes before the 15:15 square-off.
 - Lots: 1% of the capital at risk, where the risk is the option's drop if Nifty reaches the
   stop. Under one lot: one lot if that risks at most 1.5%, else skipped ("too_risky").
+  From LIVE_FROM on: always LIVE_LOTS, what auto buy takes (owner 2026-12-31).
 - Exit when Nifty reaches the stop or the target (both in one minute: the stop), or at 15:15.
   A gap past a level exits at that minute's open. Stop and 15:15 exits pay slippage.
 - Option prices come from the simulator packet, so a trade here is what the Sim page shows.
@@ -41,6 +42,8 @@ from backend.services.series import Bar
 BAR_S = 300
 LAST_ENTRY_S = 15 * 60  # no new trade this close to the square-off
 R_PLACES = Decimal("0.01")
+LIVE_FROM = date(2027, 1, 1)
+LIVE_LOTS = 2
 
 Exit = Literal["STOP", "TARGET", "CLOSE"]
 
@@ -142,7 +145,10 @@ def _enter(
     if unit <= 0:
         return "no_risk"
     lot_risk = unit * sd.lot_size
-    lots = int(rules.capital * rules.risk_pct / 100 // lot_risk)
+    if sd.day >= LIVE_FROM:
+        lots = LIVE_LOTS
+    else:
+        lots = int(rules.capital * rules.risk_pct / 100 // lot_risk)
     if lots == 0:
         if lot_risk > rules.capital * rules.max_risk_pct / 100:
             return "too_risky"

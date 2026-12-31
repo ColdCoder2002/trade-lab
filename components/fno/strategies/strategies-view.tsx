@@ -10,6 +10,7 @@ import { StrategyList, type View } from "@/components/fno/strategies/list";
 import { SwitchError, SwitchProvider, TestingAll } from "@/components/fno/strategies/switches";
 import { fullDay } from "@/components/fno/strategies/trades";
 import { endpoints } from "@/lib/api";
+import { TEST_SIZE } from "@/lib/fno/strategies";
 
 /** The strategy list, or one strategy's own page (?s=<key>). */
 export function FnoStrategiesView() {
@@ -44,7 +45,12 @@ function Strategies({ desktop }: { desktop: boolean }) {
         <>
           <div className="mb-3 flex items-center gap-4">
             <h1 className="text-xl font-bold">Strategies</h1>
-            {last && <span className="text-[13px] text-f-mu">Data up to {fullDay(last)}</span>}
+            <p className="min-w-0 text-[13px] text-f-mu">
+              {last && `Data up to ${fullDay(last)}`}
+              <span className="block text-xs text-f-z" data-testid="test-size">
+                {TEST_SIZE}
+              </span>
+            </p>
             <TestingAll items={items} wide />
           </div>
           <SwitchError />
@@ -54,7 +60,10 @@ function Strategies({ desktop }: { desktop: boolean }) {
         </>
       ) : (
         <div ref={scroller}>
-          <h1 className="mb-3 mt-4 text-xl font-bold">Strategies</h1>
+          <h1 className="mt-4 text-xl font-bold">Strategies</h1>
+          <p className="mb-3 mt-1 text-xs text-f-z" data-testid="test-size">
+            {TEST_SIZE}
+          </p>
           <TestingAll items={items} wide={false} />
           <SwitchError />
           {list}

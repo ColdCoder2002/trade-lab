@@ -8,7 +8,7 @@ import { WinBar } from "@/components/fno/calls/summary";
 import { Result } from "@/components/fno/strategies/list";
 import { SwitchCards, SwitchError } from "@/components/fno/strategies/switches";
 import { Trades } from "@/components/fno/strategies/trades";
-import { checkNeed, checkValue, DAY_TYPES, type StrategyCard } from "@/lib/fno/strategies";
+import { checkNeed, checkValue, DAY_TYPES, type StrategyCard, TEST_SIZE } from "@/lib/fno/strategies";
 
 /** One strategy on its own page: switches and figures, then every trade. */
 export function StrategyPage({ c, desktop }: { c: StrategyCard | undefined; desktop: boolean }) {
@@ -150,7 +150,7 @@ function Rules({ c }: { c: StrategyCard }) {
         </Fold>
       )}
       <p className="border-t border-f-ln pt-3 text-xs text-f-z">
-        Test size: 1% risk per trade{c.money ? `, about ${Number(c.money.avg_lots).toFixed(1)} lots` : ""}. Auto buy always takes 2 lots.
+        {TEST_SIZE}
       </p>
     </div>
   );

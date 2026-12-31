@@ -35,6 +35,7 @@ from backend.db.models import (
 )
 from backend.fno import config as fno_config
 from backend.fno.backtest import store as bt_store
+from backend.fno.backtest.engine import LIVE_LOTS
 from backend.fno.backtest.report import Tier, tier
 from backend.fno.backtest.strategy import Context, Strategy
 from backend.fno.calls import decide
@@ -58,7 +59,7 @@ log = logging.getLogger("trade_lab.fno_calls")
 SITE_URL = "https://trade-lab-nse.vercel.app"
 NIFTY = fno_config.BY_KEY["NIFTY"]
 OPEN = "OPEN"
-SMALL_LOTS = 2  # the size every card shows its result at, a one-tap buy and an auto buy
+SMALL_LOTS = LIVE_LOTS  # the size of every card's result, a one-tap buy and an auto buy
 AUTO_NOTE = "auto: "  # in a send's `skip`: why the auto buy did not go through
 
 

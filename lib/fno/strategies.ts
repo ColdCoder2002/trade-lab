@@ -212,3 +212,7 @@ export function sparkPath(points: number[], w: number, h: number, pad = 2): stri
     .map((v, i) => `${i ? "L" : "M"}${((i / (points.length - 1)) * w).toFixed(1)},${(pad + (h - 2 * pad) * (1 - (v - lo) / span)).toFixed(1)}`)
     .join(" ");
 }
+
+/** The size of the tested trades (the engine's own rule). */
+export const TEST_SIZE = "2021 to 2026: ₹5 lakh capital, 1% risk per trade. From 1 Jan 2027: 2 lots per trade.";
+export const yearSize = (year: string): string => (Number(year) >= 2027 ? "2 lots per trade" : "₹5 lakh capital, 1% risk per trade");

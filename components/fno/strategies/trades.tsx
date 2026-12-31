@@ -1,12 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { hm, Pnl, rupees } from "@/components/fno/calls/bits";
 import { WinBar } from "@/components/fno/calls/summary";
 import { endpoints } from "@/lib/api";
-import { type BtTrade, type Period, periods, shortMoney } from "@/lib/fno/strategies";
+import { type BtTrade, type Period, periods, shortMoney, yearSize } from "@/lib/fno/strategies";
 
 const utc = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", ...o });
 const dayMonth = (iso: string) => utc(iso, { day: "2-digit", month: "short" });
@@ -18,6 +18,9 @@ export function Trades({ k, lastDay, desktop }: { k: string; lastDay: string | n
   const years = useMemo(() => periods(q.data?.trades ?? [], 4), [q.data]);
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string> | null>(null); // null: the newest month
+  const toNewest = useCallback((el: HTMLElement | null) => {
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, []);
   const y = years.find((x) => x.key === picked) ?? years[years.length - 1];
   const months = useMemo(() => (y ? periods(y.trades, 7).reverse() : []), [y]);
   const head = (
@@ -43,7 +46,14 @@ export function Trades({ k, lastDay, desktop }: { k: string; lastDay: string | n
   return (
     <>
       {head}
-      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${years.length}, minmax(0, 1fr))` }} role="group" aria-label="Year">
+      {/* phones: the row scrolls and starts at the newest year */}
+      <div
+        ref={toNewest}
+        className="grid gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+        style={{ gridTemplateColumns: `repeat(${years.length}, minmax(56px, 1fr))` }}
+        role="group"
+        aria-label="Year"
+      >
         {years.map((x) => (
           <button
             key={x.key}
@@ -69,6 +79,9 @@ export function Trades({ k, lastDay, desktop }: { k: string; lastDay: string | n
         <b className="font-semibold">
           <Pnl v={y.pnl} />
         </b>
+        <span className="block text-xs text-f-z" data-testid="year-size">
+          {yearSize(y.key)}
+        </span>
       </p>
       {months.map((m) => (
         <Month key={m.key} m={m} open={shown.has(m.key)} onToggle={() => toggle(m.key)} desktop={desktop} />

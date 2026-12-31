@@ -13,7 +13,7 @@ import {
   type BtSummary,
   type BtTrade,
   type SimCall,
-  type StrategyCard,
+  type StrategyCard, yearSize,
 } from "./strategies";
 
 const trade = (over: Partial<BtTrade> = {}): BtTrade => ({
@@ -140,4 +140,13 @@ describe("leaderboard", () => {
   it("tier colours", () => {
     expect([tierTone("live"), tierTone("near"), tierTone("fail")]).toEqual(["up", "am", "z"]);
   });
+});
+
+it("says the test size of a year: 2 lots from 2027", () => {
+  expect(["2021", "2026", "2027", "2028"].map(yearSize)).toEqual([
+    "₹5 lakh capital, 1% risk per trade",
+    "₹5 lakh capital, 1% risk per trade",
+    "2 lots per trade",
+    "2 lots per trade",
+  ]);
 });
