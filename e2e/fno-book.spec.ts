@@ -123,15 +123,20 @@ test("F&O calls: watch signals show their strategies; the day's win rate and mon
   const w = page.getByTestId("watch-41");
   await expect(w).toContainText("VWAP reclaim");
   await expect(w).toContainText("+1");
+  // an auto buy that did not go through says why; it can still be bought by hand
+  await expect(w.getByTestId("auto-note")).toHaveText("Not bought automatically: Log in to Angel for the day.");
   await w.getByRole("button", { name: "Strategies" }).click();
   await expect(w.getByText("Back above VWAP after a dip below")).toBeVisible();
   await w.getByRole("button", { name: "4 lots · 1% risk" }).click();
   await w.getByRole("button", { name: /^Paper trade/ }).click();
   await expect(w).toContainText("You bought at");
+  await expect(w.getByTestId("auto-note")).toHaveCount(0);
   // the signal that made a call shows on the call; the one against the trend is hidden
   await expect(page.getByTestId("watch-40")).toHaveCount(0);
   await expect(page.getByTestId("watch-39")).toHaveCount(0);
-  await expect(page.getByTestId("watch-38")).toContainText("Target hit 11:42");
+  const auto = page.getByTestId("watch-38");
+  await expect(auto).toContainText("Target hit 11:42");
+  await expect(auto.getByText("Auto", { exact: true }).locator("visible=true")).toBeVisible();
   const sum = page.getByTestId("calls-sum").first();
   await expect(sum).toContainText("+₹8,151"); // 4,511 + 3,640
   await expect(sum).toContainText("100% win rate");

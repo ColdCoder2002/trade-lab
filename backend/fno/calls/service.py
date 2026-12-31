@@ -57,7 +57,8 @@ log = logging.getLogger("trade_lab.fno_calls")
 SITE_URL = "https://trade-lab-nse.vercel.app"
 NIFTY = fno_config.BY_KEY["NIFTY"]
 OPEN = "OPEN"
-SMALL_LOTS = 2  # the fixed size every card shows its result at, and a one-tap buy size
+SMALL_LOTS = 2  # the size every card shows its result at, a one-tap buy and an auto buy
+AUTO_NOTE = "auto: "  # in a send's `skip`: why the auto buy did not go through
 
 
 class Market(Protocol):
@@ -158,11 +159,17 @@ def calls_on(db: Session, day: date) -> list[FnoCall]:
 
 
 def recipients(db: Session, shadow: bool) -> list[User]:
-    """Shadow mode: the owner only. Otherwise both allowed users."""
+    """Who gets Telegram. Shadow mode: the owner only. Otherwise both allowed users."""
     allowed = config.allowed_client_codes()
     owner = config.owner_client_code()
     users = [u for u in db.scalars(select(User).order_by(User.id)) if u.client_code in allowed]
     return [u for u in users if u.client_code == owner] if shadow else users
+
+
+def audience(db: Session) -> list[User]:
+    """Who sees calls and signals in the app: every allowed user, shadow mode or not (shadow
+    mode only keeps Telegram to the owner)."""
+    return recipients(db, shadow=False)
 
 
 def owner(db: Session) -> User | None:
@@ -479,7 +486,11 @@ def _maybe_call(
                 close_ts,
                 prices_for,
             )
-    _save_watch(db, s, market, hits, call, spot, expiry, today, now, close_ts, tier_of or {})
+    rows = _save_watch(db, s, market, hits, call, spot, expiry, today, now, close_ts, tier_of or {})
+    db.commit()  # the signals are saved before any auto paper trade (that commits on its own)
+    for row, keys in rows:
+        for user in audience(db):
+            _auto_watch(db, row, keys, user, now, prices_for)
     return 1 if call is not None else 0
 
 
@@ -577,13 +588,15 @@ def _make_call(
     db.flush()
     tg = any(st.key in alerting for st in picked.strategies)
     # every strategy on the same side counts, the watch-only ones too
+    keys = {h.strategy.key for h in decide.agreeing(hits, sig.side)} | {lead.key}
     agree = len(decide.agreeing(hits, sig.side)) - 1
-    users = recipients(db, s.shadow)
+    told = {u.id for u in recipients(db, s.shadow)}
+    users = audience(db)
     for user in users:
-        _send_call(db, call, user, now, lead.name, agree, tg)
+        _send_call(db, call, user, now, lead.name, agree, tg and user.id in told)
     db.commit()  # the call is saved before any auto paper trade (that commits on its own)
     for user in users:
-        _auto(db, call, user, now, prices_for)
+        _auto(db, call, keys, user, now, prices_for)
     log.info("fno_call", extra={"call": call.id, "strategy": lead.key, "side": sig.side})
     return call
 
@@ -619,8 +632,10 @@ def _save_watch(
     now: int,
     close_ts: int,
     tier_of: dict[str, Tier],
-) -> None:
-    users = recipients(db, s.shadow)
+) -> list[tuple[FnoWatchSignal, set[str]]]:
+    """Saves the signals; returns the ones an auto switch may buy, with their strategies."""
+    buyable: list[tuple[FnoWatchSignal, set[str]]] = []
+    users = audience(db)
     for side, skipped, group in decide.groups(hits):
         lead = group[0].signal
         linked = call is not None and call.side == side and not skipped
@@ -682,7 +697,10 @@ def _save_watch(
         db.flush()
         for user in users:
             db.add(_watch_send(db, row, user, now))
+        if not skipped and row.call_id is None and row.token is not None:
+            buyable.append((row, {h.strategy.key for h in group}))
     db.flush()
+    return buyable
 
 
 def _priced(
@@ -721,26 +739,79 @@ def _watch_send(db: Session, w: FnoWatchSignal, user: User, now: int) -> FnoWatc
     return send
 
 
-def _auto(db: Session, c: FnoCall, user: User, now: int, prices_for: PricesFor | None) -> None:
-    """The user's auto switch for this strategy: buy at once in their paper wallet, with their
-    own session. Any problem leaves the call shown for a manual tap."""
-    if prices_for is None or c.strategy not in auto_on(db, user.id):
+def _auto(
+    db: Session,
+    c: FnoCall,
+    keys: set[str],
+    user: User,
+    now: int,
+    prices_for: PricesFor | None,
+) -> None:
+    """The user's auto switch for any strategy behind this call: buy SMALL_LOTS at once in
+    their paper wallet, with their own session. A problem leaves it for a manual tap, with
+    the reason."""
+    if prices_for is None or not keys & auto_on(db, user.id):
         return
     send = db.scalar(
         select(FnoCallSend).where(FnoCallSend.call_id == c.id, FnoCallSend.user_id == user.id)
     )
-    if send is None or send.lots <= 0:
+    if send is None or send.skip == "paused":
         return
+
+    def buy(prices: FnoPrices) -> None:
+        take(db, user.id, c.id, prices, now, commit=False, lots=SMALL_LOTS)
+        send.auto = True
+
+    _buy_or_note(db, send, user, prices_for, buy)
+
+
+def _auto_watch(
+    db: Session,
+    w: FnoWatchSignal,
+    keys: set[str],
+    user: User,
+    now: int,
+    prices_for: PricesFor | None,
+) -> None:
+    """The same for a watch signal: strategies still in testing are bought this way."""
+    if prices_for is None or not keys & auto_on(db, user.id) or paused(db, user.id, w.day):
+        return
+    send = db.scalar(
+        select(FnoWatchSend).where(FnoWatchSend.signal_id == w.id, FnoWatchSend.user_id == user.id)
+    )
+    if send is None:
+        return
+
+    def buy(prices: FnoPrices) -> None:
+        take_watch(db, user.id, w.id, prices, now, lots=SMALL_LOTS, source="auto")
+
+    _buy_or_note(db, send, user, prices_for, buy)
+
+
+def _buy_or_note(
+    db: Session,
+    send: FnoCallSend | FnoWatchSend,
+    user: User,
+    prices_for: PricesFor,
+    buy: Callable[[FnoPrices], None],
+) -> None:
     try:
         prices = prices_for(user)
         if prices is None:
-            return
-        take(db, user.id, c.id, prices, now, commit=False)
-        send.auto = True
+            raise OrderError("Log in to Angel for the day.")
+        buy(prices)
         db.commit()
+        return
+    except OrderError as exc:
+        db.rollback()
+        why = str(exc)
     except Exception:
         db.rollback()
-        log.warning("fno_call_auto_failed", extra={"call": c.id, "user": user.id})
+        log.exception("fno_auto_buy_failed", extra={"user": user.id})
+        why = "Angel did not answer."
+    if send.order_id is None:
+        send.skip = (AUTO_NOTE + why)[:80]
+        db.commit()
 
 
 def _lots_for(
@@ -883,6 +954,7 @@ def take_watch(
     prices: FnoPrices,
     now: int,
     lots: int | None = None,
+    source: str = "watch",
 ) -> int:
     """Buy a watch signal's option in the user's paper wallet, like a call: at market, with
     its stop and target, only while it is valid. Returns the order id."""
@@ -919,7 +991,7 @@ def take_watch(
         lots=size,
         target=w.target if w.target > price else None,
         stop=w.stop if w.stop < price else None,
-        source="watch",
+        source=source,
     )
     row = orders.place(db, user_id, req, prices, now)
     send.order_id = row.id
@@ -928,7 +1000,7 @@ def take_watch(
 
 
 def watch_for(db: Session, user_id: int, day: date) -> list[tuple[FnoWatchSignal, FnoWatchSend]]:
-    """Today's watch signals the user can see (shadow mode: the owner's), newest first."""
+    """Today's watch signals with the user's own lots and order, newest first."""
     q = (
         select(FnoWatchSignal, FnoWatchSend)
         .join(FnoWatchSend, FnoWatchSend.signal_id == FnoWatchSignal.id)

@@ -33,7 +33,7 @@ class OrderRequest:
     target: Decimal | None = None
     stop: Decimal | None = None
     trail: Decimal | None = None  # trailing step, premium points (needs a stop)
-    source: str = "manual"  # manual | call | watch
+    source: str = "manual"  # manual | call | watch | auto (a watch signal)
 
 
 def _rs(v: Decimal) -> str:

@@ -196,7 +196,7 @@ def _calls(db: Session, user_id: int, order_ids: list[int]) -> dict[int, str]:
     watch = select(FnoPaperOrder.id).where(
         FnoPaperOrder.user_id == user_id,
         FnoPaperOrder.id.in_(order_ids),
-        FnoPaperOrder.source == "watch",
+        FnoPaperOrder.source.in_(("watch", "auto")),
     )
     for oid in db.scalars(watch):
         out.setdefault(oid, "Watch signal")

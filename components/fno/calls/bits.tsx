@@ -94,6 +94,16 @@ export function Tags({ i }: { i: CallItem }) {
   );
 }
 
+/** Why the auto buy did not go through. */
+export function AutoNote({ i }: { i: CallItem }) {
+  if (!i.live?.autoNote || i.live.taken) return null;
+  return (
+    <p className="mt-2.5 text-xs text-amber-500" data-testid="auto-note">
+      Not bought automatically: {i.live.autoNote}
+    </p>
+  );
+}
+
 /** Two or three choices side by side. */
 export function Seg<T extends string | number>({ options, value, onChange, label, full = false, testId }: {
   options: [T, string][];

@@ -2,24 +2,26 @@
 on Telegram), with its ATM option, the user's lots and a one-tap paper trade; the call's own
 signal links to the call; signals are today only and per user."""
 
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.api.routes import fno_calls as routes
 from backend.api.routes import fno_journal
-from backend.db.models import FnoWatchSend, FnoWatchSignal
+from backend.db.models import AuthSession, FnoWatchSend, FnoWatchSignal, User
 from backend.fno.backtest.strategy import Context, Signal, Strategy
+from backend.fno.calls import decide
 from backend.fno.calls import service as calls
 from backend.fno.paper import service
 from backend.services.series import Bar
 from tests.api import test_fno_calls as base
 from tests.api.test_fno_calls import DAY, RUN, TEST, friend_of, passed
-from tests.api.test_fno_paper import AUTH, SOON
+from tests.api.test_fno_paper import AUTH, FRIEND, SOON
 from tests.fno.paper.helpers import at
 
 D = Decimal
@@ -91,13 +93,18 @@ def test_an_expired_signal_cannot_be_taken(
     assert res.status_code == 400 and "expired" in res.json()["error"]["message"]
 
 
-def test_watch_signals_are_per_user(ready: TestClient) -> None:
+def test_both_users_see_every_signal_and_their_trades_stay_apart(ready: TestClient) -> None:
     friend = friend_of(ready)
-    ready.post(RUN, json={}, headers=AUTH)  # shadow mode: the owner's only
+    ready.post(RUN, json={}, headers=AUTH)  # shadow mode
     [w] = ready.get("/api/fno/calls").json()["watch"]
-    assert friend.get("/api/fno/calls").json()["watch"] == []
-    res = friend.post(f"/api/fno/calls/watch/{w['id']}/take")
-    assert res.status_code == 400 and res.json()["error"]["message"] == "This signal is not yours."
+    [theirs] = friend.get("/api/fno/calls").json()["watch"]
+    assert theirs["id"] == w["id"] and theirs["mine"]["lots"] >= 1
+    ready.post(f"/api/fno/calls/watch/{w['id']}/take", json={"lots": 2})
+    [theirs] = friend.get("/api/fno/calls").json()["watch"]
+    assert theirs["mine"]["order_id"] is None and theirs["mine"]["trade"] is None
+    h = f"/api/fno/calls/history?from={DAY}&to={DAY}"
+    [own], [other] = ready.get(h).json()["items"], friend.get(h).json()["items"]
+    assert own["trade"] is not None and other["trade"] is None and own["id"] == other["id"]
 
 
 def test_the_friend_gets_their_own_after_shadow_mode(
@@ -147,9 +154,10 @@ def test_signals_are_kept_and_the_history_shows_them_per_user(
     assert [(x["name"], x["reason"]) for x in item["strategies"]] == [("Test up", "")]
     assert D(item["entry"]) == D(w["entry"]) and item["trade"] is None
     assert item["status"] == "OPEN" and item["small"] is None
-    # the friend sees none of the owner's (shadow mode)
-    friend = friend_of(ready)
-    assert friend.get(f"/api/fno/calls/history?from={DAY}&to={nxt}").json()["items"] == []
+    # a user who joined later sees the same history, without anyone's trades
+    late = friend_of(ready).get(f"/api/fno/calls/history?from={DAY}&to={nxt}").json()["items"]
+    assert [x["id"] for x in late] == [x["id"] for x in h["items"]]
+    assert all(x["trade"] is None for x in late)
     bad = ready.get(f"/api/fno/calls/history?from={nxt}&to={DAY}")
     assert bad.status_code == 400
 
@@ -229,3 +237,88 @@ def test_take_a_signal_at_2_lots_only_or_at_the_sized_lots(ready: TestClient) ->
     assert took["order_id"] > 0
     [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
     assert trip["lots"] == 2
+
+
+AUTO = "/api/fno/calls/auto"
+
+
+def test_auto_buys_a_testing_strategy_for_the_friend_in_shadow_mode(
+    ready: TestClient, sent: list[Any]
+) -> None:
+    friend = friend_of(ready)
+    friend.post(AUTO, json={"strategy": "test_up", "on": True})
+    ready.post(RUN, json={}, headers=AUTH)
+    page = friend.get("/api/fno/calls").json()
+    [w] = page["watch"]
+    assert page["shadow"] is True and w["mine"]["auto"] is True and w["mine"]["auto_note"] == ""
+    assert w["mine"]["trade"]["qty"] == 2 * w["lot_size"] and sent == []
+    [trip] = friend.get("/api/fno/paper/journal").json()["trips"]
+    assert trip["lots"] == 2 and trip["call"] == "Watch signal"
+    # the owner has no switch on: the signal is only shown, nothing in their wallet
+    [own] = ready.get("/api/fno/calls").json()["watch"]
+    assert own["mine"]["order_id"] is None and own["mine"]["auto"] is False
+    assert ready.get("/api/fno/paper/journal").json()["trips"] == []
+    # the same close never buys twice
+    ready.post(RUN, json={}, headers=AUTH)
+    assert len(friend.get("/api/fno/paper/journal").json()["trips"]) == 1
+
+
+def test_auto_buys_once_when_two_strategies_agree(ready: TestClient, two: None) -> None:
+    for key in ("test_up", "test_also"):
+        ready.post(AUTO, json={"strategy": key, "on": True})
+    ready.post(RUN, json={}, headers=AUTH)
+    [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
+    assert trip["lots"] == 2
+
+
+def test_auto_buys_a_call_that_the_users_strategy_agrees_with(
+    ready: TestClient, sent: list[dict[str, Any]], two: None
+) -> None:
+    friend = friend_of(ready)
+    friend.post(AUTO, json={"strategy": "test_also", "on": True})
+    ready.post("/api/fno/strategies/test_up/alerts", json={"on": True})
+    assert ready.post(RUN, json={}, headers=AUTH).json()["made"] == 1
+    [call] = friend.get("/api/fno/calls").json()["calls"]
+    assert call["strategy"] == "test_up" and call["mine"]["auto"] is True
+    assert call["mine"]["trade"]["qty"] == 2 * call["lot_size"]
+    [trip] = friend.get("/api/fno/paper/journal").json()["trips"]  # the call only, not its signal
+    assert trip["lots"] == 2 and len(sent) == 1  # shadow mode: Telegram to the owner only
+
+
+def test_auto_without_a_login_says_why_and_a_tap_still_works(
+    ready: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    friend = friend_of(ready)
+    friend.post(AUTO, json={"strategy": "test_up", "on": True})
+    with session_factory() as db:
+        uid = db.scalar(select(User.id).where(User.client_code == FRIEND["client_code"]))
+        db.execute(delete(AuthSession).where(AuthSession.user_id == uid))
+        db.commit()
+    ready.post(RUN, json={}, headers=AUTH)
+    friend = friend_of(ready)  # logs in after the signal
+    [w] = friend.get("/api/fno/calls").json()["watch"]
+    assert w["mine"]["auto_note"] == "Log in to Angel for the day." and w["mine"]["skip"] == ""
+    assert w["mine"]["order_id"] is None
+    took = friend.post(f"/api/fno/calls/watch/{w['id']}/take", json={"lots": 2})
+    assert took.status_code == 200
+    [w] = friend.get("/api/fno/calls").json()["watch"]
+    assert w["mine"]["auto"] is False and w["mine"]["trade"] is not None
+
+
+def test_auto_does_not_buy_while_paused(ready: TestClient) -> None:
+    ready.post(AUTO, json={"strategy": "test_up", "on": True})
+    ready.post("/api/fno/calls/pause", json={"on": True})
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    assert w["mine"]["order_id"] is None
+
+
+def test_auto_leaves_a_signal_against_the_trend(
+    ready: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ready.post(AUTO, json={"strategy": "test_up", "on": True})
+    scan = decide.scan
+    monkeypatch.setattr(decide, "scan", lambda *a: [replace(h, skipped=True) for h in scan(*a)])
+    ready.post(RUN, json={}, headers=AUTH)
+    [w] = ready.get("/api/fno/calls").json()["watch"]
+    assert w["skipped"] is True and w["mine"]["order_id"] is None

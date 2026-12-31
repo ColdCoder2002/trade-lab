@@ -971,8 +971,8 @@ class FnoWatchSend(Base):
 
 
 class FnoCallAuto(Base):
-    """A user's "auto paper trade" switch for one strategy: its calls are bought at once in
-    the user's paper wallet (no row = off: the call is only shown)."""
+    """A user's "auto paper trade" switch for one strategy: its calls and watch signals are
+    bought at once in the user's paper wallet (no row = off: they are only shown)."""
 
     __tablename__ = "fno_call_autos"
 

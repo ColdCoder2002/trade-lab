@@ -4,8 +4,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.db.models import FnoPaperOrder
 from backend.fno.paper import history, service
 
 
@@ -14,6 +16,7 @@ class Taken:
     price: Decimal
     qty: int
     exit: Decimal | None  # average sell price, once the position is closed
+    auto: bool = False  # a watch signal bought by the auto switch
 
 
 def taken(db: Session, user_id: int, order_ids: Iterable[int | None]) -> dict[int, Taken]:
@@ -21,9 +24,14 @@ def taken(db: Session, user_id: int, order_ids: Iterable[int | None]) -> dict[in
     ids = {i for i in order_ids if i is not None}
     if not ids:
         return {}
+    q = select(FnoPaperOrder.id).where(
+        FnoPaperOrder.user_id == user_id, FnoPaperOrder.id.in_(ids), FnoPaperOrder.source == "auto"
+    )
+    auto = set(db.scalars(q))
     out: dict[int, Taken] = {}
     for t in history.trips(service.fills(db, user_id)):
         for f in t.trip.fills:
             if f.order_id in ids and f.side == "buy":
-                out[f.order_id] = Taken(f.price, f.qty, t.trip.avg_exit if t.trip.closed else None)
+                exit_price = t.trip.avg_exit if t.trip.closed else None
+                out[f.order_id] = Taken(f.price, f.qty, exit_price, f.order_id in auto)
     return out

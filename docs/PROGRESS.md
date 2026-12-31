@@ -93,7 +93,10 @@ Why: Vercel paused the app for CPU (browser polling was the big eater). Now live
 - Removed: `workers/watcher` (never deployed; `workers/calls` does its job) and `lib/treemap.ts` (left from the heatmaps).
 - Calls: a target / SL hit shows at once. Three causes of the delay: `workers/calls` dropped every live tick (binary messages arrive as Blob unless `binaryType` is set), watch signals were checked only at 5-minute closes, and a tick the API failed on was never sent again. Now the watcher reads ticks, follows calls and watch signals (`kind` keeps their ids apart) and retries after 5 s; any open F&O page also sees the hit from its own live Nifty price and shows a notice (needs a deploy of `workers/calls`).
 - Calls page redesign (PC and phone): win-rate bar, average money per trade, most used at once, average profit / loss; the running card has money used, live profit, SL and target in rupees, time left to buy and lots; after a paper trade it shows the user's own trade; closed calls and History share the same rows with strategies and money used; Pause, Test mode and auto buy are behind the settings button. Code: `components/fno/calls/`, `lib/fno/calls.ts`, `backend/fno/calls/taken.py`. No migration.
-- Tests: pytest 943, vitest 519, Playwright F&O specs.
+- Auto buy works for strategies still in testing: a user's switch now also buys watch signals (before, only calls, so the other user's switches never bought anything), 2 lots, in shadow mode too, with their own Angel login, wallet and capital rules; one buy per signal even when several switched-on strategies agree. When a buy does not go through, the card says why ("Log in to Angel for the day.") and it can still be bought by hand. No migration.
+- Calls page, both users: all 40 strategies' signals, calls and the history show to each user with the 2-lot result (before, shadow mode hid them from the other user). Shadow mode now only keeps Telegram to the owner. Lots, orders and trades stay per user.
+- NSE holidays 2027 added (10 weekdays).
+- Tests: pytest 949, vitest 519, Playwright F&O specs.
 
 ## Phase 0 delivered
 - Login: client code + MPIN + TOTP → Angel `loginByPassword`; allowlist checked before calling Angel; failed attempts rate-limited (5/client, 20/IP per 15 min, DB-backed); MPIN/TOTP never stored or logged; Angel tokens AES-256-GCM encrypted; session cookie httpOnly/Secure/SameSite=Lax, hashed in DB.
@@ -270,7 +273,7 @@ Indicators (34, hand-checked) and the pro chart indicator dialog; strategies as 
 
 ## Known limits / follow-ups
 - Data updates need the owner's Angel login that day (nightly job skips otherwise; it catches up on the next run).
-- Holiday list covers 2026 only: add 2027 when NSE publishes it (backend/services/holidays.py + lib/nse-holidays.json).
+- Holiday list covers 2026 and 2027: add 2028 when NSE publishes it, around 22 December (backend/services/holidays.py + lib/nse-holidays.json). 29 Oct 2027 (Diwali) has a short Muhurat session, which the app treats as closed.
 - Angel data quirk seen: a 15m low can be below the daily low (bad tick on Angel's side); charts show Angel's data as is.
 - GitHub disables scheduled workflows after 60 days without commits.
 - Vercel Hobby keeps runtime logs only ~30 min.

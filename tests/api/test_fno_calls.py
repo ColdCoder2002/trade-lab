@@ -208,7 +208,9 @@ def test_call_take_and_target(
     [call] = mine["calls"]
     assert call["status"] == "OPEN" and call["side"] == "CE" and call["mine"]["lots"] >= 1
     assert call["label"].endswith("26000 CE") and call["test"] is True
-    assert friend_of(ready).get("/api/fno/calls").json()["calls"] == []
+    # it shows to the friend too (Telegram went to the owner only)
+    [theirs] = friend_of(ready).get("/api/fno/calls").json()["calls"]
+    assert theirs["id"] == call["id"] and theirs["mine"]["lots"] >= 1
 
     took = ready.post(f"/api/fno/calls/{call['id']}/take").json()
     assert took["order_id"] > 0
@@ -216,7 +218,10 @@ def test_call_take_and_target(
     assert again["error"]["message"] == "You already took this call."
     [trip] = ready.get("/api/fno/paper/journal").json()["trips"]
     assert trip["call"] == "Test up" and trip["lots"] == call["mine"]["lots"]
-    assert friend_of(ready).post(f"/api/fno/calls/{call['id']}/take").status_code == 400
+    # the owner's trade is not the friend's
+    [theirs] = friend_of(ready).get("/api/fno/calls").json()["calls"]
+    assert theirs["mine"]["order_id"] is None and theirs["mine"]["trade"] is None
+    assert friend_of(ready).get("/api/fno/paper/journal").json()["trips"] == []
 
     # a tick at the target closes the call: +R, the reply goes under the call message
     hit = ready.post(RUN, json={"tick": call["target_level"]}, headers=AUTH).json()

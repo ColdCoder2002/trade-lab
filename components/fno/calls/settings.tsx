@@ -64,11 +64,12 @@ function Body({ d, onChange }: { d: FnoCalls; onChange: (d: FnoCalls) => void })
       <h2 className="text-[15px] font-semibold">Call settings</h2>
       <Line name="Pause today" on={d.paused} busy={pause.isPending} onChange={(v) => pause.mutate(v)} />
       {d.owner ? (
-        <Line name="Test mode" sub="Calls go to the owner only" on={d.shadow} busy={test.isPending} onChange={(v) => test.mutate(v)} />
+        <Line name="Test mode" sub="Telegram goes to the owner only" on={d.shadow} busy={test.isPending} onChange={(v) => test.mutate(v)} />
       ) : (
-        d.shadow && <p className="py-2 text-xs text-f-mu">The owner is testing calls, so none are sent to you now.</p>
+        d.shadow && <p className="py-2 text-xs text-f-mu">Test mode is on: calls show here but do not come on Telegram.</p>
       )}
-      <h3 className="mt-3 text-xs text-f-z">Buy automatically in Paper · {on.size} on</h3>
+      <h3 className="mt-3 text-[13px] font-semibold">Buy automatically in Paper · {on.size} on</h3>
+      <p className="mt-0.5 text-xs text-f-z">{d.small_lots ?? 2} lots each time. Log in once every trading day.</p>
       <div data-testid="calls-auto">
         {list.map((s) => (
           <Line

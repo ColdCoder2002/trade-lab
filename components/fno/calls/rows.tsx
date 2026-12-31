@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Dots, hm, Pnl, price, rupees, StatusText, Strategies, StrategyList, Tags } from "@/components/fno/calls/bits";
+import { AutoNote, Dots, hm, Pnl, price, rupees, StatusText, Strategies, StrategyList, Tags } from "@/components/fno/calls/bits";
 import { type CallItem, moneyUsed, pnlOf } from "@/lib/fno/calls";
 
 const COLS = "grid-cols-[36px_154px_minmax(100px,1fr)_70px_114px_94px] gap-3";
@@ -101,6 +101,7 @@ function Detail({ i, lots, table }: { i: CallItem; lots: number; table: boolean 
         ))}
       </dl>
       <StrategyList i={i} />
+      <AutoNote i={i} />
     </div>
   );
 }

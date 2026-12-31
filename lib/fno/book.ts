@@ -97,7 +97,7 @@ export type FnoCall = {
   exit_price: string | null;
   r: string | null;
   test: boolean;
-  mine: { lots: number; skip: string; order_id: number | null; auto?: boolean; trade?: FnoTrade | null } | null;
+  mine: { lots: number; skip: string; order_id: number | null; auto?: boolean; auto_note?: string; trade?: FnoTrade | null } | null;
   would?: string | null; // closed call: P&L before charges had your lots been bought
   token?: string;
   lot_size?: number;
@@ -124,7 +124,7 @@ export type FnoWatch = {
   max_entry: string | null;
   stop: string | null;
   target: string | null;
-  mine: { lots: number; skip: string; order_id: number | null; trade?: FnoTrade | null };
+  mine: { lots: number; skip: string; order_id: number | null; auto?: boolean; auto_note?: string; trade?: FnoTrade | null };
   token?: string | null;
   lot_size?: number | null;
   status?: FnoCall["status"]; // as if bought at `entry`

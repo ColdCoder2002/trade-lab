@@ -10,7 +10,7 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.orm import Session
 
 from backend.api.deps import Angel, Db, Found, angel_client, angel_errors, config_or_503
@@ -145,6 +145,7 @@ class MineOut(BaseModel):
     skip: str
     order_id: int | None
     auto: bool = False  # bought by the user's auto switch
+    auto_note: str = ""  # why the auto buy did not go through
     trade: TradeOut | None = None
 
 
@@ -205,6 +206,8 @@ class WatchMineOut(BaseModel):
     lots: int
     skip: str
     order_id: int | None
+    auto: bool = False
+    auto_note: str = ""
     trade: TradeOut | None = None
 
 
@@ -255,6 +258,13 @@ def _trade(mine: dict[int, Taken], order_id: int | None) -> TradeOut | None:
     return TradeOut(price=t.price, qty=t.qty, exit=t.exit) if t else None
 
 
+def _skip(skip: str) -> tuple[str, str]:
+    """A send's `skip` as (why no lots, why the auto buy did not go through)."""
+    if skip.startswith(calls.AUTO_NOTE):
+        return "", skip.removeprefix(calls.AUTO_NOTE)
+    return skip, ""
+
+
 def _call_out(c: FnoCall, mine: FnoCallSend | None, trades: dict[int, Taken]) -> CallOut:
     return CallOut(
         id=c.id,
@@ -285,9 +295,10 @@ def _call_out(c: FnoCall, mine: FnoCallSend | None, trades: dict[int, Taken]) ->
         mine=(
             MineOut(
                 lots=mine.lots,
-                skip=mine.skip,
+                skip=_skip(mine.skip)[0],
                 order_id=mine.order_id,
                 auto=mine.auto,
+                auto_note=_skip(mine.skip)[1],
                 trade=_trade(trades, mine.order_id),
             )
             if mine
@@ -331,8 +342,10 @@ def _watch_out(w: FnoWatchSignal, mine: FnoWatchSend, trades: dict[int, Taken]) 
         target=w.target,
         mine=WatchMineOut(
             lots=mine.lots,
-            skip=mine.skip,
+            skip=_skip(mine.skip)[0],
             order_id=mine.order_id,
+            auto=mine.order_id in trades and trades[mine.order_id].auto,
+            auto_note=_skip(mine.skip)[1],
             trade=_trade(trades, mine.order_id),
         ),
         token=w.token,
@@ -364,11 +377,14 @@ def _would(c: FnoCall, mine: FnoCallSend | None) -> Decimal | None:
     return ((c.exit_price - c.entry) * mine.lots * c.lot_size).quantize(Decimal("0.01"))
 
 
+def _own_send(user_id: int) -> ColumnElement[bool]:
+    return and_(FnoCallSend.call_id == FnoCall.id, FnoCallSend.user_id == user_id)
+
+
 @router.get("/api/fno/calls", response_model=CallsOut)
 def list_calls(found: Found, db: Db) -> CallsOut:
-    """Today's calls (the score over the last 30 days). A user sees only the calls sent to
-    them (shadow-mode calls are the owner's); lots and the paper order are their own. Older
-    days: /api/fno/calls/history."""
+    """Today's calls (the score over the last 30 days). Calls and signals are the same for
+    every user; lots and the paper order are their own. Older days: /api/fno/calls/history."""
     user, _ = found
     now = paper.now_ts()
     today = clock.ist_day(now)
@@ -376,8 +392,8 @@ def list_calls(found: Found, db: Db) -> CallsOut:
     rows = list(
         db.execute(
             select(FnoCall, FnoCallSend)
-            .join(FnoCallSend, FnoCallSend.call_id == FnoCall.id)
-            .where(FnoCallSend.user_id == user.id, FnoCall.day >= since)
+            .outerjoin(FnoCallSend, _own_send(user.id))
+            .where(FnoCall.day >= since)
             .order_by(FnoCall.id.desc())
         )
     )
@@ -387,7 +403,9 @@ def list_calls(found: Found, db: Db) -> CallsOut:
     sc = calls.score([c for c, _ in rows])
     watch = calls.watch_for(db, user.id, today)
     todays = [(c, m) for c, m in rows if c.day == today]
-    trades = taken(db, user.id, [m.order_id for _, m in todays] + [m.order_id for _, m in watch])
+    trades = taken(
+        db, user.id, [m.order_id for _, m in todays if m] + [m.order_id for _, m in watch]
+    )
     return CallsOut(
         calls=[_call_out(c, m, trades) for c, m in todays],
         watch=[_watch_out(w, m, trades) for w, m in watch],
@@ -441,21 +459,23 @@ def history(
     start: Annotated[date, Query(alias="from")],
     end: Annotated[date, Query(alias="to")],
 ) -> HistoryOut:
-    """The user's calls and watch signals between two days (kept for ever), each with its
-    result at SMALL_LOTS. Loaded when the range changes, never polled."""
+    """The calls and watch signals between two days (kept for ever), each with its result at
+    SMALL_LOTS and the user's own trade. Loaded when the range changes, never polled."""
     user, _ = found
     if end < start or (end - start).days > MAX_HISTORY_DAYS:
         raise ApiError(400, "bad_range", "Pick a range of at most 3 years.")
     sent = db.execute(
         select(FnoCall, FnoCallSend)
-        .join(FnoCallSend, FnoCallSend.call_id == FnoCall.id)
-        .where(FnoCallSend.user_id == user.id, FnoCall.day >= start, FnoCall.day <= end)
+        .outerjoin(FnoCallSend, _own_send(user.id))
+        .where(FnoCall.day >= start, FnoCall.day <= end)
     ).all()
     signals = db.execute(
         select(FnoWatchSignal, FnoWatchSend)
-        .join(FnoWatchSend, FnoWatchSend.signal_id == FnoWatchSignal.id)
+        .outerjoin(
+            FnoWatchSend,
+            and_(FnoWatchSend.signal_id == FnoWatchSignal.id, FnoWatchSend.user_id == user.id),
+        )
         .where(
-            FnoWatchSend.user_id == user.id,
             FnoWatchSignal.day >= start,
             FnoWatchSignal.day <= end,
             FnoWatchSignal.skipped.is_(False),
@@ -463,7 +483,8 @@ def history(
         )
     ).all()
     agreed = {w.call_id: _why(w, reason=False) for w, _ in signals if w.call_id is not None}
-    trades = taken(db, user.id, [m.order_id for _, m in sent] + [s.order_id for _, s in signals])
+    orders = [m.order_id for _, m in sent if m] + [s.order_id for _, s in signals if s]
+    trades = taken(db, user.id, orders)
     items: list[HistoryItemOut] = []
     for c, m in sent:
         own = WhyOut(key=c.strategy, name=calls.strategy_name(c.strategy), tier="live", reason="")
@@ -486,7 +507,7 @@ def history(
                 r=c.r,
                 small=_small(c.entry, c.exit_price, c.lot_size),
                 test=c.test,
-                trade=_trade(trades, m.order_id),
+                trade=_trade(trades, m.order_id if m else None),
             )
         )
     for w, s in signals:
@@ -514,7 +535,7 @@ def history(
                     else None
                 ),
                 small=_small(w.entry, w.exit_price, w.lot_size),
-                trade=_trade(trades, s.order_id),
+                trade=_trade(trades, s.order_id if s else None),
             )
         )
     items.sort(key=lambda i: (i.at_ts, i.kind == "call"), reverse=True)
@@ -587,7 +608,8 @@ def pause(body: OnIn, found: Found, db: Db) -> CallsOut:
 
 @router.post("/api/fno/calls/shadow", response_model=CallsOut)
 def shadow(body: OnIn, found: Found, db: Db) -> CallsOut:
-    """Owner only: shadow mode on = calls to the owner only, marked TEST."""
+    """Owner only: shadow mode on = Telegram to the owner only, calls marked TEST (both users
+    see them in the app)."""
     user, _ = found
     if not _is_owner(user):
         raise ApiError(403, "owner_only", "Only the owner can change this.")
@@ -604,8 +626,8 @@ class AutoIn(BaseModel):
 
 @router.post("/api/fno/calls/auto", response_model=CallsOut)
 def set_auto(body: AutoIn, found: Found, db: Db) -> CallsOut:
-    """The user's own switch: on = this strategy's calls are bought at once in their paper
-    wallet; off = the calls are only shown."""
+    """The user's own switch: on = this strategy's calls and signals are bought at once in
+    their paper wallet (shadow mode too); off = they are only shown."""
     user, _ = found
     if body.strategy not in BY_KEY:
         raise ApiError(404, "no_strategy", "Unknown strategy.")

@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { hm, Pnl, price, rupees, Seg, Strategies, StrategyList, Tags, toneOf } from "@/components/fno/calls/bits";
+import { AutoNote, hm, Pnl, price, rupees, Seg, Strategies, StrategyList, Tags, toneOf } from "@/components/fno/calls/bits";
 import { useCallsLive } from "@/components/fno/calls/hits";
 import { endpoints } from "@/lib/api";
 import { type CallItem, countdown, moneyUsed, onTrack, VALID_S } from "@/lib/fno/calls";
@@ -201,6 +201,7 @@ export function RunningCard({ i, small, desktop }: { i: CallItem; small: number;
           {open && <div className="pt-3">{more}</div>}
         </>
       )}
+      <AutoNote i={i} />
       {buy.error && <p className="mt-2 text-xs text-f-dn">{buy.error.message}</p>}
     </article>
   );

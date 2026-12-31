@@ -2,10 +2,11 @@
 
 from datetime import date, timedelta
 
+import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.reference.verified import SOURCES
-from backend.services import updates
+from backend.services import holidays, updates
 
 
 def test_every_source_is_complete() -> None:
@@ -38,7 +39,10 @@ def test_dated_reminders() -> None:
     assert all("60 days" in updates.reminders(date(2027, m, 1))[-1] for m in range(1, 13))
 
 
-def test_issue_flags_missing_holidays(session_factory: sessionmaker[Session]) -> None:
+def test_issue_flags_missing_holidays(
+    session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(holidays, "last_covered_year", lambda: 2026)
     with session_factory() as db:
         checks = {c.name: c for c in updates.auto_checks(db, date(2026, 6, 1))}
         assert checks["Holiday calendar"].ok and checks["Database size"].ok

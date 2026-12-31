@@ -35,6 +35,7 @@ export type CallItem = {
     skip: string;
     taken: boolean;
     auto: boolean;
+    autoNote: string; // why the auto buy did not go through
   };
 };
 
@@ -77,6 +78,7 @@ function fromCall(c: FnoCall, why: WatchWhy[]): CallItem {
       skip: c.mine ? c.mine.skip : "not sent to you",
       taken: c.mine?.order_id != null,
       auto: c.mine?.auto ?? false,
+      autoNote: c.mine?.auto_note ?? "",
     },
   };
 }
@@ -109,7 +111,8 @@ function fromWatch(w: FnoWatch, day: string): CallItem {
       lots: w.mine.lots,
       skip: w.mine.skip,
       taken: w.mine.order_id != null,
-      auto: false,
+      auto: w.mine.auto ?? false,
+      autoNote: w.mine.auto_note ?? "",
     },
   };
 }
